@@ -238,3 +238,14 @@ Cần gói onboarding trung tâm mới, luồng demo bán hàng, microcopy chu�
 - Demo bán hàng 20 phút: ghi danh, xếp lớp/lịch, điểm danh, thu học phí
   VietQR/Casso, báo cáo công nợ, thông báo Zalo phụ huynh.
 - SLA hỗ trợ: P1 phản hồi 30 phút, P2 4 giờ làm việc, P3 1 ngày làm việc.
+
+
+## Dữ liệu mẫu demo bán hàng (hư cấu, đổi tên)
+
+Trung tâm mẫu hư cấu "Trung tâm Ánh Dương" với 2 cơ sở, các khoá: Robotics
+nhập môn (6–9 tuổi), Lập trình khối lệnh (9–12 tuổi), Lập trình Web (13–17
+tuổi), Phân tích dữ liệu cho người đi làm. Học phí mẫu theo mặt bằng thị
+trường: khoá trẻ em 1,8–3,5 triệu ₫/tháng, lộ trình người đi làm 18–30 triệu
+₫/khoá. Dữ liệu học viên/phụ huynh/giáo viên trong demo là hư cấu hoàn toàn,
+không dùng tên, hình ảnh hay dữ liệu của bất kỳ trung tâm thật nào. Tài liệu
+giới thiệu sản phẩm dùng cùng dữ liệu mẫu này.

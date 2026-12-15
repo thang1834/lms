@@ -772,3 +772,22 @@ hệ thống chỉ tối ưu cho một phân khúc. Dữ liệu và cấu hình 
 - **Giới hạn phiên/thiết bị đồng thời mỗi tài khoản:** mobile 1, tablet 1,
   PC 1. Đăng nhập thiết bị mới cùng loại thu hồi phiên cũ cùng loại và thông
   báo cho người dùng; quản trị viên xem/thu hồi phiên theo quyền.
+
+
+## 9. Gói dịch vụ mẫu ban đầu (tham khảo thị trường, cấu hình lại được)
+
+Mức giá tham khảo mặt bằng phần mềm quản lý trung tâm tại Việt Nam; đơn vị
+kinh doanh cấu hình lại tên/giá/giới hạn trong quản trị nền tảng.
+
+| Gói mẫu | Giá khởi điểm | Học viên hoạt động | Cơ sở | Dung lượng | Tính năng |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Khởi đầu | 299.000 ₫/tháng | 100 | 1 | 5 GB | Cốt lõi: lớp/lịch/điểm danh/học phí/thông báo |
+| Tăng trưởng | 599.000 ₫/tháng | 300 | 3 | 20 GB | Cốt lõi + CRM tuyển sinh, báo cáo, Zalo OA |
+| Chuyên nghiệp | 999.000 ₫/tháng | 1.000 | 10 | 100 GB | Toàn bộ tính năng cốt lõi, đa cơ sở, API/webhook |
+| Doanh nghiệp | Liên hệ | Không giới hạn | Không giới hạn | Theo hợp đồng | Tuỳ chỉnh, SLA riêng, hỗ trợ ưu tiên |
+
+- Dùng thử 14 ngày, không cần thẻ; thanh toán năm giảm tương đương 2 tháng.
+- Vượt giới hạn học viên/dung lượng: cảnh báo trước, mua thêm hoặc nâng gói,
+  không khoá dữ liệu đột ngột.
+- Ngân sách kiểm thử xâm nhập độc lập và ASVS Level 3 là chi phí nội bộ của
+  công ty chủ quản, **không tính riêng vào giá bán** cho khách hàng.
