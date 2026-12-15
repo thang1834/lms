@@ -10,6 +10,7 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 ## [Unreleased]
 
 ### Added
+- Đối chiếu checklist thiết kế backend chuyên nghiệp vào `docs/backend-rules.md` mục 16 (domain/data, API contract, AuthN/AuthZ ABAC phạm vi, consistency/concurrency, cache/async, security, observability RED/USE + graceful shutdown, testing/deployment, quy trình thiết kế tính năng, trade-off minh bạch).
 - Bảng quy tắc validation dùng chung FE/BE (`docs/validation-rules.md`) theo từng loại dữ liệu, liên kết từ README, backend-rules và ui-design-rules.
 - **Quyết định sản phẩm/tích hợp 16/12/2026 ([ADR-0011](docs/adr/0011-product-and-integration-decisions.md)):** thiết kế đa trung tâm (dữ liệu có `center_id`/tenant scope, cách ly giữa trung tâm) nhưng MVP vận hành 1 trung tâm; kênh thông báo thật đầu tiên email + Zalo OA (SMS/push sau); webhook thanh toán Casso; video bài học YouTube unlisted trước, tự host sau qua adapter nguồn video; AI chấm code qua adapter đa nhà cung cấp Gemini/Muse/custom provider với giới hạn chi phí/dữ liệu gửi ra; TA được điểm danh thay giáo viên, chấm bài và xem điểm trong lớp phụ trách (quyền TA khác giữ chờ duyệt). Sáu câu hỏi mở tương ứng đã đóng trong checklist sẵn sàng code, sổ rủi ro và các tài liệu liên quan.
 

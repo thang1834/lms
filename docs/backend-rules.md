@@ -350,3 +350,46 @@ thư viện Go; chỉ áp dụng các nguyên tắc tốt sau, đã chuyển ho�
 Điểm **không** áp dụng từ go8: cú pháp/thư viện Go, ent ORM, cookie session
 làm cơ chế xác thực chính (LMS dùng JWT + refresh rotation theo mục 6),
 Swagger sinh từ comment (LMS sinh OpenAPI từ code bằng utoipa).
+
+## 16. Đối chiếu checklist thiết kế backend chuyên nghiệp
+
+Bảng này đối chiếu các khía cạnh thiết kế backend chuẩn với tài liệu của dự
+án và bổ sung các điểm còn thiếu thành quy tắc chính thức.
+
+| Khía cạnh | Đã quy định ở | Bổ sung/chốt tại đây |
+| --- | --- | --- |
+| Domain & Data Model | `architecture.md`, `database-rules.md`, `glossary.md` | Phân biệt dữ liệu transactional (ghi nghiệp vụ, nhất quán mạnh) với analytical/audit (báo cáo, nhật ký): báo cáo nặng không chạy trên đường ghi chính; audit log chỉ ghi thêm, không sửa |
+| API & Contract | `api-specification.md`, `api-error-codes.md`, `validation-rules.md` | Phân trang offset mặc định cho bảng quản trị; cursor chỉ cho dòng dữ liệu liên tục (thông báo, nhật ký) khi offset gây trùng/thiếu bản ghi |
+| Authentication & Authorization | `security-rules.md`, `rbac-permission-matrix.md` | AuthN: JWT + refresh rotation (OAuth2/OIDC chỉ khi tích hợp đăng nhập bên ngoài); AuthZ: RBAC theo vai trò cộng kiểm tra thuộc tính phạm vi kiểu ABAC (trung tâm, cơ sở, lớp phụ trách, quan hệ phụ huynh–học viên); least privilege mặc định |
+| Consistency & Concurrency | Mục 3, 5 tài liệu này; `platform-rules.md` | Isolation mặc định Read Committed; nâng mức hoặc khóa bi quan (`SELECT ... FOR UPDATE`) chỉ cho tranh chấp thật (suất lớp, thanh toán, bảng lương); optimistic locking cho sửa hồ sơ/lịch; idempotency + outbox cho mutation quan trọng và đồng bộ sự kiện |
+| Caching & Async | `platform-rules.md`, mục 8, 10 | Chống cache stampede bằng khóa làm mới/gia hạn sớm; chống penetration bằng không cache kết quả rỗng lâu và kiểm tra tồn tại trước; tác vụ nặng (mail/Zalo, OCR, export, webhook) luôn qua job nền |
+| Security | `security-rules.md`, `security-testing-plan.md` | TLS mọi kết nối, mã hoá at-rest cho dữ liệu nhạy cảm, secret qua kho bí mật, rate limit, chống injection/CSRF/SSRF/IDOR, audit hành động nhạy cảm |
+| Observability & Operations | `observability-and-slo.md`, mục 11 | Metric theo RED cho API (rate, errors, duration) và USE cho tài nguyên (utilization, saturation, errors); health `/health` và readiness `/ready` tách riêng; graceful shutdown: ngừng nhận request mới, hoàn tất request/job đang chạy trong thời hạn, rồi mới tắt |
+| Testing & Deployment | `test-plan.md`, `deployment-and-operations.md`, `git-and-review-rules.md` | Unit nghiệp vụ, integration DB/API/job, e2e luồng chính; migration rollback an toàn, CI/CD, cấu hình tách dev/staging/prod |
+
+### Quy trình thiết kế một tính năng backend
+
+1. Làm rõ bài toán và NFR: luồng nghiệp vụ chính, quy mô kỳ vọng (người dùng
+   đồng thời, QPS giờ cao điểm điểm danh/ghi danh, dung lượng dữ liệu), độ
+   trễ mục tiêu, SLA, ràng buộc chi phí/hạ tầng — ghi vào issue tính năng.
+2. Vẽ luồng dữ liệu và ranh giới: actor, module, kho dữ liệu, hệ thống
+   ngoài; dữ liệu đi đâu và đổi trạng thái thế nào (sơ đồ Mermaid khi phức tạp).
+3. Thiết kế schema và API contract trước khi code: bảng, ràng buộc, chỉ mục
+   theo truy vấn thật, máy trạng thái (state machine) của thực thể, payload
+   request/response/error để FE/mobile/BE thống nhất sớm.
+4. Rà soát edge case và failure mode: request chạy hai lần, cơ sở dữ liệu
+   chậm 5 giây, hàng đợi job kẹt, webhook đến trùng/muộn, mất mạng giữa
+   chừng — mỗi trường hợp có hành vi dự kiến và kiểm thử.
+5. Chốt kế hoạch vận hành: cấu hình, migration, giám sát lỗi, rollback khi
+   deploy sự cố.
+
+### Dấu hiệu thiết kế đạt chuẩn
+
+- Đọc cấu trúc module là hiểu nghiệp vụ chính và nơi giao tiếp hạ tầng.
+- Lỗi phân biệt rõ: lỗi client 4xx, lỗi tạm thời thử lại được, lỗi hệ thống
+  nghiêm trọng cần cảnh báo.
+- Nghiệp vụ lõi ít cột chặt vào framework/nhà cung cấp; thay adapter không
+  sửa nghiệp vụ.
+- Mọi quyết định lớn (SQL/NoSQL, đồng bộ/bất đồng bộ, monolith/tách dịch vụ,
+  offset/cursor, khóa lạc quan/bi quan) ghi trade-off minh bạch trong ADR
+  hoặc issue tính năng.
