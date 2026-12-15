@@ -1,0 +1,183 @@
+# Quy Tắc Thiết Kế UI — LMS Center Platform
+
+> Tài liệu này quy định **cách thiết kế và xây dựng giao diện** cho cả ba nền tảng
+> (web Nuxt 4, desktop Tauri 2, mobile Tauri 2). Giá trị cụ thể của màu sắc,
+> typography, spacing và elevation nằm ở [`../DESIGN.md`](../DESIGN.md) (design
+> tokens); quyết định nền tảng UI nằm ở ADR-0006 và ADR-0007. Tài liệu này
+> không lặp lại token, chỉ quy định cách áp dụng chúng.
+>
+> Cập nhật: 15/12/2026. Trạng thái: áp dụng từ khi bắt đầu code giao diện.
+
+## 1. Nguyên tắc chung
+
+1. **Một design system, ba nền tảng.** Mọi component dùng chung nằm trong
+   `packages/ui`; cấm sao chép component riêng cho web/desktop/mobile khi
+   hành vi giống nhau. Khác biệt nền tảng xử lý bằng lớp `platform`
+   (thông báo hệ thống, in ấn, lưu token, camera/QR).
+2. **Rõ ràng theo vai trò.** Mỗi cổng (Admin, Giáo vụ, Vận hành, Giảng viên,
+   TA, Giám khảo, Học viên, Phụ huynh) có màu huy hiệu nhận diện theo
+   `DESIGN.md`; người dùng luôn biết mình đang ở ngữ cảnh nào. Chuyển vai trò
+   (nếu một tài khoản có nhiều vai trò) phải là hành động tường minh.
+3. **Thao tác nghiệp vụ thường xuyên ≤ 3 cú nhấp.** Điểm danh, chấm bài,
+   duyệt đơn, ghi nhận thu tiền phải tới được từ màn hình chính của vai trò
+   đó trong tối đa 3 bước.
+4. **Không dùng màu làm tín hiệu duy nhất.** Trạng thái luôn kèm chữ hoặc
+   biểu tượng (ví dụ: chấm xanh + "Có mặt", chấm đỏ + "Vắng").
+5. **Tiếng Việt cho người dùng, tiếng Anh cho code.** Chuỗi hiển thị qua i18n
+   (mặc định `vi`, sẵn sàng `en`); tên component/props/biến tiếng Anh theo
+   `docs/conventions.md`. Cấm hard-code chuỗi tiếng Việt trong component.
+6. **Không bịa dữ liệu.** Màn hình chưa có dữ liệu thật hiển thị trạng thái
+   rỗng đúng quy định mục 7, không hiển thị số liệu mẫu như dữ liệu thật.
+
+## 2. Bố cục và điều hướng
+
+- **App shell thống nhất:** thanh điều hướng chính (sidebar trên web/desktop,
+  bottom navigation trên mobile), thanh trên cùng chứa tìm kiếm toàn cục,
+  thông báo, menu tài khoản/vai trò.
+- **Tiêu đề trang** gồm tên trang + mô tả ngắn một dòng khi cần; hành động
+  chính của trang đặt ở góc phải trên cùng, tối đa một nút primary.
+- **Breadcrumb** cho trang sâu hơn 2 cấp; nút quay lại giữ nguyên bộ lọc và
+  vị trí cuộn của trang danh sách.
+- **Điều hướng theo quyền:** mục menu không có quyền thì ẩn hẳn, không hiển
+  thị mờ. Hành động không có quyền trên một bản ghi cụ thể thì ẩn; chỉ
+  disable khi người dùng có quyền nhưng điều kiện chưa đủ, kèm tooltip lý do.
+- **Tìm kiếm toàn cục** (Ctrl/Cmd+K trên web/desktop) tìm theo tên học viên,
+  số điện thoại, mã lớp, mã học viên; kết quả nhóm theo loại đối tượng.
+
+## 3. Bảng dữ liệu (data table)
+
+- Mặc định **15 dòng/trang**, cho chọn 15/30/50/100; nhớ lựa chọn của người
+  dùng. Ngoại lệ duy nhất: nhật ký theo dõi thời gian thực được phép cuộn ảo.
+- Cột số căn phải, cột trạng thái dùng badge, cột hành động ở cuối và cố
+  định khi cuộn ngang. Tiêu đề cột không viết tắt khó hiểu.
+- Sắp xếp, lọc, tìm kiếm phải phản ánh trên URL (web) để chia sẻ được link;
+  bộ lọc đang áp dụng hiển thị dạng chip và xoá được từng chip.
+- Chọn nhiều dòng chỉ hiện thanh hành động hàng loạt khi có dòng được chọn,
+  kèm số lượng đã chọn và nút bỏ chọn.
+- Trên mobile, bảng chuyển thành danh sách thẻ; không ép cuộn ngang bảng
+  nhiều cột trên màn hình hẹp.
+- Xuất Excel/PDF từ bảng phải xuất đúng tập đã lọc, không xuất toàn bộ
+  dữ liệu ngoài bộ lọc mà không cảnh báo.
+
+## 4. Biểu mẫu (form)
+
+- Nhãn trường luôn hiển thị phía trên ô nhập; placeholder không thay nhãn.
+  Trường bắt buộc đánh dấu `*` và ghi chú ở đầu biểu mẫu.
+- Kiểm tra dữ liệu khi rời trường (on blur) và khi gửi; lỗi hiển thị ngay
+  dưới trường, bằng tiếng Việt dễ hiểu, nói rõ cách sửa. Lỗi từ máy chủ
+  (mã lỗi tiếng Anh) phải ánh xạ sang thông điệp tiếng Việt theo mã.
+- Biểu mẫu dài chia thành các mục có tiêu đề; biểu mẫu tạo/sửa dùng cùng
+  một component. Giá trị mặc định phải an toàn (không mặc định chọn hành
+  động nguy hiểm).
+- Nút gửi bị khoá trong lúc đang gửi và hiển thị trạng thái đang xử lý để
+  chống gửi trùng; gửi thành công có thông báo xác nhận và điều hướng rõ ràng.
+- Rời trang khi biểu mẫu chưa lưu phải hỏi xác nhận.
+- Ô nhập tiền, số điện thoại, ngày tháng dùng định dạng Việt Nam (mục 9) và
+  mặt nạ nhập liệu phù hợp; giá trị gửi lên API luôn là số/ISO chuẩn.
+
+## 5. Hành động và xác nhận
+
+- Mỗi màn hình tối đa **một nút primary**; hành động phụ dùng nút outline/
+  ghost; hành động phá huỷ (xoá, huỷ lớp, hoàn phí) dùng màu danger.
+- Hành động phá huỷ hoặc không hoàn tác được phải qua hộp xác nhận nêu rõ
+  đối tượng và hậu quả; xoá dữ liệu quan trọng yêu cầu gõ lại tên/mã xác nhận.
+- Ưu tiên **hoàn tác (undo)** trong vài giây cho thao tác xoá mềm thay vì hỏi
+  xác nhận cho mọi thao tác nhỏ.
+- Thông báo kết quả dùng toast cho thành công/thông tin ngắn; lỗi cần người
+  dùng xử lý thì hiển thị tại chỗ hoặc hộp thoại, không chỉ toast tự biến mất.
+
+## 6. Hộp thoại, ngăn kéo và lớp phủ
+
+- Modal chỉ cho tác vụ tập trung ngắn (xác nhận, tạo nhanh); tác vụ dài hoặc
+  nhiều bước dùng trang riêng hoặc drawer toàn chiều cao.
+- Modal đóng bằng Esc và nút đóng rõ ràng; bấm nền ngoài chỉ đóng khi không
+  có dữ liệu chưa lưu.
+- Không lồng modal trong modal quá một cấp.
+- Drawer chi tiết (hồ sơ học viên 360°, chi tiết lớp) mở từ danh sách và giữ
+  ngữ cảnh danh sách phía sau.
+
+## 7. Trạng thái màn hình
+
+Mọi màn hình dữ liệu bắt buộc có đủ bốn trạng thái, theo ADR-0007:
+
+1. **Đang tải:** skeleton đúng hình dạng nội dung; không dùng vòng xoay
+   toàn trang cho tải một phần.
+2. **Rỗng:** biểu tượng + câu giải thích + hành động gợi ý (ví dụ "Chưa có
+   lớp nào. Tạo lớp đầu tiên"). Phân biệt rỗng do chưa có dữ liệu và rỗng do
+   bộ lọc không khớp.
+3. **Lỗi:** thông điệp dễ hiểu + nút thử lại; lỗi quyền (403) hiển thị riêng,
+   không giả dạng lỗi hệ thống.
+4. **Có dữ liệu:** hiển thị đầy đủ; dữ liệu cũ đang làm mới thì giữ nội dung
+   cũ kèm chỉ báo làm mới, không nhấp nháy về skeleton.
+
+## 8. Màu sắc, chữ và mật độ
+
+- Chỉ dùng token trong `DESIGN.md`; cấm hard-code mã màu trong component.
+  Màu thương hiệu tuỳ biến của trung tâm chỉ thay token primary, vẫn phải
+  đạt tương phản WCAG 2.1 AA.
+- Hỗ trợ **sáng/tối** ngay từ đầu; mặc định theo hệ điều hành, người dùng
+  đổi được và lựa chọn được ghi nhớ trên cả ba nền tảng.
+- Cỡ chữ thân bài tối thiểu 14px trên web/desktop, 12px trên mobile; chữ
+  trong bảng không nhỏ hơn 13px. Mã học viên/mã lớp/số tiền dùng font mono
+  hoặc tabular numbers để thẳng cột.
+- Mật độ thông tin: dashboard vận hành dùng mật độ cao vừa phải; cổng học
+  viên/phụ huynh dùng mật độ thoáng, chữ lớn hơn, ít cột hơn.
+
+## 9. Định dạng dữ liệu Việt Nam
+
+- Ngày: `dd/MM/yyyy`; ngày giờ: `dd/MM/yyyy HH:mm`; múi giờ hiển thị
+  Asia/Ho_Chi_Minh, lưu trữ UTC.
+- Tiền: `1.500.000 ₫` (dấu chấm phân cách nghìn, không phần thập phân trừ
+  khi cần). Số lượng/diện tích dùng dấu phẩy thập phân.
+- Số điện thoại hiển thị nhóm `0901 234 567`; mã học viên/mã lớp giữ nguyên
+  định dạng hệ thống cấp, không tự viết tắt.
+- Tên người hiển thị đầy đủ dấu tiếng Việt; sắp xếp danh sách theo tên phải
+  đúng thứ tự tiếng Việt, không sắp theo mã Unicode thô.
+
+## 10. Responsive và đặc thù nền tảng
+
+- Điểm ngắt theo Nuxt UI/Tailwind; thiết kế kiểm tra tối thiểu ở 360px
+  (mobile), 768px (tablet), 1280px và 1920px (desktop).
+- Vùng chạm tối thiểu 44×44pt trên mobile; không phụ thuộc hover cho hành
+  động chính; tôn trọng safe area iOS/Android.
+- Desktop: hỗ trợ phím tắt cho thao tác thường xuyên, menu ngữ cảnh chuột
+  phải ở bảng dữ liệu, cửa sổ tối thiểu không vỡ bố cục dashboard.
+- In ấn (chứng chỉ, phiếu điểm, danh sách lớp) dùng stylesheet in riêng:
+  khổ A4, không in thanh điều hướng, số trang và tiêu đề lặp lại ở bảng dài.
+
+## 11. Khả năng tiếp cận (accessibility)
+
+- Tương phản tối thiểu WCAG 2.1 AA (4.5:1 chữ thường, 3:1 chữ lớn/biểu tượng).
+- Mọi thao tác dùng được bằng bàn phím; thứ tự Tab logic; vòng focus luôn
+  nhìn thấy, không xoá outline mà không thay thế.
+- Biểu tượng nút bấm phải có nhãn truy cập (`aria-label`); ảnh nội dung có
+  alt; biểu đồ có bảng số liệu hoặc mô tả thay thế.
+- Không dùng chuyển động gây mất tập trung; tôn trọng
+  `prefers-reduced-motion`.
+
+## 12. Hiệu năng giao diện
+
+- Trang dashboard tải lần đầu hướng tới LCP < 2,5s trên mạng 4G; danh sách
+  dài dùng phân trang phía máy chủ, không tải toàn bộ rồi lọc ở client.
+- Ảnh dùng định dạng hiện đại, kích thước theo khung hiển thị, tải lười
+  (lazy) ngoài màn hình đầu.
+- Component nặng (Monaco, biểu đồ, bảng trắng) tải theo nhu cầu, không nằm
+  trong bundle của mọi trang.
+
+## 13. Quy trình duyệt thiết kế
+
+Trước khi merge một màn hình mới, kiểm tra theo checklist:
+
+- [ ] Dùng component/token sẵn có trong `packages/ui` và `DESIGN.md`, không
+      hard-code màu/chuỗi tiếng Việt.
+- [ ] Đủ bốn trạng thái: tải, rỗng, lỗi, có dữ liệu.
+- [ ] Kiểm tra quyền: vai trò không có quyền không thấy menu/hành động.
+- [ ] Bảng dữ liệu đúng quy định mục 3 (15 dòng mặc định, lọc/sắp xếp).
+- [ ] Biểu mẫu đúng mục 4; hành động phá huỷ có xác nhận theo mục 5.
+- [ ] Kiểm tra sáng/tối, 360px/768px/1280px, bàn phím và tương phản.
+- [ ] Định dạng ngày/tiền/số điện thoại đúng mục 9.
+- [ ] Ảnh chụp màn hình đính kèm PR cho thay đổi giao diện đáng kể.
+
+Thay đổi quy tắc trong tài liệu này phải qua PR và cập nhật `DESIGN.md` nếu
+liên quan token; thay đổi quyết định nền tảng UI phải ghi ADR mới thay thế
+ADR-0006/0007.
