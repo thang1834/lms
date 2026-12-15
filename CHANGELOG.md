@@ -10,6 +10,7 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 ## [Unreleased]
 
 ### Added
+- Rà soát liên bộ phận (`docs/company-review-improvements.md`): cải thiện kinh doanh/sản phẩm/UX/FE/BE/QA/bảo mật-pháp lý/DevOps/dữ liệu-AI/CS-bán hàng/quản lý dự án và 5 ưu tiên cao nhất.
 - Đối chiếu checklist frontend chuyên nghiệp vào `docs/frontend-requirements.md` mục 15 (performance/rendering, forms/validation, security/auth token, accessibility/responsive, design system, testing/observability).
 - Đối chiếu checklist thiết kế backend chuyên nghiệp vào `docs/backend-rules.md` mục 16 (domain/data, API contract, AuthN/AuthZ ABAC phạm vi, consistency/concurrency, cache/async, security, observability RED/USE + graceful shutdown, testing/deployment, quy trình thiết kế tính năng, trade-off minh bạch).
 - Bảng quy tắc validation dùng chung FE/BE (`docs/validation-rules.md`) theo từng loại dữ liệu, liên kết từ README, backend-rules và ui-design-rules.
