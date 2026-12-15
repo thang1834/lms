@@ -223,3 +223,8 @@ sự thật; chỉ công bố thành cam kết khi có người trực và kênh
       6) và có người trực tương ứng.
 - [ ] Quy trình sự cố P1 và bảo mật/quyền riêng tư đã diễn tập ít nhất một
       lần trên tình huống giả định.
+
+
+## Bổ sung từ review liên phòng ban
+
+Cần gói onboarding trung tâm mới, luồng demo bán hàng, microcopy chuẩn, công cụ chẩn đoán nhanh cho CS và SLA hỗ trợ theo mức độ sự cố.

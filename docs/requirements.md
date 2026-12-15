@@ -733,3 +733,12 @@ Nhóm bổ sung gồm:
 Nguyên tắc phạm vi: MVP giữ ở GĐ0–GĐ3 cộng thông báo tối thiểu; tính năng bổ
 sung chỉ vào MVP khi được đánh dấu P0 trên Project. Không mở rộng phạm vi
 code ngoài issue đã chốt khi chủ dự án chưa yêu cầu.
+
+
+## 6. Đối tượng phục vụ và đa trung tâm
+
+Hệ thống multi-tenant phục vụ đầy đủ các đối tượng: trẻ em, học sinh, sinh
+viên và người đi làm. Mỗi trung tâm cấu hình theo đối tượng của mình (vai trò
+phụ huynh bật/tắt, điểm danh ra/vào, học phí, nội dung, thông báo) thay vì
+hệ thống chỉ tối ưu cho một phân khúc. Dữ liệu và cấu hình cách ly theo
+`center_id` theo ADR-0011.

@@ -231,3 +231,13 @@ Có quyền vẫn phải thỏa điều kiện trạng thái và tính nguyên t
 - [ ] Kiểm thử đồng thời: tranh ghế ghi danh, trùng phòng, dùng mã giảm giá lượt cuối, webhook gửi lại, phê duyệt hai lần.
 - [ ] Nhật ký kiểm toán có đủ cho quản trị, tài chính, điểm và xuất dữ liệu; log không chứa mật khẩu/token/dữ liệu nhạy cảm đầy đủ.
 - [ ] Giao diện ẩn/hiện theo quyền chỉ là trải nghiệm; tắt giao diện và gọi API trực tiếp vẫn bị backend chặn.
+
+
+## Đề xuất quyền TA còn lại (chờ chủ dự án duyệt)
+
+Ngoài ba quyền đã chốt ở ADR-0011 (điểm danh thay, chấm bài, xem điểm trong
+lớp phụ trách), đề xuất TA được: xem lịch/lớp được gán, tải tài liệu lớp,
+trả lời Q&A lớp phụ trách, tạo nháp nhận xét học viên (giáo viên duyệt mới
+gửi), xem danh sách học viên lớp phụ trách ở mức tối thiểu. TA không được:
+công bố điểm, sửa học phí/công nợ, xuất dữ liệu hàng loạt, xem dữ liệu lớp
+khác, quản trị người dùng.

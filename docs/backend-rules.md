@@ -393,3 +393,8 @@ Bảng này đối chiếu các khía cạnh thiết kế backend chuẩn với 
 - Mọi quyết định lớn (SQL/NoSQL, đồng bộ/bất đồng bộ, monolith/tách dịch vụ,
   offset/cursor, khóa lạc quan/bi quan) ghi trade-off minh bạch trong ADR
   hoặc issue tính năng.
+
+
+## 17. Bổ sung từ review liên phòng ban
+
+Cần catalog sự kiện domain/quy tắc đặt tên sự kiện outbox, chính sách lưu trữ/xoá theo loại dữ liệu, ước lượng quy mô thật (trung tâm, học viên, buổi/ngày, QPS giờ cao điểm) để chốt hạ tầng/NFR.

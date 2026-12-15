@@ -221,3 +221,14 @@ Chỉ dùng viết tắt thông dụng và đã định nghĩa lần đầu tron
 - [ ] Tên tiếng Anh, định danh CSDL/API/RBAC và định nghĩa nghiệp vụ bổ sung vào file này trong cùng PR giới thiệu thuật ngữ.
 - [ ] Chuỗi hiển thị tiếng Việt đưa vào i18n với khóa tiếng Anh, không hard-code trong component.
 - [ ] Trạng thái/mã lỗi/quyền mới (nếu có) cập nhật đồng thời vào ma trận RBAC và danh mục mã lỗi.
+
+
+## Đề xuất chính sách hoàn tiền và bảo lưu (chờ chủ dự án duyệt)
+
+- Hoàn tiền: trước khai giảng hoàn 100% học phí chưa học; đã học một phần
+  hoàn theo buổi chưa học trừ phí hành chính cấu hình theo trung tâm; giao
+  dịch hoàn là giao dịch riêng, cần phê duyệt hai người (tạo và duyệt khác nhau).
+- Bảo lưu: tối đa 2 lần/khoá, mỗi lần tối đa 3 tháng, học phí bảo lưu chuyển
+  sang lớp/khoá sau trong thời hạn; quá hạn coi như thôi học theo chính sách trung tâm.
+- Chuyển lớp: chênh lệch học phí thu thêm hoặc ghi công nợ/hoàn theo quy tắc trên.
+- Mọi ngoại lệ ngoài chính sách cần phê duyệt và ghi audit log kèm lý do.

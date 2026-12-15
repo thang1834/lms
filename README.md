@@ -113,7 +113,6 @@ Cấu trúc trên là thiết kế đích; các thư mục code chưa tồn tạ
 | [docs/analytics-events.md](docs/analytics-events.md) | Danh mục sự kiện đo lường sản phẩm, nguyên tắc tối thiểu hóa dữ liệu |
 | [docs/platform-rules.md](docs/platform-rules.md) | Quy tắc nền tảng dùng chung: tìm kiếm, cache, job/outbox, feature flag, rate limit |
 | [docs/risk-register.md](docs/risk-register.md) | Sổ rủi ro, quyết định phạm vi MVP, câu hỏi mở |
-| [docs/company-review-improvements.md](docs/company-review-improvements.md) | Rà soát liên bộ phận và danh sách cải thiện cần làm |
 | [docs/conventions.md](docs/conventions.md) | Quy ước mã nguồn, thuật ngữ Việt → Anh, commit/PR |
 | [docs/adr/](docs/adr/) | Quyết định kiến trúc ADR-0001 đến ADR-0011 |
 | [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi tài liệu và kế hoạch |

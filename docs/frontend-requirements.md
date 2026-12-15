@@ -276,3 +276,8 @@ tiêu chí đã nêu ở mục 1.
 | Accessibility & Responsive | `ui-design-rules.md` mục 10, 11, 15 | Semantic HTML đúng thẻ (nav/main/button/label), điều hướng Tab/Enter/Esc đầy đủ, tương phản WCAG 2.1 AA, kiểm tra nhiều kích thước màn hình và trình duyệt hỗ trợ |
 | Design System & Styling | `DESIGN.md`, `ui-design-rules.md` | Design tokens thống nhất màu/spacing/typography/z-index; base component tái sử dụng trong `packages/ui`, cấm CSS trùng lặp và lệch giao diện giữa màn hình |
 | Testing & Observability | `test-plan.md`, mục 13 tài liệu này | Unit test hàm logic/composable, component/integration test luồng form và tương tác, E2E Playwright cho luồng sống còn (đăng nhập, ghi danh, thanh toán, điểm danh); tracking lỗi runtime kiểu Sentry có che dữ liệu nhạy cảm và gắn phiên bản phát hành |
+
+
+## 16. Bổ sung từ review liên phòng ban
+
+Chốt thư viện state/form và component catalog, component chuẩn mẫu cho bảng/biểu mẫu/trang chi tiết, ngân sách hiệu năng đo được trong CI, prototype luồng chính kiểm thử người dùng trước khi code màn hình.

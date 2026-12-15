@@ -158,3 +158,8 @@
       sửa; lỗi trung bình có kế hoạch sửa và chủ sở hữu rõ ràng.
 - [ ] Chỉ tuyên bố đạt cổng khi có bằng chứng kiểm chứng trực tiếp: run CI
       đã kết thúc đúng commit, báo cáo kiểm thử, ảnh chụp/bản ghi nghiệm thu.
+
+
+## Bổ sung từ review liên phòng ban
+
+Trước khi mở rộng: chốt cắt MVP theo bằng chứng người dùng, ước lượng effort/lịch mốc/RACI, kiểm chứng Project #12, dữ liệu kiểm thử ẩn danh và môi trường staging giống production.

@@ -289,3 +289,8 @@ mục 13 khi hệ thống chuẩn bị dữ liệu thật.
   sau khi vá.
 - Ngưỡng rate limit và cảnh báo cụ thể để kiểm thử đạt/không đạt đo được,
   chốt cùng cấu hình vận hành ở GĐ1.
+
+
+## Bổ sung từ review liên phòng ban
+
+Cần threat model riêng cho thanh toán, điểm danh QR, video, AI, tài khoản phụ huynh, tạo hàng loạt tài khoản; chốt mức OWASP ASVS mục tiêu và thời điểm kiểm thử xâm nhập độc lập.

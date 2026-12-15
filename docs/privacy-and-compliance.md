@@ -230,3 +230,15 @@ lộ; bằng chứng sự cố che dữ liệu nhạy cảm theo
 - Chính sách ghi hình buổi học trực tuyến và thời hạn giữ video.
 - Kênh liên hệ chính thức về quyền riêng tư và người chịu trách nhiệm
   bảo vệ dữ liệu cá nhân của trung tâm khi vận hành thật.
+
+
+## Đề xuất chính sách dữ liệu trẻ em (chờ chủ dự án duyệt)
+
+- Tài khoản trẻ em do phụ huynh/trung tâm tạo; phụ huynh đồng ý thu thập dữ
+  liệu khi ghi danh, ghi lại thời điểm/phiên bản điều khoản.
+- Thu thập tối thiểu: chỉ dữ liệu cần cho học tập, điểm danh, học phí, an toàn.
+- Phụ huynh xem/xuất dữ liệu của con, yêu cầu sửa/xoá khi thôi học theo thời
+  hạn lưu trữ; xoá thật sau thời hạn, trừ chứng từ tài chính phải lưu theo luật.
+- Không quảng cáo nhắm mục tiêu trẻ em, không bán/chia sẻ dữ liệu, AI không
+  dùng dữ liệu trẻ em để huấn luyện mô hình bên ngoài.
+- Ảnh/video trẻ em chỉ dùng nội bộ lớp/trung tâm, công khai phải có đồng ý riêng.

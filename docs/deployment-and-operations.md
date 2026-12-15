@@ -384,3 +384,8 @@ trước khi đóng (xem [test-plan.md](test-plan.md)).
    và khung giờ cấm phát hành thường lệ.
 4. Kênh nhận cảnh báo vận hành (email/Zalo/ứng dụng chat) và người trực khi
    ngoài giờ học.
+
+
+## Bổ sung từ review liên phòng ban
+
+Cần ước lượng chi phí hạ tầng theo quy mô, người trực/kênh cảnh báo/SLA sự cố, diễn tập khôi phục định kỳ và quy trình xét duyệt App Store/Google Play.
