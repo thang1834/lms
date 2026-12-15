@@ -417,3 +417,9 @@ danh ghế cuối, áp mã giảm giá, xác nhận thanh toán.
   trình xử lý khiếu nại điểm danh hộ.
 - OpenAPI ở production mở cho ai, và kênh báo cáo lỗ hổng cho người
   ngoài (email/địa chỉ liên hệ bảo mật) khi hệ thống ra mắt.
+
+
+## Giới hạn phiên theo loại thiết bị
+
+Mỗi tài khoản tối đa đồng thời: mobile 1, tablet 1, PC 1. Đăng nhập mới cùng
+loại thiết bị thu hồi phiên cũ cùng loại, ghi audit log và thông báo người dùng.

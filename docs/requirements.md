@@ -759,3 +759,16 @@ hệ thống chỉ tối ưu cho một phân khúc. Dữ liệu và cấu hình 
 - Quản trị nền tảng tách khỏi quản trị trung tâm: công ty chủ quản không xem
   dữ liệu nghiệp vụ chi tiết của khách hàng trừ khi được cấp quyền hỗ trợ có
   thời hạn và ghi audit log.
+
+
+## 8. Gói dịch vụ, quy mô năm đầu và giới hạn phiên (chốt 16/12/2026)
+
+- **Gói dịch vụ cấu hình linh hoạt:** đơn vị kinh doanh tự cấu hình tên gói,
+  giá, giới hạn học viên/lớp/cơ sở/tính năng/dung lượng và thời hạn dùng thử
+  trong khu vực quản trị nền tảng; không hard-code gói trong code. Thay đổi
+  gói áp dụng cho tenant mới/gia hạn, tenant đang dùng giữ điều khoản tới hết kỳ.
+- **Quy mô năm đầu:** mục tiêu 5 trung tâm khách hàng; hạ tầng/NFR tính theo
+  quy mô này kèm dư địa tăng trưởng, không đầu tư hạ tầng lớn trước nhu cầu.
+- **Giới hạn phiên/thiết bị đồng thời mỗi tài khoản:** mobile 1, tablet 1,
+  PC 1. Đăng nhập thiết bị mới cùng loại thu hồi phiên cũ cùng loại và thông
+  báo cho người dùng; quản trị viên xem/thu hồi phiên theo quyền.

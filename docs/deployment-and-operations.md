@@ -389,3 +389,15 @@ trước khi đóng (xem [test-plan.md](test-plan.md)).
 ## Bổ sung từ review liên phòng ban
 
 Cần ước lượng chi phí hạ tầng theo quy mô, người trực/kênh cảnh báo/SLA sự cố, diễn tập khôi phục định kỳ và quy trình xét duyệt App Store/Google Play.
+
+
+## Trực vận hành, cảnh báo và SLA sự cố (chốt 16/12/2026)
+
+- **DevOps trực vận hành** hệ thống production; kênh cảnh báo chính là kênh
+  nhắn tin nội bộ của đội vận hành kèm email dự phòng cho sự cố nghiêm trọng.
+- **SLA xử lý sự cố:** P1 (hệ thống không dùng được/mất dữ liệu) phản hồi
+  30 phút, khắc phục hoặc phương án tạm trong 4 giờ; P2 (tính năng chính lỗi)
+  phản hồi 4 giờ làm việc, khắc phục 1 ngày làm việc; P3 (lỗi nhỏ) phản hồi
+  1 ngày làm việc, khắc phục theo đợt phát hành.
+- Mọi sự cố P1/P2 có báo cáo nguyên nhân, ảnh hưởng, biện pháp phòng ngừa và
+  cập nhật sổ rủi ro/runbook tương ứng.
