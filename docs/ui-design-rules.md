@@ -46,18 +46,66 @@
 
 ## 3. Bảng dữ liệu (data table)
 
-- Mặc định **15 dòng/trang**, cho chọn 15/30/50/100; nhớ lựa chọn của người
-  dùng. Ngoại lệ duy nhất: nhật ký theo dõi thời gian thực được phép cuộn ảo.
-- Cột số căn phải, cột trạng thái dùng badge, cột hành động ở cuối và cố
-  định khi cuộn ngang. Tiêu đề cột không viết tắt khó hiểu.
-- Sắp xếp, lọc, tìm kiếm phải phản ánh trên URL (web) để chia sẻ được link;
-  bộ lọc đang áp dụng hiển thị dạng chip và xoá được từng chip.
-- Chọn nhiều dòng chỉ hiện thanh hành động hàng loạt khi có dòng được chọn,
-  kèm số lượng đã chọn và nút bỏ chọn.
-- Trên mobile, bảng chuyển thành danh sách thẻ; không ép cuộn ngang bảng
-  nhiều cột trên màn hình hẹp.
-- Xuất Excel/PDF từ bảng phải xuất đúng tập đã lọc, không xuất toàn bộ
-  dữ liệu ngoài bộ lọc mà không cảnh báo.
+Bảng dữ liệu dùng component bảng của Nuxt UI v4 (`UTable`) bọc trong
+`packages/ui`. Mọi bảng quản trị phải bật đủ các tính năng bắt buộc dưới đây;
+tính năng tuỳ chọn chỉ bật khi nghiệp vụ cần và ghi rõ trong PR.
+
+**Tính năng bắt buộc (props/hành vi chuẩn):**
+
+- **`loading`:** trạng thái đang tải hiển thị skeleton đúng cấu trúc cột
+  theo mục 14.5; tải lại dữ liệu giữ hàng cũ kèm chỉ báo làm mới, không xoá
+  trắng bảng.
+- **`sticky`:** tiêu đề bảng dính khi cuộn dọc trong vùng bảng; cột hành
+  động dính bên phải khi cuộn ngang. Bảng dài cuộn trong khung riêng, không
+  kéo dài toàn trang.
+- **Row actions:** mỗi hàng có menu hành động ở cột cuối (xem, sửa, xoá và
+  hành động nghiệp vụ theo quyền). Hành động thường xuyên nhất được hiện
+  thành nút riêng; còn lại gom vào menu. Hành động không có quyền thì ẩn.
+- **Row selection:** chọn nhiều hàng bằng checkbox, có chọn tất cả trang
+  hiện tại; khi có hàng được chọn mới hiện thanh hành động hàng loạt kèm số
+  lượng đã chọn và nút bỏ chọn. Chọn hàng không tự chọn các trang khác nếu
+  người dùng chưa chọn tường minh "chọn tất cả kết quả đã lọc".
+- **Column sorting:** cột sắp xếp được hiển thị chỉ báo hướng sắp xếp; sắp
+  xếp phía máy chủ cho dữ liệu phân trang; mặc định sắp xếp theo trường
+  nghiệp vụ hợp lý (mới nhất hoặc tên) và ghi rõ trong đặc tả màn hình.
+- **Column visibility:** người dùng ẩn/hiện cột tuỳ chọn; cột định danh
+  chính và cột hành động không ẩn được; lựa chọn cột được ghi nhớ theo người
+  dùng và màn hình.
+- **Filters:** bộ lọc theo trường nghiệp vụ (trạng thái, lớp, cơ sở, khoảng
+  ngày) kết hợp tìm kiếm từ khoá; bộ lọc đang áp dụng hiển thị dạng chip,
+  xoá được từng chip và xoá tất cả; đổi bộ lọc về trang 1.
+- **Pagination:** phân trang phía máy chủ, **mặc định 20 dòng/trang**, cho
+  chọn 20/50/100; hiển thị tổng số bản ghi và khoảng đang xem. Trang, cỡ
+  trang, bộ lọc và sắp xếp đồng bộ trên URL (web) để chia sẻ được link.
+- **Drag and drop:** kéo-thả sắp xếp thứ tự hàng cho danh sách có thứ tự
+  nghiệp vụ (chương trình học, thứ tự bài học, hàng đợi xử lý); có tay cầm
+  kéo rõ ràng, lưu thứ tự mới lên máy chủ và hoàn tác được khi lưu lỗi.
+  Bảng không có ý nghĩa thứ tự thì không bật kéo-thả để tránh sắp xếp nhầm.
+
+**Tính năng tuỳ chọn (chỉ bật khi cần):**
+
+- **Row hover event:** dùng khi rê chuột lên hàng cần xem trước nhanh (hồ sơ
+  tóm tắt, ảnh chứng chỉ); không đặt hành động chính chỉ xuất hiện khi hover
+  vì mobile không có hover.
+- **Column span:** gộp cột cho hàng tổng cộng, hàng nhóm hoặc thông điệp
+  trạng thái rỗng; không lạm dụng để trình bày dữ liệu thường.
+- **Column pinning:** ghim cột định danh chính bên trái khi bảng rất nhiều
+  cột (bảng lương, bảng điểm); số cột ghim tối thiểu, không ghim quá một
+  phần ba chiều rộng màn hình.
+- **Row pinning:** ghim hàng quan trọng lên đầu (lớp đang diễn ra, học viên
+  cần xử lý gấp); hàng ghim phải có dấu hiệu nhận biết và bỏ ghim được.
+
+**Quy tắc trình bày chung:**
+
+- Cột số căn phải và dùng tabular numbers; cột trạng thái dùng badge kèm
+  chữ; tiêu đề cột không viết tắt khó hiểu.
+- Trên mobile, bảng chuyển thành danh sách thẻ hoặc giữ các cột quan trọng
+  nhất; không ép cuộn ngang bảng nhiều cột trên màn hình hẹp. Row actions
+  chuyển thành menu trên thẻ.
+- Xuất Excel/PDF từ bảng phải xuất đúng tập đã lọc, không xuất toàn bộ dữ
+  liệu ngoài bộ lọc mà không cảnh báo.
+- Hàng bấm được để mở chi tiết phải phân biệt rõ với checkbox chọn hàng và
+  menu hành động, tránh bấm nhầm khi chọn nhiều.
 
 ## 4. Biểu mẫu (form)
 
@@ -172,7 +220,7 @@ Trước khi merge một màn hình mới, kiểm tra theo checklist:
       hard-code màu/chuỗi tiếng Việt.
 - [ ] Đủ bốn trạng thái: tải, rỗng, lỗi, có dữ liệu.
 - [ ] Kiểm tra quyền: vai trò không có quyền không thấy menu/hành động.
-- [ ] Bảng dữ liệu đúng quy định mục 3 (15 dòng mặc định, lọc/sắp xếp).
+- [ ] Bảng dữ liệu đúng quy định mục 3 (20 dòng/trang mặc định, đủ tính năng bắt buộc).
 - [ ] Biểu mẫu đúng mục 4; hành động phá huỷ có xác nhận theo mục 5.
 - [ ] Kiểm tra sáng/tối, 360px/768px/1280px, bàn phím và tương phản.
 - [ ] Định dạng ngày/tiền/số điện thoại đúng mục 9.
@@ -255,8 +303,8 @@ không đổi hành vi mặc định của thư viện nếu không có lý do g
 
 ### 14.6 Pagination
 
-- Phân trang phía máy chủ cho mọi danh sách lớn; mặc định 15 dòng, chọn
-  15/30/50/100 theo mục 3. Hiển thị tổng số bản ghi và khoảng đang xem
+- Phân trang phía máy chủ cho mọi danh sách lớn; mặc định 20 dòng/trang,
+  cho chọn 20/50/100 theo mục 3. Hiển thị tổng số bản ghi và khoảng đang xem
   (ví dụ "1–15 trong 342").
 - Trang hiện tại, cỡ trang, bộ lọc và sắp xếp đồng bộ trên URL (web) để
   chia sẻ và quay lại đúng vị trí; đổi bộ lọc thì về trang 1.
