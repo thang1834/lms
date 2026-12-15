@@ -24,6 +24,7 @@ Mọi định danh (biến, hàm, type, module, file, bảng/cột cơ sở dữ
 - [DESIGN.md](DESIGN.md) — design tokens, theme giao diện, quy chuẩn thành phần đặc thù.
 - [docs/ui-design-rules.md](docs/ui-design-rules.md) — quy tắc thiết kế UI cho web, desktop và mobile: bố cục, bảng dữ liệu, biểu mẫu, trạng thái màn hình, khả năng tiếp cận.
 - [docs/frontend-requirements.md](docs/frontend-requirements.md) — requirement frontend chi tiết tới từng component: props, variant/state, hành vi và nghiệm thu.
+- [docs/backend-rules.md](docs/backend-rules.md) — quy tắc backend Rust: system design, design pattern, kiến trúc module, API, cơ sở dữ liệu, bảo mật, vận hành.
 - [docs/requirements.md](docs/requirements.md) — đặc tả yêu cầu phần mềm (SRS), 31 phân hệ nghiệp vụ.
 - [docs/architecture.md](docs/architecture.md) — kiến trúc hệ thống, thiết kế cơ sở dữ liệu, ma trận phân quyền RBAC.
 - [docs/api-specification.md](docs/api-specification.md) — đặc tả REST API dự kiến theo domain.
