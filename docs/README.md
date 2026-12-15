@@ -5,10 +5,12 @@ tự đọc. Quyết định kiến trúc nằm ở `adr/`. Kiểm tra liên k�
 16/12/2026: 474 liên kết, 0 liên kết hỏng.
 
 ## [01] Sản phẩm & Nghiệp vụ
+- [brd.md](brd.md) — yêu cầu kinh doanh, phạm vi, bên liên quan
 - [requirements.md](requirements.md) — yêu cầu sản phẩm, 90 tính năng, MVP, gói dịch vụ
 - [functional-requirements-index.md](functional-requirements-index.md) — truy vết functional requirement
 - [mvp-acceptance-criteria.md](mvp-acceptance-criteria.md) — tiêu chí nghiệm thu MVP
-- [user-flows.md](user-flows.md) — luồng người dùng
+- [user-flows.md](user-flows.md)
+- [user-stories-use-cases.md](user-stories-use-cases.md) — user story và use case theo vai trò — luồng người dùng
 - [glossary.md](glossary.md) — thuật ngữ, hoàn tiền/bảo lưu
 
 ## [02] Thiết kế & Frontend
@@ -24,7 +26,8 @@ tự đọc. Quyết định kiến trúc nằm ở `adr/`. Kiểm tra liên k�
 - [api-error-codes.md](api-error-codes.md) — mã lỗi API
 - [database-rules.md](database-rules.md) — quy tắc cơ sở dữ liệu
 - [platform-rules.md](platform-rules.md) — nền tảng dùng chung, cache, job
-- [external-integrations.md](external-integrations.md) — tích hợp ngoài
+- [external-integrations.md](external-integrations.md)
+- [module-detail.md](module-detail.md) — class diagram và chi tiết module — tích hợp ngoài
 
 ## [04] Bảo mật & Quyền riêng tư
 - [security-rules.md](security-rules.md) — quy tắc bảo mật, giới hạn phiên
@@ -34,7 +37,8 @@ tự đọc. Quyết định kiến trúc nằm ở `adr/`. Kiểm tra liên k�
 
 ## [05] Chất lượng & Quy trình
 - [nonfunctional-requirements.md](nonfunctional-requirements.md) — yêu cầu phi chức năng
-- [test-plan.md](test-plan.md) — kế hoạch kiểm thử
+- [test-plan.md](test-plan.md)
+- [test-cases.md](test-cases.md) — ca kiểm thử sống còn trước MVP — kế hoạch kiểm thử
 - [coding-readiness-checklist.md](coding-readiness-checklist.md) — cổng sẵn sàng code, RACI
 - [conventions.md](conventions.md) — quy ước đặt tên/comment tiếng Anh
 - [git-and-review-rules.md](git-and-review-rules.md) — Git và review PR
