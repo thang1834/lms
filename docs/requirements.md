@@ -742,3 +742,20 @@ viên và người đi làm. Mỗi trung tâm cấu hình theo đối tượng c
 phụ huynh bật/tắt, điểm danh ra/vào, học phí, nội dung, thông báo) thay vì
 hệ thống chỉ tối ưu cho một phân khúc. Dữ liệu và cấu hình cách ly theo
 `center_id` theo ADR-0011.
+
+
+## 7. Phạm vi MVP và mô hình thương mại hoá (chốt 16/12/2026)
+
+- **MVP làm đầy đủ các tính năng cốt lõi** vận hành trung tâm: tài khoản/phân
+  quyền, dữ liệu nền, lớp/lịch/ghi danh, điểm danh, học tập/chấm điểm cơ bản,
+  tài chính học phí, thông báo email/Zalo OA, báo cáo vận hành.
+- **Tính năng nâng cao dùng AI làm phase sau** (AI tutor, AI chấm code nâng
+  cao, dự báo, chatbot): thiết kế adapter sẵn nhưng không chặn MVP.
+- **Mô hình thương mại:** công ty chủ quản (chủ dự án) bán phần mềm cho các
+  công ty/trường học/trung tâm khác. Có khu vực quản lý dành riêng cho công
+  ty chủ quản: quản lý tenant/trung tâm khách hàng, gói dịch vụ, giới hạn
+  từng gói (học viên, lớp, cơ sở, tính năng, dung lượng), thời hạn dùng thử,
+  gia hạn, khoá/mở tenant, hoá đơn phí phần mềm và báo cáo doanh thu nền tảng.
+- Quản trị nền tảng tách khỏi quản trị trung tâm: công ty chủ quản không xem
+  dữ liệu nghiệp vụ chi tiết của khách hàng trừ khi được cấp quyền hỗ trợ có
+  thời hạn và ghi audit log.

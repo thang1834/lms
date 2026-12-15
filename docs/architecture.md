@@ -1471,3 +1471,13 @@ Khi buổi học kết thúc hoặc giảng viên bấm nút **[Xuất PDF Lưu 
 
 
 
+
+
+## Quản trị nền tảng đa tenant
+
+Ngoài 8 vai trò trong trung tâm, hệ thống có lớp quản trị nền tảng của công
+ty chủ quản bán phần mềm: quản lý tenant, gói dịch vụ/giới hạn, dùng thử/gia
+hạn/khoá tenant, phí phần mềm. Giới hạn gói được kiểm tra ở service (số học
+viên/lớp/cơ sở, tính năng được bật, dung lượng) và hiển thị rõ cho trung tâm
+khi sắp chạm giới hạn. Truy cập hỗ trợ vào dữ liệu khách hàng cần quyền tạm
+thời, có thời hạn và audit log.

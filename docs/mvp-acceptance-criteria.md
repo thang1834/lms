@@ -296,3 +296,10 @@ chưa coi là nghiệm thu, kể cả khi hệ thống "trông chạy được".
   thời điểm nhắc lịch: cấu hình mặc định cần chủ dự án chốt.
 - Tiêu chí hiệu năng nghiệm thu trên staging (số lớp/học viên đồng thời
   giả định) để kiểm thử tải đúng quy mô trung tâm dự kiến.
+
+
+## Phạm vi MVP chốt 16/12/2026
+
+MVP gồm đầy đủ tính năng cốt lõi vận hành trung tâm và quản lý tenant/gói
+dịch vụ cho công ty chủ quản. Tính năng nâng cao dùng AI chuyển phase sau,
+không phải điều kiện nghiệm thu MVP.

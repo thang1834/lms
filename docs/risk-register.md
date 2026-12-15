@@ -186,3 +186,10 @@ ký kiểm toán.
 ## Rủi ro từ review liên phòng ban 16/12/2026
 
 Scope creep 90 tính năng, chưa có mô hình giá đa trung tâm, chưa có bằng chứng người dùng thật, chính sách hoàn tiền/bảo lưu/dữ liệu trẻ em đang ở dạng đề xuất chờ duyệt, Project #12 cần kiểm chứng số lượng sau mỗi đợt bổ sung.
+
+
+## Cập nhật phạm vi 16/12/2026
+
+MVP làm đầy đủ tính năng cốt lõi; AI nâng cao phase sau. Mô hình giá/gói do
+công ty chủ quản quản lý trong khu vực quản trị nền tảng, bán cho công
+ty/trường học/trung tâm khác.
