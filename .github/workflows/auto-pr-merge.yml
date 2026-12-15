@@ -19,4 +19,5 @@ jobs:
       - name: Enable auto-merge when checks pass
         env:
           GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
-        run: gh pr merge "${GITHUB_REF_NAME}" --auto --squash
+        run: gh pr checks "${GITHUB_REF_NAME}" --watch --fail-fast || exit 1
+          gh pr merge "${GITHUB_REF_NAME}" --squash
