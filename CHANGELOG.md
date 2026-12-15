@@ -133,3 +133,4 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 - Khởi tạo dự án LMS Center Platform ở giai đoạn tài liệu.
 - Tài liệu đặc tả yêu cầu người dùng (SRS) phiên bản ban đầu.
 - Bản đặc tả thiết kế giao diện `DESIGN.md` và mã màu Design Tokens.
+<!-- auto flow verified -->
