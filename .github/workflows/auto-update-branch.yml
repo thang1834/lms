@@ -1,0 +1,18 @@
+name: Auto update branch
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update open claude PR branches behind main
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: |
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName --jq '.[] | select(.headRefName | startswith("claude/")) | .number' | while read PR; do
+            gh pr update-branch "$PR" --repo "$GITHUB_REPOSITORY" || true
+          done
