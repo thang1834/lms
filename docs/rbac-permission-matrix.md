@@ -24,7 +24,7 @@ Tài liệu liên quan: [ADR-0011 quyết định sản phẩm/tích hợp](adr/
 | `ACADEMIC_MANAGER` | Quản lý đào tạo / giáo vụ trưởng | Toàn bộ dữ liệu đào tạo của trung tâm (mọi cơ sở) trừ quản trị hệ thống và phê duyệt lương nếu chưa được giao. |
 | `CLASS_COORDINATOR` | Chuyên viên vận hành lớp | Lớp/cơ sở được phân công phụ trách; nếu trung tâm chưa chia cơ sở thì phạm vi là các lớp được gán. |
 | `TEACHER` | Giảng viên | Lớp/buổi học mình là giảng viên chính hoặc được phân công dạy (kể cả dạy thay trong thời gian hiệu lực). |
-| `TA` | Trợ giảng | Lớp/buổi học mình được gán hỗ trợ, trong thời gian hiệu lực phân công. Đã chốt (ADR-0011): điểm danh thay giáo viên, chấm bài, xem điểm trong lớp phụ trách; quyền khác chờ duyệt. |
+| `TA` | Trợ giảng | Lớp/buổi học mình được gán hỗ trợ, trong thời gian hiệu lực phân công. Đã chốt (ADR-0011): điểm danh thay giáo viên, chấm bài, xem điểm trong lớp phụ trách; quyền còn lại đã chốt ADR-0012. |
 | `EXAMINER` | Giám khảo | Đồ án/bài chấm được hội đồng phân công cho mình, trong kỳ chấm còn hiệu lực. |
 | `STUDENT` | Học viên | Dữ liệu của chính mình và nội dung lớp/khóa mình đang ghi danh. |
 | `PARENT` | Phụ huynh | Dữ liệu của học viên đã liên kết xác thực với mình; chỉ đọc trừ khi ghi rõ. |
