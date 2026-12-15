@@ -163,3 +163,11 @@
 ## Bổ sung từ review liên phòng ban
 
 Trước khi mở rộng: chốt cắt MVP theo bằng chứng người dùng, ước lượng effort/lịch mốc/RACI, kiểm chứng Project #12, dữ liệu kiểm thử ẩn danh và môi trường staging giống production.
+
+
+## Ước lượng, lịch mốc và RACI đã chốt (16/12/2026)
+
+Ước lượng theo giai đoạn bằng điểm tương đối; chốt lịch mốc sau GĐ1 khi có
+tốc độ thật, không hứa ngày phát hành trước dữ liệu tốc độ. RACI: chủ dự án
+quyết sản phẩm/giá/phát hành, Tech Lead quyết kiến trúc, QA duyệt chất lượng,
+DevOps trực vận hành, CS phụ trách onboarding/hỗ trợ.

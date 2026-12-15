@@ -228,3 +228,13 @@ sự thật; chỉ công bố thành cam kết khi có người trực và kênh
 ## Bổ sung từ review liên phòng ban
 
 Cần gói onboarding trung tâm mới, luồng demo bán hàng, microcopy chuẩn, công cụ chẩn đoán nhanh cho CS và SLA hỗ trợ theo mức độ sự cố.
+
+
+## Onboarding, demo và SLA hỗ trợ đã chốt (16/12/2026)
+
+- Onboarding 5 bước: tạo tenant, cấu hình gói/trung tâm, nhập dữ liệu Excel,
+  đào tạo theo vai trò, kiểm tra trước khai trương; mục tiêu dùng thật trong
+  3–5 ngày làm việc.
+- Demo bán hàng 20 phút: ghi danh, xếp lớp/lịch, điểm danh, thu học phí
+  VietQR/Casso, báo cáo công nợ, thông báo Zalo phụ huynh.
+- SLA hỗ trợ: P1 phản hồi 30 phút, P2 4 giờ làm việc, P3 1 ngày làm việc.

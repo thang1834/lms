@@ -294,3 +294,10 @@ mục 13 khi hệ thống chuẩn bị dữ liệu thật.
 ## Bổ sung từ review liên phòng ban
 
 Cần threat model riêng cho thanh toán, điểm danh QR, video, AI, tài khoản phụ huynh, tạo hàng loạt tài khoản; chốt mức OWASP ASVS mục tiêu và thời điểm kiểm thử xâm nhập độc lập.
+
+
+## Mức ASVS và kiểm thử xâm nhập đã chốt (16/12/2026)
+
+Mục tiêu **OWASP ASVS Level 3** cho hệ thống. Kiểm thử xâm nhập độc lập trước
+khi bán cho trung tâm khách hàng đầu tiên, lặp lại hằng năm hoặc sau thay đổi
+lớn về xác thực/thanh toán/dữ liệu trẻ em.

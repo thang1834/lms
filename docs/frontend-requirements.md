@@ -281,3 +281,16 @@ tiêu chí đã nêu ở mục 1.
 ## 16. Bổ sung từ review liên phòng ban
 
 Chốt thư viện state/form và component catalog, component chuẩn mẫu cho bảng/biểu mẫu/trang chi tiết, ngân sách hiệu năng đo được trong CI, prototype luồng chính kiểm thử người dùng trước khi code màn hình.
+
+
+## 17. Thư viện frontend đã chốt (16/12/2026)
+
+- State toàn cục: Pinia (phiên, trung tâm hiện tại, quyền); dữ liệu máy chủ
+  qua composable fetch/cache của Nuxt, không đưa mọi dữ liệu API vào store.
+- Form: VeeValidate + Zod schema theo `validation-rules.md`, ánh xạ lỗi máy
+  chủ về từng trường.
+- Component catalog: Storybook cho `packages/ui`, mỗi component có trạng
+  thái tải/rỗng/lỗi/có dữ liệu và kiểm tra accessibility.
+- Prototype tương tác 4 luồng ghi danh, xếp lịch, điểm danh, thu học phí;
+  kiểm thử ít nhất 5 người dùng thật (quản lý, giáo viên, phụ huynh) trước
+  khi code màn hình chính thức.

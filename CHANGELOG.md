@@ -10,6 +10,7 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 ## [Unreleased]
 
 ### Added
+- Chốt Pinia/VeeValidate+Zod/Storybook, prototype kiểm thử người dùng, OWASP ASVS Level 3 + kiểm thử xâm nhập độc lập, onboarding/demo/SLA hỗ trợ, ước lượng/RACI.
 - Chốt gói dịch vụ cấu hình linh hoạt cho đơn vị kinh doanh, mục tiêu năm đầu 5 trung tâm, giới hạn phiên mobile 1/tablet 1/PC 1, DevOps trực vận hành với kênh cảnh báo và SLA sự cố P1/P2/P3.
 - ADR-0012: chủ dự án duyệt chính sách hoàn tiền, bảo lưu, dữ liệu trẻ em và quyền TA còn lại.
 - Chốt phạm vi MVP đầy đủ tính năng cốt lõi, AI nâng cao phase sau; mô hình thương mại công ty chủ quản bán phần mềm cho công ty/trường học khác với khu vực quản lý tenant/gói dịch vụ/giới hạn riêng.
