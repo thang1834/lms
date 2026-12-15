@@ -320,3 +320,29 @@ thiểu phía backend:
 - [ ] Kiểm thử đơn vị + tích hợp cho nghiệp vụ và lỗi biên; kịch bản tải giờ
       cao điểm liên quan đã chạy khi thay đổi chạm điểm danh/ghi danh/import.
 - [ ] `cargo fmt`, `clippy`, kiểm thử xanh trong CI.
+
+## 15. Bài học áp dụng từ go8 (tham khảo, không sao chép)
+
+Dự án tham khảo [gmhafiz/go8](https://github.com/gmhafiz/go8) là starter kit
+Go (Chi, sqlx, ent, OpenTelemetry). LMS dùng Rust nên không lấy cú pháp hay
+thư viện Go; chỉ áp dụng các nguyên tắc tốt sau, đã chuyển hoá sang Rust:
+
+| Nguyên tắc từ go8 | Áp dụng trong LMS (Rust) |
+| --- | --- |
+| Phân lớp handler → business logic → database, phụ thuộc tiêm từ ngoài vào trong | `handlers → service → repository`, dependency truyền qua `AppState`/constructor; khớp Clean Architecture thực dụng ADR-0010 |
+| Cấu trúc thư mục rõ ràng theo domain, biết ngay middleware/domain/config/migration ở đâu | `modules/<domain>/` theo mục 2; domain mới sao chép template vertical slice |
+| Cấu hình một nguồn từ biến môi trường, có `env.example` | Cấu hình qua biến môi trường + file `.env.example` không chứa bí mật thật; thiếu cấu hình bắt buộc thì dừng khởi động kèm thông báo rõ |
+| Validation trả nhiều lỗi cùng lúc | DTO validation gom mọi lỗi trường và trả một lần theo `api-error-codes.md`, không bắt client sửa từng lỗi một |
+| Filter (input DTO) và Resource (output DTO) riêng cho phân trang/phản hồi | DTO lọc/phân trang và DTO phản hồi tách khỏi entity; envelope thống nhất mục 4 |
+| Lệnh liệt kê route | Có lệnh/endpoint nội bộ liệt kê route để đối chiếu OpenAPI và kiểm thử hợp đồng |
+| Task runner thống nhất cho format, lint, test, coverage, build, migrate, seed | `just` làm task runner duy nhất: `just fmt`, `just lint`, `just test`, `just coverage`, `just migrate`, `just seed`, `just build` |
+| Migration và seed là lệnh riêng, chạy lặp lại được | Migration sqlx + seed dữ liệu mẫu tách lệnh; seed chỉ cho môi trường dev/test |
+| Kiểm thử ba tầng: unit (handler/use case/repository), integration, e2e bằng container tạm | Unit cho service, integration với PostgreSQL thật, e2e luồng chính bằng môi trường container dùng một lần |
+| Kiểm tra lỗ hổng phụ thuộc trong quy trình kiểm tra | `cargo audit` (hoặc tương đương) trong CI; phụ thuộc có lỗ hổng nghiêm trọng chặn merge |
+| OpenTelemetry ngay từ đầu | Theo ADR-0004 và `observability-and-slo.md` |
+| Hot reload khi phát triển | Công cụ watch cho backend/frontend ở môi trường dev, không dùng ở production |
+| Cache là lớp tuỳ chọn rõ ràng | Chỉ thêm cache khi có số đo, theo `platform-rules.md`; không cache mặc định mọi truy vấn |
+
+Điểm **không** áp dụng từ go8: cú pháp/thư viện Go, ent ORM, cookie session
+làm cơ chế xác thực chính (LMS dùng JWT + refresh rotation theo mục 6),
+Swagger sinh từ comment (LMS sinh OpenAPI từ code bằng utoipa).
