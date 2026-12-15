@@ -1,0 +1,243 @@
+# Ma Trận Phân Quyền RBAC (RBAC Permission Matrix)
+
+> **Dự án:** LMS Center Platform. **Ngày tài liệu:** 16/12/2026.
+> **Trạng thái:** repo chỉ có tài liệu, chưa có code; kế hoạch ở GitHub Project #12/issues. Hệ thống đích: 90 tính năng, 87 endpoint trong danh mục hiện tại, MVP GĐ0–GĐ3 + thông báo tối thiểu, backend Rust Axum/sqlx/PostgreSQL modular monolith theo ADR-0010, web Nuxt 4 và desktop/mobile Tauri 2 dùng chung API `/api/v1`.
+
+## Mục đích và phạm vi
+
+Tài liệu này chốt ma trận **resource × action × 8 vai trò × phạm vi dữ liệu** để triển khai Dynamic RBAC (ADR-0002) nhất quán ở backend, giao diện và kiểm thử. Quyền có dạng `resource:action` tiếng Anh. Ma trận là thiết kế đích: endpoint/tính năng ngoài MVP chỉ mở quyền khi giai đoạn tương ứng triển khai, không cấp quyền trước cho chức năng chưa tồn tại.
+
+> **Quyền TA đã chốt một phần (ADR-0011, 16/12/2026):** TA được **điểm danh
+> thay giáo viên, chấm bài và xem điểm** trong phạm vi lớp được phân công phụ
+> trách — ba quyền này trong ma trận bỏ dấu `*` và được seed khi triển khai.
+> **Mọi quyền TA còn lại (ô có dấu `*`) vẫn là ĐỀ XUẤT cần chủ dự án duyệt**,
+> không tự mở rộng từ quyết định trên và không seed trước khi được phê duyệt
+> bằng văn bản/issue.
+
+Tài liệu liên quan: [ADR-0011 quyết định sản phẩm/tích hợp](../adr/0011-product-and-integration-decisions.md), [từ điển thuật ngữ](../01-product/glossary.md), [đặc tả API](../03-backend-data/api-specification.md), [kiến trúc hệ thống](../03-backend-data/architecture.md), [quy tắc backend](../03-backend-data/backend-rules.md), [quy ước mã nguồn](../05-quality-process/conventions.md), [danh mục mã lỗi API](../03-backend-data/api-error-codes.md), [quy tắc cơ sở dữ liệu](../03-backend-data/database-rules.md), [ADR-0002 Dynamic RBAC 8 vai trò](../adr/0002-dynamic-rbac-8-roles.md).
+
+## 1. Tám vai trò
+
+| Mã vai trò | Tên tiếng Việt | Phạm vi mặc định |
+| --- | --- | --- |
+| `SUPER_ADMIN` | Quản trị hệ thống | Toàn hệ thống về tài khoản, vai trò, cấu hình, kiểm toán. Không mặc định thực hiện nghiệp vụ đào tạo/tài chính thay vai trò chuyên môn; thao tác nhạy cảm vẫn ghi nhật ký kiểm toán. |
+| `ACADEMIC_MANAGER` | Quản lý đào tạo / giáo vụ trưởng | Toàn bộ dữ liệu đào tạo của trung tâm (mọi cơ sở) trừ quản trị hệ thống và phê duyệt lương nếu chưa được giao. |
+| `CLASS_COORDINATOR` | Chuyên viên vận hành lớp | Lớp/cơ sở được phân công phụ trách; nếu trung tâm chưa chia cơ sở thì phạm vi là các lớp được gán. |
+| `TEACHER` | Giảng viên | Lớp/buổi học mình là giảng viên chính hoặc được phân công dạy (kể cả dạy thay trong thời gian hiệu lực). |
+| `TA` | Trợ giảng | Lớp/buổi học mình được gán hỗ trợ, trong thời gian hiệu lực phân công. Đã chốt (ADR-0011): điểm danh thay giáo viên, chấm bài, xem điểm trong lớp phụ trách; quyền còn lại đã chốt ADR-0012. |
+| `EXAMINER` | Giám khảo | Đồ án/bài chấm được hội đồng phân công cho mình, trong kỳ chấm còn hiệu lực. |
+| `STUDENT` | Học viên | Dữ liệu của chính mình và nội dung lớp/khóa mình đang ghi danh. |
+| `PARENT` | Phụ huynh | Dữ liệu của học viên đã liên kết xác thực với mình; chỉ đọc trừ khi ghi rõ. |
+
+Một tài khoản có thể mang nhiều vai trò; quyền hiệu lực là hợp của các vai trò nhưng **phạm vi dữ liệu tính riêng theo từng vai trò**, không cộng dồn phạm vi chéo (ví dụ vừa là giảng viên vừa là phụ huynh thì xem điểm con mình theo phạm vi phụ huynh, xem lớp dạy theo phạm vi giảng viên). Thu hồi vai trò/phân công phải có hiệu lực ngay với yêu cầu tiếp theo, không chờ token hết hạn đối với thao tác nhạy cảm (mục 5).
+
+## 2. Ký hiệu và phạm vi dữ liệu
+
+| Ký hiệu | Nghĩa |
+| --- | --- |
+| ● | Được phép trong phạm vi ghi ở cột "Phạm vi dữ liệu". |
+| ◐ | Được phép có điều kiện bổ sung ghi ở cột phạm vi/ghi chú (trạng thái, thời gian, phê duyệt, chỉ đọc một phần trường). |
+| — | Không được phép. |
+| ●\* / ◐\* | **Đề xuất cho TA, cần chủ dự án duyệt** trước khi cấp. Ô TA không dấu `*` là quyền đã chốt theo ADR-0011. |
+
+Mọi phạm vi dưới đây nằm trong một trung tâm (`center_id`, ADR-0011): không vai trò nào truy cập dữ liệu trung tâm khác trừ quản trị toàn hệ thống khi thương mại hoá. Mã phạm vi dùng trong cột cuối: **ALL** = toàn trung tâm; **CAMPUS** = cơ sở được phân công; **CLASS** = lớp phụ trách/được gán; **SESSION** = buổi học được phân công; **OWN** = dữ liệu của chính mình; **CHILD** = học viên đã liên kết với phụ huynh; **ASSIGNED** = đối tượng được phân công chấm/xử lý; **PUBLIC** = công khai không cần đăng nhập. Phạm vi luôn kiểm tra ở backend theo từng bản ghi, không chỉ ẩn nút ở giao diện.
+
+Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã đăng nhập nhưng vai trò không có quyền với chức năng → 403 `PERMISSION_DENIED`; bản ghi tồn tại nhưng ngoài phạm vi dữ liệu → 404 với mã `*_NOT_FOUND` tương ứng để không lộ sự tồn tại của dữ liệu người khác. Chi tiết ở [api-error-codes.md](../03-backend-data/api-error-codes.md).
+
+## 3. Ma trận quyền
+
+### 3.1 Tài khoản, vai trò và hệ thống
+
+| Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `auth:login`, `auth:refresh`, `auth:logout` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN; phiên/thiết bị của chính mình |
+| `profile:read`, `profile:update` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN; không tự sửa vai trò/trạng thái/mã học viên |
+| `profile:change-password` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN; yêu cầu mật khẩu hiện tại hoặc mã xác thực |
+| `users:read` | ● | ◐ | ◐ | — | — | — | — | — | ALL với SUPER_ADMIN; AM/CC chỉ trường cần cho nghiệp vụ trong CAMPUS/CLASS, không xem băm mật khẩu/token |
+| `users:create`, `users:invite` | ● | ◐ | ◐ | — | — | — | — | — | AM/CC chỉ tạo học viên/phụ huynh trong phạm vi được giao, không tạo nhân sự quản trị |
+| `users:bulk-import` | ● | ◐ | ◐ | — | — | — | — | — | Như `users:create`; báo lỗi từng dòng, chống trùng email/SĐT, ghi kiểm toán |
+| `users:update-status` (khóa/mở) | ● | — | — | — | — | — | — | — | ALL; khóa tài khoản thu hồi phiên |
+| `users:reset-password` (admin) | ● | — | — | — | — | — | — | — | ALL; buộc đổi mật khẩu lần đăng nhập sau |
+| `roles:read`, `permissions:read` | ● | ◐ | — | — | — | — | — | — | AM chỉ đọc để phối hợp phân công |
+| `roles:assign`, `permissions:assign` | ● | — | — | — | — | — | — | — | ALL; cấm tự nâng quyền cho chính mình ngoài quy trình phê duyệt, ghi kiểm toán |
+| `parents:link-student` | ● | ● | ◐ | — | — | — | — | — | CC trong CLASS/CAMPUS; liên kết phải có xác thực quan hệ |
+| `website-settings:read` | ● | ● | ● | ● | ●\* | ● | ● | ● | PUBLIC cho phần hiển thị công khai |
+| `website-settings:update` | ● | — | — | — | — | — | — | — | ALL |
+| `audit-logs:read` | ● | ◐ | — | — | — | — | — | — | AM chỉ nhật ký đào tạo thuộc phạm vi, không xem dữ liệu nhạy cảm đã che |
+| `analytics:read` | ● | ● | ◐ | ◐ | — | — | — | — | AM: ALL; CC: CAMPUS/CLASS; TEACHER: lớp mình dạy, không xem tài chính toàn trung tâm |
+
+### 3.2 Môn học, khóa học và nội dung
+
+| Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `subjects:read` | ● | ● | ● | ● | ●\* | ● | ● | ● | Danh mục đang hoạt động; phần công khai theo cấu hình |
+| `subjects:create/update/delete` | ◐ | ● | — | — | — | — | — | — | ALL; xóa là xóa mềm, chặn khi còn khóa học đang dùng |
+| `courses:read` | ● | ● | ● | ● | ●\* | ◐ | ◐ | ◐ | EXAMINER/STUDENT/PARENT: khóa đã xuất bản hoặc khóa của lớp liên quan |
+| `courses:create/update/publish` | ◐ | ● | — | ◐ | — | — | — | — | TEACHER chỉ soạn bản nháp khóa được giao, AM duyệt xuất bản |
+| `lessons:read` | ● | ● | ◐ | ● | ◐\* | — | ◐ | ◐ | CC/TA/STUDENT/PARENT theo lớp/khóa ghi danh và điều kiện mở bài |
+| `lessons:create/update` | ◐ | ● | — | ◐ | — | — | — | — | TEACHER trong khóa được giao |
+| `materials:read/download` | ● | ● | ● | ● | ◐\* | ◐ | ◐ | ◐ | Theo lớp/khóa liên quan; tải qua URL ký hết hạn sau kiểm tra quyền |
+| `materials:upload/update/delete` | ◐ | ● | ◐ | ◐ | ◐\* | — | — | — | CC: học liệu cấp phát; TEACHER/TA\*: tài liệu lớp mình; xóa mềm |
+| `student-materials:deliver` | — | ◐ | ● | — | — | — | — | — | CLASS/CAMPUS; xác nhận bàn giao học liệu/đồng phục |
+
+### 3.3 Lớp, lịch, cơ sở và phòng học
+
+| Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `campuses:read`, `rooms:read` | ● | ● | ● | ● | ●\* | ◐ | ◐ | ◐ | EXAMINER/STUDENT/PARENT: cơ sở/phòng của lớp liên quan |
+| `campuses:create/update/delete` | ● | ◐ | — | — | — | — | — | — | AM đề xuất/sửa thông tin vận hành; xóa mềm do SUPER_ADMIN |
+| `rooms:create/update/delete` | ◐ | ● | ◐ | — | — | — | — | — | CC trong CAMPUS được giao |
+| `classes:read` | ● | ● | ● | ● | ◐\* | ◐ | ◐ | ◐ | CC/TEACHER/TA\*: CLASS; EXAMINER/STUDENT/PARENT: lớp liên quan |
+| `classes:create/update` | ◐ | ● | ◐ | — | — | — | — | — | CC tạo/sửa lớp trong CAMPUS theo phân công, AM duyệt mở lớp |
+| `classes:cancel` | ◐ | ● | — | — | — | — | — | — | ALL; phải xử lý ghi danh/học phí liên quan trước |
+| `sessions:read` | ● | ● | ● | ● | ◐\* | ◐ | ◐ | ◐ | SESSION/CLASS/CHILD tùy vai trò |
+| `sessions:create/update/reschedule` | ◐ | ● | ◐ | ◐ | — | — | — | — | CC trong CLASS; TEACHER đề xuất dời buổi mình dạy, AM/CC duyệt; chặn trùng phòng/giảng viên |
+| `sessions:cancel` | ◐ | ● | ◐ | — | — | — | — | — | CC chỉ hủy buổi trong CLASS kèm lý do và thông báo |
+| `substitute-requests:create` | — | ◐ | ◐ | ● | ◐\* | — | — | — | SESSION của mình; TA\* chỉ đề xuất cho buổi được gán |
+| `substitute-requests:accept/approve` | — | ● | ◐ | ◐ | — | — | — | — | TEACHER nhận ca đủ điều kiện; AM/CC phê duyệt phân công cuối |
+| `makeup-sessions:read` | ● | ● | ● | ● | ◐\* | — | ◐ | ◐ | CLASS/SESSION/OWN/CHILD |
+| `makeup-sessions:create/update/attend` | ◐ | ● | ● | ◐ | ◐\* | — | — | — | TEACHER/TA\* xác nhận buổi bù mình phụ trách |
+
+### 3.4 Ghi danh, chuyển lớp và bảo lưu
+
+| Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `enrollments:read` | ● | ● | ● | ◐ | ◐\* | — | ◐ | ◐ | TEACHER/TA\*: danh sách lớp mình, trường tối thiểu; STUDENT: OWN; PARENT: CHILD |
+| `enrollments:create` | ◐ | ● | ● | — | — | — | ◐ | ◐ | STUDENT tự ghi danh khóa đủ điều kiện; PARENT ghi danh cho CHILD nếu chính sách cho phép |
+| `enrollments:update-status` | ◐ | ● | ◐ | — | — | — | — | — | CC trong CLASS; thôi học/hoàn thành theo quy trình |
+| `transfers:create` (chuyển lớp/bảo lưu) | — | ● | ● | — | — | — | ◐ | ◐ | STUDENT/PARENT gửi yêu cầu cho OWN/CHILD; CC tiếp nhận |
+| `transfers:approve/reject` | ◐ | ● | ◐ | — | — | — | — | — | CC duyệt trong CAMPUS nếu được ủy quyền, còn lại AM duyệt; kiểm tra sĩ số và chênh lệch học phí nguyên tử |
+| `care-logs:read` | ◐ | ● | ● | ◐ | — | — | — | ◐ | TEACHER chỉ phần liên quan lớp mình; PARENT chỉ nội dung được chia sẻ cho CHILD |
+| `care-logs:create/update` | — | ◐ | ● | ◐ | — | — | — | — | CLASS; TEACHER ghi nhận học tập, CC ghi chăm sóc |
+| `pedagogical-notes:read/create` | — | ● | ◐ | ● | ◐\* | — | — | — | CLASS; TA\* đề xuất chỉ ghi chú buổi mình hỗ trợ, không sửa ghi chú của giảng viên |
+| `parent-digests:send` | — | ◐ | ● | ◐ | — | — | — | — | CLASS/SESSION; TEACHER soạn nội dung, CC gửi |
+
+### 3.5 Điểm danh, chấm công và đánh giá buổi học
+
+| Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `attendance:read` | ● | ● | ● | ● | ◐\* | — | ◐ | ◐ | CLASS/SESSION/OWN/CHILD |
+| `attendance:create/update` (học viên) | — | ◐ | ● | ● | ◐ | — | ◐ | — | TEACHER buổi mình dạy; **TA điểm danh thay giáo viên trong lớp phụ trách (đã chốt ADR-0011)**; STUDENT chỉ tự điểm danh QR khi buổi mở; sửa sau khóa sổ cần AM/CC và ghi lý do |
+| `attendance:teacher-checkin` | — | — | ◐ | ● | ◐\* | — | — | — | SESSION của mình; CC ghi nhận hộ kèm lý do khi sự cố |
+| `timesheets:read` | ● | ● | ◐ | ◐ | ◐\* | — | — | — | TEACHER/TA\*: OWN; CC: CLASS/CAMPUS |
+| `session-feedback:create` | — | — | — | — | — | — | ● | — | OWN; một lần mỗi buổi đã tham dự, ẩn danh với giảng viên |
+| `session-feedback:read` | ◐ | ● | ● | ◐ | ◐\* | — | ◐ | — | TEACHER/TA\* chỉ thống kê ẩn danh lớp/buổi mình; STUDENT xem bài của mình |
+| `teacher-evaluations:create` | — | ● | — | — | — | — | ◐ | — | AM đánh giá định kỳ; STUDENT khảo sát ẩn danh theo đợt |
+| `teacher-evaluations:read` | ● | ● | ◐ | ◐ | — | — | — | — | TEACHER xem kết quả của mình; CC xem phần vận hành lớp phụ trách |
+| `incidents:create/read` | ◐ | ● | ● | ● | ◐\* | — | — | — | SESSION/CLASS; TA\* báo cáo sự cố buổi mình hỗ trợ |
+| `broadcasts:send` | — | ◐ | ● | ◐ | — | — | — | — | CLASS/SESSION; thông báo khẩn ghi kiểm toán |
+
+### 3.6 Bài tập, điểm, khảo thí và chứng chỉ
+
+| Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `assignments:read` | ● | ● | ◐ | ● | ◐\* | — | ● | ◐ | CLASS/OWN/CHILD |
+| `assignments:create/update/delete` | ◐ | ● | — | ● | ◐\* | — | — | — | TEACHER lớp mình; TA\* đề xuất soạn nháp, giảng viên duyệt giao |
+| `submissions:create/update` | — | — | — | — | — | — | ● | — | OWN; trước hạn hoặc theo chính sách nộp muộn/nộp lại |
+| `submissions:read` | ◐ | ● | ◐ | ● | ◐\* | ◐ | ◐ | ◐ | CLASS/ASSIGNED/OWN/CHILD; CC chỉ trạng thái nộp, không xem nội dung bài trừ khi cần hỗ trợ được ghi nhận |
+| `grades:create/update` (chấm bài) | — | ◐ | — | ● | ◐ | ◐ | — | — | TEACHER lớp mình; **TA chấm bài trong lớp phụ trách (đã chốt ADR-0011)**; công bố điểm vẫn theo `grades:publish`; EXAMINER theo ASSIGNED |
+| `grades:publish` | — | ● | — | ● | — | ◐ | — | — | Công bố điểm cho học viên/phụ huynh; sửa sau công bố ghi kiểm toán |
+| `gradebook:read` | ● | ● | ◐ | ● | ◐ | — | ◐ | ◐ | **TA xem điểm lớp phụ trách (đã chốt ADR-0011)**; CLASS/OWN/CHILD; điểm chưa công bố không hiện với STUDENT/PARENT |
+| `gradebook:configure` | ◐ | ● | — | ◐ | — | — | — | — | TEACHER đề xuất trọng số khóa mình dạy, AM duyệt; tổng 100% |
+| `questions:read/create/update` | ◐ | ● | — | ◐ | — | ◐ | — | — | TEACHER/EXAMINER theo môn được giao; đáp án không lộ cho STUDENT |
+| `quizzes:create/generate` | ◐ | ● | — | ● | — | ◐ | — | — | CLASS/môn được giao |
+| `quiz-attempts:create/submit` | — | — | — | — | — | — | ● | — | OWN; trong thời gian mở bài, một lượt theo cấu hình |
+| `quiz-attempts:read` | ◐ | ● | ◐ | ● | — | ◐ | ◐ | ◐ | CLASS/ASSIGNED/OWN/CHILD sau khi công bố kết quả |
+| `capstone:read` | ● | ● | ◐ | ● | — | ● | ◐ | ◐ | ASSIGNED/CLASS/OWN/CHILD |
+| `capstone:evaluate` | — | ◐ | — | ◐ | — | ● | — | — | EXAMINER được phân công; TEACHER hướng dẫn nhận xét riêng, không thay phiếu giám khảo |
+| `certificates:issue/revoke` | ◐ | ● | — | — | — | — | — | — | ALL; thu hồi ghi lý do và kiểm toán |
+| `certificates:read/verify` | ● | ● | ● | ◐ | — | ◐ | ◐ | ◐ | Verify PUBLIC theo mã chứng chỉ, chỉ trường xác thực tối thiểu |
+
+### 3.7 Học phí, khuyến mãi, lương và hợp đồng
+
+| Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `invoices:read` | ● | ◐ | ◐ | — | — | — | ◐ | ◐ | AM/CC chỉ trạng thái/công nợ cần vận hành trong phạm vi; STUDENT OWN, PARENT CHILD |
+| `invoices:create/update/cancel` | ◐ | ◐ | ◐ | — | — | — | — | — | Theo ủy quyền tài chính; hủy hóa đơn đã có giao dịch phải qua hoàn tiền/điều chỉnh |
+| `payments:create` (ghi nhận thu) | ◐ | — | ◐ | — | — | — | ◐ | ◐ | CC ghi thu tại cơ sở nếu được ủy quyền; STUDENT/PARENT chỉ khởi tạo thanh toán cho OWN/CHILD |
+| `payments:read` | ● | ◐ | ◐ | — | — | — | ◐ | ◐ | Như `invoices:read`; không lộ thông tin ngân hàng đầy đủ |
+| `refunds:create/approve` | ◐ | ◐ | — | — | — | — | — | — | Cần chính sách hoàn tiền và người phê duyệt tài chính được chủ dự án chốt; chưa chốt thì không mở |
+| `discounts:read/validate` | ● | ● | ● | ◐ | — | — | ◐ | ◐ | Validate không lộ giới hạn nội bộ/lượt còn lại chi tiết |
+| `discounts:create/update/delete` | ◐ | ● | — | — | — | — | — | — | ALL; xóa mềm, mã đã dùng không sửa giá trị hồi tố |
+| `salary-grades:read` | ● | ● | — | ◐ | ◐\* | — | — | — | TEACHER/TA\* chỉ bậc của mình |
+| `salary-grades:create/update` | ● | ◐ | — | — | — | — | — | — | AM đề xuất, SUPER_ADMIN hoặc người được ủy quyền tài chính duyệt |
+| `payrolls:generate/read` | ● | ◐ | — | ◐ | ◐\* | — | — | — | TEACHER/TA\* chỉ phiếu lương của mình sau khi công bố |
+| `payrolls:approve/pay` | ◐ | ◐ | — | — | — | — | — | — | Người phê duyệt/chi trả lương cần chủ dự án chốt tách nhiệm vụ; người tạo bảng lương không tự duyệt |
+| `contracts:read` | ● | ● | ◐ | — | — | — | ◐ | ◐ | CLASS/OWN/CHILD; tải PDF qua URL ký |
+| `contracts:create/sign` | ◐ | ● | ◐ | — | — | — | ◐ | ◐ | Ký theo đúng bên ký kết; không ký thay khi chưa có ủy quyền hợp lệ |
+
+### 3.8 Thông báo, hỏi đáp và tiến độ học
+
+| Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `notifications:read` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN; đánh dấu đã đọc của chính mình |
+| `notifications:send` | ◐ | ● | ● | ◐ | — | — | — | — | Theo CLASS/CAMPUS/ALL tùy vai trò; mẫu tin quản lý tập trung |
+| `notification-templates:manage` | ● | ◐ | — | — | — | — | — | — | AM sửa nội dung đào tạo, SUPER_ADMIN quản trị kênh/cấu hình |
+| `discussions:read/create` | ◐ | ● | ◐ | ● | ◐\* | — | ● | — | Theo bài học/lớp ghi danh; kiểm duyệt bởi AM/TEACHER lớp |
+| `discussions:verify-answer/moderate` | ◐ | ● | ◐ | ● | ◐\* | — | — | — | CLASS; TA\* đề xuất xác thực câu trả lời trong lớp mình hỗ trợ |
+| `inbox:read/delegate` | — | ◐ | ◐ | ● | ◐\* | — | — | — | TEACHER ủy quyền câu hỏi cho TA\* trong lớp mình; TA\* chỉ câu được giao |
+| `lesson-progress:read` | ◐ | ● | ◐ | ● | ◐\* | — | ◐ | ◐ | CLASS/OWN/CHILD |
+| `lesson-progress:update` (heartbeat) | — | — | — | — | — | — | ● | — | OWN; máy chủ tự tính hoàn thành, client không tự khai đã hoàn thành |
+| `files:upload` | ● | ● | ● | ● | ◐\* | ◐ | ◐ | ◐ | Theo resource đích; kiểm tra loại/dung lượng và quyền trên đối tượng đích |
+| `files:download` | ● | ● | ● | ● | ◐\* | ◐ | ◐ | ◐ | Kiểm tra quyền đối tượng gốc trước khi cấp URL ký ngắn hạn |
+| `exports:create/download` | ◐ | ● | ◐ | ◐ | — | — | ◐ | ◐ | Xuất dữ liệu áp dụng đúng phạm vi như xem danh sách; ghi kiểm toán, file hết hạn |
+
+## 4. Quy tắc chống truy cập chéo phạm vi (IDOR) và leo thang quyền
+
+1. **Kiểm tra ở từng đối tượng, từng thao tác.** Có quyền `resource:action` chưa đủ; service phải kiểm tra bản ghi đích thuộc phạm vi của người gọi trong cùng truy vấn/transaction. Áp dụng cho mọi phương thức (đọc, tạo, sửa, xóa mềm, phê duyệt, tải file, xuất dữ liệu, thao tác hàng loạt) và mọi đường vào (web, desktop, mobile, job nền, webhook nội bộ). Endpoint "anh em" (export/download/bulk/reset) không được lỏng hơn endpoint chính.
+2. **Không tin định danh do client gửi.** `studentId`, `classId`, `campusId`, `parentId`, vai trò, giá tiền, trạng thái thanh toán, điểm và cờ hoàn thành trong body/query chỉ là dữ liệu đề xuất; máy chủ suy ra chủ thể từ token đã xác thực và kiểm tra quan hệ trong CSDL. Trường nhạy cảm ngoài danh sách cho phép (allowlist) của DTO bị bỏ qua hoặc từ chối, không gán hàng loạt (mass assignment) vào entity.
+3. **Danh sách cũng phải lọc theo phạm vi.** Bộ lọc/tìm kiếm/sắp xếp do client gửi chỉ thu hẹp thêm trong phạm vi đã cấp, không mở rộng phạm vi. Tổng số bản ghi phân trang tính sau khi lọc phạm vi để không lộ số lượng dữ liệu ngoài phạm vi.
+4. **Liên kết gián tiếp không tạo quyền.** Thấy id của đối tượng liên quan (hóa đơn trong hồ sơ, bài nộp trong lớp, file trong thông báo) không đồng nghĩa được truy cập đối tượng đó; mỗi lần truy cập kiểm tra lại quan hệ hiện tại. Liên kết phụ huynh–học viên, phân công lớp, phân công chấm bị thu hồi thì quyền mất ngay.
+5. **UUID không thay thế phân quyền.** Khóa chính khó đoán chỉ giảm dò quét; vẫn phải kiểm tra phạm vi. Mã nghiệp vụ tuần tự (mã học viên, mã hóa đơn, mã chứng chỉ) không dùng làm bằng chứng quyền truy cập, trừ trang xác thực chứng chỉ công khai chỉ trả trường tối thiểu.
+6. **Tách nhiệm vụ tài chính và quản trị.** Người tạo không tự phê duyệt bảng lương/hoàn tiền của chính mình; gán vai trò, khóa tài khoản, đặt lại mật khẩu, cấp/thu hồi chứng chỉ, sửa điểm sau công bố đều ghi nhật ký kiểm toán với người thực hiện, đối tượng, giá trị trước/sau đã che dữ liệu nhạy cảm.
+7. **Hành động hàng loạt kiểm tra từng dòng.** Tạo học viên hàng loạt, điểm danh hàng loạt, xuất danh sách: dòng ngoài phạm vi bị loại/báo lỗi riêng, không vì một dòng hợp lệ mà ghi cả lô ngoài phạm vi. Kết quả trả về không lộ dữ liệu của dòng bị từ chối ngoài mã lỗi chung.
+
+## 5. Xác thực và vòng đời token phục vụ phân quyền
+
+- Access token JWT ngắn hạn + refresh token rotation thu hồi được theo thiết bị; mật khẩu băm Argon2id; 2FA bắt buộc cho `SUPER_ADMIN` và giáo vụ theo [backend-rules.md](../03-backend-data/backend-rules.md). Token desktop/mobile lưu kho bảo mật hệ điều hành.
+- Máy chủ **ghim thuật toán ký** được phép, từ chối token không chữ ký hoặc thuật toán khác cấu hình; kiểm tra chữ ký bằng khóa máy chủ quản lý, không tin khóa/đường dẫn khóa do token tự khai. Kiểm tra `iss`, `aud`, `exp`, `nbf`, `sub` và loại token: access token không dùng thay refresh token, token đặt lại mật khẩu/kích hoạt/OTP chỉ dùng đúng mục đích, đúng tài khoản, một lần và hết hạn ngắn.
+- Claim vai trò trong token chỉ là ảnh chụp tại thời điểm cấp. Thao tác nhạy cảm (quản trị, tài chính, điểm, xuất dữ liệu) kiểm tra trạng thái tài khoản/vai trò/phân công hiện tại trong CSDL; khóa tài khoản, thu hồi vai trò/phiên phải chặn yêu cầu tiếp theo.
+- Đăng nhập, OTP, quên/đặt lại mật khẩu, kích hoạt có giới hạn tần suất và khóa tạm thời đếm nguyên tử ở máy chủ; thông điệp lỗi không phân biệt tài khoản có tồn tại hay không (xem [api-error-codes.md](../03-backend-data/api-error-codes.md)). Đổi email/SĐT/mật khẩu yêu cầu xác thực lại và thông báo cho kênh liên hệ cũ khi phù hợp.
+- Mọi bề mặt dùng cùng API và cùng kiểm tra quyền; không tạo endpoint cũ/phụ cho desktop/mobile với kiểm tra lỏng hơn. Khi thêm version API mới, ma trận này áp dụng cho cả version cũ còn hỗ trợ.
+
+## 6. Điều kiện nghiệp vụ đi kèm quyền
+
+Có quyền vẫn phải thỏa điều kiện trạng thái và tính nguyên tử; vi phạm trả mã lỗi nghiệp vụ/xung đột, không ghi một phần:
+
+| Thao tác | Điều kiện bắt buộc kiểm tra nguyên tử |
+| --- | --- |
+| Ghi danh/chuyển lớp | Lớp còn chỗ, học viên chưa ghi danh trùng, không trùng lịch học viên, học phí/chênh lệch xử lý cùng transaction; hai yêu cầu tranh ghế cuối chỉ một thành công. |
+| Xếp/dời buổi học, học bù | Không trùng phòng, giảng viên/trợ giảng và học viên liên quan; kiểm tra và ghi trong cùng transaction có khóa/ràng buộc CSDL, không kiểm tra rồi ghi tách rời. |
+| Áp mã giảm giá/thanh toán | Máy chủ tự tính tiền từ giá niêm yết và điều kiện mã; lượt dùng mã trừ nguyên tử; webhook xác thực chữ ký, chống phát lại và idempotent theo mã giao dịch. |
+| Điểm danh/nộp bài/làm bài thi | Đúng cửa sổ thời gian, đúng buổi/bài, chống nộp trùng bằng ràng buộc duy nhất; sửa sau khóa sổ cần quyền cao hơn và lý do. |
+| Phê duyệt chuyển lớp/bảo lưu/lương/hoàn tiền | Đối tượng còn ở trạng thái chờ duyệt, người duyệt khác người tạo khi yêu cầu tách nhiệm vụ; phê duyệt hai lần không nhân đôi tác dụng. |
+| Cấp chứng chỉ | Đủ điều kiện hoàn thành tại thời điểm cấp; cấp lại/thu hồi có lịch sử, không tạo hai chứng chỉ hiệu lực trùng điều kiện. |
+
+## 7. Câu hỏi mở cần chủ dự án chốt
+
+- Quyền TA ngoài ba quyền đã chốt ở ADR-0011 (điểm danh thay, chấm bài, xem điểm) — duyệt, sửa hay bỏ từng nhóm còn lại: soạn bài tập nháp, ghi chú sư phạm, xác thực hỏi đáp, xem lương của mình, thông tin liên hệ, gửi thông báo.
+- Ai phê duyệt lương, hoàn tiền, hủy hóa đơn và sửa học phí: cần vai trò kế toán riêng hay ủy quyền cho vai trò hiện có với tách nhiệm vụ.
+- Phạm vi của `CLASS_COORDINATOR` theo cơ sở hay theo lớp được gán; `ACADEMIC_MANAGER` có xem chi tiết tài chính đến mức nào.
+- Phụ huynh có được ghi danh/đóng học phí/gửi yêu cầu chuyển lớp thay con trong mọi độ tuổi hay chỉ học viên chưa đủ tuổi.
+- Giảng viên có được xem thông tin liên hệ phụ huynh/học viên ngoài lớp mình dạy không; trường nào được che.
+- Thời gian khóa sổ điểm danh/điểm và cấp quyền sửa sau khóa sổ.
+
+## Checklist triển khai và kiểm thử phân quyền
+
+- [ ] Seed vai trò/quyền khớp ma trận đã duyệt; ba quyền TA đã chốt (ADR-0011) được seed, quyền TA còn lại chỉ seed sau phê duyệt của chủ dự án.
+- [ ] Mỗi endpoint khai báo `resource:action` trong OpenAPI và kiểm tra phạm vi ở service; không endpoint nào chỉ kiểm tra đăng nhập.
+- [ ] Kiểm thử hai tài khoản cùng vai trò khác phạm vi cho từng resource: đọc/sửa/xóa/tải file/xuất dữ liệu của nhau đều bị chặn đúng 403/404.
+- [ ] Kiểm thử leo thang: sửa body thêm vai trò/giá/trạng thái, đổi id trong path/body/query, dùng token hết hạn/thu hồi/sai mục đích đều bị chặn.
+- [ ] Kiểm thử đồng thời: tranh ghế ghi danh, trùng phòng, dùng mã giảm giá lượt cuối, webhook gửi lại, phê duyệt hai lần.
+- [ ] Nhật ký kiểm toán có đủ cho quản trị, tài chính, điểm và xuất dữ liệu; log không chứa mật khẩu/token/dữ liệu nhạy cảm đầy đủ.
+- [ ] Giao diện ẩn/hiện theo quyền chỉ là trải nghiệm; tắt giao diện và gọi API trực tiếp vẫn bị backend chặn.
+
+
+## Đề xuất quyền TA còn lại (đã chốt ADR-0012, 16/12/2026)
+
+Ngoài ba quyền đã chốt ở ADR-0011 (điểm danh thay, chấm bài, xem điểm trong
+lớp phụ trách), đề xuất TA được: xem lịch/lớp được gán, tải tài liệu lớp,
+trả lời Q&A lớp phụ trách, tạo nháp nhận xét học viên (giáo viên duyệt mới
+gửi), xem danh sách học viên lớp phụ trách ở mức tối thiểu. TA không được:
+công bố điểm, sửa học phí/công nợ, xuất dữ liệu hàng loạt, xem dữ liệu lớp
+khác, quản trị người dùng.

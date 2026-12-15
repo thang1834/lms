@@ -2,8 +2,8 @@
 
 - **Trạng thái:** Accepted
 - **Ngày quyết định:** 2026-12-16
-- **Liên quan:** ADR-0008 (Backend Rust), `docs/backend-rules.md`,
-  `docs/architecture.md`
+- **Liên quan:** ADR-0008 (Backend Rust), `docs/03-backend-data/backend-rules.md`,
+  `docs/03-backend-data/architecture.md`
 
 ## Bối cảnh
 
@@ -18,7 +18,7 @@ khó thay dịch vụ ngoài (thanh toán, Zalo, AI, lưu trữ file).
 ## Quyết định
 
 Áp dụng **Clean Architecture thực dụng** trong modular monolith theo domain
-(vertical slice), chi tiết tại `docs/backend-rules.md` mục 2–3:
+(vertical slice), chi tiết tại `docs/03-backend-data/backend-rules.md` mục 2–3:
 
 1. Mỗi domain gồm `routes`, `handlers`, `service`, `repository`, `models`,
    `errors`; phụ thuộc hướng vào trong: handler → service → repository.

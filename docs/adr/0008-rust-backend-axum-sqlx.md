@@ -14,7 +14,7 @@ Backend được xây dựng bằng **Rust** với ngăn xếp sau:
 1. **Framework HTTP:** Axum trên Tokio, tổ chức modular monolith theo domain nghiệp vụ trong một workspace tại `backend/`. Mỗi domain phân tầng handler (HTTP, validate DTO, đóng gói response envelope) → service/use-case (nghiệp vụ, transaction) → repository (truy vấn dữ liệu). Chưa tách microservice.
 2. **Cơ sở dữ liệu:** PostgreSQL, truy cập bằng **sqlx** với kiểm tra truy vấn lúc biên dịch; migration bằng sqlx migrate (tập tin SQL thuần, có rollback). Quy chuẩn 6 audit fields và soft delete theo ADR-0005 giữ nguyên.
 3. **API:** REST version hoá `/api/v1`, phục vụ đồng thời web, desktop và mobile (ADR-0009); OpenAPI sinh từ code bằng `utoipa`, client TypeScript cho frontend sinh tự động từ OpenAPI. Mẫu DTO/chú thích Swagger kiểu Go trong tài liệu cũ chỉ còn giá trị tham chiếu nghiệp vụ.
-4. **Quy ước mã nguồn:** mọi định danh và comment viết tiếng Anh chuyên nghiệp theo [docs/conventions.md](../conventions.md); `rustfmt` và `clippy` chạy trong CI.
+4. **Quy ước mã nguồn:** mọi định danh và comment viết tiếng Anh chuyên nghiệp theo [docs/conventions.md](../05-quality-process/conventions.md); `rustfmt` và `clippy` chạy trong CI.
 5. **Triển khai:** một binary tĩnh duy nhất, cấu hình qua biến môi trường, structured logging kèm `trace_id`, OpenTelemetry theo ADR-0004 triển khai theo giai đoạn.
 
 ## Consequences

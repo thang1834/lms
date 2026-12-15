@@ -71,7 +71,7 @@ tokens:
 
 > **Nguồn chân lý duy nhất (Single Source of Truth) cho thiết kế giao diện hệ thống LMS Trung tâm Đào tạo.**  
 > Tuân thủ định dạng Design Tokens chuẩn (`tokens.json` & Tailwind CSS v4) và các quy chuẩn UI/UX giáo dục hiện đại.  
-> **Cập nhật 16/12/2026:** Áp dụng chung cho web Nuxt 4, desktop Tauri 2 và mobile Tauri 2 iOS/Android (cùng design tokens, cùng codebase Vue). Quy tắc áp dụng component ở [`docs/ui-design-rules.md`](docs/ui-design-rules.md), requirement chi tiết từng component ở [`docs/frontend-requirements.md`](docs/frontend-requirements.md).
+> **Cập nhật 16/12/2026:** Áp dụng chung cho web Nuxt 4, desktop Tauri 2 và mobile Tauri 2 iOS/Android (cùng design tokens, cùng codebase Vue). Quy tắc áp dụng component ở [`docs/02-design-frontend/ui-design-rules.md`](docs/02-design-frontend/ui-design-rules.md), requirement chi tiết từng component ở [`docs/02-design-frontend/frontend-requirements.md`](docs/02-design-frontend/frontend-requirements.md).
 
 ---
 
@@ -277,7 +277,7 @@ Hệ thống sử dụng bố cục chuẩn **App Shell**:
      - Nút `[ >> ]`: Nhảy tới trang cuối cùng (`page = totalPages`), bị disable khi đang ở trang cuối cùng.
   3. **Cụm Bên Phải - Chọn số lượng bản ghi mỗi trang (Rows Per Page Dropdown):**
      - Dòng chữ cố định: `Rows per page`
-     - Menu thả xuống (Select Box): `[ 20 ⌄ ]` (Mặc định **20 dòng/trang**, các tùy chọn: `20`, `50`, `100` dòng/trang — khớp [`docs/ui-design-rules.md`](docs/ui-design-rules.md) mục 3).
+     - Menu thả xuống (Select Box): `[ 20 ⌄ ]` (Mặc định **20 dòng/trang**, các tùy chọn: `20`, `50`, `100` dòng/trang — khớp [`docs/02-design-frontend/ui-design-rules.md`](docs/02-design-frontend/ui-design-rules.md) mục 3).
      - Khi người dùng thay đổi số dòng hiển thị, hệ thống tự động thiết lập lại `page = 1` và gọi API tải lại dữ liệu với `perPage` mới.
 - **Tương thích DTO Metadata Backend (Rust Axum):**
   - Thành phần nhận props phản ánh 100% cấu trúc `Envelope` phân trang từ Rust API:

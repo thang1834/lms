@@ -4,15 +4,15 @@
 - **Ngày quyết định:** 2026-12-16
 - **Liên quan:** ADR-0002 (Dynamic RBAC), ADR-0008 (Backend Rust),
   ADR-0010 (Clean Architecture thực dụng),
-  [`../external-integrations.md`](../external-integrations.md),
-  [`../rbac-permission-matrix.md`](../rbac-permission-matrix.md),
-  [`../architecture.md`](../architecture.md)
+  [`../external-integrations.md`](../03-backend-data/external-integrations.md),
+  [`../rbac-permission-matrix.md`](../04-security-privacy/rbac-permission-matrix.md),
+  [`../architecture.md`](../03-backend-data/architecture.md)
 
 ## Bối cảnh
 
 Trước khi bắt đầu code, sáu câu hỏi sản phẩm/tích hợp còn mở trong
-[`../coding-readiness-checklist.md`](../coding-readiness-checklist.md) mục 2
-và [`../risk-register.md`](../risk-register.md) mục 4: mô hình đa trung tâm,
+[`../coding-readiness-checklist.md`](../05-quality-process/coding-readiness-checklist.md) mục 2
+và [`../risk-register.md`](../06-operations-customers/risk-register.md) mục 4: mô hình đa trung tâm,
 kênh thông báo đầu tiên, nhà cung cấp webhook thanh toán, nơi lưu video bài
 học, nhà cung cấp AI chấm code và quyền chi tiết của trợ giảng (TA). Các
 quyết định này ảnh hưởng schema dữ liệu, phân quyền và hợp đồng tích hợp ngay
@@ -48,12 +48,12 @@ Hệ quả:
 
 - Lớp adapter theo kênh giữ nguyên; thứ tự ưu tiên/dự phòng giữa email và
   Zalo cấu hình theo loại tin (khẩn, giao dịch, nhắc việc) trong
-  [`../external-integrations.md`](../external-integrations.md) mục 3.
+  [`../external-integrations.md`](../03-backend-data/external-integrations.md) mục 3.
 - OTP/kích hoạt/đặt lại mật khẩu phải dùng được qua email; tin vận hành
   (đổi lịch, báo vắng) ưu tiên Zalo OA khi người nhận đã liên kết, email là
   dự phòng.
 - Chi phí, mẫu tin Zalo và tên miền gửi email được theo dõi trong
-  [`../observability-and-slo.md`](../observability-and-slo.md).
+  [`../observability-and-slo.md`](../06-operations-customers/observability-and-slo.md).
 
 ### 3. Webhook thanh toán: Casso
 
@@ -64,7 +64,7 @@ Hệ quả:
 
 - Adapter thanh toán triển khai hợp đồng webhook của Casso (xác thực chữ
   ký/bí mật, chống phát lại, idempotent theo mã giao dịch, đối soát đơn
-  treo) theo [`../external-integrations.md`](../external-integrations.md)
+  treo) theo [`../external-integrations.md`](../03-backend-data/external-integrations.md)
   mục 2; nghiệp vụ ghi nhận học phí không phụ thuộc trực tiếp định dạng
   payload của Casso để còn đổi nhà cung cấp sau này bằng ADR mới.
 - Bí mật webhook và khóa API Casso nằm trong kho bí mật từng môi trường,
@@ -100,7 +100,7 @@ Hệ quả:
   thống/kho bí mật, đổi provider không sửa logic nghiệp vụ.
 - Giới hạn chi phí theo tháng/tính năng, timeout, tối thiểu hoá dữ liệu gửi
   ra ngoài (không gửi dữ liệu cá nhân thừa), ghi nhật ký sử dụng và chi phí
-  theo [`../external-integrations.md`](../external-integrations.md) mục 6.
+  theo [`../external-integrations.md`](../03-backend-data/external-integrations.md) mục 6.
 - Kết quả AI là gợi ý; giảng viên/TA duyệt trước khi điểm chính thức được
   công bố. Custom provider phải qua cùng kiểm tra bảo mật, giới hạn tần
   suất và nhật ký như nhà cung cấp thương mại.
@@ -116,7 +116,7 @@ TA được phép, **trong phạm vi lớp được phân công phụ trách**:
 Hệ quả:
 
 - Ba quyền trên chuyển từ đề xuất thành **đã chốt** trong
-  [`../rbac-permission-matrix.md`](../rbac-permission-matrix.md) và được
+  [`../rbac-permission-matrix.md`](../04-security-privacy/rbac-permission-matrix.md) và được
   seed khi triển khai RBAC; mọi thao tác ghi nhật ký kiểm toán, sửa điểm
   danh/điểm sau khóa sổ vẫn theo quy tắc khóa sổ chung.
 - Các quyền TA khác chưa nêu trong quyết định này (soạn bài tập, ghi chú sư

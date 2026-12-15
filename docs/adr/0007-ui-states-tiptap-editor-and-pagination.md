@@ -7,12 +7,12 @@
 
 
 ## Context
-Khi phát triển hệ thống LMS với 87 endpoint trong danh mục hiện tại (xem `docs/api-specification.md`) và 4 cổng Portal (`/admin`, `/teacher`, `/student`, `/parent`), trải nghiệm người dùng đối mặt với các thách thức lớn nếu thiếu các quy chuẩn giao diện thống nhất:
+Khi phát triển hệ thống LMS với 87 endpoint trong danh mục hiện tại (xem `docs/03-backend-data/api-specification.md`) và 4 cổng Portal (`/admin`, `/teacher`, `/student`, `/parent`), trải nghiệm người dùng đối mặt với các thách thức lớn nếu thiếu các quy chuẩn giao diện thống nhất:
 1. **Trạng thái tải & Rỗng (Loading & Empty States):** Nếu chỉ dùng icon quay vòng (full-page spinner) hoặc để màn hình trắng, người dùng sẽ cảm giác ứng dụng chậm chạp và giật lag. Khi bảng dữ liệu rỗng (không có học viên, không có ca học), nếu không có hướng dẫn hành động tiếp theo, người dùng sẽ hoang mang.
 2. **Xử lý lỗi (Error Handling):** Lỗi API 4xx/5xx cần được bóc tách và phân loại rõ ràng (lỗi toàn trang, lỗi khối component hay lỗi form) thay vì alert popup khó chịu.
 3. **Thông báo khẩn cấp (Emergency Broadcast):** Các sự cố đổi phòng học, giảng viên muộn, mất điện cần một dải chữ chạy thông báo mượt mà (Marquee) trên đầu trang không gây cản trở thao tác.
 4. **Soạn thảo nội dung phong phú (Rich Text Editing):** Giáo viên và quản nhiệm cần soạn giáo án, đề bài tập, ghi chú sư phạm có bảng biểu, code block và hình ảnh. Trình soạn thảo văn bản thuần textarea không đáp ứng được, còn nhúng các trình soạn thảo cũ (như TinyMCE/CKEditor) làm tăng gánh nặng bundle và khó tương thích với Nuxt 4 / Vue 3.
-5. **Điều hướng phân trang dữ liệu lớn (Pagination Bar):** Bảng danh sách hàng nghìn học viên, lớp học cần một thanh phân trang chuyên nghiệp cho phép: xem số trang hiện tại, nhập số trang nhảy cóc trực tiếp, bộ nút tới/lui/đầu/cuối và dropdown chọn số lượng dòng mỗi trang (mặc định 20, chọn `20/50/100` — đồng bộ 16/12/2026 với `docs/ui-design-rules.md` mục 3).
+5. **Điều hướng phân trang dữ liệu lớn (Pagination Bar):** Bảng danh sách hàng nghìn học viên, lớp học cần một thanh phân trang chuyên nghiệp cho phép: xem số trang hiện tại, nhập số trang nhảy cóc trực tiếp, bộ nút tới/lui/đầu/cuối và dropdown chọn số lượng dòng mỗi trang (mặc định 20, chọn `20/50/100` — đồng bộ 16/12/2026 với `docs/02-design-frontend/ui-design-rules.md` mục 3).
 
 ## Decision
 Chúng tôi quyết định chuẩn hóa toàn bộ các quy chuẩn trạng thái giao diện và các linh kiện cốt lõi trên nền tảng **Nuxt 4 + Nuxt UI v4**:

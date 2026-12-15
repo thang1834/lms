@@ -1,0 +1,236 @@
+# Danh Mục Mã Lỗi API (API Error Codes)
+
+> **Dự án:** LMS Center Platform. **Ngày tài liệu:** 16/12/2026.
+> **Trạng thái:** repo chỉ có tài liệu, chưa có code; kế hoạch ở GitHub Project #12/issues. Hệ thống đích: 90 tính năng, 87 endpoint trong danh mục hiện tại, MVP GĐ0–GĐ3 + thông báo tối thiểu, backend Rust Axum/sqlx/PostgreSQL, web Nuxt 4 và desktop/mobile Tauri 2 dùng chung API `/api/v1`.
+
+## Mục đích và phạm vi
+
+Tài liệu này chốt danh mục mã lỗi tiếng Anh ổn định cho toàn bộ API: mã lỗi, HTTP status, thông điệp tiếng Việt hiển thị cho người dùng và hướng xử lý phía client (web/desktop/mobile). Backend trả mã lỗi + mô tả kỹ thuật ngắn tiếng Anh cho log/debug; **client ánh xạ mã lỗi sang thông điệp tiếng Việt qua i18n**, không hiển thị nguyên văn mô tả kỹ thuật và không suy luận nghiệp vụ từ câu chữ. Mã lỗi đã phát hành không đổi nghĩa; muốn đổi nghĩa phải tạo mã mới và giữ mã cũ trong thời gian tương thích app cũ.
+
+Tài liệu liên quan: [đặc tả API](../03-backend-data/api-specification.md) (envelope, phân trang mặc định 20 dòng/trang), [từ điển thuật ngữ](../01-product/glossary.md), [ma trận phân quyền RBAC](../04-security-privacy/rbac-permission-matrix.md), [quy tắc backend](../03-backend-data/backend-rules.md), [quy ước mã nguồn](../05-quality-process/conventions.md), [quy tắc cơ sở dữ liệu](../03-backend-data/database-rules.md).
+
+## 1. Định dạng lỗi và nguyên tắc chung
+
+Mọi phản hồi lỗi dùng envelope thống nhất:
+
+```json
+{
+  "data": null,
+  "error": {
+    "code": "ROOM_SCHEDULE_CONFLICT",
+    "message": "The classroom is already booked for the requested time range.",
+    "details": { "field": "roomId" },
+    "requestId": "req_..."
+  }
+}
+```
+
+- `code`: mã lỗi `SCREAMING_SNAKE_CASE` tiếng Anh trong danh mục này. Client quyết định hành vi theo `code` + HTTP status, không theo `message`.
+- `message`: mô tả kỹ thuật ngắn tiếng Anh phục vụ debug/log. Không chứa SQL, stack trace, đường dẫn file, secret, token, mật khẩu hay dữ liệu cá nhân của người khác.
+- `details`: tùy chọn, chỉ chứa thông tin client cần để sửa lỗi và người gọi có quyền thấy (trường sai, giới hạn cho phép, thời điểm thử lại). Không trả id/nội dung bản ghi ngoài phạm vi quyền trong `details`.
+- `requestId`: mã truy vết để người dùng báo hỗ trợ và vận hành tra log; hiển thị khi lỗi hệ thống, không dùng làm bằng chứng quyền truy cập.
+
+Nguyên tắc không lộ thông tin:
+
+1. **Không phân biệt "không tồn tại" và "ngoài phạm vi quyền"** với bản ghi theo id: cùng trả 404 và mã `*_NOT_FOUND` tương ứng. Danh sách lọc theo phạm vi trước khi đếm tổng.
+2. **Xác thực không lộ tài khoản tồn tại:** đăng nhập sai, quên mật khẩu, đăng ký trùng liên hệ dùng thông điệp chung; không nói rõ email/SĐT đã có tài khoản hay mật khẩu sai ở bước nào, trừ khi người dùng đã xác thực quyền sở hữu kênh liên hệ.
+3. **Lỗi hệ thống chung chung:** 500 chỉ trả `INTERNAL_ERROR` + `requestId`; chi tiết nằm trong log máy chủ đã che dữ liệu nhạy cảm.
+4. **Không lộ quy tắc chống gian lận:** giới hạn OTP/thử đăng nhập, kiểm tra trùng lịch và validate mã giảm giá chỉ nói kết quả cần thiết, không trả ngưỡng nội bộ hay dữ liệu của người khác gây xung đột.
+
+Quy tắc thử lại (retry) phía client:
+
+| Nhóm | Hành vi client |
+| --- | --- |
+| 400, 403, 404, 409, 422 | Không tự thử lại nguyên trạng; hiển thị thông điệp, để người dùng sửa dữ liệu/tải lại trạng thái mới rồi mới gửi lại. |
+| 401 | Thử làm mới phiên một lần nếu mã cho phép; thất bại thì về màn hình đăng nhập, giữ nguyên dữ liệu biểu mẫu chưa gửi khi an toàn. |
+| 429 | Chờ theo `Retry-After`/`details.retryAfterSeconds`, không gửi dồn; vô hiệu nút gửi trong thời gian chờ. |
+| 5xx, mất mạng | Thử lại có giới hạn và giãn cách (backoff) chỉ với thao tác đọc hoặc thao tác ghi có `Idempotency-Key`; thao tác tiền/ghi danh không tự gửi lại nếu chưa rõ kết quả, phải kiểm tra trạng thái trước. |
+
+## 2. Mã lỗi xác thực và phiên đăng nhập
+
+| Mã lỗi | HTTP | Thông điệp tiếng Việt | Hướng xử lý client |
+| --- | :---: | --- | --- |
+| `INVALID_CREDENTIALS` | 401 | Thông tin đăng nhập không đúng. Vui lòng kiểm tra lại. | Giữ email/SĐT đã nhập, xóa mật khẩu, không gợi ý tài khoản có tồn tại. |
+| `AUTHENTICATION_REQUIRED` | 401 | Bạn cần đăng nhập để tiếp tục. | Chuyển tới đăng nhập, quay lại màn hình đích sau khi đăng nhập. |
+| `ACCESS_TOKEN_EXPIRED` | 401 | Phiên đăng nhập đã hết hạn. | Làm mới token một lần rồi gửi lại yêu cầu gốc; thất bại thì đăng nhập lại. |
+| `ACCESS_TOKEN_INVALID` | 401 | Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại. | Xóa token cục bộ, đăng nhập lại; không thử refresh vòng lặp. |
+| `REFRESH_TOKEN_INVALID` | 401 | Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại. | Xóa phiên cục bộ, đăng nhập lại. |
+| `REFRESH_TOKEN_REUSED` | 401 | Phiên đăng nhập đã bị thu hồi vì lý do bảo mật. Vui lòng đăng nhập lại. | Đăng nhập lại; gợi ý kiểm tra thiết bị đăng nhập. Máy chủ thu hồi họ token liên quan. |
+| `ACCOUNT_INACTIVE` | 403 | Tài khoản chưa được kích hoạt hoặc đã bị khóa. Vui lòng liên hệ trung tâm. | Không cho thử mật khẩu tiếp; hiển thị kênh liên hệ trung tâm. |
+| `ACCOUNT_LOCKED` | 429 | Tài khoản tạm thời bị khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau. | Đếm ngược theo `retryAfterSeconds`, gợi ý quên mật khẩu. |
+| `OTP_INVALID` | 400 | Mã xác thực không đúng hoặc đã hết hạn. | Cho nhập lại trong giới hạn; không nói mã sai hay hết hạn. |
+| `OTP_ATTEMPT_LIMIT_EXCEEDED` | 429 | Bạn đã nhập sai mã quá số lần cho phép. Vui lòng yêu cầu mã mới sau ít phút. | Khóa ô nhập theo thời gian chờ, cho gửi lại mã khi hết chờ. |
+| `OTP_RESEND_TOO_SOON` | 429 | Vui lòng chờ trước khi yêu cầu gửi lại mã. | Đếm ngược theo `retryAfterSeconds`. |
+| `ACTIVATION_CODE_INVALID` | 400 | Mã kích hoạt không đúng hoặc đã hết hạn. Vui lòng liên hệ trung tâm để được cấp lại. | Không phân biệt mã sai/hết hạn/đã dùng. |
+| `PASSWORD_RESET_CODE_INVALID` | 400 | Mã đặt lại mật khẩu không đúng hoặc đã hết hạn. Vui lòng yêu cầu mã mới. | Quay về bước yêu cầu mã; không lộ tài khoản tồn tại. |
+| `CURRENT_PASSWORD_INCORRECT` | 400 | Mật khẩu hiện tại không đúng. | Giữ biểu mẫu, yêu cầu nhập lại mật khẩu hiện tại. |
+| `PASSWORD_TOO_WEAK` | 422 | Mật khẩu chưa đáp ứng yêu cầu bảo mật. | Hiển thị yêu cầu mật khẩu từ `details` (độ dài/loại ký tự), không gửi lại tự động. |
+| `TWO_FACTOR_REQUIRED` | 401 | Vui lòng nhập mã xác thực hai lớp để tiếp tục. | Hiện bước nhập mã 2FA, giữ ngữ cảnh đăng nhập tạm thời ngắn hạn. |
+| `TWO_FACTOR_INVALID` | 400 | Mã xác thực hai lớp không đúng hoặc đã hết hạn. | Cho nhập lại trong giới hạn tần suất. |
+| `SESSION_NOT_FOUND` | 404 | Không tìm thấy phiên đăng nhập này. | Tải lại danh sách thiết bị/phiên. |
+| `APP_VERSION_TOO_OLD` | 426 | Phiên bản ứng dụng đã quá cũ. Vui lòng cập nhật để tiếp tục sử dụng. | Chặn thao tác ghi, dẫn tới cập nhật app; dữ liệu chưa gửi giữ cục bộ nếu an toàn. |
+
+Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/loại token, hết hạn và bị thu hồi đều quy về `ACCESS_TOKEN_INVALID` hoặc `ACCESS_TOKEN_EXPIRED` ở bề mặt API; lý do chi tiết chỉ ghi log máy chủ. Mã OTP/kích hoạt/đặt lại mật khẩu dùng một lần, gắn đúng tài khoản và mục đích, đếm số lần thử nguyên tử để gửi đồng thời không vượt giới hạn.
+
+## 3. Mã lỗi phân quyền và phạm vi dữ liệu
+
+| Mã lỗi | HTTP | Thông điệp tiếng Việt | Hướng xử lý client |
+| --- | :---: | --- | --- |
+| `PERMISSION_DENIED` | 403 | Bạn không có quyền thực hiện thao tác này. | Ẩn/vô hiệu chức năng sau khi tải lại quyền; không thử lại. |
+| `RESOURCE_NOT_FOUND` | 404 | Không tìm thấy dữ liệu yêu cầu. | Quay về danh sách thuộc phạm vi của mình, tải lại dữ liệu. |
+| `STUDENT_NOT_FOUND` | 404 | Không tìm thấy học viên. | Như `RESOURCE_NOT_FOUND`; không suy luận học viên thuộc lớp khác. |
+| `CLASS_NOT_FOUND` | 404 | Không tìm thấy lớp học. | Tải lại danh sách lớp được phép xem. |
+| `SESSION_NOT_FOUND` | 404 | Không tìm thấy buổi học. | Tải lại lịch học thuộc phạm vi. |
+| `ENROLLMENT_NOT_FOUND` | 404 | Không tìm thấy ghi danh. | Tải lại danh sách ghi danh. |
+| `INVOICE_NOT_FOUND` | 404 | Không tìm thấy hóa đơn học phí. | Tải lại danh sách hóa đơn của mình/con mình. |
+| `SUBMISSION_NOT_FOUND` | 404 | Không tìm thấy bài nộp. | Tải lại danh sách bài tập/bài nộp. |
+| `FILE_NOT_FOUND` | 404 | Không tìm thấy tệp. | Tải lại danh sách tài liệu; không thử đoán đường dẫn file. |
+| `CERTIFICATE_NOT_FOUND` | 404 | Không tìm thấy chứng chỉ với mã này. | Kiểm tra lại mã chứng chỉ đã nhập. |
+| `ROLE_NOT_FOUND` | 404 | Không tìm thấy vai trò. | Tải lại danh mục vai trò. |
+| `USER_NOT_FOUND` | 404 | Không tìm thấy người dùng. | Tải lại danh sách người dùng thuộc phạm vi quản trị. |
+
+Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con không liên kết, đồ án không được phân công) trả cùng mã `*_NOT_FOUND` như bản ghi không tồn tại, kể cả với thao tác sửa/xóa/tải file/xuất dữ liệu. Chỉ khi chức năng tự nó không thuộc vai trò mới trả `PERMISSION_DENIED`.
+
+## 4. Mã lỗi kiểm tra dữ liệu (validation)
+
+| Mã lỗi | HTTP | Thông điệp tiếng Việt | Hướng xử lý client |
+| --- | :---: | --- | --- |
+| `VALIDATION_FAILED` | 400 | Dữ liệu chưa hợp lệ. Vui lòng kiểm tra các trường được đánh dấu. | Gắn lỗi từng trường từ `details.fields`, đưa con trỏ tới trường đầu tiên. |
+| `REQUIRED_FIELD_MISSING` | 400 | Vui lòng nhập đầy đủ thông tin bắt buộc. | Đánh dấu trường thiếu trong `details`. |
+| `INVALID_EMAIL_FORMAT` | 400 | Địa chỉ email chưa đúng định dạng. | Sửa tại trường email. |
+| `INVALID_PHONE_FORMAT` | 400 | Số điện thoại chưa đúng định dạng. | Sửa tại trường số điện thoại, giữ nguyên số đã nhập. |
+| `INVALID_DATE_RANGE` | 422 | Khoảng thời gian chưa hợp lệ. Thời gian kết thúc phải sau thời gian bắt đầu. | Đánh dấu cả hai trường thời gian. |
+| `INVALID_PAGINATION` | 400 | Tham số phân trang chưa hợp lệ. | Đặt lại `page=1`, `perPage=20` (chọn 20/50/100, tối đa 100). |
+| `INVALID_SORT_FIELD` | 400 | Tiêu chí sắp xếp chưa được hỗ trợ. | Bỏ sắp xếp tùy chỉnh, tải lại mặc định. |
+| `INVALID_FILTER` | 400 | Điều kiện lọc chưa hợp lệ. | Xóa bộ lọc sai, giữ các bộ lọc còn lại. |
+| `EMAIL_ALREADY_EXISTS` | 409 | Email này đã được sử dụng. | Chỉ dùng khi người gọi có quyền quản trị/tạo tài khoản; luồng tự đăng ký dùng thông điệp chung kèm hướng dẫn đăng nhập/quên mật khẩu. |
+| `PHONE_ALREADY_EXISTS` | 409 | Số điện thoại này đã được sử dụng. | Như `EMAIL_ALREADY_EXISTS`. |
+| `STUDENT_CODE_ALREADY_EXISTS` | 409 | Mã học viên đã tồn tại. | Gợi ý mã khác hoặc tìm học viên hiện có trong phạm vi. |
+| `DUPLICATE_RESOURCE` | 409 | Dữ liệu này đã tồn tại. | Tải lại danh sách, mở bản ghi hiện có nếu thuộc phạm vi. |
+| `BULK_IMPORT_PARTIAL_FAILURE` | 422 | Một số dòng chưa được nhập. Vui lòng xem chi tiết lỗi từng dòng. | Hiển thị bảng lỗi từng dòng từ `details.rows`; dòng thành công không nhập lại. |
+| `UNSUPPORTED_FIELD` | 400 | Dữ liệu gửi lên chứa trường không được hỗ trợ. | Client sửa payload theo OpenAPI; không hiển thị tên trường nhạy cảm cho người dùng cuối. |
+
+Giá tiền, điểm, trạng thái, vai trò và cờ hoàn thành do client gửi không được máy chủ tin cậy: máy chủ tự tính/tự suy ra. Nếu client gửi số tiền âm, số lượng âm, điểm ngoài thang hoặc trạng thái nhảy cóc so với máy trạng thái, trả `VALIDATION_FAILED`/`INVALID_STATE_TRANSITION` tương ứng và không ghi dữ liệu.
+
+## 5. Mã lỗi xung đột lịch, phòng và sĩ số
+
+Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so với lúc client đọc dữ liệu. Client phải tải lại lịch/sĩ số mới nhất trước khi cho người dùng chọn phương án khác; không tự gửi lại nguyên trạng, nhất là khi hai người tranh ghế cuối hoặc cùng đặt một phòng.
+
+| Mã lỗi | HTTP | Thông điệp tiếng Việt | Hướng xử lý client |
+| --- | :---: | --- | --- |
+| `ROOM_SCHEDULE_CONFLICT` | 409 | Phòng học đã có lịch trong khoảng thời gian này. Vui lòng chọn phòng hoặc thời gian khác. | Tải lại lịch phòng, gợi ý khung trống nếu API cung cấp; không lộ lớp/học viên gây trùng ngoài phạm vi. |
+| `TEACHER_SCHEDULE_CONFLICT` | 409 | Giảng viên đã có lịch dạy trùng thời gian này. | Tải lại lịch giảng viên trong phạm vi, chọn người/giờ khác. |
+| `TA_SCHEDULE_CONFLICT` | 409 | Trợ giảng đã có lịch trùng thời gian này. | Như trên; chỉ dùng khi quyền/phân công TA đã được duyệt. |
+| `STUDENT_SCHEDULE_CONFLICT` | 409 | Học viên đã có lịch học trùng thời gian này. | Hiện buổi trùng thuộc phạm vi người gọi, chọn lớp/buổi khác. |
+| `CLASS_FULL` | 409 | Lớp đã đủ sĩ số. | Tải lại sĩ số, gợi ý lớp khác/danh sách chờ nếu có. |
+| `ENROLLMENT_ALREADY_EXISTS` | 409 | Học viên đã ghi danh lớp này. | Mở ghi danh hiện có nếu thuộc phạm vi. |
+| `SESSION_ALREADY_COMPLETED` | 409 | Buổi học đã hoàn thành, không thể thay đổi lịch. | Tải lại buổi học, chỉ xem lịch sử. |
+| `SESSION_CANCELLED` | 409 | Buổi học đã bị hủy. | Tải lại lịch, không điểm danh/nộp bài cho buổi này. |
+| `ATTENDANCE_ALREADY_RECORDED` | 409 | Điểm danh cho buổi này đã được ghi nhận. | Tải lại bảng điểm danh; sửa qua luồng sửa có lý do nếu đủ quyền. |
+| `ATTENDANCE_LOCKED` | 422 | Điểm danh đã khóa sổ. Vui lòng liên hệ quản lý đào tạo nếu cần điều chỉnh. | Chỉ xem; gửi yêu cầu điều chỉnh nếu có luồng. |
+| `MAKEUP_SESSION_CONFLICT` | 409 | Lịch học bù bị trùng với lịch hiện có. | Chọn buổi bù khác sau khi tải lại lịch. |
+| `VERSION_CONFLICT` | 409 | Dữ liệu đã được người khác cập nhật. Vui lòng tải lại trước khi lưu. | Tải bản mới, cho người dùng so sánh/gộp thay đổi; không ghi đè mù. |
+| `INVALID_STATE_TRANSITION` | 422 | Thao tác không phù hợp với trạng thái hiện tại. | Tải lại trạng thái, ẩn thao tác không còn hợp lệ. |
+| `TRANSFER_ALREADY_PROCESSED` | 409 | Yêu cầu chuyển lớp/bảo lưu đã được xử lý. | Tải lại yêu cầu, hiện kết quả xử lý. |
+| `DEFERRAL_NOT_ALLOWED` | 422 | Học viên chưa đủ điều kiện bảo lưu theo quy định của trung tâm. | Hiện điều kiện còn thiếu thuộc phạm vi; liên hệ vận hành lớp. |
+| `CLASS_TRANSFER_NOT_ALLOWED` | 422 | Chưa thể chuyển sang lớp này. Vui lòng kiểm tra sĩ số và điều kiện lớp đích. | Tải lại lớp đích, chọn lớp khác. |
+
+Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở máy chủ (transaction + khóa/ràng buộc CSDL): hai yêu cầu đồng thời chỉ một thành công, yêu cầu còn lại nhận đúng mã 409 ở trên, không tạo dữ liệu trùng một phần.
+
+## 6. Mã lỗi học phí, thanh toán và khuyến mãi
+
+| Mã lỗi | HTTP | Thông điệp tiếng Việt | Hướng xử lý client |
+| --- | :---: | --- | --- |
+| `INVOICE_ALREADY_PAID` | 409 | Hóa đơn này đã được thanh toán đủ. | Tải lại hóa đơn, hiện biên lai nếu có quyền. |
+| `INVOICE_CANCELLED` | 409 | Hóa đơn này đã bị hủy, không thể thanh toán. | Tải lại danh sách hóa đơn, liên hệ trung tâm nếu cần hóa đơn mới. |
+| `TUITION_OVERDUE` | 422 | Học phí đã quá hạn. Vui lòng thanh toán hoặc liên hệ trung tâm để được hỗ trợ. | Hiện số còn phải đóng và hạn đóng thuộc phạm vi; dẫn tới thanh toán. |
+| `PAYMENT_AMOUNT_MISMATCH` | 422 | Số tiền thanh toán chưa khớp với hóa đơn. Vui lòng kiểm tra lại. | Không tự sửa số tiền theo client; tải lại hóa đơn và mã thanh toán mới. |
+| `PAYMENT_ALREADY_PROCESSED` | 409 | Giao dịch này đã được ghi nhận. | Tải lại hóa đơn/biên lai; không tạo giao dịch thứ hai. |
+| `PAYMENT_WEBHOOK_INVALID_SIGNATURE` | 400 | Chữ ký webhook không hợp lệ. | Chỉ dành cho hệ thống gọi webhook; không hiển thị cho người dùng cuối, ghi log cảnh báo máy chủ. |
+| `PAYMENT_PROVIDER_UNAVAILABLE` | 503 | Cổng thanh toán tạm thời chưa sẵn sàng. Vui lòng thử lại sau. | Giữ đơn/hóa đơn ở trạng thái chờ, thử lại có giãn cách với cùng khóa chống trùng. |
+| `DISCOUNT_CODE_INVALID` | 422 | Mã giảm giá không hợp lệ hoặc đã hết hạn. | Xóa mã khỏi đơn, tính lại tổng tiền ở máy chủ; không nói rõ mã không tồn tại hay hết lượt. |
+| `DISCOUNT_NOT_APPLICABLE` | 422 | Mã giảm giá không áp dụng cho khóa học/đơn này. | Hiện điều kiện áp dụng công khai, chọn mã khác. |
+| `DISCOUNT_USAGE_LIMIT_REACHED` | 409 | Mã giảm giá đã hết lượt sử dụng. | Tính lại đơn không có mã hoặc chọn mã khác. |
+| `DISCOUNT_ALREADY_APPLIED` | 409 | Mã giảm giá đã được áp dụng cho đơn này. | Tải lại đơn, không áp mã lần hai. |
+| `REFUND_NOT_ALLOWED` | 422 | Giao dịch này chưa đủ điều kiện hoàn tiền theo quy định của trung tâm. | Liên hệ trung tâm; không tự tạo giao dịch âm. |
+| `CONTRACT_NOT_SIGNED` | 422 | Cần ký hợp đồng đào tạo trước khi tiếp tục. | Dẫn tới bước ký hợp đồng của đúng bên ký kết. |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Yêu cầu thanh toán/ghi danh cần khóa chống trùng. | Client sinh `Idempotency-Key` cho thao tác và dùng lại khi gửi lại cùng ý định. |
+| `IDEMPOTENCY_KEY_CONFLICT` | 409 | Khóa chống trùng đã dùng cho nội dung khác. Vui lòng tải lại và thử lại. | Không dùng lại khóa cho payload khác; kiểm tra kết quả thao tác trước. |
+
+Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ liệu niêm yết; số tiền client gửi chỉ để đối chiếu hiển thị. Webhook thanh toán phải xác thực chữ ký nhà cung cấp, chống phát lại và xử lý idempotent theo mã giao dịch: webhook gửi lại trả kết quả cũ, không kích hoạt ghi danh/thu tiền hai lần. Áp mã giảm giá lượt cuối và ghi danh tranh ghế xử lý nguyên tử như mục 5.
+
+## 7. Mã lỗi học tập, bài tập, khảo thí và chứng chỉ
+
+| Mã lỗi | HTTP | Thông điệp tiếng Việt | Hướng xử lý client |
+| --- | :---: | --- | --- |
+| `NOT_ENROLLED_IN_CLASS` | 403 | Bạn chưa ghi danh lớp này. | Quay về danh sách lớp của mình; không lộ nội dung lớp. |
+| `LESSON_LOCKED` | 422 | Bài học chưa được mở. Vui lòng hoàn thành bài trước. | Hiện điều kiện mở bài thuộc tiến độ của mình. |
+| `ASSIGNMENT_DEADLINE_PASSED` | 422 | Đã quá hạn nộp bài. | Hiện hạn nộp và chính sách nộp muộn nếu có. |
+| `SUBMISSION_ALREADY_GRADED` | 409 | Bài nộp đã được chấm, không thể sửa. | Xem điểm/nhận xét đã công bố; liên hệ giảng viên nếu cần nộp lại. |
+| `RESUBMISSION_NOT_ALLOWED` | 422 | Bài tập này không cho phép nộp lại. | Giữ bài hiện tại, xem nhận xét. |
+| `GRADE_NOT_PUBLISHED` | 404 | Điểm chưa được công bố. | Hiện trạng thái chờ công bố, không suy luận điểm. |
+| `GRADE_OUT_OF_RANGE` | 422 | Điểm chưa nằm trong thang điểm cho phép. | Đánh dấu trường điểm, hiện thang điểm. |
+| `QUIZ_NOT_OPEN` | 422 | Bài kiểm tra chưa mở hoặc đã đóng. | Hiện thời gian mở/đóng thuộc phạm vi. |
+| `QUIZ_ATTEMPT_LIMIT_REACHED` | 409 | Bạn đã hết lượt làm bài kiểm tra này. | Xem kết quả lượt đã làm nếu đã công bố. |
+| `QUIZ_ATTEMPT_ALREADY_SUBMITTED` | 409 | Lượt làm bài đã được nộp. | Tải lại kết quả/trạng thái lượt làm. |
+| `CAPSTONE_ALREADY_EVALUATED` | 409 | Bạn đã nộp phiếu chấm cho đồ án này. | Xem phiếu của mình; sửa qua luồng điều chỉnh nếu đủ quyền và còn kỳ chấm. |
+| `CERTIFICATE_NOT_ELIGIBLE` | 422 | Học viên chưa đủ điều kiện cấp chứng chỉ. | Hiện điều kiện còn thiếu thuộc phạm vi quản lý. |
+| `CERTIFICATE_REVOKED` | 422 | Chứng chỉ này đã bị thu hồi. | Trang xác thực hiện trạng thái thu hồi tối thiểu, không lộ lý do nội bộ. |
+| `VIDEO_SEEK_NOT_ALLOWED` | 422 | Bạn cần xem hết phần đã học trước khi tua tới đoạn này. | Đưa trình phát về mốc xem xa nhất máy chủ ghi nhận. |
+| `FEEDBACK_ALREADY_SUBMITTED` | 409 | Bạn đã đánh giá buổi học này. | Hiện đánh giá đã gửi của mình. |
+
+Tiến độ xem video, điểm tự động và trạng thái hoàn thành do máy chủ tính từ dữ liệu heartbeat/bài làm; client không tự khai hoàn thành. Nộp bài/làm bài đồng thời nhiều lần bị ràng buộc duy nhất chặn và trả mã 409 tương ứng, không tạo hai bản ghi hiệu lực.
+
+## 8. Mã lỗi file và nội dung
+
+| Mã lỗi | HTTP | Thông điệp tiếng Việt | Hướng xử lý client |
+| --- | :---: | --- | --- |
+| `FILE_TOO_LARGE` | 413 | Tệp vượt quá dung lượng cho phép. | Hiện giới hạn từ `details.maxSizeBytes`, chọn tệp nhỏ hơn/nén lại. |
+| `FILE_TYPE_NOT_ALLOWED` | 415 | Định dạng tệp chưa được hỗ trợ. | Hiện định dạng cho phép; kiểm tra bằng nội dung thật ở máy chủ, không chỉ đuôi file. |
+| `FILE_UPLOAD_INCOMPLETE` | 400 | Tải tệp lên chưa hoàn tất. Vui lòng thử lại. | Tải lại từ đầu hoặc tiếp tục theo cơ chế upload nếu hỗ trợ. |
+| `FILE_SCAN_FAILED` | 422 | Tệp không đạt kiểm tra an toàn. Vui lòng chọn tệp khác. | Không cho tải xuống/chia sẻ tệp này. |
+| `STORAGE_UNAVAILABLE` | 503 | Kho lưu trữ tạm thời chưa sẵn sàng. Vui lòng thử lại sau. | Giữ dữ liệu biểu mẫu, thử lại có giãn cách. |
+| `DOWNLOAD_LINK_EXPIRED` | 410 | Liên kết tải xuống đã hết hạn. Vui lòng tải lại trang. | Xin URL ký mới sau khi máy chủ kiểm tra lại quyền. |
+| `EXPORT_NOT_READY` | 409 | File xuất dữ liệu chưa sẵn sàng. | Chờ thông báo/trạng thái sẵn sàng, không tải file dở. |
+| `EXPORT_EXPIRED` | 410 | File xuất dữ liệu đã hết hạn. Vui lòng xuất lại. | Tạo yêu cầu xuất mới trong đúng phạm vi quyền. |
+
+URL tải file là URL ký hết hạn ngắn cấp sau kiểm tra quyền trên đối tượng gốc; có URL không đồng nghĩa có quyền vĩnh viễn. Tên file hiển thị phải được làm sạch khi tải xuống để không phá vỡ header/trình duyệt.
+
+## 9. Mã lỗi hệ thống, giới hạn và tích hợp ngoài
+
+| Mã lỗi | HTTP | Thông điệp tiếng Việt | Hướng xử lý client |
+| --- | :---: | --- | --- |
+| `RATE_LIMIT_EXCEEDED` | 429 | Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút. | Chờ `Retry-After`, vô hiệu nút gửi, không gửi dồn. |
+| `INTERNAL_ERROR` | 500 | Hệ thống gặp sự cố. Vui lòng thử lại sau và cung cấp mã truy vết nếu cần hỗ trợ. | Hiện `requestId`; thử lại giới hạn với thao tác đọc/idempotent. |
+| `SERVICE_UNAVAILABLE` | 503 | Hệ thống tạm thời chưa sẵn sàng. Vui lòng thử lại sau. | Thử lại có giãn cách; hiện trạng thái bảo trì nếu có. |
+| `DATABASE_UNAVAILABLE` | 503 | Hệ thống tạm thời chưa sẵn sàng. Vui lòng thử lại sau. | Như `SERVICE_UNAVAILABLE`; không lộ chi tiết CSDL cho client. |
+| `REQUEST_TIMEOUT` | 504 | Yêu cầu mất quá nhiều thời gian. Vui lòng kiểm tra lại trạng thái trước khi thử lại. | Với thao tác ghi/tiền: kiểm tra trạng thái bằng khóa chống trùng trước khi gửi lại. |
+| `EXTERNAL_SERVICE_ERROR` | 502 | Dịch vụ liên kết tạm thời gặp sự cố. Vui lòng thử lại sau. | Thử lại có giãn cách; không lộ tên/chi tiết nhà cung cấp ngoài cần thiết. |
+| `NOTIFICATION_SEND_FAILED` | 502 | Chưa gửi được thông báo. Hệ thống sẽ thử gửi lại. | Không gửi lại thủ công dồn dập; theo dõi nhật ký gửi. |
+| `AI_REVIEW_UNAVAILABLE` | 503 | Trợ lý chấm AI tạm thời chưa sẵn sàng. Giảng viên vẫn có thể chấm thủ công. | Chuyển sang chấm thủ công, không chặn công bố điểm. |
+| `MAINTENANCE_MODE` | 503 | Hệ thống đang bảo trì. Vui lòng quay lại sau. | Hiện thời gian dự kiến nếu máy chủ cung cấp. |
+| `FEATURE_NOT_ENABLED` | 403 | Tính năng này chưa được mở cho trung tâm/tài khoản của bạn. | Ẩn tính năng sau khi tải lại cấu hình; không thử lại. |
+
+Giới hạn tần suất đếm ở máy chủ theo tài khoản/IP/thiết bị phù hợp và đếm nguyên tử; client đổi header/IP giả lập không được làm tăng hạn mức. Lỗi 5xx ghi log đầy đủ kèm `requestId` ở máy chủ nhưng phản hồi không chứa chi tiết nội bộ.
+
+## 10. Ánh xạ lỗi CSDL và lỗi miền sang mã API
+
+- Vi phạm ràng buộc duy nhất (email, mã học viên, cặp buổi–học viên điểm danh, cặp bài tập–học viên nộp bài, mã giao dịch webhook) ánh xạ sang mã 409 cụ thể ở trên, không trả tên ràng buộc SQL.
+- Vi phạm khóa ngoại do đối tượng đích không tồn tại/ngoài phạm vi ánh xạ sang `*_NOT_FOUND` 404 tương ứng.
+- Xung đột khóa lạc quan (`version`) ánh xạ `VERSION_CONFLICT` 409. Deadlock/timeout transaction đã thử lại nội bộ mà vẫn thất bại ánh xạ `INTERNAL_ERROR` hoặc `REQUEST_TIMEOUT` tùy ngữ cảnh, kèm `requestId`.
+- Lỗi domain trong Rust (`errors.rs` từng module) phải có mã ổn định trong danh mục này trước khi endpoint phát hành; OpenAPI của endpoint liệt kê mã lỗi có thể trả.
+
+## 11. Câu hỏi mở cần chủ dự án chốt
+
+- Chính sách hoàn tiền, bảo lưu hết hạn và điều kiện `DEFERRAL_NOT_ALLOWED`/`REFUND_NOT_ALLOWED` chi tiết.
+- Ngưỡng khóa tài khoản, giới hạn OTP, thời gian khóa sổ điểm danh/điểm và giới hạn dung lượng/định dạng từng loại file.
+- Học viên/phụ huynh có được xem lý do chi tiết khi chứng chỉ bị thu hồi hoặc hóa đơn bị hủy không.
+- Mức độ chi tiết của lỗi nhập hàng loạt: hiện SĐT/email trùng của dòng nhập cho người nhập trong phạm vi nào.
+
+## Checklist khi thêm mã lỗi mới
+
+- [ ] Mã tiếng Anh `SCREAMING_SNAKE_CASE`, chưa trùng và không đổi nghĩa mã cũ; thuật ngữ khớp [glossary.md](../01-product/glossary.md).
+- [ ] HTTP status đúng ngữ nghĩa; thông điệp tiếng Việt đưa vào i18n client, không hard-code trong component.
+- [ ] `details` không lộ dữ liệu ngoài phạm vi, secret hay chi tiết nội bộ; lỗi xác thực/phạm vi tuân nguyên tắc không lộ thông tin mục 1.
+- [ ] Ghi rõ client có thử lại hay không, có cần tải lại trạng thái/khóa chống trùng không.
+- [ ] OpenAPI endpoint, kiểm thử hợp đồng API và kiểm thử đồng thời (nếu liên quan tranh chấp trạng thái) cập nhật trong cùng PR.

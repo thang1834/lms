@@ -42,7 +42,7 @@ trên kế hoạch), trong đó nổi bật:
 - **Thông báo đa kênh:** email và Zalo OA là kênh thật đầu tiên (SMS/push
   sau) cho nhắc lịch, báo vắng, nhắc học phí — [ADR-0011](docs/adr/0011-product-and-integration-decisions.md).
 
-Chi tiết từng phân hệ ở [đặc tả yêu cầu](docs/requirements.md); trạng thái,
+Chi tiết từng phân hệ ở [đặc tả yêu cầu](docs/01-product/requirements.md); trạng thái,
 giai đoạn và ưu tiên của từng tính năng ở
 [GitHub Project #12](https://github.com/users/thang1834/projects/12).
 
@@ -50,7 +50,7 @@ giai đoạn và ưu tiên của từng tính năng ở
 
 | Thành phần | Công nghệ | Ghi chú |
 | --- | --- | --- |
-| Backend | Rust (Axum + Tokio + sqlx) + PostgreSQL | Modular monolith theo domain, OpenAPI bằng `utoipa` — [ADR-0008](docs/adr/0008-rust-backend-axum-sqlx.md), [quy tắc backend](docs/backend-rules.md) |
+| Backend | Rust (Axum + Tokio + sqlx) + PostgreSQL | Modular monolith theo domain, OpenAPI bằng `utoipa` — [ADR-0008](docs/adr/0008-rust-backend-axum-sqlx.md), [quy tắc backend](docs/03-backend-data/backend-rules.md) |
 | Web | Nuxt 4 + Nuxt UI v4 | SSR trang công khai, SPA dashboard, mọi vai trò — [ADR-0006](docs/adr/0006-nuxt-4-and-nuxt-ui-v4-frontend-foundation.md) |
 | Desktop app | Tauri 2 (Windows/macOS/Linux) | Quản trị, vận hành lớp, giảng viên; auto-update, in ấn, thông báo hệ thống |
 | Mobile app | Tauri 2 (iOS/Android) | Học viên, phụ huynh, giảng viên/TA; push, QR điểm danh, ghi âm; dự phòng Capacitor nếu spike không đạt — [ADR-0009](docs/adr/0009-multi-platform-web-desktop-mobile.md) |
@@ -83,39 +83,39 @@ Mục lục tài liệu theo nhóm [01]–[07]: [docs/README.md](docs/README.md)
 
 | Tài liệu | Nội dung |
 | --- | --- |
-| [docs/requirements.md](docs/requirements.md) | Đặc tả yêu cầu (SRS): 31 phân hệ gốc, tính năng bổ sung 32–90, user stories |
-| [docs/architecture.md](docs/architecture.md) | Kiến trúc hệ thống, ERD 59 bảng thiết kế, ma trận RBAC |
-| [docs/api-specification.md](docs/api-specification.md) | Quy ước API và danh mục 87 endpoint dự kiến |
-| [docs/backend-rules.md](docs/backend-rules.md) | Quy tắc backend Rust: system design, design pattern, module, bảo mật, vận hành |
-| [docs/validation-rules.md](docs/validation-rules.md) | Quy tắc validation dùng chung FE/BE theo từng loại dữ liệu |
+| [docs/requirements.md](docs/01-product/requirements.md) | Đặc tả yêu cầu (SRS): 31 phân hệ gốc, tính năng bổ sung 32–90, user stories |
+| [docs/architecture.md](docs/03-backend-data/architecture.md) | Kiến trúc hệ thống, ERD 59 bảng thiết kế, ma trận RBAC |
+| [docs/api-specification.md](docs/03-backend-data/api-specification.md) | Quy ước API và danh mục 87 endpoint dự kiến |
+| [docs/backend-rules.md](docs/03-backend-data/backend-rules.md) | Quy tắc backend Rust: system design, design pattern, module, bảo mật, vận hành |
+| [docs/validation-rules.md](docs/02-design-frontend/validation-rules.md) | Quy tắc validation dùng chung FE/BE theo từng loại dữ liệu |
 | [DESIGN.md](DESIGN.md) | Design tokens, theme, thành phần giao diện đặc thù |
-| [docs/ui-design-rules.md](docs/ui-design-rules.md) | Quy tắc thiết kế UI: bố cục, bảng dữ liệu (20 dòng/trang), biểu mẫu, trạng thái, accessibility |
-| [docs/frontend-requirements.md](docs/frontend-requirements.md) | Requirement frontend chi tiết tới từng component |
-| [docs/user-flows.md](docs/user-flows.md) | Luồng thao tác người dùng và wireframe màn hình chính |
-| [docs/test-plan.md](docs/test-plan.md) | Chiến lược kiểm thử và test case nghiệp vụ |
-| [docs/design-principles.md](docs/design-principles.md) | Nguyên tắc thiết kế toàn hệ thống: sản phẩm, UI/UX, backend, dữ liệu, bảo mật, vận hành |
-| [docs/functional-requirements-index.md](docs/functional-requirements-index.md) | Chỉ mục truy vết 90 tính năng tới giai đoạn, ưu tiên, nhóm API, loại kiểm thử |
-| [docs/nonfunctional-requirements.md](docs/nonfunctional-requirements.md) | Yêu cầu phi chức năng đo được: hiệu năng, khả dụng, bảo mật, accessibility, chi phí |
-| [docs/glossary.md](docs/glossary.md) | Từ điển thuật ngữ nghiệp vụ Việt → Anh cho code/API/CSDL |
-| [docs/rbac-permission-matrix.md](docs/rbac-permission-matrix.md) | Ma trận phân quyền resource × action × 8 vai trò × phạm vi dữ liệu |
-| [docs/api-error-codes.md](docs/api-error-codes.md) | Danh mục mã lỗi API, HTTP status, thông điệp tiếng Việt, hướng xử lý client |
-| [docs/database-rules.md](docs/database-rules.md) | Quy tắc cơ sở dữ liệu: đặt tên, audit/soft delete, migration, chỉ mục, transaction |
-| [docs/security-rules.md](docs/security-rules.md) | Quy tắc bảo mật: mô hình đe dọa, auth/2FA, IDOR, upload, bí mật, audit |
-| [docs/security-testing-plan.md](docs/security-testing-plan.md) | Kế hoạch kiểm thử bảo mật OWASP ASVS + API Security Top 10, tiêu chí chặn phát hành |
-| [docs/privacy-and-compliance.md](docs/privacy-and-compliance.md) | Quyền riêng tư, consent phụ huynh, lưu trữ/xuất/xóa dữ liệu |
-| [docs/git-and-review-rules.md](docs/git-and-review-rules.md) | Quy trình Git, PR, merge gate, CI, cập nhật Project/issue |
-| [docs/coding-readiness-checklist.md](docs/coding-readiness-checklist.md) | Cổng sẵn sàng trước khi code và cổng chất lượng UI/backend/bảo mật |
-| [docs/mvp-acceptance-criteria.md](docs/mvp-acceptance-criteria.md) | Tiêu chí nghiệm thu MVP GĐ0–GĐ3, kịch bản UAT theo vai trò |
-| [docs/deployment-and-operations.md](docs/deployment-and-operations.md) | Triển khai, biến môi trường, rollback, backup/restore, runbook sự cố |
-| [docs/observability-and-slo.md](docs/observability-and-slo.md) | Log/metric/tracing, cảnh báo, SLO, chi phí vận hành |
-| [docs/external-integrations.md](docs/external-integrations.md) | Tích hợp VietQR/webhook, Zalo/SMS/email/push, Meet/Zoom, hóa đơn, AI |
-| [docs/data-migration-and-import.md](docs/data-migration-and-import.md) | Mẫu Excel, tạo hàng loạt, chống trùng, đối chiếu, chạy song song |
-| [docs/app-release-rules.md](docs/app-release-rules.md) | Phát hành desktop/mobile: ký số, auto-update, store, phiên bản tối thiểu |
-| [docs/support-and-training.md](docs/support-and-training.md) | Hướng dẫn theo vai trò, đào tạo, FAQ, tiếp nhận lỗi, SLA hỗ trợ |
-| [docs/analytics-events.md](docs/analytics-events.md) | Danh mục sự kiện đo lường sản phẩm, nguyên tắc tối thiểu hóa dữ liệu |
-| [docs/platform-rules.md](docs/platform-rules.md) | Quy tắc nền tảng dùng chung: tìm kiếm, cache, job/outbox, feature flag, rate limit |
-| [docs/risk-register.md](docs/risk-register.md) | Sổ rủi ro, quyết định phạm vi MVP, câu hỏi mở |
-| [docs/conventions.md](docs/conventions.md) | Quy ước mã nguồn, thuật ngữ Việt → Anh, commit/PR |
+| [docs/ui-design-rules.md](docs/02-design-frontend/ui-design-rules.md) | Quy tắc thiết kế UI: bố cục, bảng dữ liệu (20 dòng/trang), biểu mẫu, trạng thái, accessibility |
+| [docs/frontend-requirements.md](docs/02-design-frontend/frontend-requirements.md) | Requirement frontend chi tiết tới từng component |
+| [docs/user-flows.md](docs/01-product/user-flows.md) | Luồng thao tác người dùng và wireframe màn hình chính |
+| [docs/test-plan.md](docs/05-quality-process/test-plan.md) | Chiến lược kiểm thử và test case nghiệp vụ |
+| [docs/design-principles.md](docs/02-design-frontend/design-principles.md) | Nguyên tắc thiết kế toàn hệ thống: sản phẩm, UI/UX, backend, dữ liệu, bảo mật, vận hành |
+| [docs/functional-requirements-index.md](docs/01-product/functional-requirements-index.md) | Chỉ mục truy vết 90 tính năng tới giai đoạn, ưu tiên, nhóm API, loại kiểm thử |
+| [docs/nonfunctional-requirements.md](docs/05-quality-process/nonfunctional-requirements.md) | Yêu cầu phi chức năng đo được: hiệu năng, khả dụng, bảo mật, accessibility, chi phí |
+| [docs/glossary.md](docs/01-product/glossary.md) | Từ điển thuật ngữ nghiệp vụ Việt → Anh cho code/API/CSDL |
+| [docs/rbac-permission-matrix.md](docs/04-security-privacy/rbac-permission-matrix.md) | Ma trận phân quyền resource × action × 8 vai trò × phạm vi dữ liệu |
+| [docs/api-error-codes.md](docs/03-backend-data/api-error-codes.md) | Danh mục mã lỗi API, HTTP status, thông điệp tiếng Việt, hướng xử lý client |
+| [docs/database-rules.md](docs/03-backend-data/database-rules.md) | Quy tắc cơ sở dữ liệu: đặt tên, audit/soft delete, migration, chỉ mục, transaction |
+| [docs/security-rules.md](docs/04-security-privacy/security-rules.md) | Quy tắc bảo mật: mô hình đe dọa, auth/2FA, IDOR, upload, bí mật, audit |
+| [docs/security-testing-plan.md](docs/04-security-privacy/security-testing-plan.md) | Kế hoạch kiểm thử bảo mật OWASP ASVS + API Security Top 10, tiêu chí chặn phát hành |
+| [docs/privacy-and-compliance.md](docs/04-security-privacy/privacy-and-compliance.md) | Quyền riêng tư, consent phụ huynh, lưu trữ/xuất/xóa dữ liệu |
+| [docs/git-and-review-rules.md](docs/05-quality-process/git-and-review-rules.md) | Quy trình Git, PR, merge gate, CI, cập nhật Project/issue |
+| [docs/coding-readiness-checklist.md](docs/05-quality-process/coding-readiness-checklist.md) | Cổng sẵn sàng trước khi code và cổng chất lượng UI/backend/bảo mật |
+| [docs/mvp-acceptance-criteria.md](docs/01-product/mvp-acceptance-criteria.md) | Tiêu chí nghiệm thu MVP GĐ0–GĐ3, kịch bản UAT theo vai trò |
+| [docs/deployment-and-operations.md](docs/06-operations-customers/deployment-and-operations.md) | Triển khai, biến môi trường, rollback, backup/restore, runbook sự cố |
+| [docs/observability-and-slo.md](docs/06-operations-customers/observability-and-slo.md) | Log/metric/tracing, cảnh báo, SLO, chi phí vận hành |
+| [docs/external-integrations.md](docs/03-backend-data/external-integrations.md) | Tích hợp VietQR/webhook, Zalo/SMS/email/push, Meet/Zoom, hóa đơn, AI |
+| [docs/data-migration-and-import.md](docs/06-operations-customers/data-migration-and-import.md) | Mẫu Excel, tạo hàng loạt, chống trùng, đối chiếu, chạy song song |
+| [docs/app-release-rules.md](docs/06-operations-customers/app-release-rules.md) | Phát hành desktop/mobile: ký số, auto-update, store, phiên bản tối thiểu |
+| [docs/support-and-training.md](docs/06-operations-customers/support-and-training.md) | Hướng dẫn theo vai trò, đào tạo, FAQ, tiếp nhận lỗi, SLA hỗ trợ |
+| [docs/analytics-events.md](docs/06-operations-customers/analytics-events.md) | Danh mục sự kiện đo lường sản phẩm, nguyên tắc tối thiểu hóa dữ liệu |
+| [docs/platform-rules.md](docs/03-backend-data/platform-rules.md) | Quy tắc nền tảng dùng chung: tìm kiếm, cache, job/outbox, feature flag, rate limit |
+| [docs/risk-register.md](docs/06-operations-customers/risk-register.md) | Sổ rủi ro, quyết định phạm vi MVP, câu hỏi mở |
+| [docs/conventions.md](docs/05-quality-process/conventions.md) | Quy ước mã nguồn, thuật ngữ Việt → Anh, commit/PR |
 | [docs/adr/](docs/adr/) | Quyết định kiến trúc ADR-0001 đến ADR-0011 |
 | [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi tài liệu và kế hoạch |
 | [llms.txt](llms.txt) | Tóm tắt dự án cho công cụ AI |
@@ -138,10 +138,10 @@ Kế hoạch chỉ theo dõi ở một nơi để tránh đối chiếu hai bả
 - Mọi định danh (biến, hàm, type, module, file, bảng/cột cơ sở dữ liệu,
   trường API) và mọi comment trong code viết **tiếng Anh chuyên nghiệp**;
   tiếng Việt chỉ cho chuỗi hiển thị người dùng (i18n) và tài liệu. Chi tiết:
-  [docs/conventions.md](docs/conventions.md).
-- Backend tuân thủ [docs/backend-rules.md](docs/backend-rules.md); giao diện
-  tuân thủ [docs/ui-design-rules.md](docs/ui-design-rules.md) và
-  [docs/frontend-requirements.md](docs/frontend-requirements.md).
+  [docs/conventions.md](docs/05-quality-process/conventions.md).
+- Backend tuân thủ [docs/backend-rules.md](docs/03-backend-data/backend-rules.md); giao diện
+  tuân thủ [docs/ui-design-rules.md](docs/02-design-frontend/ui-design-rules.md) và
+  [docs/frontend-requirements.md](docs/02-design-frontend/frontend-requirements.md).
 - Thay đổi tài liệu đi kèm cập nhật CHANGELOG; thay đổi quyết định kiến trúc
   phải ghi ADR mới. Không commit secret, dữ liệu thật của học viên hay
   thông tin đăng nhập mặc định.
