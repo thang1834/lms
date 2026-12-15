@@ -181,3 +181,136 @@ Trước khi merge một màn hình mới, kiểm tra theo checklist:
 Thay đổi quy tắc trong tài liệu này phải qua PR và cập nhật `DESIGN.md` nếu
 liên quan token; thay đổi quyết định nền tảng UI phải ghi ADR mới thay thế
 ADR-0006/0007.
+
+## 14. Quy tắc sử dụng component
+
+Mục này quy định cách dùng các component nền tảng của Nuxt UI v4 trong
+`packages/ui`. Component bọc (wrapper) của dự án phải giữ tên tiếng Anh và
+không đổi hành vi mặc định của thư viện nếu không có lý do ghi trong PR.
+
+### 14.1 Error
+
+- Dùng trang lỗi toàn màn hình (`UError` hoặc tương đương) chỉ cho lỗi chặn
+  toàn bộ trang: 404 không tìm thấy, 403 không có quyền, 500 lỗi hệ thống.
+  Mỗi loại có tiêu đề, mô tả tiếng Việt và hành động thoát rõ ràng
+  (về trang chủ, quay lại, thử lại).
+- Lỗi của một khối dữ liệu trong trang không dùng trang lỗi toàn màn hình;
+  dùng trạng thái lỗi tại khối theo mục 7, giữ phần còn lại của trang dùng
+  được.
+- Không hiển thị mã lỗi kỹ thuật, stack trace hay thông điệp thô từ máy chủ
+  cho người dùng; mã lỗi tiếng Anh chỉ dùng để ánh xạ sang thông điệp tiếng
+  Việt và ghi log hỗ trợ.
+- Lỗi biểu mẫu hiển thị tại trường theo mục 4, không dùng Error toàn trang.
+
+### 14.2 Alert
+
+- Alert dùng cho thông tin quan trọng cần người dùng đọc và có thể cần hành
+  động: cảnh báo sắp hết hạn học phí, lớp bị dời lịch, hệ thống bảo trì.
+- Bốn mức theo màu token: thông tin (info), thành công (success), cảnh báo
+  (warning), nguy hiểm (danger). Không dùng danger cho thông tin trung tính.
+- Alert trong trang đặt ngay trên nội dung liên quan; alert toàn hệ thống
+  (bảo trì, sự cố) đặt dạng banner trên cùng app shell.
+- Alert có thể đóng được nếu chỉ là thông tin; alert yêu cầu hành động thì
+  không cho đóng cho tới khi xử lý xong hoặc có nút hành động rõ ràng.
+- Không xếp chồng nhiều alert cùng lúc; gộp các cảnh báo cùng loại thành một
+  alert có danh sách. Nội dung ngắn: tiêu đề một dòng, mô tả tối đa hai dòng,
+  chi tiết để ở trang liên kết.
+
+### 14.3 Icon
+
+- Chỉ dùng một bộ biểu tượng duy nhất của Nuxt UI (Iconify/Lucide) trên cả
+  ba nền tảng; cấm trộn nhiều bộ icon và cấm dùng emoji thay icon trong giao
+  diện vận hành.
+- Icon đi kèm chữ cho hành động chính; icon đứng một mình chỉ cho hành động
+  phổ biến (sửa, xoá, đóng, tìm kiếm) và bắt buộc có `aria-label` + tooltip.
+- Kích thước chuẩn: 16px trong nút/bảng, 20px trong điều hướng, 24px cho
+  trạng thái rỗng. Icon cùng hàng phải cùng kích thước và căn giữa theo chữ.
+- Màu icon theo token chữ/trạng thái; không tô màu trang trí tuỳ tiện. Icon
+  trạng thái luôn kèm chữ theo nguyên tắc mục 1.
+- Tên icon trong code là định danh tiếng Anh của bộ icon; không đặt tên file
+  icon tiếng Việt.
+
+### 14.4 Kbd
+
+- `Kbd` chỉ hiển thị phím tắt có thật và đang hoạt động trên nền tảng đó;
+  không trang trí bằng phím tắt không dùng được.
+- Phím tắt toàn cục chuẩn: Ctrl/Cmd+K tìm kiếm, Ctrl/Cmd+S lưu biểu mẫu
+  (khi có), Esc đóng lớp phủ, `?` mở danh sách phím tắt trên web/desktop.
+- Hiển thị đúng hệ điều hành: macOS dùng ký hiệu ⌘/⌥, Windows/Linux dùng
+  Ctrl/Alt; mobile không hiển thị Kbd.
+- Phím tắt không được chiếm phím trình duyệt/hệ điều hành quan trọng và
+  không kích hoạt khi người dùng đang gõ trong ô nhập, trừ Esc và tổ hợp có
+  Ctrl/Cmd đã đăng ký.
+
+### 14.5 Skeleton
+
+- Skeleton mô phỏng đúng hình dạng nội dung sắp tải: số dòng, cột bảng, thẻ
+  thống kê. Không dùng skeleton hình chữ nhật chung chung cho mọi trang.
+- Chỉ hiện skeleton khi tải lần đầu hoặc đổi ngữ cảnh (đổi lớp, đổi cơ sở);
+  làm mới dữ liệu giữ nội dung cũ theo mục 7.
+- Thời gian tải dưới khoảng 300ms thì không nhấp nháy skeleton; tải lâu hơn
+  vài giây phải kèm thông điệp đang tải hoặc tiến độ nếu biết.
+- Skeleton không chứa chữ giả đọc được như dữ liệu thật; tắt chuyển động
+  shimmer khi người dùng bật giảm chuyển động.
+
+### 14.6 Pagination
+
+- Phân trang phía máy chủ cho mọi danh sách lớn; mặc định 15 dòng, chọn
+  15/30/50/100 theo mục 3. Hiển thị tổng số bản ghi và khoảng đang xem
+  (ví dụ "1–15 trong 342").
+- Trang hiện tại, cỡ trang, bộ lọc và sắp xếp đồng bộ trên URL (web) để
+  chia sẻ và quay lại đúng vị trí; đổi bộ lọc thì về trang 1.
+- Nút Trước/Sau luôn hiển thị, disable ở biên; số trang rút gọn có dấu
+  ellipsis khi nhiều trang; hỗ trợ nhảy tới trang khi tổng số trang lớn.
+- Trên mobile ưu tiên nút Trước/Sau và thông tin trang hiện tại, không ép
+  hiển thị dãy số trang dài. Cuộn vô hạn chỉ dùng cho dòng tin/thông báo,
+  không dùng cho bảng quản trị cần đối chiếu số lượng.
+
+### 14.7 Modal
+
+- Tuân thủ mục 6: modal cho tác vụ tập trung ngắn; tác vụ dài dùng trang
+  riêng hoặc drawer. Kích thước modal theo nội dung, tối đa không vượt quá
+  chiều cao màn hình; nội dung dài cuộn trong thân modal, tiêu đề và nút
+  hành động cố định.
+- Tiêu đề modal là động từ + đối tượng ("Xoá lớp LMS-FE-01?", "Tạo mã giảm
+  giá"); nút chính ghi rõ hành động ("Xoá lớp", "Tạo mã"), không ghi chung
+  chung "OK/Đồng ý" cho hành động phá huỷ.
+- Mở modal thì focus vào phần tử đầu tiên hợp lý; đóng modal trả focus về
+  nút đã mở. Esc đóng, trừ khi đang gửi dữ liệu hoặc có thay đổi chưa lưu
+  cần xác nhận.
+- Modal xác nhận phá huỷ dùng màu danger cho nút chính và nêu hậu quả cụ thể
+  (số bản ghi bị ảnh hưởng, khả năng hoàn tác).
+
+### 14.8 Toast
+
+- Toast cho phản hồi ngắn sau hành động: thành công, thông tin, cảnh báo
+  nhẹ. Lỗi cần xử lý tiếp không chỉ dùng toast (xem mục 5).
+- Vị trí thống nhất một góc màn hình trên mỗi nền tảng; tối đa 3 toast cùng
+  lúc, toast mới thay thế/gộp toast trùng nội dung.
+- Thời gian tự đóng khoảng 4 giây cho thành công, lâu hơn cho cảnh báo;
+  toast có nút hoàn tác (undo) giữ tối thiểu 8 giây.
+- Nội dung toast: một câu ngắn nêu kết quả và đối tượng ("Đã điểm danh lớp
+  LMS-FE-01"), không chứa dữ liệu nhạy cảm. Toast quan trọng phải đọc được
+  bởi trình đọc màn hình (live region).
+
+### 14.9 Editor
+
+- Phân biệt hai loại editor, không dùng lẫn:
+  - **Editor văn bản giàu (rich text, Tiptap theo ADR-0007):** thông báo,
+    mô tả khóa học, nhận xét, nội dung bài học. Thanh công cụ tối giản theo
+    ngữ cảnh: định dạng cơ bản, danh sách, liên kết, ảnh; không mở toàn bộ
+    tính năng như trình soạn thảo văn phòng.
+  - **Editor mã nguồn (Monaco):** bài tập lập trình, chấm code. Giữ theme
+    sáng/tối đồng bộ hệ thống, font mono theo `DESIGN.md`, số dòng và
+    minimap tuỳ chọn theo vai trò.
+- Nội dung rich text lưu dạng cấu trúc (JSON/HTML đã làm sạch); cấm lưu và
+  hiển thị HTML thô chưa qua làm sạch (chống XSS). Ảnh chèn vào nội dung
+  phải qua tải lên hệ thống, có giới hạn dung lượng và alt text.
+- Editor phải có trạng thái lưu rõ ràng: chưa lưu, đang lưu, đã lưu lúc
+  mấy giờ; tự lưu nháp cho nội dung dài và khôi phục nháp sau khi tải lại
+  trang. Rời trang khi chưa lưu hỏi xác nhận theo mục 4.
+- Trên mobile, thanh công cụ rich text thu gọn và không che nội dung khi bàn
+  phím mở; Monaco trên mobile chỉ xem và sửa nhẹ, không ép trải nghiệm viết
+  code dài.
+- Giới hạn độ dài nội dung hiển thị bộ đếm khi gần chạm giới hạn; dán nội
+  dung từ Word/web phải làm sạch định dạng thừa.
