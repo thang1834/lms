@@ -2,160 +2,94 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/architecture.md`  
-> **Phiên bản:** 2.4.0 (Bổ sung Cổng Vận Hành Lớp & Chăm Sóc Học Viên CLASS_COORDINATOR, 4 Bảng CSDL mới 56-59, 2 Goose Migrations 18 & 19)  
-> **Ngày cập nhật:** 23/09/2026  
+> **Phiên bản:** 3.0.0 (Cập nhật theo quyết định 15/12/2026: backend Rust thay Go, kiến trúc 3 nền tảng Web/Desktop/Mobile)  
+> **Ngày cập nhật:** 15/12/2026  
+> **Trạng thái:** Tài liệu thiết kế đích. Repo hiện **chỉ có tài liệu, chưa có code**; kế hoạch triển khai nằm ở [Project](https://github.com/users/thang1834/projects/12) và các issue #1–#15 của repo. Mọi mô tả dưới đây là thiết kế sẽ triển khai theo từng giai đoạn, không phải hệ thống đang chạy.
 
 ---
 
 ## 1. Tổng Quan Kiến Trúc Hệ Thống (System Architecture Overview)
 
-Hệ thống **LMS Center Platform** được thiết kế theo mô hình kiến trúc **Tách biệt Frontend - Backend (Decoupled Clean Architecture)** tối ưu hiệu năng cao:
-- **Frontend Layer:** Xây dựng trên nền tảng **Nuxt 4 + Nuxt UI v4 (Vue 3.5+, TypeScript, Tailwind CSS v4, Reka UI, Pinia)** mang lại trải nghiệm tương tác mượt mà, hỗ trợ cả SSR (Server-Side Rendering cho SEO trang công khai) và SPA tốc độ cao cho các cổng Dashboard quản trị (chi tiết tại [ADR-0006](adr/0006-nuxt-4-and-nuxt-ui-v4-frontend-foundation.md)).
-- **Backend API Layer:** Xây dựng bằng ngôn ngữ **Go (Golang 1.23+)** kế thừa trọn vẹn kiến trúc phân tầng chuyên nghiệp từ blueprint **[`gmhafiz/go8`](https://github.com/gmhafiz/go8)**:
-  - **Router:** `go-chi/chi` v5 (tiêu chuẩn cộng đồng Go, 100% tương thích `net/http`).
-  - **Mô hình Phân tầng (Layered Architecture):** `Handler` (Controller, DTO validation) $\to$ `UseCase` (Business logic) $\to$ `Repository` (Data access).
-  - **Quản lý CSDL & Migrations:** Quản lý phiên bản bảng bằng **Goose migrations** (`database/migrations/*.sql`), kết nối truy vấn tốc độ cao qua `sqlx` / `GORM`.
-  - **Quản lý Cấu hình:** Struct-based Configuration đọc từ `.env` qua `kelseyhightower/envconfig`.
-  - **Dependency Injection:** Khởi tạo tường minh tại `internal/server/initDomains.go`.
-  - **Task Runner:** Điều phối tự động hóa qua `Taskfile.yml` (`task dev`, `task migrate`, `task routes`, `task swagger`).
-  - **Concurrency & Workers:** Tận dụng tối đa Go Goroutines & Channels cho Cron quét điểm danh sau 15p, nhắc lịch trước 24h/2h và Heartbeat chống tua video mà không cần Redis.
-- **Database Layer:** **PostgreSQL 16** đảm bảo toàn vẹn dữ liệu, giao dịch ACID tin cậy và tốc độ truy vấn tối ưu.
+Hệ thống **LMS Center Platform** được thiết kế theo mô hình **modular monolith tách giao diện – backend (Decoupled Architecture)**: một backend API duy nhất phục vụ cả ba bề mặt Web, Desktop và Mobile (mục 1.2).
+
+- **Backend API Layer:** **Rust (Axum + Tokio + sqlx + PostgreSQL)** theo ADR-0008 (thay thế ADR-0001 Go-chi/go8):
+  - **Router/HTTP:** Axum trên Tokio, middleware bằng `tower`/`tower-http` (request-id, tracing, CORS, timeout, nén).
+  - **Phân tầng theo domain (vertical slice):** mỗi domain trong workspace gồm `handler` (HTTP, trích xuất/validate DTO bằng `serde` + `validator`) → `service` (logic nghiệp vụ, transaction) → `repository` (truy vấn PostgreSQL bằng `sqlx`, kiểm tra SQL lúc compile). Không ép trait/interface khi chưa có nhu cầu thay thế thật.
+  - **CSDL & Migrations:** sqlx migrations (`backend/migrations/*.sql`, thuần SQL, có chiều xuống khi khả thi); tiền tệ dùng số nguyên VND hoặc `rust_decimal`, không dùng float.
+  - **Cấu hình:** struct cấu hình đọc biến môi trường, validate khi khởi động, không có secret mặc định.
+  - **OpenAPI:** sinh từ code bằng `utoipa`; khi đã có code, OpenAPI sinh ra là nguồn sự thật cuối cho hợp đồng API (xem `docs/api-specification.md`).
+  - **Task runner:** chọn **`just`** (một `justfile` ở gốc repo) cho các lệnh dev/migrate/test/build của cả backend lẫn frontend; Cargo là công cụ build/test chuẩn của Rust.
+  - **Concurrency & Workers:** Tokio tasks cho worker nền (quét điểm danh sau 15 phút, nhắc lịch 24h/2h, cảnh báo giảng viên muộn, heartbeat video); hàng đợi bền vững và Redis chỉ thêm khi đo được nhu cầu.
+  - **Quy ước mã nguồn:** mọi định danh (biến, hàm, type, module, file, bảng/cột CSDL, trường API) và mọi comment trong code viết **tiếng Anh chuyên nghiệp** (doc comment `///`/`//!` cho API công khai, giải thích vì sao thay vì nhắc lại code, `TODO` kèm chủ sở hữu/link issue). Chuỗi hiển thị cho người dùng là tiếng Việt, sẵn sàng i18n.
+- **Database Layer:** **PostgreSQL 16**, giao dịch ACID, audit fields + soft delete theo ADR-0005.
+- **Lưu trữ file:** MinIO/S3 cho tài liệu, bài nộp, bản ghi voice note, PDF hợp đồng/chứng chỉ.
 
 ```mermaid
 graph TD
-    subgraph FrontendLayer ["1. Tầng Giao Diện Người Dùng (Nuxt 4 + Nuxt UI v4)"]
-        AdminUI["Admin & Academic Manager Portal (/admin)"]
-        CoordUI["Class Coordinator / Care Portal (/operations)"]
-        TeacherUI["Teacher Portal (/teacher)"]
-        StudentUI["Student Portal (/student)"]
-        ParentUI["Parent Portal (/parent)"]
-        Monaco["Monaco Editor (Vue Component)"]
-        RestrictedPlayer["Restricted Video Player (Anti-Seeking Component)"]
-        QRCard["VietQR Display Component"]
+    subgraph Clients ["1. Ba bề mặt giao diện (dùng chung Vue UI + API client)"]
+        Web["Web: Nuxt 4 + Nuxt UI v4 (SSR trang công khai, SPA dashboard)"]
+        Desktop["Desktop: Tauri 2 (Windows/macOS/Linux)"]
+        Mobile["Mobile: Tauri 2 iOS/Android (dự phòng Capacitor)"]
     end
 
-    subgraph Go8Backend ["2. Tầng Backend Hiệu Năng Cao (gmhafiz/go8 Architecture)"]
-        subgraph Middlewares ["Chi Middleware Stack (internal/middleware)"]
-            Logger["chi/middleware.Logger & RequestID"]
-            Recoverer["chi/middleware.Recoverer"]
-            CORS["cors.Handler (Allowed Origins)"]
-            JWTAuth["JWT Authentication Middleware"]
-            RBACAuth["Dynamic RBAC Permission Guard"]
-        end
-
-        subgraph Domains ["Domain Packages (internal/domain/{feature})"]
-            subgraph DomainStructure ["Chuẩn 3 tầng mỗi Domain"]
-                Handler["Handler (Parse DTO, Validator v10)"]
-                UseCase["Use Case (Business Logic)"]
-                Repo["Repository (Postgres / sqlx / GORM)"]
-                Handler --> UseCase
-                UseCase --> Repo
-            end
-            
-            AuthD["auth: Login, Register, RBAC"]
-            ClassD["class: Schedule, Recurrence, Reschedule"]
-            AttendD["attendance: Student Attendance, Timesheet"]
-            VideoD["course_video: Anti-Seeking, Heartbeat"]
-            AssignD["assignment: Monaco Submissions, Grading"]
-            NotifD["notification: Automated Message Engine"]
-            BillD["billing: VietQR, Invoices, Cash"]
-            CertD["certificate: Public Verifiable Certs"]
-        end
-
-        subgraph GoWorkers ["Goroutine Workers & Cron (internal/worker)"]
-            AttendanceAlertWorker["Attendance Alert Worker (sau 15p)"]
-            ReminderWorker["Class Reminder Worker (24h & 2h)"]
-            MessageDispatcher["Async Message Dispatcher Pool (Zalo/SMS/Email)"]
-        end
-
-        subgraph ServerCore ["Server Core & DI (internal/server)"]
-            ServerStruct["Server Struct & Configs (envconfig)"]
-            InitDomains["initDomains.go (Dependency Injection)"]
-        end
+    subgraph Backend ["2. Backend Rust (Axum + Tokio, modular monolith)"]
+        MW["Middleware tower-http: request-id, tracing, CORS, JWT auth, RBAC guard"]
+        Domains["Domain modules: handler → service → repository (sqlx)"]
+        Workers["Tokio background workers: thông báo, nhắc lịch, watchdog"]
+        MW --> Domains
+        Workers --> Domains
     end
 
-    subgraph DataLayer ["3. Tầng Dữ Liệu (Data Layer)"]
-        Postgres[(PostgreSQL 16 Database)]
-        GooseMigrations["Goose SQL Migrations (database/migrations)"]
+    subgraph Data ["3. Tầng dữ liệu"]
+        Postgres[("PostgreSQL 16")]
+        Migrations["sqlx migrations (backend/migrations)"]
+        ObjectStore[("MinIO / S3")]
     end
 
-    subgraph ExternalServices ["4. Dịch Vụ Bên Ngoài (External Gateways)"]
+    subgraph External ["4. Dịch vụ bên ngoài"]
         YouTube["YouTube IFrame API"]
-        ZaloZNS["Zalo ZNS / SMS Gateway"]
-        VietQR["Napas247 VietQR Generator"]
-        Storage["Cloud Storage (S3 / Cloudinary)"]
-        PDFEngine["Go PDF Invoice & Certificate Generator"]
+        Zalo["Zalo OA / SMS / Email / Push FCM-APNs"]
+        VietQR["VietQR Napas247 + webhook SePay/Casso"]
     end
 
-    FrontendLayer --> Middlewares
-    Middlewares --> Handler
-    Repo --> Postgres
-    GooseMigrations --> Postgres
-    GoWorkers --> Domains
-    Domains --> ExternalServices
-    FrontendLayer -.-> YouTube
-    RestrictedPlayer -.-> VideoD
+    Clients -->|"REST /api/v1 + WebSocket"| MW
+    Domains --> Postgres
+    Migrations --> Postgres
+    Domains --> ObjectStore
+    Workers --> Zalo
+    Domains --> VietQR
+    Clients -.-> YouTube
 ```
 
----
+### 1.1 Giám Sát Hệ Thống (Observability)
 
-### 1.1 Kiến Trúc Giám Sát Toàn Diện OpenTelemetry (Logs, Metrics, Traces - Chuẩn `gmhafiz/go8`)
+Thiết kế theo OpenTelemetry (ADR-0004), triển khai theo giai đoạn: giai đoạn đầu chỉ structured logging + `trace_id` + health/metrics endpoint; cụm Collector/Prometheus/Loki/Jaeger/Grafana đầy đủ ở giai đoạn vận hành (issue GĐ9).
 
-Hệ thống tích hợp bộ công cụ chuẩn công nghiệp **OpenTelemetry (OTel)** v1.30+ kết hợp cùng cụm hạ tầng **Loki + Prometheus + Jaeger/Tempo + Grafana (Cổng 3300)**:
+- **Logs:** `tracing` + `tracing-subscriber` xuất JSON, mọi dòng log gắn `trace_id`/`span_id` và request-id để truy vết một yêu cầu xuyên suốt.
+- **Metrics:** RED metrics HTTP (`http_server_requests_total`, thời lượng p50/p90/p99, request đang xử lý), chỉ số pool CSDL của sqlx, và chỉ số nghiệp vụ LMS (`lms_student_active_sessions`, `lms_video_heartbeats_total`, `lms_attendance_checkin_total`, `lms_vietqr_checkout_total`, `lms_teacher_late_alerts_total`).
+- **Traces:** span tự động cho HTTP inbound (middleware Axum/`tower-http` + `tracing-opentelemetry`, chuẩn W3C `traceparent`), span cho truy vấn PostgreSQL và span thủ công cho logic nặng (`payroll.calculate_net_salary`, `schedule.generate_recurrence_sessions`, `vietqr.generate_dynamic_payload`).
 
-```mermaid
-flowchart TD
-    subgraph AppRuntime ["1. Ứng Dụng Go Backend (Instrumented)"]
-        Router["go-chi/chi v5 + otelchi.Middleware"]
-        Repo["PostgreSQL Client + otelsql wrapper"]
-        Slog["Structured Logger (log/slog + OTel Handler)"]
-        Worker["Goroutine Background Workers"]
-    end
+### 1.2 Kiến Trúc Ba Nền Tảng: Web, Desktop, Mobile (ADR-0009)
 
-    subgraph OTelCollectorLayer ["2. Bộ Thu Thập & Chuyển Tiếp (OTel Collector)"]
-        OTLPGateway["OTLP Receiver (gRPC :4317 / HTTP :4318)"]
-        Processor["Batch & Attribute Processor (Enrich Service, Env)"]
-        Router -->|Traces & RED Metrics| OTLPGateway
-        Repo -->|DB Spans & Pool Metrics| OTLPGateway
-        Worker -->|Cron Traces & KPI Metrics| OTLPGateway
-        Slog -.->|Logs with trace_id| OTLPGateway
-        OTLPGateway --> Processor
-    end
+| Bề mặt | Công nghệ | Vai trò chính | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| Web | Nuxt 4 + Nuxt UI v4 (SSR trang công khai/SEO, SPA dashboard) | Cả 8 vai trò | Bề mặt chính, ra trước trong MVP |
+| Desktop | Tauri 2 (lõi Rust; Windows/macOS/Linux) | SUPER_ADMIN, ACADEMIC_MANAGER, CLASS_COORDINATOR, TEACHER | Auto-update ký số, thông báo hệ thống, in báo cáo/chứng chỉ, hàng đợi offline cho điểm danh |
+| Mobile | Tauri 2 iOS/Android, dự phòng Capacitor nếu spike không đạt | STUDENT, PARENT, TEACHER, TA | Push FCM/APNs, quét QR điểm danh, ghi âm voice note, cache offline |
 
-    subgraph StorageLayer ["3. Tầng Lưu Trữ Chuyên Dụng (docker-compose-infra.yml)"]
-        Prometheus["Prometheus (Port 9090 - Metrics)"]
-        Jaeger["Jaeger / Tempo (Port 16686 / 3200 - Traces)"]
-        Loki["Grafana Loki (Port 3100 - Structured Logs)"]
-        Processor --> Prometheus
-        Processor --> Jaeger
-        Processor --> Loki
-    end
+Nguyên tắc dùng chung và tương thích:
 
-    subgraph Visualization ["4. Giao Diện Giám Sát Hợp Nhất"]
-        Grafana["Grafana Dashboard (Port 3300)"]
-        Prometheus --> Grafana
-        Jaeger --> Grafana
-        Loki --> Grafana
-    end
-```
-
-#### Quy Chuẩn Ba Trụ Cột Observability:
-1. **Logs (Structured Logging & Trace-Log Correlation):**
-   - Sử dụng thư viện chuẩn Go 1.21+ `log/slog` xuất định dạng JSON.
-   - Handler tự động trích xuất `trace_id` và `span_id` từ `context.Context` để nhúng vào từng dòng log.
-   - Cho phép điều hướng 1-click **"Jump to Logs"** từ trace bị lỗi sang log chi tiết và ngược lại trên Grafana Explore.
-2. **Metrics (Ứng Dụng, CSDL & Chỉ Số Nghiệp Vụ LMS):**
-   - **RED Metrics:** `http_server_requests_total`, `http_server_request_duration_seconds` (p50, p90, p99), `http_server_active_requests`.
-   - **Database Pool Metrics:** `db_client_connections_open`, `db_client_connections_idle`, `db_client_connections_wait_duration`.
-   - **Chỉ số kinh doanh LMS:** `lms_student_active_sessions`, `lms_video_heartbeats_total`, `lms_attendance_checkin_total`, `lms_vietqr_checkout_total`, `lms_teacher_late_alerts_total`.
-3. **Traces (Distributed Tracing):**
-   - Tự động sinh Root Span cho HTTP Inbound qua `otelchi.Middleware` (chuẩn W3C `traceparent`).
-   - Tự động sinh Child Spans cho câu truy vấn PostgreSQL qua `otelsql.WrapDB`.
-   - Thủ công gắn Child Spans cho logic nặng: `payroll.calculate_net_salary`, `schedule.generate_recurrence_sessions`, `vietqr.generate_dynamic_payload`.
+- **Một codebase giao diện Vue:** `apps/web` (Nuxt 4), `apps/desktop` và `apps/mobile` là vỏ Tauri bọc bản build SPA của cùng giao diện; `packages/ui` chứa design system, `packages/api-client` là client TypeScript sinh tự động từ OpenAPI, `packages/shared` chứa logic/validation dùng chung.
+- **Lớp abstraction `platform`:** tính năng đặc thù từng nền tảng (push, camera/QR, ghi âm, in ấn, chọn file, lưu token) đi qua một interface duy nhất; UI không rải điều kiện theo nền tảng khắp nơi. Token trên desktop/mobile lưu ở kho bảo mật hệ điều hành (keychain/keystore), không lưu localStorage.
+- **Tương thích API cho app cũ:** API version hoá `/api/v1`; thay đổi phá vỡ tương thích phải qua version mới hoặc cơ chế deprecation có thời hạn, vì app desktop/mobile đã cài không cập nhật đồng loạt như web. Backend công bố phiên bản app tối thiểu được hỗ trợ và app hiển thị yêu cầu cập nhật khi quá cũ.
+- **Thứ tự ra mắt:** Web trước (MVP), Desktop cho vận hành/giảng viên, Mobile cho học viên/phụ huynh/giảng viên; kiến trúc và API thiết kế cho cả ba ngay từ đầu để không viết lại.
 
 ---
 
 ## 2. Thiết Kế Cơ Sở Dữ Liệu Toàn Diện (Database Schema & ERD)
+
+> **Lưu ý phạm vi:** 59 bảng dưới đây là **thiết kế đích** của toàn bộ hệ thống. Chưa có migration nào tồn tại; bảng sẽ được tạo dần bằng sqlx migrations theo từng issue giai đoạn (GĐ1–GĐ9), không tạo cả 59 bảng ngay từ đầu. Tên bảng/cột trong CSDL dùng `snake_case` tiếng Anh; từ điển dữ liệu dưới đây giữ tên trường dạng `camelCase` như sẽ xuất hiện trong JSON API.
+
 
 ### 2.1 Sơ Đồ Thực Thể Quan Hệ (Entity Relationship Diagram - ERD)
 
@@ -874,7 +808,7 @@ erDiagram
 41. **`question_banks`** (Ngân hàng câu hỏi theo môn học):
     - `id` (UUID, PK).
     - `subjectId` (UUID, FK -> `subjects.id`): Môn học tương ứng.
-    - `code` (String, Unique): Mã ngân hàng đề (ví dụ: `QB_GOLANG_CORE`, `QB_REACT_ADV`).
+    - `code` (String, Unique): Mã ngân hàng đề (ví dụ: `QB_RUST_CORE`, `QB_REACT_ADV`).
     - `name` (String): Tên ngân hàng câu hỏi.
     - `description` (Text, Nullable).
     - *Audit Fields:* `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`, `deletedBy`.
@@ -894,7 +828,7 @@ erDiagram
     - `id` (UUID, PK).
     - `courseId` (UUID, FK -> `courses.id`).
     - `classId` (UUID, Nullable, FK -> `classes.id`): Gắn với lớp cụ thể hoặc dùng chung toàn khóa.
-    - `title` (String): Tiêu đề bài kiểm tra (ví dụ: "Quiz 15 Phút: Go Concurrency & Channels").
+    - `title` (String): Tiêu đề bài kiểm tra (ví dụ: "Quiz 15 Phút: Rust Async & Tokio").
     - `durationMinutes` (Int, Default `15`): Thời gian làm bài (0 = không giới hạn).
     - `passingScore` (Decimal, Default `60.0`): Điểm đạt bài thi (thang 100).
     - `maxAttempts` (Int, Default `1`): Số lần làm bài tối đa.
@@ -957,7 +891,7 @@ erDiagram
     - `id` (UUID, PK).
     - `sessionId` (UUID, FK -> `class_sessions.id`).
     - `teacherId` (UUID, FK -> `teacher_profiles.id`): Giáo viên vẽ bài giảng.
-    - `title` (String): Tiêu đề bản vẽ (ví dụ: "Sơ đồ kiến trúc Go Microservices").
+    - `title` (String): Tiêu đề bản vẽ (ví dụ: "Sơ đồ kiến trúc hệ thống LMS").
     - `boardData` (JSON): Tọa độ và nét vẽ vector elements (chuẩn bị cho Vue-native canvas).
     - `exportPdfUrl` (String, Nullable): URL file PDF xuất ra đính kèm buổi học.
     - *Audit Fields:* `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`, `deletedBy`.
@@ -965,7 +899,7 @@ erDiagram
 49. **`quick_polls`** (Khảo sát nhanh / Mini Quiz trong ca dạy):
     - `id` (UUID, PK).
     - `sessionId` (UUID, FK -> `class_sessions.id`).
-    - `questionText` (String): Câu hỏi kiểm tra độ hiểu bài (ví dụ: "Channel có đệm hay không đệm chặn goroutine gửi?").
+    - `questionText` (String): Câu hỏi kiểm tra độ hiểu bài (ví dụ: "Tokio channel có đệm khác channel không đệm ở điểm nào?").
     - `options` (JSON): Danh sách lựa chọn `[{"id": "A", "text": "Có đệm"}, {"id": "B", "text": "Không đệm"}]`.
     - `correctOptionId` (String, Nullable).
     - `isActive` (Boolean, Default `true`): Đang mở bình chọn.
@@ -1087,7 +1021,7 @@ erDiagram
     - `id` (UUID, PK).
     - `studentId` (UUID, FK -> `student_profiles.id`): Học sinh nhận học liệu.
     - `classId` (UUID, FK -> `classes.id`): Lớp học tiếp nhận.
-    - `itemName` (String): Tên vật phẩm (ví dụ: "Giáo trình Lập Trình Go", "Áo đồng phục LMS", "Balo").
+    - `itemName` (String): Tên vật phẩm (ví dụ: "Giáo trình Lập Trình Rust", "Áo đồng phục LMS", "Balo").
     - `itemType` (Enum: `TEXTBOOK`, `UNIFORM`, `WELCOME_KIT`, `STUDENT_CARD`).
     - `sizeOption` (String, Nullable): Kích cỡ (S, M, L, XL đối với áo).
     - `isDelivered` (Boolean, Default `false`): Đã bàn giao cho học sinh.
@@ -1182,7 +1116,7 @@ sequenceDiagram
     autonumber
     participant Cron as Cron Task / Scheduler
     participant Engine as NotificationEngineService
-    participant DB as PostgreSQL (GORM)
+    participant DB as PostgreSQL (sqlx)
     participant Gateway as Zalo ZNS / SMS Gateway
     participant Recipient as Parent / Teacher / Coordinator / AcademicMgr
 
@@ -1241,7 +1175,7 @@ Nhằm bảo đảm học viên của các khóa học tự học (Self-Paced) x
        "clientTimestamp": 1727072400
      }
      ```
-   - **Xác thực phía Server (Go Backend Verification):**
+   - **Xác thực phía Server (Rust Backend Verification):**
      - $\Delta T_{\text{client}} = \text{currentSeconds} - \text{lastCurrentSeconds}$.
      - $\Delta T_{\text{server}} = \text{now}() - \text{lastHeartbeatAt}$.
      - Nếu $\Delta T_{\text{client}} > \Delta T_{\text{server}} \times \text{playbackRate} + 3\text{s}$ (phát hiện tua lách luật qua DevTools/Script) $\to$ Server từ chối cập nhật `maxWatchedSeconds` và trả mã cảnh báo `400 Bad Request`.
@@ -1251,152 +1185,80 @@ Nhằm bảo đảm học viên của các khóa học tự học (Self-Paced) x
 
 ---
 
-## 7. Cấu Trúc Mã Nguồn Dự Án (Chuẩn hóa theo blueprint gmhafiz/go8 + Nuxt UI)
+## 7. Cấu Trúc Mã Nguồn Dự Án (Monorepo Rust + Nuxt + Tauri)
 
-Hệ thống được tổ chức theo chuẩn **Monorepo** với Backend tuân thủ nguyên tắc Clean/Layered Architecture của **`gmhafiz/go8`**:
+Cấu trúc đích của monorepo (chưa tồn tại, dựng ở issue GĐ1). Backend là Rust workspace theo domain; giao diện dùng chung cho web/desktop/mobile:
 
 ```text
-LMS/
-├── backend/                                   # Golang REST API Server (gmhafiz/go8 Blueprint)
-│   ├── cmd/
-│   │   ├── go8/
-│   │   │   └── main.go                        # Entrypoint chính khởi chạy API Server
-│   │   ├── migrate/
-│   │   │   └── main.go                        # Trình thực thi database migrations (Goose)
-│   │   ├── route/
-│   │   │   └── main.go                        # CLI in danh sách toàn bộ routes đã đăng ký
-│   │   └── seed/
-│   │       └── main.go                        # Seeder dữ liệu mẫu (Roles, Admin, Permissions)
-│   ├── configs/                               # Cấu hình Struct-based (envconfig & .env)
-│   │   ├── configs.go                         # Root Config struct
-│   │   ├── api.go                             # Cấu hình Host, Port, Read/Write Timeout
-│   │   ├── database.go                        # Cấu hình PostgreSQL connection pool
-│   │   ├── cors.go                            # Cấu hình CORS allowed origins
-│   │   └── jwt.go                             # Cấu hình JWT secret key & expiration
-│   ├── database/
-│   │   └── migrations/                        # Goose SQL Migrations (*.sql)
-│   │       ├── 20260923000001_create_roles_permissions.sql
-│   │       ├── 20260923000002_create_users_profiles.sql
-│   │       ├── 20260923000003_create_courses_classes.sql
-│   │       ├── 20260923000004_create_sessions_attendance.sql
-│   │       ├── 20260923000005_create_assignments_submissions.sql
-│   │       ├── 20260923000006_create_invoices_payments.sql
-│   │       ├── 20260923000007_create_video_progress_discussions.sql
-│   │       ├── 20260923000008_create_notification_logs_templates.sql
-│   │       ├── 20260923000009_create_capstone_examiners.sql
-│   │       ├── 20260923000010_create_payroll_salary_grades.sql
-│   │       ├── 20260923000011_create_website_settings_audit_logs.sql
-│   │       ├── 20260923000012_create_campuses_rooms_makeup.sql
-│   │       ├── 20260923000013_create_question_banks_quizzes.sql
-│   │       ├── 20260923000014_create_contracts.sql
-│   │       ├── 20260923000015_create_teacher_cockpit_whiteboards.sql
-│   │       ├── 20260923000016_create_ai_code_reviews_pedagogy.sql
-│   │       ├── 20260923000017_create_substitute_assignment_bank.sql
-│   │       ├── 20260923000018_create_coordinator_care_transfers.sql
-│   │       └── 20260923000019_create_coordinator_incidents_materials.sql
-│   ├── internal/
-│   │   ├── server/                            # Khởi tạo Server & Dependency Injection
-│   │   │   ├── server.go                      # Server struct & lifecycle
-│   │   │   ├── init.go                        # Khởi tạo Router, DB, Validator, Middlewares
-│   │   │   └── initDomains.go                 # Wire-up dependencies (Repo -> Usecase -> Handler)
-│   │   ├── middleware/                        # Chaining Middlewares cho Chi Router
-│   │   │   ├── auth.go                        # JWT Authentication Middleware
-│   │   │   ├── rbac.go                        # Dynamic RBAC Permission Guard
-│   │   │   ├── cors.go                        # Cross-Origin Resource Sharing
-│   │   │   └── request_id.go                  # Gắn Request ID phục vụ truy vết log
-│   │   ├── domain/                            # Các phân hệ nghiệp vụ độc lập (Clean Layered)
-│   │   │   ├── auth/                          # Đăng nhập, đăng ký, cấp phát Token, phân quyền
-│   │   │   ├── system/                        # Cấu hình website branding, audit logs
-│   │   │   ├── user/                          # Quản lý người dùng, đa vai trò (Super Admin)
-│   │   │   ├── subject/                       # Danh mục môn học động (CRUD)
-│   │   │   ├── campus/                        # Quản lý cơ sở, phòng học & chống trùng lịch (Conflict Guard)
-│   │   │   ├── class/                         # Khóa học, Module, Lớp học & Buổi học linh hoạt (TA optional)
-│   │   │   ├── coordinator/                   # Điều hành ca học hôm nay, Chăm sóc học viên (Care CRM), Chuyển lớp, Sự cố & Cấp phát học liệu
-│   │   │   ├── cockpit/                       # Bảng điều khiển ca dạy Live Cockpit, Bảng trắng & Mini Polls
-│   │   │   ├── substitute/                    # Đăng ký lịch rảnh, sàn nhờ dạy thay & quyết toán thù lao
-│   │   │   ├── inbox/                         # Hộp thư hỏi đáp tập trung (Unified Q&A) & ủy quyền Trợ giảng
-│   │   │   ├── pedagogy/                      # Ghi chú sư phạm nội bộ & kho bài tập mẫu (Assignment Bank)
-│   │   │   ├── makeup/                        # Lên lịch học bù ghép lớp & kèm 1-1 cho học sinh vắng
-│   │   │   ├── attendance/                    # Điểm danh học sinh Hybrid & Chấm công giáo viên
-│   │   │   ├── quiz/                          # Ngân hàng câu hỏi, sinh đề thi ngẫu nhiên & auto-grading
-│   │   │   ├── evaluation/                    # Đánh giá giáo viên theo buổi (Student Feedback) & Audit
-│   │   │   ├── analytics/                     # KPIs Executive & Radar cảnh báo nguy cơ bỏ học (Churn Radar)
-│   │   │   ├── capstone/                      # Đồ án tốt nghiệp, Hội đồng Giám khảo & Rubric defense
-│   │   │   ├── course_video/                  # Trình phát video chống tua & Heartbeat anti-cheat
-│   │   │   ├── assignment/                    # BTVN, nộp code Monaco, AI review & Voice note
-│   │   │   ├── discount/                      # Mã giảm giá, voucher khuyến mãi
-│   │   │   ├── billing/                       # Mua khóa học trực tuyến (Free 1-click / VietQR), webhook ngân hàng, thu tiền mặt
-│   │   │   ├── payroll/                       # Quản lý bậc lương, tính lương tháng tự động theo KPI & phạt trễ
-│   │   │   ├── contract/                      # Hợp đồng đào tạo điện tử & cam kết việc làm
-│   │   │   ├── notification/                  # Engine gửi tin nhắn Zalo/SMS (sau 15p, nhắc 24h/2h, cảnh báo GV trễ 10p)
-│   │   │   └── certificate/                   # Cấp chứng chỉ & URL xác minh công khai (/verify)
-│   │   │       # Mỗi domain tuân thủ cấu trúc 3 tầng chuẩn của go8:
-│   │   │       # ├── handler/ (HTTP Handlers, register.go, DTO validator)
-│   │   │       # ├── usecase/ (Business Logic implementation)
-│   │   │       # ├── repository/ (Postgres data access)
-│   │   │       # ├── model.go (Entity struct)
-│   │   │       # ├── dto.go (Request/Response DTOs)
-│   │   │       # ├── repository.go (Interface)
-│   │   │       # └── usecase.go (Interface)
-│   │   └── worker/                            # Tiến trình nền Goroutines & Scheduled Cron
-│   │       ├── cron.go                        # robfig/cron setup
-│   │       ├── attendance_alert_job.go        # Quét và gửi tin điểm danh sau 15p
-│   │       ├── teacher_late_alert_job.go      # Quét và gửi cảnh báo giáo viên đi muộn sau 10p
-│   │       ├── class_reminder_job.go          # Quét và gửi tin nhắc lịch học trước 24h & 2h
-│   │       └── message_dispatcher.go          # Worker pool bắn tin Zalo ZNS / SMS / Email
-│   ├── pkg/                                   # Thư viện tiện ích dùng chung
-│   │   ├── response/                          # Chuẩn hóa JSON Response Envelope
-│   │   ├── validator/                         # Custom validation rules (go-playground/validator)
-│   │   ├── vietqr/                            # Package tạo payload & mã VietQR Napas247
-│   │   └── pdf/                               # Package sinh file PDF biên lai & chứng chỉ
-│   ├── Taskfile.yml                           # Task runner tự động hóa (build, dev, test, migrate)
-│   ├── .air.toml                              # Cấu hình hot reload (Air)
-│   ├── env.example                            # Biến môi trường mẫu
-│   ├── go.mod
-│   └── go.sum
+lms/
+├── backend/                       # Rust workspace (Axum + Tokio + sqlx)
+│   ├── Cargo.toml                 # Workspace manifest
+│   ├── crates/
+│   │   ├── api/                   # Binary máy chủ HTTP: router Axum, middleware, wire-up domain
+│   │   ├── domain/                # Logic nghiệp vụ theo domain (service + repository)
+│   │   │   └── src/
+│   │   │       ├── auth/          # Đăng nhập, refresh token, Dynamic RBAC
+│   │   │       ├── system/        # Cấu hình thương hiệu, audit log
+│   │   │       ├── user/          # Quản trị người dùng, hồ sơ học viên/phụ huynh
+│   │   │       ├── subject/       # Danh mục môn học động
+│   │   │       ├── course/        # Khoá học, chương, bài giảng, tài liệu
+│   │   │       ├── campus/        # Cơ sở, phòng học, chống trùng phòng
+│   │   │       ├── class/         # Lớp học, xếp lịch, buổi học, ghi danh
+│   │   │       ├── attendance/    # Điểm danh học viên, chấm công giảng viên
+│   │   │       ├── assignment/    # Bài tập, nộp bài, chấm điểm, sổ điểm
+│   │   │       ├── course_video/  # Video chống tua, heartbeat
+│   │   │       ├── inbox/         # Q&A tập trung, phân công TA, snippets
+│   │   │       ├── coordinator/   # Bảng ca hôm nay, chăm sóc, chuyển lớp, sự cố, học liệu
+│   │   │       ├── cockpit/       # Live cockpit, mini poll, whiteboard
+│   │   │       ├── substitute/    # Lịch rảnh, chợ dạy thay
+│   │   │       ├── pedagogy/      # Sổ sư phạm, ngân hàng bài tập mẫu
+│   │   │       ├── makeup/        # Học bù/dạy bù
+│   │   │       ├── quiz/          # Ngân hàng câu hỏi, sinh đề, tự chấm
+│   │   │       ├── capstone/      # Đồ án tốt nghiệp, hội đồng giám khảo
+│   │   │       ├── certificate/   # Chứng chỉ số, xác minh công khai
+│   │   │       ├── discount/      # Mã giảm giá
+│   │   │       ├── billing/       # Đơn hàng, VietQR, webhook thanh toán
+│   │   │       ├── contract/      # Hợp đồng đào tạo điện tử, PDF
+│   │   │       ├── payroll/       # Bậc lương, bảng lương giảng viên
+│   │   │       ├── analytics/     # KPI, churn radar
+│   │   │       └── notification/  # Động cơ thông báo, hàng đợi gửi
+│   │   ├── worker/                # Binary worker nền (Tokio tasks, lịch quét)
+│   │   └── shared/                # Envelope/lỗi dùng chung, cấu hình, tiện ích (VietQR, PDF)
+│   ├── migrations/                # sqlx migrations (*.sql), tạo dần theo giai đoạn
+│   └── .env.example               # Biến môi trường mẫu, không chứa secret thật
 │
-├── frontend/                                  # Nuxt UI Application (Vue 3 + Tailwind CSS v4)
-│   ├── assets/css/main.css                    # Tailwind CSS v4 & Design Tokens (DESIGN.md)
-│   ├── components/                            # Reusable Nuxt UI components
-│   │   ├── common/                            # Navigation, Modal, Toast, VietQR Card
-│   │   ├── course/                            # RestrictedVideoPlayer.vue, TimestampedQA.vue
-│   │   ├── editor/                            # MonacoCodeEditor.vue
-│   │   └── portals/                           # Components riêng của 4 Portal
-│   ├── composables/                           # Vue 3 Composables (useAuth, useApi, useAttendance)
-│   ├── layouts/                               # default.vue, admin.vue, portal.vue
-│   ├── pages/                                 # File-based routing (Admin, Teacher, Student, Parent)
-│   ├── stores/                                # Pinia Stores (auth.ts, class.ts)
-│   ├── nuxt.config.ts                         # Cấu hình Nuxt UI, Tailwind, API proxy
-│   ├── package.json
-│   └── tsconfig.json
-│
-├── docs/                                      # Bộ tài liệu kỹ thuật toàn diện
-│   ├── requirements.md                        # SRS v1.3.0
-│   ├── architecture.md                        # Kiến trúc v2.1.0 (go8 + Nuxt UI)
-│   ├── api-specification.md                   # Đặc tả REST API chuẩn Chi Router
-│   ├── user-flows.md                          # Sơ đồ tương tác người dùng & Wireframes
-│   └── test-plan.md                           # Kế hoạch QA & Lệnh kiểm thử
-├── DESIGN.md                                  # Quy chuẩn Design Tokens & Typography
-└── .gitignore
+├── apps/
+│   ├── web/                       # Nuxt 4 + Nuxt UI v4 (SSR công khai, SPA dashboard)
+│   ├── desktop/                   # Vỏ Tauri 2 (Windows/macOS/Linux)
+│   └── mobile/                    # Vỏ Tauri 2 iOS/Android (dự phòng Capacitor)
+├── packages/
+│   ├── ui/                        # Design system Vue dùng chung (DESIGN.md, ADR-0007)
+│   ├── api-client/                # Client TypeScript sinh từ OpenAPI (utoipa)
+│   └── shared/                    # Logic/validation dùng chung + lớp abstraction platform
+├── docs/                          # Tài liệu thiết kế (requirements, architecture, api-specification, ...)
+├── justfile                       # Task runner duy nhất: dev, migrate, test, build, check
+└── DESIGN.md                      # Quy chuẩn Design Tokens & Typography
 ```
+
+Mỗi domain tuân thủ phân tầng `handler` (HTTP/DTO `serde`) → `service` (nghiệp vụ, transaction) → `repository` (sqlx). Cấu trúc crate có thể gộp/tách lại khi code thật cho thấy nhu cầu, miễn ranh giới domain rõ ràng và không tạo phụ thuộc vòng.
 
 ---
 
-## 8. Quy Trình Phát Triển & Vận Hành Với `go8` & Taskfile (Go8 Developer Workflow)
+## 8. Quy Trình Phát Triển & Vận Hành (Developer Workflow)
 
-Nhờ áp dụng blueprint `gmhafiz/go8`, toàn bộ các thao tác phát triển và kiểm thử ở backend được gói gọn trong công cụ **Task runner (`Taskfile.yml`)**:
+Task runner duy nhất là **`just`** ở gốc repo; Cargo lo build/test/lint cho Rust, trình quản lý gói của frontend lo cho `apps/` + `packages/`:
 
-| Lệnh `task` | Thao Tác Thực Hiện Phía Backend |
+| Lệnh | Thao tác |
 | :--- | :--- |
-| `task dev` | Khởi chạy máy chủ API với cơ chế **Hot Reload (Air)**, tự động biên dịch lại khi sửa mã nguồn Go. |
-| `task migrate` | Chạy toàn bộ các file migration trong `database/migrations/*.sql` bằng **Goose**. |
-| `task migrate:create -- name` | Tạo nhanh một file migration mới (Up & Down SQL). |
-| `task migrate:rollback` | Rollback migration gần nhất nếu cần quay lại phiên bản CSDL cũ. |
-| `task routes` | In ra toàn bộ bảng danh sách các API Route đã đăng ký trên terminal để kiểm tra nhanh. |
-| `task swagger` | Tự động quét annotations trong handlers và sinh tài liệu **Swagger/OpenAPI** trực quan tại `/swagger/`. |
-| `task test` | Chạy toàn bộ Unit Test và Integration Test của Repository, UseCase và Handler. |
-| `task check` | Chạy kiểm tra tổng hợp: `go fmt` (định dạng), `go vet` (biên dịch), `golangci-lint` và quét lỗ hổng bảo mật `govulncheck`. |
-| `task build` | Đóng gói nhị phân (statically-linked binary) tối ưu cho môi trường Production (Linux/Docker). |
+| `just dev` | Chạy backend (Axum) + web (Nuxt) ở môi trường local |
+| `just migrate` | Chạy sqlx migrations lên PostgreSQL local |
+| `just migrate-add <name>` | Tạo file migration mới |
+| `just test` | Test backend (`cargo test`) + typecheck/lint frontend |
+| `just check` | `cargo fmt --check`, `cargo clippy`, ESLint/Prettier, kiểm tra quy ước đặt tên/comment tiếng Anh |
+| `just openapi` | Sinh OpenAPI từ code (`utoipa`) và cập nhật `packages/api-client` |
+| `just build` | Build binary backend + bản web; build desktop/mobile theo target khi tới giai đoạn app |
+
+CI chạy các lệnh tương đương trên mỗi PR; migration phải chạy được từ CSDL trống. Phát hành desktop/mobile (ký số, auto-update, App Store/Google Play) thuộc issue App và GĐ9.
 
 ---
 
@@ -1414,8 +1276,8 @@ Nhờ áp dụng blueprint `gmhafiz/go8`, toàn bộ các thao tác phát triể
 
 ```mermaid
 flowchart TD
-    subgraph BrowserClient ["1. Client Layer (Nuxt UI + Excalidraw Container)"]
-        TeacherUI["Nuxt 3 Teacher Live Cockpit (/teacher/classes/:id/live)"]
+    subgraph BrowserClient ["1. Client Layer (Vue UI dùng chung + Whiteboard Container)"]
+        TeacherUI["Teacher Live Cockpit (/teacher/classes/:id/live)"]
         IFrameEmbed["Excalidraw Standalone Container (IFrame / PostMessage Bridge)"]
         ExcalidrawCore["@excalidraw/excalidraw Component (Canvas & Drawing Engine)"]
         ExcalidrawUtils["@excalidraw/utils (exportToBlob / exportToSvg)"]
@@ -1425,10 +1287,10 @@ flowchart TD
         IFrameEmbed --> ExcalidrawUtils
     end
 
-    subgraph GoBackend ["2. Backend Layer (Go 1.23+ & Chi Router)"]
+    subgraph RustBackend ["2. Backend Layer (Rust Axum)"]
         CockpitHandler["Cockpit Handler (POST /teacher/cockpit/:id/whiteboard)"]
-        WSHub["WebSocket Collaboration Hub (internal/domain/cockpit/ws_hub.go)"]
-        PDFPkg["PDF Export Engine (pkg/pdf / MinIO S3 Uploader)"]
+        WSHub["WebSocket Collaboration Hub (domain cockpit, axum ws)"]
+        PDFPkg["PDF Export Engine (crate shared / MinIO S3 Uploader)"]
         PostgresDB[("PostgreSQL 16 (class_whiteboards: board_data JSON)")]
         MinIOStore[("Object Storage MinIO/S3 (export_pdf_url)")]
     end
@@ -1448,7 +1310,7 @@ flowchart TD
 Excalidraw là thư viện xây dựng trên nền tảng React. Để tích hợp tối ưu và mượt mà nhất vào Frontend **Nuxt UI (Vue 3 / TypeScript)** của LMS, hệ thống áp dụng **Giải pháp IFrame Micro-Frontend Container**:
 
 #### Phương Án Khuyến Nghị (IFrame Standalone Container):
-1. **Kiến trúc:** Tạo một trang nhúng tĩnh độc lập tại `frontend/public/whiteboard/index.html` hoặc submodule client riêng biệt đóng gói React + `@excalidraw/excalidraw`.
+1. **Kiến trúc:** Tạo một trang nhúng tĩnh độc lập tại `apps/web/public/whiteboard/index.html` hoặc submodule client riêng biệt đóng gói React + `@excalidraw/excalidraw`.
 2. **Nhúng vào Nuxt UI:** Component `components/teacher/LiveWhiteboard.vue` chỉ cần nhúng qua thẻ `<iframe src="/whiteboard/index.html" class="w-full h-full border-none"></iframe>`.
 3. **Cơ chế giao tiếp qua `window.postMessage`:**
    - **Parent (Nuxt UI) $\to$ IFrame:**
@@ -1530,7 +1392,7 @@ Cấu trúc đối tượng JSON tuân thủ 100% định dạng scene tiêu chu
       "version": 2,
       "versionNonce": 7382910,
       "isDeleted": false,
-      "text": "Go Worker Pool (Goroutines)",
+      "text": "Tokio Worker Pool (Rust)",
       "fontSize": 18,
       "fontFamily": 1,
       "textAlign": "left",
@@ -1558,7 +1420,7 @@ Cấu trúc đối tượng JSON tuân thủ 100% định dạng scene tiêu chu
 
 Để giảng viên và học viên có thể cùng theo dõi nét vẽ và con trỏ chuột trực tiếp trong buổi học trực tuyến:
 
-1. **WebSocket Hub Backend (`internal/domain/cockpit/ws_hub.go`):**
+1. **WebSocket Hub Backend (module `cockpit` trong backend Rust, dùng `axum` WebSocket):**
    - Quản lý các phòng học theo `sessionId`.
    - Khi client kết nối tới `ws://host/api/v1/teacher/sessions/{sessionId}/whiteboard/ws`, máy chủ gán client vào room tương ứng.
 2. **Cơ chế truyền dữ liệu Delta (Delta Syncing):**
@@ -1591,7 +1453,7 @@ Khi buổi học kết thúc hoặc giảng viên bấm nút **[Xuất PDF Lưu 
      exportPadding: 30,
    });
 
-   // 2. Gửi file Blob lên Backend Go qua Multipart Form Data
+   // 2. Gửi file Blob lên Backend Rust qua Multipart Form Data
    const formData = new FormData();
    formData.append("file", blob, `session-${sessionId}-whiteboard.png`);
    formData.append("title", "Sơ đồ kiến trúc bài giảng");
@@ -1601,7 +1463,7 @@ Khi buổi học kết thúc hoặc giảng viên bấm nút **[Xuất PDF Lưu 
    });
    ```
 2. **Backend Processing & MinIO Storage:**
-   - Package `pkg/pdf` đóng gói hình ảnh vector sơ đồ vào định dạng tài liệu PDF tiêu chuẩn, chèn tiêu đề bài học, tên giảng viên và con dấu điện tử của trung tâm.
+   - Module PDF trong crate `shared` đóng gói hình ảnh vector sơ đồ vào định dạng tài liệu PDF tiêu chuẩn, chèn tiêu đề bài học, tên giảng viên và con dấu điện tử của trung tâm.
    - Lưu file PDF vào MinIO S3 bucket `lms-whiteboards/{sessionId}/{whiteboardId}.pdf`.
    - Cập nhật trường `export_pdf_url` trong bảng `class_whiteboards` để hiển thị nút **[Tải Sơ Đồ Bài Giảng PDF]** cho học viên ôn tập.
 

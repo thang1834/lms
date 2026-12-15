@@ -3,6 +3,9 @@
 ## Status
 **Accepted** (2026-09-23)
 
+> **Cập nhật 15/12/2026:** Backend đổi sang **Rust (Axum + Tokio + sqlx + PostgreSQL)** thay Go-chi/go8; giao diện dùng chung cho **web Nuxt 4 + Nuxt UI v4, desktop Tauri 2 (Windows/macOS/Linux), mobile Tauri 2 iOS/Android** (dự phòng Capacitor). Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt/i18n. Kế hoạch triển khai theo dõi tại [Project](https://github.com/users/thang1834/projects/12) và issues #1–#15 của repo. Repo hiện là tài liệu, chưa có code.
+
+
 ## Context
 Dự án LMS Center Platform vận hành với 4 cổng người dùng (`/admin`, `/teacher`, `/student`, `/parent`), đòi hỏi đồng thời:
 1. **Khả năng SEO vượt trội & Hiệu năng tải trang cao (Core Web Vitals):** Dành cho Landing Page, trang giới thiệu khóa học, trang xác minh chứng chỉ công khai (`/verify/[code]`).
@@ -29,11 +32,16 @@ Chúng tôi quyết định chuẩn hóa toàn bộ tầng Frontend của dự �
      - Nghiêm cấm sử dụng màu tím neon / purple làm màu thương hiệu chính (`Purple Ban`).
    - Quản lý Dark/Light mode tự nhiên thông qua `@nuxtjs/color-mode` tích hợp sẵn trong Nuxt UI v4.
 
-3. **Cấu Trúc Tách Lớp Trách Nhiệm (Separation of Concerns):**
+3. **Vỏ Desktop/Mobile Tauri 2 Dùng Chung UI (bổ sung 15/12/2026):**
+   - Cùng codebase Vue/Nuxt UI được đóng gói thành **desktop app Tauri 2** (Windows/macOS/Linux, ưu tiên quản trị/vận hành/giảng viên) và **mobile app Tauri 2** (iOS/Android, ưu tiên học viên/phụ huynh/giảng viên; dự phòng Capacitor nếu spike không đạt push/camera/ghi âm).
+   - Cấu trúc monorepo: `apps/web/` (Nuxt 4), `apps/desktop/` và `apps/mobile/` (vỏ Tauri bọc bản build SPA), `packages/ui/` (design system), `packages/api-client/` (sinh từ OpenAPI của backend Rust), `packages/shared/`.
+   - Tính năng đặc thù nền tảng (push, camera/QR, ghi âm, lưu token kho bảo mật hệ điều hành, in ấn) đi qua lớp abstraction `platform`, không rải điều kiện nền tảng khắp UI.
+
+4. **Cấu Trúc Tách Lớp Trách Nhiệm (Separation of Concerns):**
    - **UI Layer (`app/components/`):** Chỉ chịu trách nhiệm render template và nhận props/emits.
    - **Logic Layer (`app/composables/`):** Chứa các hàm composable tái sử dụng (`useCockpit`, `useStudentCare`, `useVietQR`).
    - **Data Layer (`app/services/` hoặc composable `$fetch`):** Xử lý API calls và cache keys.
-   - **Type & Schema Layer (`app/types/` & `app/schemas/`):** Khai báo TypeScript types và Zod schemas đồng bộ với Backend DTOs.
+   - **Type & Schema Layer (`app/types/` & `app/schemas/`):** Khai báo TypeScript types và Zod schemas đồng bộ với DTO của backend Rust (ưu tiên sinh từ OpenAPI `utoipa`).
 
 ## Consequences
 

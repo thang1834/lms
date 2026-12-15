@@ -3,6 +3,9 @@
 ## Status
 **Accepted** (2026-09-23)
 
+> **Cập nhật 15/12/2026:** Backend đổi sang **Rust (Axum + Tokio + sqlx + PostgreSQL)** thay Go-chi/go8; giao diện dùng chung cho **web Nuxt 4 + Nuxt UI v4, desktop Tauri 2 (Windows/macOS/Linux), mobile Tauri 2 iOS/Android** (dự phòng Capacitor). Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt/i18n. Kế hoạch triển khai theo dõi tại [Project](https://github.com/users/thang1834/projects/12) và issues #1–#15 của repo. Repo hiện là tài liệu, chưa có code.
+
+
 ## Context
 Trong hệ thống giáo dục đào tạo và tài chính học phí, dữ liệu về lịch sử ghi danh, điểm danh, kết quả bài thi, lịch sử đóng tiền và biên bản xử lý vi phạm/sự cố có giá trị pháp lý và tính lịch sử rất cao. Nếu thực hiện xóa cứng (Hard Delete: `DELETE FROM table WHERE id = ...`), toàn bộ dấu vết trách nhiệm sẽ bị xóa sổ, không thể phục hồi dữ liệu khi nhân viên thao tác nhầm, và phá vỡ tính toàn vẹn quan hệ của cơ sở dữ liệu.
 
@@ -17,16 +20,17 @@ Chúng tôi quyết định thiết lập quy chuẩn thiết kế bắt buộc 
    deleted_at TIMESTAMPTZ,
    deleted_by UUID
    ```
-2. **Go Struct Embeded DTO:**
-   Mọi struct Domain Model trong Go đều bắt buộc nhúng struct `AuditFields`:
-   ```go
-   type AuditFields struct {
-       CreatedAt time.Time  `json:"createdAt" db:"created_at"`
-       CreatedBy *uuid.UUID `json:"createdBy,omitempty" db:"created_by"`
-       UpdatedAt time.Time  `json:"updatedAt" db:"updated_at"`
-       UpdatedBy *uuid.UUID `json:"updatedBy,omitempty" db:"updated_by"`
-       DeletedAt *time.Time `json:"deletedAt,omitempty" db:"deleted_at"`
-       DeletedBy *uuid.UUID `json:"deletedBy,omitempty" db:"deleted_by"`
+2. **Rust Struct dùng chung (serde + sqlx):**
+   Mọi struct domain model trong Rust đều bắt buộc nhúng struct `AuditFields` (định danh tiếng Anh, JSON `camelCase`, cột CSDL `snake_case`):
+   ```rust
+   #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+   pub struct AuditFields {
+       pub created_at: DateTime<Utc>,
+       pub created_by: Option<Uuid>,
+       pub updated_at: DateTime<Utc>,
+       pub updated_by: Option<Uuid>,
+       pub deleted_at: Option<DateTime<Utc>>,
+       pub deleted_by: Option<Uuid>,
    }
    ```
 3. **Chính Sách Soft Delete:**

@@ -3,6 +3,9 @@
 ## Status
 **Accepted** (2026-09-23)
 
+> **Cập nhật 15/12/2026:** Backend đổi sang **Rust (Axum + Tokio + sqlx + PostgreSQL)** thay Go-chi/go8; giao diện dùng chung cho **web Nuxt 4 + Nuxt UI v4, desktop Tauri 2 (Windows/macOS/Linux), mobile Tauri 2 iOS/Android** (dự phòng Capacitor). Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt/i18n. Kế hoạch triển khai theo dõi tại [Project](https://github.com/users/thang1834/projects/12) và issues #1–#15 của repo. Repo hiện là tài liệu, chưa có code.
+
+
 ## Context
 Khi phát triển hệ thống LMS với hơn 100+ endpoints và 4 cổng Portal (`/admin`, `/teacher`, `/student`, `/parent`), trải nghiệm người dùng đối mặt với các thách thức lớn nếu thiếu các quy chuẩn giao diện thống nhất:
 1. **Trạng thái tải & Rỗng (Loading & Empty States):** Nếu chỉ dùng icon quay vòng (full-page spinner) hoặc để màn hình trắng, người dùng sẽ cảm giác ứng dụng chậm chạp và giật lag. Khi bảng dữ liệu rỗng (không có học viên, không có ca học), nếu không có hướng dẫn hành động tiếp theo, người dùng sẽ hoang mang.
@@ -55,7 +58,7 @@ Chúng tôi quyết định chuẩn hóa toàn bộ các quy chuẩn trạng th�
      - Dải số trang tương tác với pill trang hiện tại nổi bật, các trang lân cận và dấu `...` rút gọn khi $> 7$ trang.
      - Nút `[ > ]` (Tiến 1 trang), `[ >> ]` (Tới trang cuối cùng).
   3. **Cụm Phải (Rows Per Page Dropdown):** Dòng chữ `Rows per page` kèm dropdown chọn `[ 10 / 20 / 50 / 100 ⌄ ]`. Tự động reset về trang 1 khi đổi số dòng.
-- **Tương thích Metadata Backend:** Khớp 100% với cấu trúc Envelope của Go backend:
+- **Tương thích Metadata Backend:** Khớp 100% với cấu trúc Envelope của backend Rust (Axum):
   ```json
   "meta": {
     "page": 1,

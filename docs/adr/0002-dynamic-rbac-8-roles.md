@@ -3,6 +3,9 @@
 ## Status
 **Accepted** (2026-09-21)
 
+> **Cập nhật 15/12/2026:** Backend đổi sang **Rust (Axum + Tokio + sqlx + PostgreSQL)** thay Go-chi/go8; giao diện dùng chung cho **web Nuxt 4 + Nuxt UI v4, desktop Tauri 2 (Windows/macOS/Linux), mobile Tauri 2 iOS/Android** (dự phòng Capacitor). Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt/i18n. Kế hoạch triển khai theo dõi tại [Project](https://github.com/users/thang1834/projects/12) và issues #1–#15 của repo. Repo hiện là tài liệu, chưa có code.
+
+
 ## Context
 Một trung tâm đào tạo đa ngành vận hành với nhiều đối tượng có phạm vi quyền hạn và trách nhiệm khác nhau: Ban giám đốc, Giáo vụ, Quản nhiệm ca học, Giảng viên, Trợ giảng, Hội đồng chấm tốt nghiệp, Học viên và Phụ huynh. Nếu hardcode quyền hạn theo chuỗi String tĩnh hoặc phân quyền thô sơ (Role-based cứng) trong mã nguồn, hệ thống sẽ không thể tùy biến quyền khi mở rộng cơ sở hoặc tạo vai trò mới mà không cần sửa code và deploy lại.
 
@@ -13,7 +16,7 @@ Chúng tôi quyết định thiết kế mô hình **Dynamic RBAC (Role-Based Ac
 3. `role_permissions`: Bảng liên kết trung gian cấu hình quyền hạn cho từng vai trò mà không cần deploy lại.
 4. `user_roles`: Bảng gán một hoặc nhiều vai trò cho người dùng.
 
-Middleware phân quyền trong Backend Go-chi sẽ:
+Middleware phân quyền trong backend Rust (Axum tower middleware) sẽ:
 - Giải mã JWT Token để lấy `user_id`.
 - Tra cứu danh sách quyền hạn đã cache tại Redis (TTL 15 phút, tự động invalidate khi admin cập nhật quyền).
 - Chặn lập tức các request không có quyền hạn tương ứng với mã lỗi `403 Forbidden`.

@@ -1,36 +1,30 @@
 # LMS Center Platform
-> Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức (IT & Đa ngành) xây dựng trên nền tảng Go-chi (blueprint gmhafiz/go8) và Nuxt UI (Vue 3).
+> Hệ thống quản lý học tập, giảng viên và vận hành đào tạo đa hình thức (offline/online/hybrid) cho trung tâm đào tạo CNTT và đa ngành. Repo hiện ở giai đoạn tài liệu và kế hoạch, chưa có mã nguồn; triển khai chỉ bắt đầu khi chủ dự án yêu cầu. Kế hoạch theo dõi tại GitHub Project https://github.com/users/thang1834/projects/12 và issues #1-#15 của thang1834/lms.
 
-## Core Documentation Files
-- [DESIGN.md]: Design Tokens, UI theme, bảng màu (Sky/Ocean Blue & Emerald, cấm màu tím), Monaco Editor, Live Cockpit, Watchdog banner.
-- [lms-center-platform.md]: Kiến trúc tổng thể 19 trụ cột nghiệp vụ và toàn bộ mã Go domain structs của 59 bảng CSDL.
-- [docs/requirements.md]: Đặc tả yêu cầu phần mềm SRS v1.8.0 gồm 31 phân hệ nghiệp vụ, 46 User Stories chi tiết Acceptance Criteria.
-- [docs/architecture.md]: Thiết kế kiến trúc Clean Go8 v2.4.0, Mermaid ERD 59 bảng, 19 Goose Migrations, Ma trận RBAC 8 vai trò, Phân tích kiến trúc Vue Whiteboard.
-- [docs/api-specification.md]: Đặc tả 105+ REST API Handlers, 100% Swagger/OpenAPI annotations, Go DTO Request & Response structs.
-- [docs/implementation-plan.md]: Kế hoạch triển khai kỹ thuật v2.3.0, 24 Go domains, hạ tầng OpenTelemetry Observability (Prometheus, Jaeger, Loki, Grafana), roadmap 8 pha.
-- [docs/user-flows.md]: 20 sơ đồ tuần tự tương tác (Mermaid Sequence Diagrams) và 6 Wireframes màn hình chính.
-- [docs/test-plan.md]: Kế hoạch QA & Ma trận 11 nhóm Test Cases (45+ kịch bản kiểm thử P0/P1).
-- [docs/adr/]: Hồ sơ các quyết định kiến trúc quan trọng (ADRs 0001 - 0005, trong đó ADR-0003 tạm hoãn Excalidraw).
+## Công nghệ đã chốt (15/12/2026)
+- Backend: Rust (Axum + Tokio + sqlx) + PostgreSQL, modular monolith theo domain (ADR-0008, thay thế Go-chi/go8 ở ADR-0001).
+- Web: Nuxt 4 + Nuxt UI v4, SSR cho trang công khai, SPA cho dashboard (ADR-0006, ADR-0007).
+- Desktop app: Tauri 2 (Windows/macOS/Linux) cho quản trị, vận hành lớp, giảng viên.
+- Mobile app: Tauri 2 (iOS/Android) cho học viên, phụ huynh, giảng viên; dự phòng Capacitor nếu spike không đạt (ADR-0009).
+- Monorepo: backend/, apps/web|desktop|mobile, packages/ui|api-client|shared. API client TypeScript sinh tự động từ OpenAPI (utoipa).
 
-## Key Architectural Principles & Conventions
-1. **Clean Layered Architecture (gmhafiz/go8):**
-   - Phân tầng nghiêm ngặt: `Handler (HTTP/REST)` -> `UseCase (Nghiệp vụ cốt lõi)` -> `Repository (Truy vấn CSDL)`.
-   - Chuẩn hóa cấu trúc phản hồi `Envelope`: `{ "data": ..., "meta": ..., "error": ... }`.
-2. **Database Schema & Auditing:**
-   - 100% bảng (59 bảng) bắt buộc có 6 audit fields: `created_at`, `created_by`, `updated_at`, `updated_by`, `deleted_at`, `deleted_by`.
-   - Soft delete mặc định qua trường `deleted_at IS NULL`.
-3. **Dynamic RBAC (8 Vai trò):**
-   - Quản lý qua 4 bảng hạt nhân: `roles`, `permissions`, `role_permissions`, `user_roles`.
-   - 8 Vai trò: `SUPER_ADMIN`, `ACADEMIC_MANAGER`, `CLASS_COORDINATOR`, `TEACHER`, `TA`, `EXAMINER`, `STUDENT`, `PARENT`.
-4. **Teacher Cockpit & Digital Whiteboard (Vue-Native Strategy):**
-   - 1-Click mở phòng học Meet/Zoom, tự động check-in GV và Mini Poll 2 phút.
-   - Bảng vẽ Excalidraw tạm hoãn triển khai; dự án chuyển hướng nghiên cứu giải pháp bảng vẽ thuần Vue 3 / Nuxt UI (như vue-konva, fabric.js hoặc SVG canvas) để tối ưu bundle và hiệu năng.
-5. **Class Coordinator Shift & Student Retention CRM:**
-   - Điều hành ca học `/coordinator/today` kèm Check-in Watchdog cảnh báo đỏ khi GV/TA trễ sau 10p.
-   - 1-Click Class Broadcast phát thông báo khẩn qua Zalo OA/Push/SMS.
-   - Sổ nhật ký chăm sóc học viên (`student_care_logs`), tích hợp Churn Radar can thiệp học sinh vắng 2 buổi hoặc nợ bài.
-   - Quy trình chuyển lớp & bảo lưu khóa học 2 cấp (`class_transfers`), tự động tính học phí bảo lưu (`reservedCredit`).
-   - Quản lý sự cố phòng học (`session_incidents`) và cấp phát học liệu (`student_materials`).
-6. **OpenTelemetry Full Observability:**
-   - Tracing qua Jaeger (`/v1/traces`), Metrics qua Prometheus (`/v1/metrics`), Logs qua Loki/Grafana.
-   - Go-chi Middleware tự động bắt trace context và inject `trace_id`, `span_id` vào structured logs.
+## Tài liệu chính
+- [README.md]: Tổng quan, trạng thái docs-only, stack ba nền tảng, 19 trụ cột nghiệp vụ tóm tắt.
+- [DESIGN.md]: Design tokens, UI theme (Sky/Ocean Blue & Emerald, cấm màu tím), Monaco Editor, Live Cockpit, Watchdog banner.
+- [docs/requirements.md]: Đặc tả yêu cầu phần mềm SRS, 31 phân hệ nghiệp vụ, user stories kèm acceptance criteria.
+- [docs/architecture.md]: Kiến trúc hệ thống, ERD cơ sở dữ liệu, ma trận RBAC 8 vai trò, kế hoạch whiteboard thuần Vue.
+- [docs/api-specification.md]: Đặc tả REST API dự kiến theo domain.
+- [docs/user-flows.md]: Sơ đồ luồng thao tác người dùng (Mermaid) và wireframe màn hình chính.
+- [docs/test-plan.md]: Chiến lược kiểm thử và ma trận test case nghiệp vụ.
+- [docs/conventions.md]: Quy ước đặt tên/comment tiếng Anh, bảng thuật ngữ Việt -> Anh, commit/PR.
+- [docs/adr/]: Quyết định kiến trúc ADR-0001 đến ADR-0009 (0001 Superseded by 0008, 0003 Deferred).
+
+## Nguyên tắc kiến trúc và quy ước
+1. **Backend Rust phân tầng theo domain:** handler (HTTP, validate DTO, response envelope) -> service/use-case (nghiệp vụ, transaction) -> repository (sqlx/PostgreSQL). Một API duy nhất phục vụ web, desktop và mobile, version hoá /api/v1, giữ tương thích ngược cho app cũ.
+2. **Quy ước mã nguồn tiếng Anh:** mọi biến, hàm, type, module, file, bảng/cột CSDL, trường API và mọi comment trong code viết tiếng Anh chuyên nghiệp (doc comment /// cho Rust, JSDoc cho TypeScript, giải thích vì sao, TODO kèm owner/issue). Tiếng Việt chỉ cho chuỗi hiển thị người dùng (i18n) và tài liệu. Mã lỗi API tiếng Anh. Chi tiết: docs/conventions.md.
+3. **Cơ sở dữ liệu:** mọi bảng có 6 audit fields (created_at, created_by, updated_at, updated_by, deleted_at, deleted_by), soft delete mặc định (ADR-0005). Tiền lưu số nguyên VND hoặc decimal, không dùng float.
+4. **Dynamic RBAC 8 vai trò:** roles, permissions (resource:action), role_permissions, user_roles (ADR-0002). Vai trò: SUPER_ADMIN, ACADEMIC_MANAGER, CLASS_COORDINATOR, TEACHER, TA, EXAMINER, STUDENT, PARENT. Mọi endpoint kiểm quyền và chống IDOR.
+5. **Ba bề mặt dùng chung giao diện Vue:** tính năng native (push, camera/QR, ghi âm, lưu token an toàn, in ấn) qua lớp abstraction platform; token trên desktop/mobile lưu kho bảo mật hệ điều hành, không lưu localStorage.
+6. **Teacher Cockpit & Whiteboard:** một chạm mở Meet/Zoom, tự động check-in giảng viên, mini poll 2 phút. Whiteboard Excalidraw tạm hoãn (ADR-0003 Deferred), đánh giá giải pháp thuần Vue.
+7. **Class Coordinator & Student Care:** bảng ca hôm nay /coordinator/today, watchdog cảnh báo giảng viên trễ 10 phút, broadcast khẩn, nhật ký chăm sóc student_care_logs, Churn Radar, chuyển lớp/bảo lưu class_transfers, sự cố session_incidents, học liệu student_materials.
+8. **Observability:** OpenTelemetry traces/metrics/logs, structured logging kèm trace_id (ADR-0004), triển khai theo giai đoạn.

@@ -70,7 +70,8 @@ tokens:
 # LMS Center Platform - Design Specification & System Tokens
 
 > **Nguồn chân lý duy nhất (Single Source of Truth) cho thiết kế giao diện hệ thống LMS Trung tâm Đào tạo.**  
-> Tuân thủ định dạng Design Tokens chuẩn (`tokens.json` & Tailwind CSS v4) và các quy chuẩn UI/UX giáo dục hiện đại.
+> Tuân thủ định dạng Design Tokens chuẩn (`tokens.json` & Tailwind CSS v4) và các quy chuẩn UI/UX giáo dục hiện đại.  
+> **Cập nhật 15/12/2026:** Áp dụng chung cho web Nuxt 4, desktop Tauri 2 và mobile Tauri 2 iOS/Android (cùng design tokens, cùng codebase Vue).
 
 ---
 
@@ -80,6 +81,13 @@ Hệ thống LMS được thiết kế theo phong cách **Modern Professional Ed
 - **Trọng tâm & Tối giản (Focus-driven):** Giảm thiểu yếu tố gây xao nhãng để học viên tập trung học bài và viết code; giảng viên thao tác chấm điểm và điểm danh nhanh chóng (< 3 cú nhấp chuột).
 - **Tương phản cao & Công thái học (Ergonomics):** Hỗ trợ Dark Mode làm mặc định cho các màn hình lập trình (Monaco Editor) và Light Mode tươi sáng, tin cậy cho cổng Phụ huynh và Giáo vụ.
 - **Rõ ràng theo vai trò (Role-based visual identity):** Mỗi portal (Admin, Teacher, Student, Parent) có màu huy hiệu nhận diện rõ ràng giúp người dùng luôn ý thức được ngữ cảnh làm việc hiện tại.
+- **Một design system, ba nền tảng:** Web, desktop và mobile dùng chung tokens/component; khác biệt chỉ ở bố cục và tương tác đặc thù nền tảng (xem mục 1.1). Chuỗi hiển thị tiếng Việt, sẵn sàng i18n; định danh code tiếng Anh.
+
+### 1.1 Áp dụng cho desktop và mobile
+
+- **Mobile (iOS/Android):** vùng chạm tối thiểu 44×44pt, điều hướng chính ở thanh dưới (bottom navigation), tránh hover-only, tôn trọng safe area (tai thỏ/thanh cử chỉ), chữ không nhỏ hơn 12px, bảng dữ liệu chuyển thành thẻ (card) khi hẹp.
+- **Desktop (Tauri 2):** cửa sổ co giãn với kích thước tối thiểu hợp lý cho dashboard, hỗ trợ phím tắt và menu ngữ cảnh, mật độ thông tin cao như web, thông báo hệ thống theo phong cách HĐH nhưng giữ màu thương hiệu.
+- **Dùng chung:** màu sắc, typography, spacing, trạng thái loading/empty/error và component nền tảng (`packages/ui`) không tách bản riêng cho từng nền tảng.
 
 ---
 
@@ -271,8 +279,8 @@ Hệ thống sử dụng bố cục chuẩn **App Shell**:
      - Dòng chữ cố định: `Rows per page`
      - Menu thả xuống (Select Box): `[ 10 ⌄ ]` (Các tùy chọn: `10`, `20`, `50`, `100` dòng/trang).
      - Khi người dùng thay đổi số dòng hiển thị, hệ thống tự động thiết lập lại `page = 1` và gọi API tải lại dữ liệu với `perPage` mới.
-- **Tương thích DTO Metadata Backend (`gmhafiz/go8`):**
-  - Thành phần nhận props phản ánh 100% cấu trúc `Envelope` phân trang từ Go API:
+- **Tương thích DTO Metadata Backend (Rust Axum):**
+  - Thành phần nhận props phản ánh 100% cấu trúc `Envelope` phân trang từ Rust API:
     ```json
     {
       "meta": {

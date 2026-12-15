@@ -2,10 +2,12 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/user-flows.md`  
-> **Phiên bản:** 2.3.0 (Bổ sung Luồng 19 & 20 Vận Hành Ca Học, Chăm Sóc Học Viên, Wireframe 6 Class Coordinator)  
-> **Ngày cập nhật:** 23/09/2026  
+> **Phiên bản:** 2.4.0 (Cập nhật nền tảng web/desktop/mobile, backend Rust)  
+> **Ngày cập nhật:** 15/12/2026  
 
 ---
+
+> **Ghi chú nền tảng (15/12/2026):** Các luồng dưới đây dùng chung backend Rust API. Phân bổ bề mặt chính: **web Nuxt 4** cho mọi vai trò; **desktop Tauri 2** cho quản trị/vận hành/giảng viên (live cockpit, bảng ca hôm nay, chấm bài); **mobile Tauri 2 iOS/Android** cho học viên/phụ huynh/giảng viên (điểm danh bằng QR, push notification nhắc lịch/báo vắng, thanh toán VietQR, ghi âm voice note). Sơ đồ ghi "API"/"UI" là trừu tượng hoá, không gắn với một nền tảng cụ thể trừ khi ghi rõ.
 
 ## 1. Luồng 1: Giảng Viên Check-In Ca Dạy & Điểm Danh Lớp Hybrid
 
@@ -331,7 +333,7 @@ sequenceDiagram
 ### 7.5 Giao diện Chấm Bài Tập Về Nhà Theo Lớp Học (Class Assignment & Monaco Code Grading Portal)
 ```
 +-----------------------------------------------------------------------------+
-| LỚP: LMS-FE-K32 > BÀI TẬP: BTVN-03: Xây dựng REST API với Go-chi            |
+| LỚP: LMS-FE-K32 > BÀI TẬP: BTVN-03: Xây dựng REST API với Rust Axum            |
 | Hạn nộp: 23:59 20/10/2026 | Đã nộp: 22/25 | Đã chấm: 18/22                 |
 +-------------------------------------------------------+---------------------+
 | DANH SÁCH BÀI LÀM HỌC VIÊN CỦA LỚP                    | TRÌNH XEM CODE &    |

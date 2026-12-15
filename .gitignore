@@ -1,33 +1,51 @@
-# Dependencies
+# Rust
+/target/
+**/target/
+Cargo.lock.orig
+*.rs.bk
+
+# Node / Nuxt / Vue
 node_modules/
-.pnp
-.pnp.js
-
-# Testing
-coverage/
-
-# Next.js build output
-.next/
-out/
-build/
+.nuxt/
+.output/
+.nitro/
+.cache/
 dist/
-
-# Environment variables
-.env*.local
-.env
-!.env.example
-
-# Debug & logs
+coverage/
+*.tsbuildinfo
+.eslintcache
 npm-debug.log*
+pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.pnpm-debug.log*
 
-# Operating System files
-.DS_Store
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+apps/desktop/src-tauri/target/
+apps/mobile/src-tauri/target/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
 *.pem
-Thumbs.db
+*.key
 
-# TypeScript cache
-*.tsbuildinfo
-next-env.d.ts
+# Logs and local data
+*.log
+*.sqlite
+*.sqlite3
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editors and IDEs
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~

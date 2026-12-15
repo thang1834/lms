@@ -2,14 +2,22 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/requirements.md`  
-> **Phiên bản:** 1.8.0 (Bổ sung Phân hệ 28-31: Cổng Chuyên Viên Vận Hành Lớp & Chăm Sóc Học Viên CLASS_COORDINATOR)  
-> **Ngày cập nhật:** 23/09/2026  
+> **Phiên bản:** 1.9.0 (Cập nhật công nghệ: backend Rust, 3 nền tảng web/desktop/mobile)  
+> **Ngày cập nhật:** 15/12/2026  
 
 ---
 
 ## 1. Mục Đích & Phạm Vi Dự Án (Scope & Objectives)
 
 Hệ thống **LMS Center Platform** là giải pháp phần mềm quản lý toàn diện dành cho các trung tâm đào tạo hiện đại với trọng tâm chuyên sâu là **Công nghệ Thông tin (CNTT)**, kết hợp mở rộng linh hoạt cho **Ngoại ngữ** và các bộ môn khác.
+
+Hệ thống chạy trên **ba nền tảng dùng chung một backend Rust API và một codebase giao diện Vue**:
+
+- **Web (Nuxt 4 + Nuxt UI v4):** bề mặt chính cho cả 8 vai trò, gồm trang công khai giới thiệu khoá học và xác minh chứng chỉ.
+- **Desktop app (Tauri 2, Windows/macOS/Linux):** ưu tiên SUPER_ADMIN, ACADEMIC_MANAGER, CLASS_COORDINATOR và TEACHER làm việc cả ngày trên máy tính (bảng ca hôm nay, live cockpit, chấm bài, in báo cáo).
+- **Mobile app (Tauri 2, iOS/Android; dự phòng Capacitor nếu spike không đạt):** ưu tiên STUDENT, PARENT, TEACHER, TA (lịch học, điểm danh QR, push notification, thanh toán VietQR, voice note).
+
+Backend: **Rust (Axum + Tokio + sqlx + PostgreSQL)**, OpenAPI sinh bằng `utoipa`. Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt, sẵn sàng i18n. Tài liệu này là đặc tả yêu cầu; hệ thống **chưa được triển khai** (repo hiện chỉ có tài liệu), kế hoạch theo dõi tại Project và issues #1–#15.
 
 Hệ thống giải quyết triệt để các bài toán vận hành thực tế:
 - **Chuẩn hóa quản trị RBAC phân cấp:** Phân định rõ quyền hạn giữa Super Admin, Quản lý đào tạo (xếp lớp, đánh giá giáo viên), Chuyên viên vận hành lớp (chăm sóc học viên, điều phối), Giảng viên, Học viên và Phụ huynh.
@@ -467,14 +475,14 @@ Cung cấp cho Ban Giám đốc và Quản lý Đào tạo cái nhìn toàn cả
 
 ---
 
-### Phân hệ 21: Quản Trị Hợp Đồng Đào Tạo Điện Tử & Công Cụ Xuất Báo Cáo/Chứng Nhận PDF (Contracts & Go PDF Engine)
+### Phân hệ 21: Quản Trị Hợp Đồng Đào Tạo Điện Tử & Công Cụ Xuất Báo Cáo/Chứng Nhận PDF (Contracts & PDF Engine)
 
 - **FR-CONTRACT-01 (Quản lý Hợp Đồng Đào Tạo Điện Tử):**
   - Quản lý hợp đồng cam kết đào tạo việc làm, thỏa thuận bảo mật và cam kết học tập đối với các khóa học dài hạn.
   - Cho phép học viên và phụ huynh ký hợp đồng điện tử bằng chữ ký số / ký tay trên màn hình cảm ứng hoặc mã OTP qua SMS.
   - Lưu trữ hợp đồng đã ký dưới định dạng PDF có mã băm bảo mật SHA-256 chống chỉnh sửa.
-- **FR-PDF-01 (Go PDF Rendering Engine):**
-  - Module Go thuần sinh tài liệu PDF tốc độ cao (không phụ thuộc Headless Chrome) cho:
+- **FR-PDF-01 (PDF Rendering Engine):**
+  - Module Rust sinh tài liệu PDF tốc độ cao (không phụ thuộc Headless Chrome) cho:
     - Phiếu thu học phí / Biên lai thanh toán điện tử có mã VietQR và dấu mộc điện tử.
     - Bảng điểm chi tiết kết quả học tập của từng học viên.
     - Chứng chỉ số tốt nghiệp khổ A4 ngang có mã QR xác thực công khai.
@@ -665,7 +673,7 @@ Cầu nối minh bạch với phụ huynh và đảm bảo học viên nhận đ
 | **US-QUIZ-01** | Học viên | Làm bài kiểm tra trắc nghiệm sinh đề tự động | - Hệ thống sinh đề ngẫu nhiên từ ngân hàng câu hỏi, xáo trộn đáp án.<br>- Tự động chấm điểm ngay khi nộp bài và đồng bộ vào Sổ điểm lớp. |
 | **US-CHURN-01** | Điều phối viên / Admin | Giám sát radar nguy cơ học sinh bỏ học | - Danh sách học sinh vắng 2 buổi liên tiếp hoặc thiếu 3 bài tập được đưa vào danh sách cảnh báo đỏ để CSKH liên hệ hỗ trợ kịp thời. |
 | **US-CONTRACT-01**| Học viên / Phụ huynh | Ký hợp đồng cam kết đào tạo điện tử | - Xem hợp đồng trực tuyến, ký xác nhận điện tử/OTP $\to$ tải file PDF có dấu mộc điện tử. |
-| **US-PDF-01** | Kế toán / Học viên | Tải biên lai thu học phí và chứng chỉ định dạng PDF | - Go PDF Engine sinh biên lai/chứng chỉ có mã QR xác thực trong dưới 1 giây. |
+| **US-PDF-01** | Kế toán / Học viên | Tải biên lai thu học phí và chứng chỉ định dạng PDF | - PDF Engine (Rust) sinh biên lai/chứng chỉ có mã QR xác thực trong dưới 1 giây. |
 | **US-BACKUP-01** | Hệ thống / DevOps | Sao lưu CSDL tự động hàng ngày lên Cloud Storage | - Cron 02:00 sáng tự động dump CSDL, mã hóa AES-256 và lưu trữ an toàn. |
 | **US-TEACH-COCKPIT-01** | Giảng viên | Điều khiển ca dạy tập trung qua Live Class Cockpit | - 1-click mở Meet/Zoom, điểm danh nhanh 1 chạm toàn bộ học sinh, tạo quick poll kiểm tra độ hiểu bài ngay trong giờ học. |
 | **US-TEACH-WHITEBOARD-01** | Giảng viên | Sử dụng bảng trắng kỹ thuật số giảng bài *(Tạm hoãn, chờ Vue-native)* | - Giao diện khoang lái sẵn sàng tích hợp giải pháp bảng vẽ thuần Vue 3 để vẽ sơ đồ trực tiếp và lưu bài đính kèm. |

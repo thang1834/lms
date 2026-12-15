@@ -2,8 +2,8 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/test-plan.md`  
-> **Phiên bản:** 2.3.0 (Bổ sung Nhóm 11: Class Coordinator - Bảng Điều Hành Ca Học, Sổ Chăm Sóc Học Viên CRM, Bảo Lưu & Chuyển Lớp, Báo Cáo Sự Cố & Quản Lý Giáo Trình Học Liệu)  
-> **Ngày cập nhật:** 23/09/2026  
+> **Phiên bản:** 2.4.0 (Cập nhật stack kiểm thử Rust/Tauri, thêm kiểm thử desktop/mobile)  
+> **Ngày cập nhật:** 15/12/2026  
 
 ---
 
@@ -14,8 +14,8 @@
 ```mermaid
 flowchart TD
     E2E["1. Kiểm Thử Toàn Trình (E2E Tests)<br/>Playwright - Luồng nộp code Monaco, Điểm danh Hybrid, VietQR"]
-    Integration["2. Kiểm Thử Tích Hợp (Integration Tests)<br/>Go Handlers & UseCases, PostgreSQL Queries, Chi JWT & RBAC Middleware"]
-    Unit["3. Kiểm Thử Đơn Vị (Unit Tests)<br/>Go DTO Validators, VietQR Encoder, Tính thù lao giảng viên, Tính điểm Gradebook"]
+    Integration["2. Kiểm Thử Tích Hợp (Integration Tests)<br/>Rust Axum handlers, sqlx/PostgreSQL, JWT & RBAC middleware"]
+    Unit["3. Kiểm Thử Đơn Vị (Unit Tests)<br/>Rust validators, VietQR encoder, Tính thù lao giảng viên, Tính điểm Gradebook; Vitest cho frontend"]
 
     E2E --> Integration
     Integration --> Unit
@@ -23,8 +23,11 @@ flowchart TD
 
 ### Tiêu chuẩn chất lượng:
 - **Độ bao phủ kiểm thử (Coverage):** $\ge 80\%$ cho các hàm tính toán điểm số, thù lao và phân quyền.
-- **Bảo mật:** 100% các endpoint nhạy cảm được quét qua `security_scan.py` không có lỗ hổng IDOR hoặc lộ lọt thông tin.
-- **Khả năng tương thích:** Chạy thử nghiệm trên Chrome, Firefox, Safari (Webkit) và Mobile Viewport.
+- **Bảo mật:** 100% các endpoint nhạy cảm có test chống IDOR/Broken Access Control theo từng vai trò; quét dependency (`cargo audit`, `npm audit`) trong CI.
+- **Khả năng tương thích web:** Chrome, Firefox, Safari (Webkit) và mobile viewport qua Playwright.
+- **Desktop (Tauri 2):** kiểm thử bản cài đặt trên Windows, macOS, Linux (đăng nhập lưu token kho bảo mật hệ điều hành, thông báo hệ thống, auto-update, điểm danh offline đồng bộ).
+- **Mobile (Tauri 2 iOS/Android):** kiểm thử trên thiết bị thật và emulator (push notification FCM/APNs, quét QR điểm danh, ghi âm voice note, thanh toán VietQR, deep link từ thông báo).
+- **Quy ước mã nguồn:** định danh và comment code tiếng Anh, kiểm tra bằng `cargo clippy`/`rustfmt` và ESLint/Prettier trong CI.
 
 ---
 
@@ -119,8 +122,8 @@ flowchart TD
 | **TC-ADMIN-WEB-01** | Website | Super Admin tùy biến logo, favicon và màu sắc Header/Footer | 1. Đăng nhập tài khoản Super Admin.<br>2. Gọi `PUT /api/v1/admin/settings/website` cập nhật màu Header, logo mới.<br>3. Client Nuxt UI gọi `GET /api/v1/settings/website`. | CSDL lưu cấu hình thương hiệu mới; Client nhận đúng mã màu và đường dẫn logo mới; Giao diện cập nhật tức thì. | **P0** |
 | **TC-ADMIN-USER-01** | User Mgmt | Super Admin tạo nhân sự mới, gán đa vai trò và khóa tài khoản | 1. Tạo user mới với vai trò `TEACHER` và `ACADEMIC_MANAGER`.<br>2. Kiểm tra danh sách permissions.<br>3. Gọi API khóa tài khoản (`isActive = false`). | User đăng nhập được và có đầy đủ quyền của cả 2 vai trò; Sau khi khóa, đăng nhập lập tức bị từ chối 401/403. | **P0** |
 | **TC-AUDIT-01** | Audit Logs | Tự động ghi nhật ký kiểm toán khi thực hiện hành động nhạy cảm | 1. Admin bấm duyệt bảng lương giáo viên hoặc sửa điểm BTVN.<br>2. Kiểm tra bảng `system_audit_logs`. | Tự động sinh bản ghi log lưu rõ `actorId`, `action: "PAYROLL_APPROVE"`, `diffJson`, IP và thời gian thao tác. | **P1** |
-| **TC-OTEL-01** | OTel Tracing | Truy vết phân tán (Distributed Tracing) qua `otelchi` và `otelsql` | 1. Khởi chạy `task infra:up` và `task dev`.<br>2. Gửi request `POST /api/v1/auth/login`.<br>3. Mở Jaeger (`http://localhost:16686`). | Trace hiển thị sơ đồ thác nước: Root span từ Chi router (`otelchi`) và Child span từ truy vấn PostgreSQL (`otelsql`). | **P0** |
-| **TC-OTEL-02** | OTel Logging | Tương quan vết giữa Log và Trace (Trace-Log Correlation) | 1. Gửi request API xử lý nghiệp vụ bất kỳ.<br>2. Đọc log xuất ra từ `log/slog`. | Mọi dòng log đều chứa trường `trace_id` và `span_id` trùng khớp với Trace context của request đó. | **P0** |
+| **TC-OTEL-01** | OTel Tracing | Truy vết phân tán (Distributed Tracing) qua OpenTelemetry của backend Rust | 1. Khởi chạy hạ tầng local và backend Rust (khi có code).<br>2. Gửi request `POST /api/v1/auth/login`.<br>3. Mở Jaeger (`http://localhost:16686`). | Trace hiển thị sơ đồ thác nước: root span từ Axum handler và child span từ truy vấn PostgreSQL qua sqlx. | **P0** |
+| **TC-OTEL-02** | OTel Logging | Tương quan vết giữa Log và Trace (Trace-Log Correlation) | 1. Gửi request API xử lý nghiệp vụ bất kỳ.<br>2. Đọc structured log của backend Rust (`tracing`). | Mọi dòng log đều chứa trường `trace_id` và `span_id` trùng khớp với Trace context của request đó. | **P0** |
 | **TC-OTEL-03** | OTel Metrics | Thu thập chỉ số hiệu năng và nghiệp vụ qua Prometheus | 1. Gửi 50 requests vào các API endpoints.<br>2. Mở Prometheus (`http://localhost:9090`).<br>3. Truy vấn `http_server_requests_total`. | Prometheus hiển thị đúng số lượng request phân loại theo method, route template và status code. | **P1** |
 
 ---
@@ -164,30 +167,44 @@ flowchart TD
 | **TC-COORD-INCIDENT-01** | Sự cố ca học | Báo cáo sự cố phòng học và phát thông báo đổi link Meet cho cả lớp | 1. Phòng học LAB-201 gặp sự cố mất điện lúc 19:45.<br>2. Quản nhiệm lập biên bản sự cố nhanh trên hệ thống: Loại `FACILITY_ISSUE`, Mức độ `HIGH`.<br>3. Hệ thống sinh link Google Meet dự phòng và tự động gửi thông báo SMS/Push chuyển sang học Online. | Bản ghi `session_incidents` được tạo; Học viên nhận được tin nhắn đổi phòng/đổi link sau 30 giây; Giảng viên tiếp tục dạy qua Meet mà không bị gián đoạn toàn bộ buổi. | **P1** |
 | **TC-COORD-MATERIAL-01** | Cấp phát học liệu | Quản lý cấp phát giáo trình, áo đồng phục và xác nhận bàn giao | 1. Lớp mới khai giảng 25 học viên.<br>2. Quản nhiệm tra cứu danh sách học liệu cần cấp: Giáo trình Golang + Áo đồng phục size L.<br>3. Khi học viên đến nhận, nhấp [Xác nhận đã giao] và lưu tên người nhận. | Bản ghi `student_materials` cập nhật `isDelivered = true`, `deliveredAt = NOW()`; Báo cáo tồn kho giáo trình tự động trừ 1; Danh sách lớp hiển thị tiến độ bàn giao đạt 100%. | **P1** |
 
+### Nhóm 12: Nền Tảng Desktop & Mobile (Tauri 2)
+
+| Mã Test Case | Phân hệ | Mô tả kịch bản | Các bước thực hiện | Kết quả mong đợi | Mức độ |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **TC-APP-DESKTOP-01** | Desktop app | Cài đặt và đăng nhập trên Windows/macOS/Linux | 1. Cài bản desktop trên 3 HĐH.<br>2. Đăng nhập vai trò Coordinator.<br>3. Đóng/mở lại app. | Đăng nhập thành công, token lưu kho bảo mật hệ điều hành, mở lại không phải đăng nhập lại trong thời hạn phiên; auto-update nhận bản mới. | **P0** |
+| **TC-APP-DESKTOP-02** | Desktop app | Điểm danh offline và đồng bộ | 1. Ngắt mạng, điểm danh cả lớp trên desktop.<br>2. Có mạng lại. | Hàng đợi offline đồng bộ đúng một lần, không trùng bản ghi điểm danh. | **P1** |
+| **TC-APP-MOBILE-01** | Mobile app | Push notification và deep link | 1. Học viên vắng buổi học.<br>2. Phụ huynh nhận push báo vắng trên iOS/Android.<br>3. Chạm vào thông báo. | Push tới đúng thiết bị, mở đúng màn hình chuyên cần của học viên. | **P0** |
+| **TC-APP-MOBILE-02** | Mobile app | Quét QR điểm danh và ghi âm voice note | 1. Học viên quét QR buổi học bằng mobile.<br>2. Giảng viên ghi âm nhận xét 60 giây gửi học viên. | Điểm danh ghi nhận đúng buổi, mã QR hết hạn bị từ chối; voice note phát được trên web/mobile. | **P0** |
+
 ---
 
-## 3. Lệnh Chạy Bộ Kiểm Thử Tự Động (Nuxt UI v4 + Go-chi Stack)
+## 3. Lệnh Chạy Bộ Kiểm Thử Tự Động (dự kiến, khi có code)
+
+Repo hiện là tài liệu, chưa có code; các lệnh dưới đây là dự kiến cho giai đoạn triển khai (xem issues #1–#15).
 
 ```bash
-# 1. Kiểm tra mã nguồn Backend Go (Golang)
+# 1. Backend Rust: format, lint, test
 cd backend
-go vet ./...
-go test -v ./... -cover
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 
-# 2. Kiểm tra mã nguồn Frontend Nuxt 4 + Nuxt UI v4 (TypeScript & Vue 3)
-cd ../frontend
+# 2. Frontend dùng chung (web Nuxt 4 + vỏ Tauri): typecheck, lint, unit test
+cd ../apps/web
 npm run typecheck
 npm run lint
+npm run test        # Vitest
 
-# 3. Quét bảo mật toàn diện bằng công cụ AG Kit
-cd ..
-python .agents/skills/vulnerability-scanner/scripts/security_scan.py .
-
-# 4. Kiểm tra cấu trúc Toolkit
-python .agents/scripts/validate_kit.py
-
-# 5. Kiểm thử giao diện E2E (Playwright)
-cd frontend
+# 3. E2E web (Playwright)
 npx playwright test
+
+# 4. Desktop Tauri 2: build kiểm thử trên Windows/macOS/Linux (CI ma trận 3 HĐH)
+cd ../desktop
+npm run tauri build
+
+# 5. Mobile Tauri 2: build Android/iOS, kiểm thử push/QR/ghi âm trên thiết bị thật + emulator
+cd ../mobile
+npm run tauri android build
+npm run tauri ios build   # cần macOS/Xcode
 ```
 

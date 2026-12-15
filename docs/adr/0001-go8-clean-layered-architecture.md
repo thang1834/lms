@@ -1,7 +1,9 @@
 # ADR-0001: Áp dụng Blueprint gmhafiz/go8 và Clean Layered Architecture cho Backend
 
 ## Status
-**Accepted** (2026-09-20)
+**Superseded by [ADR-0008](0008-rust-backend-axum-sqlx.md)** (2026-12-15)
+
+> **Ghi chú:** Quyết định chọn Go-chi/blueprint go8 dưới đây đã bị thay thế ngày 15/12/2026 bởi [ADR-0008](0008-rust-backend-axum-sqlx.md) (backend Rust với Axum + Tokio + sqlx). Nội dung còn lại giữ nguyên làm lịch sử quyết định; nguyên tắc phân tầng handler → service/use-case → repository vẫn được kế thừa trong kiến trúc Rust.
 
 ## Context
 Hệ thống LMS trung tâm đào tạo đòi hỏi tính ổn định cao, khả năng chịu tải tốt khi hàng nghìn học viên làm bài và nộp code cùng lúc, đồng thời phải dễ bảo trì, kiểm thử và mở rộng nghiệp vụ trong tương lai (với hơn 100+ endpoints và 24 domains). Nếu sử dụng kiến trúc nguyên khối thiếu chuẩn mực hoặc cấu trúc lộn xộn, mã nguồn sẽ nhanh chóng trở nên khó kiểm soát, khó viết unit/integration tests và dễ sinh lỗi rò rỉ dữ liệu hoặc IDOR.
