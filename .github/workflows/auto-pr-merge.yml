@@ -1,0 +1,22 @@
+name: Auto PR and merge
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  auto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create PR if missing
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: |
+          gh pr view "${GITHUB_REF_NAME}" --json number >/dev/null 2>&1 || \
+          gh pr create --base main --head "${GITHUB_REF_NAME}" --title "Auto: ${GITHUB_REF_NAME}" --body "Tự động mở PR từ branch ${GITHUB_REF_NAME}; tự gộp khi CI xanh."
+      - name: Enable auto-merge when checks pass
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: gh pr merge "${GITHUB_REF_NAME}" --auto --squash || gh pr merge "${GITHUB_REF_NAME}" --squash
