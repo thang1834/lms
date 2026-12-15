@@ -1,6 +1,6 @@
 # Quy ước mã nguồn (Code Conventions)
 
-Quy ước này áp dụng cho toàn bộ mã nguồn của LMS Center Platform (backend Rust, web/desktop/mobile Vue/TypeScript), chốt ngày 15/12/2026. Mục tiêu: một codebase đọc như do một người viết, đặt tên thống nhất theo miền nghiệp vụ, comment có giá trị lâu dài.
+Quy ước này áp dụng cho toàn bộ mã nguồn của LMS Center Platform (backend Rust, web/desktop/mobile Vue/TypeScript), chốt ngày 15/12/2026. Đồng bộ 16/12/2026; quy tắc kiến trúc backend ở [`backend-rules.md`](backend-rules.md), quy tắc giao diện ở [`ui-design-rules.md`](ui-design-rules.md), requirement component ở [`frontend-requirements.md`](frontend-requirements.md). Mục tiêu: một codebase đọc như do một người viết, đặt tên thống nhất theo miền nghiệp vụ, comment có giá trị lâu dài.
 
 ## 1. Ngôn ngữ: tiếng Anh trong code, tiếng Việt cho người dùng
 

@@ -2,8 +2,8 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/api-specification.md`  
-> **Phiên bản:** 3.0.0 (Viết lại 15/12/2026 theo quyết định backend Rust + 3 nền tảng; bỏ toàn bộ Go DTO/Swagger annotations cũ)  
-> **Trạng thái:** Tài liệu thiết kế đích, repo chưa có code. Kế hoạch triển khai ở [Project](https://github.com/users/thang1834/projects/12) và issue #1–#15. Khi đã có code, **OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối** cho hợp đồng API; file này giữ vai trò quy ước + danh mục endpoint dự kiến phía tài liệu.
+> **Phiên bản:** 3.1.0 (Đồng bộ 16/12/2026: bổ sung 18 endpoint xác thực/tài khoản, tổng danh mục 87 endpoint; quy tắc triển khai backend ở [`backend-rules.md`](backend-rules.md))  
+> **Trạng thái:** Tài liệu thiết kế đích, repo chưa có code. Kế hoạch triển khai ở [Project](https://github.com/users/thang1834/projects/12) và các issue của repo (epic/giai đoạn #1–#15, tính năng bổ sung có issue riêng). Khi đã có code, **OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối** cho hợp đồng API; file này giữ vai trò quy ước + danh mục endpoint dự kiến phía tài liệu.
 
 ---
 
@@ -22,7 +22,7 @@ Mọi phản hồi JSON dùng một envelope thống nhất:
 ```json
 {
   "data": {},
-  "meta": { "page": 1, "perPage": 15, "total": 95, "totalPages": 7 },
+  "meta": { "page": 1, "perPage": 20, "total": 95, "totalPages": 5 },
   "error": null
 }
 ```
@@ -33,13 +33,13 @@ Mọi phản hồi JSON dùng một envelope thống nhất:
 
 ### 1.3 Phân trang, lọc, sắp xếp
 
-- Tham số truy vấn: `page` (từ 1), `perPage` (mặc định 15, tối đa 100), `search`, bộ lọc theo domain và `sort` (ví dụ `sort=-createdAt`).
+- Tham số truy vấn: `page` (từ 1), `perPage` (mặc định 20, chọn 20/50/100, tối đa 100; khớp mặc định bảng dữ liệu ở [`ui-design-rules.md`](ui-design-rules.md) mục 3), `search`, bộ lọc theo domain và `sort` (ví dụ `sort=-createdAt`).
 - Phản hồi danh sách luôn kèm `meta` như trên; thứ tự mặc định ổn định (theo thời gian tạo giảm dần hoặc theo quy ước của domain) để phân trang không nhảy bản ghi.
 
 ### 1.4 Xác thực và phân quyền
 
 - Đăng nhập trả **JWT access token ngắn hạn** + **refresh token rotation**; refresh token thu hồi được theo thiết bị, desktop/mobile lưu token ở kho bảo mật hệ điều hành.
-- Mọi endpoint (trừ đăng nhập, cấu hình website công khai, xác minh chứng chỉ) yêu cầu `Authorization: Bearer <access-token>`.
+- Mọi endpoint (trừ đăng ký/đăng nhập/kích hoạt/quên–đặt lại mật khẩu, cấu hình website công khai, xác minh chứng chỉ) yêu cầu `Authorization: Bearer <access-token>`.
 - Phân quyền **Dynamic RBAC** theo ADR-0002: mỗi endpoint gắn một permission dạng `resource:action` (ví dụ `attendance:create`, `payroll:approve`); 8 vai trò `SUPER_ADMIN`, `ACADEMIC_MANAGER`, `CLASS_COORDINATOR`, `TEACHER`, `TA`, `EXAMINER`, `STUDENT`, `PARENT`. Kiểm tra quyền ở backend cho từng yêu cầu, đồng thời kiểm tra phạm vi dữ liệu (chống IDOR: phụ huynh chỉ xem được con mình, giảng viên chỉ lớp mình phụ trách...).
 
 ### 1.5 Idempotency và webhook
@@ -56,15 +56,26 @@ Mọi phản hồi JSON dùng một envelope thống nhất:
 
 ---
 
-## 2. Danh Mục Endpoint Dự Kiến (69 endpoint)
+## 2. Danh Mục Endpoint Dự Kiến (87 endpoint)
 
-Danh mục dưới đây trích từ đặc tả cũ (bản Go) và giữ nguyên method/path làm điểm khởi đầu thiết kế. Đây **không phải** danh sách đầy đủ của hệ thống đích: mỗi issue giai đoạn (GĐ1–GĐ9, App) sẽ bổ sung endpoint của domain mình (ví dụ CRUD khoá học/lớp học đầy đủ, ghi danh, sổ điểm, hợp đồng) và cập nhật OpenAPI khi code. Con số thật hiện tại là **69 endpoint** trong 23 nhóm domain, thay cho con số "105+" ghi ở tài liệu cũ.
+Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm điểm khởi đầu thiết kế) cộng 18 endpoint xác thực/tài khoản bổ sung ngày 16/12/2026 (đăng ký, OTP, kích hoạt, quên/đặt lại/đổi mật khẩu, làm mới/đăng xuất phiên, hồ sơ cá nhân, tạo học viên và tạo hàng loạt theo lớp). Đây **không phải** danh sách đầy đủ của hệ thống đích: mỗi issue giai đoạn (GĐ1–GĐ9, App) sẽ bổ sung endpoint của domain mình (ví dụ CRUD khoá học/lớp học đầy đủ, ghi danh, sổ điểm, hợp đồng) và cập nhật OpenAPI khi code. Con số thật hiện tại là **87 endpoint** trong 23 nhóm domain, thay cho con số "105+" ghi ở tài liệu cũ. Danh mục này đồng bộ với view API của [GitHub Project #12](https://github.com/users/thang1834/projects/12).
 
-### 2.1 Xác Thực & Người Dùng (`auth`) — 1 endpoint
+### 2.1 Xác Thực & Người Dùng (`auth`) — 12 endpoint
 
 | Method | Path | Mô tả |
 | :--- | :--- | :--- |
 | `POST` | `/api/v1/auth/login` | Đăng nhập hệ thống |
+| `POST` | `/api/v1/auth/register` | Đăng ký tài khoản học viên/phụ huynh, chờ xác thực |
+| `POST` | `/api/v1/auth/verify-otp` | Xác thực OTP email/SĐT khi đăng ký hoặc đổi liên hệ |
+| `POST` | `/api/v1/auth/activate` | Kích hoạt tài khoản bằng mã mời và đặt mật khẩu lần đầu |
+| `POST` | `/api/v1/auth/forgot-password` | Gửi mã đặt lại mật khẩu qua email/SĐT/Zalo |
+| `POST` | `/api/v1/auth/reset-password` | Đặt lại mật khẩu bằng mã, thu hồi các phiên cũ |
+| `POST` | `/api/v1/auth/change-password` | Người dùng đã đăng nhập tự đổi mật khẩu |
+| `POST` | `/api/v1/auth/refresh` | Xoay refresh token và cấp access token mới |
+| `POST` | `/api/v1/auth/logout` | Đăng xuất và thu hồi phiên của thiết bị hiện tại |
+| `GET` | `/api/v1/auth/me` | Hồ sơ, vai trò và quyền của người dùng hiện tại |
+| `PUT` | `/api/v1/auth/me` | Cập nhật hồ sơ cá nhân |
+| `DELETE` | `/api/v1/auth/sessions/{id}` | Thu hồi một phiên/thiết bị đăng nhập |
 
 ### 2.2 Khóa Học, Xếp Lớp & Lịch Học Linh Hoạt (`class`) — 2 endpoint
 
@@ -156,7 +167,7 @@ Danh mục dưới đây trích từ đặc tả cũ (bản Go) và giữ nguyê
 | `GET` | `/api/v1/payrolls/{id}` | Xem chi tiết phiếu lương giáo viên |
 | `POST` | `/api/v1/payrolls/{id}/approve` | Phê duyệt bảng lương |
 
-### 2.14 Quản Trị Hệ Thống, Nhận Diện Thương Hiệu Website & Kiểm Toán (`system/admin`) — 7 endpoint
+### 2.14 Quản Trị Hệ Thống, Tài Khoản, Nhận Diện Thương Hiệu Website & Kiểm Toán (`system/admin`) — 14 endpoint
 
 | Method | Path | Mô tả |
 | :--- | :--- | :--- |
@@ -167,6 +178,13 @@ Danh mục dưới đây trích từ đặc tả cũ (bản Go) và giữ nguyê
 | `PUT` | `/api/v1/admin/users/{id}/roles` | Super Admin gán/thu hồi vai trò |
 | `PUT` | `/api/v1/admin/users/{id}/status` | Super Admin khóa hoặc mở khóa tài khoản |
 | `GET` | `/api/v1/admin/audit-logs` | Super Admin xem nhật ký kiểm toán toàn hệ thống |
+| `POST` | `/api/v1/admin/students` | Tạo tài khoản học viên và gửi mã kích hoạt |
+| `POST` | `/api/v1/admin/students/bulk-import` | Tạo hàng loạt học viên từ Excel, báo lỗi từng dòng, chống trùng SĐT/email |
+| `POST` | `/api/v1/admin/classes/{id}/students/bulk` | Tạo và gán hàng loạt học viên vào một lớp |
+| `POST` | `/api/v1/admin/users/{id}/reset-password` | Admin đặt lại mật khẩu, buộc đổi ở lần đăng nhập sau |
+| `POST` | `/api/v1/admin/users/{id}/invite` | Gửi lại lời mời/mã kích hoạt tài khoản |
+| `POST` | `/api/v1/admin/parents/link-student` | Liên kết phụ huynh với một hoặc nhiều học viên |
+| `GET` | `/api/v1/admin/users/{id}/sessions` | Xem phiên/thiết bị đăng nhập của người dùng |
 
 ### 2.15 Quản Lý Cơ Sở, Phòng Học & Chống Trùng Lịch (`campus`) — 3 endpoint
 
@@ -248,7 +266,7 @@ Danh mục dưới đây trích từ đặc tả cũ (bản Go) và giữ nguyê
 
 ## 3. Bổ Sung Endpoint Theo Giai Đoạn
 
-- **GĐ1 (nền tảng, auth/RBAC):** health/metrics, đăng nhập/làm mới token/đăng xuất, quản trị vai trò-quyền, hồ sơ người dùng.
+- **GĐ1 (nền tảng, auth/RBAC):** health/metrics, quản trị vai trò-quyền; nhóm auth/tài khoản mục 2.1 và 2.14 (87 endpoint danh mục) triển khai trong GĐ1–GĐ3 theo ưu tiên trên Project.
 - **GĐ2 (dữ liệu nền):** CRUD khoá học/chương/bài giảng/tài liệu, phòng học, cấu hình tích hợp.
 - **GĐ3 (lớp/lịch, điểm danh):** CRUD lớp/buổi học, ghi danh, điểm danh QR, đánh giá buổi học.
 - **GĐ4 (học tập):** CRUD bài tập, sổ điểm, tiến độ học, Q&A đầy đủ.

@@ -2,8 +2,8 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/requirements.md`  
-> **Phiên bản:** 1.9.0 (Cập nhật công nghệ: backend Rust, 3 nền tảng web/desktop/mobile)  
-> **Ngày cập nhật:** 15/12/2026  
+> **Phiên bản:** 1.10.0 (Backend Rust, 3 nền tảng web/desktop/mobile; ghi nhận tính năng bổ sung 32–90 ở mục 5)  
+> **Ngày cập nhật:** 16/12/2026  
 
 ---
 
@@ -17,7 +17,7 @@ Hệ thống chạy trên **ba nền tảng dùng chung một backend Rust API v
 - **Desktop app (Tauri 2, Windows/macOS/Linux):** ưu tiên SUPER_ADMIN, ACADEMIC_MANAGER, CLASS_COORDINATOR và TEACHER làm việc cả ngày trên máy tính (bảng ca hôm nay, live cockpit, chấm bài, in báo cáo).
 - **Mobile app (Tauri 2, iOS/Android; dự phòng Capacitor nếu spike không đạt):** ưu tiên STUDENT, PARENT, TEACHER, TA (lịch học, điểm danh QR, push notification, thanh toán VietQR, voice note).
 
-Backend: **Rust (Axum + Tokio + sqlx + PostgreSQL)**, OpenAPI sinh bằng `utoipa`. Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt, sẵn sàng i18n. Tài liệu này là đặc tả yêu cầu; hệ thống **chưa được triển khai** (repo hiện chỉ có tài liệu), kế hoạch theo dõi tại Project và issues #1–#15.
+Backend: **Rust (Axum + Tokio + sqlx + PostgreSQL)**, OpenAPI sinh bằng `utoipa`. Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt, sẵn sàng i18n. Tài liệu này là đặc tả yêu cầu; hệ thống **chưa được triển khai** (repo hiện chỉ có tài liệu), kế hoạch theo dõi tại [GitHub Project #12](https://github.com/users/thang1834/projects/12) và các issue của repo. Quy tắc giao diện ở [`ui-design-rules.md`](ui-design-rules.md) và [`frontend-requirements.md`](frontend-requirements.md); quy tắc backend ở [`backend-rules.md`](backend-rules.md); danh mục API ở [`api-specification.md`](api-specification.md).
 
 Hệ thống giải quyết triệt để các bài toán vận hành thực tế:
 - **Chuẩn hóa quản trị RBAC phân cấp:** Phân định rõ quyền hạn giữa Super Admin, Quản lý đào tạo (xếp lớp, đánh giá giáo viên), Chuyên viên vận hành lớp (chăm sóc học viên, điều phối), Giảng viên, Học viên và Phụ huynh.
@@ -691,3 +691,45 @@ Cầu nối minh bạch với phụ huynh và đảm bảo học viên nhận đ
 
 
 
+
+---
+
+## 5. Tính Năng Bổ Sung 32–90 (rà soát 15–16/12/2026)
+
+Ngoài 31 phân hệ gốc ở mục 3, quá trình rà soát chuyên gia ngày 15–16/12/2026
+bổ sung các tính năng đánh số **32–90**, đưa tổng danh mục tính năng lên
+**90 mục**. Danh sách chi tiết, giai đoạn, nền tảng, ưu tiên (P0/P1/P2) và
+quyền sử dụng của từng mục được theo dõi tại view Tính năng của
+[GitHub Project #12](https://github.com/users/thang1834/projects/12) và issue
+riêng của từng tính năng; mục này chỉ ghi nhận phạm vi để SRS không lệch với
+kế hoạch, không lặp lại đặc tả chi tiết ở hai nơi.
+
+Nhóm bổ sung gồm:
+
+- **Tuyển sinh & tài chính:** CRM tuyển sinh/phễu lead, học phí–công nợ–trả
+  góp, hoá đơn điện tử/tích hợp kế toán, referral/điểm thưởng, bán lẻ & kho.
+- **Vận hành:** kênh Zalo OA/SMS/email, import/export Excel chuẩn hoá, lịch
+  rảnh/nghỉ phép/chống trùng giáo viên–TA, điểm danh QR, hồ sơ học viên 360°,
+  workflow phê duyệt dùng chung, cấu hình quy tắc nghiệp vụ, công việc nội bộ
+  & SLA, tìm kiếm toàn cục, in ấn hàng loạt, tổng đài/ghi âm tư vấn, lịch hẹn
+  học thử, OCR giấy tờ, bản đồ cơ sở.
+- **Tài khoản & bảo mật:** quản lý tài khoản học viên và tạo hàng loạt theo
+  lớp (mục 90), bảo mật 2FA/phiên đăng nhập, quyền riêng tư/đồng ý dữ liệu,
+  chống chia sẻ tài khoản/bảo vệ nội dung, thẻ học viên/kiểm soát ra vào.
+- **Học tập & AI:** lộ trình cá nhân hoá, cộng đồng học viên, AI tutor, chấm
+  nói/AI review dự án, trợ lý AI vận hành, xếp lịch tự động, ghép giáo viên
+  với lớp, dự báo vận hành.
+- **Mở rộng hệ sinh thái:** Zoom/Meet/Calendar, thư viện tài liệu có phiên
+  bản, chống gian lận/phúc khảo, NPS, việc làm/cựu học viên, thiết bị/phòng
+  lab, báo cáo lợi nhuận theo lớp, API/webhook công khai, đa trung tâm,
+  nhượng quyền/white-label, xe đưa đón/bán trú/y tế, ký số/hồ sơ pháp lý,
+  offline-first/đa ngôn ngữ/trợ năng, chatbot tuyển sinh, trang đích/mẫu biểu
+  tự dựng, hồ sơ năng lực số.
+- **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
+  thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
+  người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,
+  feature flag/A-B test/status page.
+
+Nguyên tắc phạm vi: MVP giữ ở GĐ0–GĐ3 cộng thông báo tối thiểu; tính năng bổ
+sung chỉ vào MVP khi được đánh dấu P0 trên Project. Không mở rộng phạm vi
+code ngoài issue đã chốt khi chủ dự án chưa yêu cầu.

@@ -3,7 +3,8 @@
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/user-flows.md`  
 > **Phiên bản:** 2.4.0 (Cập nhật nền tảng web/desktop/mobile, backend Rust)  
-> **Ngày cập nhật:** 15/12/2026  
+> **Ngày cập nhật:** 16/12/2026  
+> Luồng xác thực/tài khoản (đăng ký, OTP, kích hoạt, quên mật khẩu, tạo hàng loạt học viên theo lớp) theo danh mục endpoint mục 2.1/2.14 của [`api-specification.md`](api-specification.md); quy tắc giao diện ở [`ui-design-rules.md`](ui-design-rules.md) và [`frontend-requirements.md`](frontend-requirements.md); tính năng bổ sung 32–90 ở [`requirements.md`](requirements.md) mục 5.
 
 ---
 

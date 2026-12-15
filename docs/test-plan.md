@@ -3,7 +3,8 @@
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/test-plan.md`  
 > **Phiên bản:** 2.4.0 (Cập nhật stack kiểm thử Rust/Tauri, thêm kiểm thử desktop/mobile)  
-> **Ngày cập nhật:** 15/12/2026  
+> **Ngày cập nhật:** 16/12/2026  
+> Kiểm thử giao diện theo [`ui-design-rules.md`](ui-design-rules.md) và [`frontend-requirements.md`](frontend-requirements.md); kiểm thử backend theo [`backend-rules.md`](backend-rules.md) mục 12; phạm vi tính năng gồm 31 phân hệ gốc và tính năng bổ sung 32–90 ([`requirements.md`](requirements.md) mục 5), danh mục API 87 endpoint ([`api-specification.md`](api-specification.md)).
 
 ---
 
@@ -180,7 +181,7 @@ flowchart TD
 
 ## 3. Lệnh Chạy Bộ Kiểm Thử Tự Động (dự kiến, khi có code)
 
-Repo hiện là tài liệu, chưa có code; các lệnh dưới đây là dự kiến cho giai đoạn triển khai (xem issues #1–#15).
+Repo hiện là tài liệu, chưa có code; các lệnh dưới đây là dự kiến cho giai đoạn triển khai (xem các issue giai đoạn và tính năng trên Project #12).
 
 ```bash
 # 1. Backend Rust: format, lint, test

@@ -10,6 +10,17 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 ## [Unreleased]
 
 ### Added
+- **Đồng bộ tài liệu 16/12/2026:**
+  - Thêm [docs/ui-design-rules.md](docs/ui-design-rules.md) (quy tắc thiết kế UI, bảng dữ liệu mặc định 20 dòng/trang, quy tắc component Error/Alert/Icon/Kbd/Skeleton/Pagination/Modal/Toast/Editor), [docs/frontend-requirements.md](docs/frontend-requirements.md) (requirement chi tiết 73 component) và [docs/backend-rules.md](docs/backend-rules.md) (system design, design pattern, kiến trúc module Rust, bảo mật, vận hành).
+  - Bổ sung 18 endpoint xác thực/tài khoản vào [docs/api-specification.md](docs/api-specification.md) (đăng ký, OTP, kích hoạt, quên/đặt lại/đổi mật khẩu, refresh/logout, hồ sơ cá nhân, thu hồi phiên, tạo học viên, tạo hàng loạt từ Excel/theo lớp, admin đặt lại mật khẩu, lời mời kích hoạt, liên kết phụ huynh, xem phiên đăng nhập); danh mục API từ 69 lên **87 endpoint**.
+  - Ghi nhận tính năng bổ sung **32–90** vào [docs/requirements.md](docs/requirements.md) mục 5 (CRM tuyển sinh, công nợ/trả góp, Zalo OA, import Excel, 2FA, workflow phê duyệt, AI tutor, yêu cầu phi chức năng, quản lý tài khoản học viên/tạo hàng loạt...); tổng danh mục tính năng **90 mục**, chi tiết theo dõi tại GitHub Project #12 và issue từng tính năng.
+
+### Changed
+- README viết lại chuyên nghiệp và trung thực trạng thái docs-only: tính năng nổi bật, kiến trúc/tech stack, cấu trúc monorepo dự kiến, bảng tài liệu đầy đủ, kế hoạch/Project, quy ước đóng góp, giấy phép; không có hướng dẫn chạy code hay thông tin đăng nhập mặc định.
+- Đồng bộ phân trang toàn bộ tài liệu: mặc định **20 dòng/trang**, chọn 20/50/100 (API `perPage`, bảng dữ liệu UI, DESIGN.md, ADR-0007).
+- Liên kết chéo giữa README, DESIGN.md, requirements, architecture, api-specification, ui-design-rules, frontend-requirements, backend-rules, conventions, test-plan, user-flows và llms.txt.
+
+### Added
 - **Quyết định kiến trúc 15/12/2026:**
   - Backend chuyển sang **Rust (Axum + Tokio + sqlx + PostgreSQL)** theo [ADR-0008](docs/adr/0008-rust-backend-axum-sqlx.md), thay thế ADR-0001 (Go-chi/blueprint go8).
   - Làm đủ ba bề mặt **web (Nuxt 4 + Nuxt UI v4), desktop app (Tauri 2), mobile app (Tauri 2, dự phòng Capacitor)** theo [ADR-0009](docs/adr/0009-multi-platform-web-desktop-mobile.md), dùng chung monorepo `backend/`, `apps/web|desktop|mobile`, `packages/ui|api-client|shared`.

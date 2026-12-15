@@ -7,7 +7,7 @@
 > [`conventions.md`](conventions.md). Tài liệu này quy định cách triển khai
 > để mọi domain nhất quán, kiểm thử được và vận hành được.
 >
-> Cập nhật: 16/12/2026. Trạng thái: áp dụng từ khi bắt đầu code backend.
+> Cập nhật: 16/12/2026. Quy tắc giao diện tương ứng ở [`ui-design-rules.md`](ui-design-rules.md) và [`frontend-requirements.md`](frontend-requirements.md). Trạng thái: áp dụng từ khi bắt đầu code backend.
 
 ## 1. Nguyên tắc hệ thống (system design)
 
@@ -86,8 +86,9 @@ interface cho mọi struct khi chỉ có một bản triển khai.
   thù dùng sub-resource hoặc động từ rõ ràng (`POST /classes/{id}/enroll`).
 - Envelope phản hồi thống nhất: dữ liệu, meta phân trang, mã lỗi; định dạng
   chi tiết theo `api-specification.md`.
-- Phân trang phía máy chủ cho mọi danh sách: `page`, `page_size` (mặc định
-  20, tối đa 100), tổng số bản ghi; sắp xếp và lọc qua tham số tường minh,
+- Phân trang phía máy chủ cho mọi danh sách: `page`, `perPage` (mặc định
+  20, chọn 20/50/100, tối đa 100 — khớp `api-specification.md` mục 1.3 và
+  `ui-design-rules.md` mục 3), tổng số bản ghi; sắp xếp và lọc qua tham số tường minh,
   danh sách trường sắp xếp cho phép phải liệt kê trắng (allowlist).
 - Mã trạng thái đúng nghĩa: 201 tạo mới, 204 xoá/không nội dung, 400 dữ
   liệu sai, 401 chưa đăng nhập, 403 không có quyền, 404 không tồn tại hoặc

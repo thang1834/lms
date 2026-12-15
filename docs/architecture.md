@@ -2,9 +2,9 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/architecture.md`  
-> **Phiên bản:** 3.0.0 (Cập nhật theo quyết định 15/12/2026: backend Rust thay Go, kiến trúc 3 nền tảng Web/Desktop/Mobile)  
-> **Ngày cập nhật:** 15/12/2026  
-> **Trạng thái:** Tài liệu thiết kế đích. Repo hiện **chỉ có tài liệu, chưa có code**; kế hoạch triển khai nằm ở [Project](https://github.com/users/thang1834/projects/12) và các issue #1–#15 của repo. Mọi mô tả dưới đây là thiết kế sẽ triển khai theo từng giai đoạn, không phải hệ thống đang chạy.
+> **Phiên bản:** 3.1.0 (Backend Rust, kiến trúc 3 nền tảng Web/Desktop/Mobile; đồng bộ 16/12/2026 với 90 tính năng và 87 endpoint danh mục)  
+> **Ngày cập nhật:** 16/12/2026  
+> **Trạng thái:** Tài liệu thiết kế đích. Repo hiện **chỉ có tài liệu, chưa có code**; kế hoạch triển khai nằm ở [Project](https://github.com/users/thang1834/projects/12) và các issue của repo (epic/giai đoạn #1–#15, tính năng bổ sung có issue riêng). Mọi mô tả dưới đây là thiết kế sẽ triển khai theo từng giai đoạn, không phải hệ thống đang chạy. Quy tắc triển khai backend chi tiết ở [`backend-rules.md`](backend-rules.md); quy tắc giao diện ở [`ui-design-rules.md`](ui-design-rules.md) và [`frontend-requirements.md`](frontend-requirements.md); yêu cầu nghiệp vụ gồm 31 phân hệ gốc cộng tính năng bổ sung 32–90 ở [`requirements.md`](requirements.md) mục 5; danh mục 87 endpoint ở [`api-specification.md`](api-specification.md).
 
 ---
 

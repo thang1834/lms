@@ -6,7 +6,7 @@
 > tokens); quyết định nền tảng UI nằm ở ADR-0006 và ADR-0007. Tài liệu này
 > không lặp lại token, chỉ quy định cách áp dụng chúng.
 >
-> Cập nhật: 15/12/2026. Trạng thái: áp dụng từ khi bắt đầu code giao diện.
+> Cập nhật: 16/12/2026. Requirement chi tiết từng component ở [`frontend-requirements.md`](frontend-requirements.md); quy tắc backend ở [`backend-rules.md`](backend-rules.md). Trạng thái: áp dụng từ khi bắt đầu code giao diện.
 
 ## 1. Nguyên tắc chung
 
