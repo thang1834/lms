@@ -232,7 +232,7 @@ lộ; bằng chứng sự cố che dữ liệu nhạy cảm theo
   bảo vệ dữ liệu cá nhân của trung tâm khi vận hành thật.
 
 
-## Đề xuất chính sách dữ liệu trẻ em (chờ chủ dự án duyệt)
+## Đề xuất chính sách dữ liệu trẻ em (đã chốt ADR-0012, 16/12/2026)
 
 - Tài khoản trẻ em do phụ huynh/trung tâm tạo; phụ huynh đồng ý thu thập dữ
   liệu khi ghi danh, ghi lại thời điểm/phiên bản điều khoản.

@@ -223,7 +223,7 @@ Chỉ dùng viết tắt thông dụng và đã định nghĩa lần đầu tron
 - [ ] Trạng thái/mã lỗi/quyền mới (nếu có) cập nhật đồng thời vào ma trận RBAC và danh mục mã lỗi.
 
 
-## Đề xuất chính sách hoàn tiền và bảo lưu (chờ chủ dự án duyệt)
+## Đề xuất chính sách hoàn tiền và bảo lưu (đã chốt ADR-0012, 16/12/2026)
 
 - Hoàn tiền: trước khai giảng hoàn 100% học phí chưa học; đã học một phần
   hoàn theo buổi chưa học trừ phí hành chính cấu hình theo trung tâm; giao

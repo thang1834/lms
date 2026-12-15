@@ -185,7 +185,7 @@ ký kiểm toán.
 
 ## Rủi ro từ review liên phòng ban 16/12/2026
 
-Scope creep 90 tính năng, chưa có mô hình giá đa trung tâm, chưa có bằng chứng người dùng thật, chính sách hoàn tiền/bảo lưu/dữ liệu trẻ em đang ở dạng đề xuất chờ duyệt, Project #12 cần kiểm chứng số lượng sau mỗi đợt bổ sung.
+Scope creep 90 tính năng, chưa có mô hình giá đa trung tâm, chưa có bằng chứng người dùng thật, chính sách hoàn tiền/bảo lưu/dữ liệu trẻ em đã chốt ADR-0012, Project #12 cần kiểm chứng số lượng sau mỗi đợt bổ sung.
 
 
 ## Cập nhật phạm vi 16/12/2026

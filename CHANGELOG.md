@@ -10,6 +10,7 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 ## [Unreleased]
 
 ### Added
+- ADR-0012: chủ dự án duyệt chính sách hoàn tiền, bảo lưu, dữ liệu trẻ em và quyền TA còn lại.
 - Chốt phạm vi MVP đầy đủ tính năng cốt lõi, AI nâng cao phase sau; mô hình thương mại công ty chủ quản bán phần mềm cho công ty/trường học khác với khu vực quản lý tenant/gói dịch vụ/giới hạn riêng.
 - Phân phối cải thiện review liên phòng ban vào từng tài liệu cụ thể (risk-register, support-and-training, deployment-and-operations, security-testing-plan, frontend-requirements, backend-rules, coding-readiness-checklist); ghi rõ hệ thống multi-tenant phục vụ trẻ em/học sinh/sinh viên/người đi làm; đề xuất chính sách hoàn tiền/bảo lưu, dữ liệu trẻ em và quyền TA còn lại chờ duyệt. Bỏ file review riêng.
 - Review 360 độ của Hội đồng thẩm định liên phòng ban vào `docs/company-review-improvements.md` mục 13 (Readiness Score, nhận xét 8 nhóm vai trò, câu hỏi Blocker/High/Medium, kế hoạch hành động ưu tiên).

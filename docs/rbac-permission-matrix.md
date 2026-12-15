@@ -233,7 +233,7 @@ Có quyền vẫn phải thỏa điều kiện trạng thái và tính nguyên t
 - [ ] Giao diện ẩn/hiện theo quyền chỉ là trải nghiệm; tắt giao diện và gọi API trực tiếp vẫn bị backend chặn.
 
 
-## Đề xuất quyền TA còn lại (chờ chủ dự án duyệt)
+## Đề xuất quyền TA còn lại (đã chốt ADR-0012, 16/12/2026)
 
 Ngoài ba quyền đã chốt ở ADR-0011 (điểm danh thay, chấm bài, xem điểm trong
 lớp phụ trách), đề xuất TA được: xem lịch/lớp được gán, tải tài liệu lớp,
