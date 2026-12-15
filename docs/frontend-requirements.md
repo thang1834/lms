@@ -265,3 +265,14 @@ tiêu chí đã nêu ở mục 1.
 - PR giao diện đính kèm bằng chứng nghiệm thu tương ứng: ảnh chụp sáng/tối,
   mobile/desktop, kết quả kiểm tra accessibility/hiệu năng khi thay đổi
   chạm tới các khía cạnh đó.
+
+## 15. Đối chiếu checklist frontend chuyên nghiệp
+
+| Khía cạnh | Đã quy định ở | Bổ sung/chốt tại đây |
+| --- | --- | --- |
+| Performance & Rendering | Mục 13 tài liệu này, `ui-design-rules.md` mục 12, 15 | Code splitting/lazy loading theo route; ảnh WebP/AVIF đúng kích thước + lazy load; tránh re-render thừa (component nhỏ, props ổn định, danh sách có key đúng); virtualization cho bảng/danh sách hàng nghìn dòng như ngoại lệ có kiểm soát của phân trang 20 dòng; ngân sách Core Web Vitals LCP/INP/CLS đo trên bản phát hành |
+| Forms & Validation | `ui-design-rules.md` mục 4, `validation-rules.md` | Quản lý form bằng thư viện chuẩn của hệ Nuxt/Vue (VeeValidate hoặc tương đương) + schema validation dùng chung kiểu Zod cho trường chính; validate client để phản hồi nhanh và ánh xạ lỗi validation từ máy chủ về đúng từng trường |
+| Security & Auth | `security-rules.md`, `ui-design-rules.md` | Web ưu tiên HttpOnly cookie cho refresh token, access token ngắn hạn trong bộ nhớ; desktop/mobile lưu token ở kho bảo mật hệ điều hành; không lưu token nhạy cảm ở localStorage; HTML giàu phải làm sạch trước khi render; ẩn/hiện theo role/permission chỉ là lớp UX, backend là chốt chặn cuối |
+| Accessibility & Responsive | `ui-design-rules.md` mục 10, 11, 15 | Semantic HTML đúng thẻ (nav/main/button/label), điều hướng Tab/Enter/Esc đầy đủ, tương phản WCAG 2.1 AA, kiểm tra nhiều kích thước màn hình và trình duyệt hỗ trợ |
+| Design System & Styling | `DESIGN.md`, `ui-design-rules.md` | Design tokens thống nhất màu/spacing/typography/z-index; base component tái sử dụng trong `packages/ui`, cấm CSS trùng lặp và lệch giao diện giữa màn hình |
+| Testing & Observability | `test-plan.md`, mục 13 tài liệu này | Unit test hàm logic/composable, component/integration test luồng form và tương tác, E2E Playwright cho luồng sống còn (đăng nhập, ghi danh, thanh toán, điểm danh); tracking lỗi runtime kiểu Sentry có che dữ liệu nhạy cảm và gắn phiên bản phát hành |
