@@ -37,7 +37,7 @@
 | --- | --- | --- |
 | Tiến trình backend không trạng thái, chạy nhiều bản sao sau load balancer khi cần | Kiểm tra phiên/job dựa cơ sở dữ liệu | GĐ1 thiết kế |
 | Truy vấn danh sách chính có chỉ mục, không N+1 | `EXPLAIN` truy vấn chính; log truy vấn chậm | Mọi giai đoạn |
-| Quyết định đa trung tâm không khóa kiến trúc | Câu hỏi mở chốt ở GĐ0; nếu hoãn, ghi rõ đường mở sau | GĐ0 |
+| Cách ly dữ liệu đa trung tâm (ADR-0011) | Mọi truy vấn/xuất dữ liệu kiểm tra `center_id`; kiểm thử hai trung tâm không truy cập chéo được dữ liệu, kể cả qua IDOR/export/bulk | GĐ1 thiết kế, mọi giai đoạn kiểm thử |
 
 ## 4. Bảo mật
 

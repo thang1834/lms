@@ -73,8 +73,9 @@ Mục tiêu: khóa các quyết định nền để code không phải làm lạ
   [`git-and-review-rules.md`](git-and-review-rules.md),
   [`privacy-and-compliance.md`](privacy-and-compliance.md) và tài liệu này.
 - [ ] Câu hỏi mở chặn GĐ1 đã được chủ dự án chốt hoặc ghi thành issue có
-  người quyết định: nhà cung cấp lưu trữ file, kênh OTP/thông báo tối
-  thiểu, chính sách 2FA theo vai trò, môi trường staging/production.
+  người quyết định: nhà cung cấp lưu trữ file, chính sách 2FA theo vai trò,
+  môi trường staging/production. (Kênh thông báo tối thiểu đã chốt email +
+  Zalo OA theo ADR-0011.)
 
 Bằng chứng: repo tài liệu tại commit nghiệm thu, Project #12 tại thời
 điểm nghiệm thu, danh sách câu hỏi mở còn lại kèm issue.
@@ -287,8 +288,8 @@ chưa coi là nghiệm thu, kể cả khi hệ thống "trông chạy được".
 
 ## 10. Câu hỏi mở
 
-- Kênh thông báo ngoài tối thiểu của MVP (email, Zalo OA hay SMS) và nhà
-  cung cấp tương ứng; chi phí và giới hạn gửi cần chốt ở GĐ0.
+- Chi phí và giới hạn gửi email/Zalo OA (kênh MVP đã chốt theo ADR-0011)
+  cần chốt ở GĐ0; SMS/push để sau MVP.
 - Điểm danh QR và chuyển lớp/bảo lưu có thuộc P0 của GĐ3 hay để giai
   đoạn sau; quyết định ghi trên Project #12.
 - Ngưỡng cảnh báo giảng viên muộn, thời điểm báo vắng sau điểm danh và

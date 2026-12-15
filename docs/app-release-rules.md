@@ -209,7 +209,7 @@ phía app bổ sung:
   luồng chính; không giấu tính năng sau cờ mà người duyệt không thấy được
   nếu tính năng đó là nội dung chính của bản.
 - Tuân thủ quy định thanh toán của store: học phí/khóa học là dịch vụ ngoài
-  ứng dụng thì dùng VietQR theo thiết kế; nếu sau này bán nội dung số trong
+  ứng dụng thì dùng VietQR qua Casso theo thiết kế (ADR-0011); nếu sau này bán nội dung số trong
   app phải đánh giá lại quy định in-app purchase trước khi triển khai —
   ghi thành câu hỏi mở ở [sổ rủi ro](risk-register.md).
 - Quyền truy cập thiết bị (camera quét QR, micro ghi âm, thông báo) chỉ xin

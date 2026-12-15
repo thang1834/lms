@@ -10,10 +10,12 @@ sửa logic nghiệp vụ, và mọi lời gọi ra ngoài đều có timeout, g
 và cách tắt khẩn cấp.
 
 **Phạm vi và trạng thái.** Repo hiện ở giai đoạn tài liệu (16/12/2026), chưa
-có mã nguồn, chưa ký hợp đồng với nhà cung cấp nào. Tên nhà cung cấp nhắc
-trong tài liệu là ứng viên đang cân nhắc, không phải quyết định đã chốt; các
-câu hỏi mở ở mục 9 phải được chủ dự án chốt trước khi triển khai từng tích
-hợp. MVP (GĐ0–GĐ3) chỉ cần thông báo tối thiểu; thanh toán, video, hóa đơn
+có mã nguồn, chưa ký hợp đồng với nhà cung cấp nào. Các quyết định tích hợp
+chính đã chốt 16/12/2026 theo
+[ADR-0011](adr/0011-product-and-integration-decisions.md): thông báo email +
+Zalo OA trước, webhook thanh toán Casso, video YouTube unlisted trước rồi tự
+host, AI đa nhà cung cấp Gemini/Muse/custom provider. Câu hỏi mở còn lại ở
+mục 9 phải được chủ dự án chốt trước khi triển khai từng tích hợp tương ứng. MVP (GĐ0–GĐ3) chỉ cần thông báo tối thiểu; thanh toán, video, hóa đơn
 điện tử và AI theo giai đoạn trong
 [GitHub Project #12](https://github.com/users/thang1834/projects/12). Kế hoạch
 gồm 90 tính năng và 87 endpoint danh mục; endpoint liên quan trực tiếp gồm
@@ -101,8 +103,7 @@ mại nhạy cảm vào repo nếu chủ dự án không đồng ý).
 2. Máy chủ sinh mã VietQR động (chuẩn Napas247) chứa số tài khoản nhận, số
    tiền nguyên VND và nội dung chuyển khoản chứa mã đơn duy nhất, khó đoán,
    không chứa dữ liệu cá nhân. Đơn ở trạng thái chờ thanh toán kèm thời hạn.
-3. Ngân hàng/nhà cung cấp trung gian (ứng viên SePay hoặc Casso — câu hỏi mở
-   mục 9) gửi webhook `POST /api/v1/webhooks/payment` khi có giao dịch vào.
+3. Casso (nhà cung cấp đã chốt theo ADR-0011) gửi webhook `POST /api/v1/webhooks/payment` khi có giao dịch vào.
 4. Máy chủ xác thực webhook (mục 2.2), đối chiếu đơn (mục 2.3), chuyển đơn
    sang đã thanh toán và kích hoạt ghi danh đúng một lần, ghi sự kiện thông
    báo qua outbox.
@@ -195,9 +196,9 @@ báo khi đơn treo hoặc lỗi chữ ký tăng bất thường.
 ### 3.1. Kênh và thứ tự ưu tiên
 
 Bốn kênh dự kiến: Zalo OA, SMS, email và push notification (FCM/APNs cho
-mobile, thông báo hệ thống cho desktop). Kênh đầu tiên triển khai trong MVP
-thông báo tối thiểu là **câu hỏi mở** (mục 9); kiến trúc adapter cho phép thêm
-kênh sau mà không đổi nghiệp vụ. Nguyên tắc chọn kênh theo loại tin:
+mobile, thông báo hệ thống cho desktop). Kênh thật đầu tiên cho MVP thông
+báo tối thiểu là **email và Zalo OA** (ADR-0011); SMS/push triển khai sau.
+Kiến trúc adapter cho phép thêm kênh sau mà không đổi nghiệp vụ. Nguyên tắc chọn kênh theo loại tin:
 
 | Loại tin | Ví dụ | Yêu cầu |
 | --- | --- | --- |
@@ -272,7 +273,8 @@ tin hoặc chi phí tăng bất thường (dấu hiệu vòng lặp gửi hoặc
 - **Bản ghi buổi học:** nếu ghi hình, cần quy định đồng ý ghi hình, nơi lưu,
   thời gian giữ và quyền xem lại; video học liệu qua nhà cung cấp streaming
   chuyên dụng, không phục vụ file video lớn từ API chính (xem
-  [backend-rules.md](backend-rules.md) mục 9). Host video là câu hỏi mở mục 9.
+  [backend-rules.md](backend-rules.md) mục 9). Video bài học dùng YouTube
+  unlisted trước, tự host sau qua adapter nguồn video (ADR-0011).
 - Chi phí: gói thuê bao theo tài khoản host/phút họp/dung lượng lưu trữ tùy
   nhà cung cấp; theo dõi số buổi online và dung lượng bản ghi để chọn gói bằng
   số thật.
@@ -299,8 +301,9 @@ tin hoặc chi phí tăng bất thường (dấu hiệu vòng lặp gửi hoặc
 ## 6. AI
 
 Các tính năng AI dự kiến: hỗ trợ chấm code/nhận xét bài nộp, chatbot tư vấn
-tuyển sinh, tóm tắt/gợi ý chăm sóc học viên. Nhà cung cấp/mô hình là câu hỏi
-mở (mục 9); adapter AI tách khỏi nghiệp vụ để đổi nhà cung cấp/mô hình.
+tuyển sinh, tóm tắt/gợi ý chăm sóc học viên. AI đi qua adapter đa nhà cung
+cấp, cấu hình chọn **Gemini, Muse hoặc custom provider** (ADR-0011);
+adapter AI tách khỏi nghiệp vụ để đổi nhà cung cấp/mô hình bằng cấu hình.
 
 - **Con người duyệt kết quả:** kết quả AI là gợi ý; điểm số, nhận xét chính
   thức, quyết định tuyển sinh/chăm sóc chỉ áp dụng sau khi giáo viên/nhân viên
@@ -351,19 +354,23 @@ mở (mục 9); adapter AI tách khỏi nghiệp vụ để đổi nhà cung c�
 - [ ] Runbook sự cố nhà cung cấp đã bổ sung vào
       [deployment-and-operations.md](deployment-and-operations.md) mục 7.
 
-## 9. Câu hỏi mở cần chủ dự án chốt
+## 9. Quyết định đã chốt và câu hỏi mở còn lại
 
-1. **Thanh toán:** chọn **SePay hay Casso** (hay nhà cung cấp khác) cho webhook
-   biến động số dư VietQR? Tài khoản ngân hàng nhận, quy tắc xử lý thanh toán
-   thừa/thiếu/muộn và hoàn tiền?
-2. **Thông báo:** **kênh thông báo đầu tiên** cho MVP tối thiểu là Zalo OA, SMS,
-   email hay push? OA/brandname/tên miền gửi đã có chưa, thứ tự kênh dự phòng
-   cho tin khẩn?
-3. **Video/họp trực tuyến:** **video host** nào cho học liệu và bản ghi (tự lưu
-   trữ, YouTube không công khai, hay nhà cung cấp streaming), và Zoom hay
-   Google Meet cho buổi học trực tuyến? Có ghi hình buổi học không?
-4. **AI:** **nhà cung cấp AI**/mô hình nào, ngân sách tháng, dữ liệu nào được
-   phép gửi ra ngoài, tính năng AI đầu tiên là gì?
+Đã chốt 16/12/2026 theo [ADR-0011](adr/0011-product-and-integration-decisions.md):
+webhook thanh toán **Casso**; kênh thông báo đầu tiên **email + Zalo OA**
+(SMS/push sau); video **YouTube unlisted trước, tự host sau**; AI qua adapter
+đa nhà cung cấp **Gemini/Muse/custom provider**.
+
+Câu hỏi mở còn lại:
+
+1. Tài khoản ngân hàng nhận VietQR, quy tắc xử lý thanh toán thừa/thiếu/muộn
+   và hoàn tiền qua Casso.
+2. OA/brandname/tên miền gửi email đã có chưa; thứ tự kênh dự phòng email/Zalo
+   cho từng loại tin khẩn.
+3. Zoom hay Google Meet cho buổi học trực tuyến; có ghi hình buổi học không;
+   thời điểm và điều kiện chuyển video sang tự host.
+4. Ngân sách AI tháng, mô hình mặc định cho từng tính năng AI, dữ liệu cụ thể
+   được phép gửi cho từng provider.
 5. Hóa đơn điện tử: nhà cung cấp nào, phần mềm kế toán nào, ai phê duyệt hủy/
    điều chỉnh hóa đơn?
 6. Lịch: đồng bộ Google Calendar một chiều (xuất lịch) hay hai chiều; nguồn sự

@@ -17,3 +17,4 @@ Hồ sơ các quyết định kiến trúc quan trọng của hệ thống **LMS
 | [**ADR-0008**](0008-rust-backend-axum-sqlx.md) | Backend Rust với Axum, Tokio và sqlx | **Accepted** | 2026-12-15 |
 | [**ADR-0009**](0009-multi-platform-web-desktop-mobile.md) | Ba bề mặt Web, Desktop và Mobile dùng chung codebase Vue | **Accepted** | 2026-12-15 |
 | [**ADR-0010**](0010-pragmatic-clean-architecture.md) | Clean Architecture thực dụng trong Modular Monolith | **Accepted** | 2026-12-16 |
+| [**ADR-0011**](0011-product-and-integration-decisions.md) | Quyết định sản phẩm và tích hợp: đa trung tâm, email + Zalo OA, Casso, YouTube unlisted, AI đa nhà cung cấp, quyền TA | **Accepted** | 2026-12-16 |

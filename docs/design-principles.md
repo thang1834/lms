@@ -21,7 +21,7 @@
 | Một nguồn chân lý cho mỗi loại thông tin | Kế hoạch ở Project/issues, yêu cầu ở SRS, hợp đồng API ở OpenAPI khi có code, dữ liệu nghiệp vụ ở PostgreSQL | Không có bản sao roadmap/mẫu biểu mâu thuẫn trong repo |
 | Không bịa dữ liệu, không giả lập thành công | Trạng thái rỗng/lỗi hiển thị đúng; số liệu mẫu ghi rõ là mẫu | Review UI/API; kiểm thử trạng thái |
 | Tiếng Việt cho người dùng, tiếng Anh cho code | Chuỗi hiển thị qua i18n; định danh/comment/mã lỗi tiếng Anh | Lint/review; danh mục mã lỗi |
-| Quyết định chưa chốt ghi câu hỏi mở | Đa trung tâm, kênh thông báo, thanh toán, video, AI, quyền TA không tự quyết trong code | Checklist sẵn sàng code mục quyết định mở |
+| Quyết định chưa chốt ghi câu hỏi mở; quyết định đã chốt ghi ADR | Đa trung tâm, email + Zalo OA, Casso, YouTube unlisted, AI đa nhà cung cấp, quyền TA cốt lõi đã chốt ở ADR-0011 và không tự đổi trong code; câu hỏi còn lại không tự quyết | ADR-0011; checklist sẵn sàng code mục 2 |
 
 ## 2. Nguyên tắc UI/UX
 

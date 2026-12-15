@@ -129,7 +129,8 @@ Trạng thái hóa đơn (`invoice_status`): `PENDING` (chờ đóng), `PARTIALL
 
 | Tiếng Việt | English | Định danh gợi ý | Định nghĩa nghiệp vụ |
 | --- | --- | --- | --- |
-| Cơ sở / chi nhánh | campus | `campuses`, `campus_id`, `campus_code` | Địa điểm đào tạo của trung tâm có địa chỉ và liên hệ riêng; phòng học thuộc về một cơ sở. |
+| Trung tâm | center / tenant | `centers`, `center_id` | Đơn vị đào tạo độc lập trong hệ thống đa trung tâm (ADR-0011); dữ liệu nghiệp vụ thuộc một trung tâm và cách ly với trung tâm khác. MVP vận hành 1 trung tâm. |
+| Cơ sở / chi nhánh | campus | `campuses`, `campus_id`, `campus_code` | Địa điểm đào tạo của một trung tâm có địa chỉ và liên hệ riêng; phòng học thuộc về một cơ sở, cơ sở thuộc về một trung tâm. |
 | Phòng học | classroom / room | `rooms`, `room_id` | Phòng vật lý thuộc cơ sở, có mã phòng, sức chứa, loại phòng và tiện ích. Trong CSDL thiết kế là `rooms`; thuật ngữ hiển thị là "phòng học". |
 | Sức chứa phòng | room capacity | `capacity` | Số học viên tối đa phòng chứa được; xếp lớp vượt sức chứa phải cảnh báo/chặn theo quy tắc vận hành. |
 | Trùng lịch phòng | room schedule conflict | `ROOM_SCHEDULE_CONFLICT` | Hai buổi học dùng cùng phòng trong khoảng thời gian giao nhau. Đây là xung đột phải chặn khi xếp/dời lịch, trừ ngoại lệ được phê duyệt rõ ràng. |
@@ -210,7 +211,7 @@ Chỉ dùng viết tắt thông dụng và đã định nghĩa lần đầu tron
 
 - Thời hạn và số lần bảo lưu tối đa; học phí bảo lưu hết hạn xử lý thế nào; chính sách hoàn tiền khi thôi học/chuyển lớp chênh lệch.
 - Ngưỡng đi muộn, vắng có phép và điều kiện học bù (số buổi bù tối đa, thời hạn đăng ký bù).
-- Phạm vi quyền chi tiết của trợ giảng (TA) — đang là đề xuất trong ma trận RBAC.
+- Quyền trợ giảng (TA) ngoài ba quyền đã chốt (điểm danh thay giáo viên, chấm bài, xem điểm trong lớp phụ trách — ADR-0011) vẫn là đề xuất trong ma trận RBAC.
 - Học viên chưa đủ tuổi: phụ huynh là người ký hợp đồng/đóng học phí thay trong mọi trường hợp hay có ngoại lệ.
 - Thuật ngữ hiển thị cho "chương" (`modules`) và "phòng học" (`rooms`): giữ tên bảng hiện thiết kế hay đổi trước khi code để khớp hiển thị.
 

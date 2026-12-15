@@ -7,7 +7,7 @@
 
 Tài liệu này chốt quy tắc thiết kế và vận hành cơ sở dữ liệu (CSDL) PostgreSQL để mọi domain nhất quán: đặt tên, khóa chính/ngoại, trường kiểm toán và xóa mềm, migration sqlx, chỉ mục, transaction, ràng buộc nghiệp vụ, seed và dữ liệu thử. Thiết kế bảng đích (59 bảng trong [architecture.md](architecture.md)) được tạo dần theo từng giai đoạn bằng migration, không tạo toàn bộ ngay từ đầu và không tạo bảng cho tính năng chưa tới giai đoạn triển khai.
 
-Tài liệu liên quan: [kiến trúc hệ thống](architecture.md) (ERD và từ điển dữ liệu), [quy tắc backend](backend-rules.md), [quy ước mã nguồn](conventions.md), [từ điển thuật ngữ](glossary.md), [đặc tả API](api-specification.md), [ma trận phân quyền RBAC](rbac-permission-matrix.md), [danh mục mã lỗi API](api-error-codes.md), [ADR-0005 trường kiểm toán và xóa mềm](adr/0005-audit-fields-and-soft-delete-policy.md), [ADR-0008 backend Rust Axum/sqlx](adr/0008-rust-backend-axum-sqlx.md), [ADR-0010 kiến trúc sạch thực dụng](adr/0010-pragmatic-clean-architecture.md).
+Tài liệu liên quan: [kiến trúc hệ thống](architecture.md) (ERD và từ điển dữ liệu), [quy tắc backend](backend-rules.md), [quy ước mã nguồn](conventions.md), [từ điển thuật ngữ](glossary.md), [đặc tả API](api-specification.md), [ma trận phân quyền RBAC](rbac-permission-matrix.md), [danh mục mã lỗi API](api-error-codes.md), [ADR-0005 trường kiểm toán và xóa mềm](adr/0005-audit-fields-and-soft-delete-policy.md), [ADR-0008 backend Rust Axum/sqlx](adr/0008-rust-backend-axum-sqlx.md), [ADR-0010 kiến trúc sạch thực dụng](adr/0010-pragmatic-clean-architecture.md), [ADR-0011 quyết định sản phẩm/tích hợp](adr/0011-product-and-integration-decisions.md).
 
 ## 1. Nguyên tắc chung
 
@@ -15,7 +15,8 @@ Tài liệu liên quan: [kiến trúc hệ thống](architecture.md) (ERD và t�
 2. **Ràng buộc quan trọng đặt ở CSDL** khi có thể (duy nhất, kiểm tra miền giá trị, khóa ngoại, chống trùng khoảng thời gian) để lỗi logic ứng dụng hoặc yêu cầu đồng thời không phá vỡ dữ liệu. Kiểm tra ở service cho thông điệp lỗi tốt; ràng buộc CSDL là lớp phòng thủ cuối.
 3. **Mọi thay đổi schema/dữ liệu nền đi qua migration sqlx** có đánh số, review trong PR và chạy được trên bản sao dữ liệu thật trước phát hành. Không sửa tay CSDL production ngoài migration/quy trình sự cố có ghi nhận.
 4. **Không xóa cứng dữ liệu nghiệp vụ**; dùng xóa mềm + trường kiểm toán (mục 4). Nhật ký kiểm toán, giao dịch thanh toán và webhook log là bản ghi chỉ thêm (append-only) theo quy tắc riêng.
-5. **Tiền và thời gian không dùng float:** tiền là số nguyên VND hoặc `numeric` cố định; thời điểm là `timestamptz` lưu UTC, hiển thị Asia/Ho_Chi_Minh ở client.
+5. **Đa trung tâm (ADR-0011):** bảng nghiệp vụ thuộc một trung tâm mang `center_id` (tenant scope) ngay từ schema đầu; ràng buộc duy nhất nghiệp vụ xét trong phạm vi trung tâm khi phù hợp, chỉ mục truy vấn chính bắt đầu bằng `center_id`, và mọi truy vấn kiểm tra phạm vi trung tâm. MVP vận hành 1 trung tâm nhưng không giả định chỉ có một bản ghi trung tâm trong code.
+6. **Tiền và thời gian không dùng float:** tiền là số nguyên VND hoặc `numeric` cố định; thời điểm là `timestamptz` lưu UTC, hiển thị Asia/Ho_Chi_Minh ở client.
 
 ## 2. Đặt tên
 

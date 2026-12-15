@@ -65,6 +65,12 @@ khai. Mức ASVS mục tiêu cụ thể là câu hỏi mở mục 13; trước k
 
 ## 3. IDOR/BOLA, phân quyền chức năng và thuộc tính
 
+Hệ thống đa trung tâm (ADR-0011): kiểm thử cách ly tenant là bắt buộc — tài
+khoản trung tâm A không đọc/sửa/xóa/xuất/tải file dữ liệu trung tâm B qua bất
+kỳ endpoint nào (kể cả bulk/export/download), dù biết đúng id. TA chỉ được
+điểm danh thay, chấm bài và xem điểm trong lớp phụ trách; kiểm thử TA truy
+cập lớp khác và quyền TA chưa duyệt đều bị chặn.
+
 Chuẩn bị hai tài khoản cùng vai trò khác phạm vi cho mỗi vai trò nhạy
 cảm (hai phụ huynh, hai giảng viên, hai vận hành hai cơ sở) và một tài
 khoản vai trò thấp hơn. Với mỗi endpoint nhận id đối tượng:

@@ -34,13 +34,13 @@ trên kế hoạch), trong đó nổi bật:
   khai, hộp thư hỏi đáp và điều phối trợ giảng.
 - **Cổng giảng viên:** live class cockpit, quick poll, bảng trắng, AI hỗ trợ
   chấm code, nhận xét giọng nói, ngân hàng bài tập mẫu.
-- **Tài chính:** cửa hàng khoá học, thanh toán VietQR qua webhook, giảm
+- **Tài chính:** cửa hàng khoá học, thanh toán VietQR qua webhook Casso, giảm
   giá/voucher, học phí–công nợ–trả góp, hợp đồng điện tử PDF, bậc lương và
   bảng lương giáo viên.
 - **Tuyển sinh & tăng trưởng:** CRM phễu lead, chatbot tư vấn, lịch hẹn học
   thử, referral/điểm thưởng, khảo sát NPS.
-- **Thông báo đa kênh:** Zalo OA, SMS, email và push notification cho nhắc
-  lịch, báo vắng, nhắc học phí.
+- **Thông báo đa kênh:** email và Zalo OA là kênh thật đầu tiên (SMS/push
+  sau) cho nhắc lịch, báo vắng, nhắc học phí — [ADR-0011](docs/adr/0011-product-and-integration-decisions.md).
 
 Chi tiết từng phân hệ ở [đặc tả yêu cầu](docs/requirements.md); trạng thái,
 giai đoạn và ưu tiên của từng tính năng ở
@@ -113,7 +113,7 @@ Cấu trúc trên là thiết kế đích; các thư mục code chưa tồn tạ
 | [docs/platform-rules.md](docs/platform-rules.md) | Quy tắc nền tảng dùng chung: tìm kiếm, cache, job/outbox, feature flag, rate limit |
 | [docs/risk-register.md](docs/risk-register.md) | Sổ rủi ro, quyết định phạm vi MVP, câu hỏi mở |
 | [docs/conventions.md](docs/conventions.md) | Quy ước mã nguồn, thuật ngữ Việt → Anh, commit/PR |
-| [docs/adr/](docs/adr/) | Quyết định kiến trúc ADR-0001 đến ADR-0010 |
+| [docs/adr/](docs/adr/) | Quyết định kiến trúc ADR-0001 đến ADR-0011 |
 | [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi tài liệu và kế hoạch |
 | [llms.txt](llms.txt) | Tóm tắt dự án cho công cụ AI |
 

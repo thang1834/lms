@@ -22,6 +22,7 @@ Hệ thống **LMS Center Platform** được thiết kế theo mô hình **modu
   - **Concurrency & Workers:** Tokio tasks cho worker nền (quét điểm danh sau 15 phút, nhắc lịch 24h/2h, cảnh báo giảng viên muộn, heartbeat video); hàng đợi bền vững và Redis chỉ thêm khi đo được nhu cầu.
   - **Quy ước mã nguồn:** mọi định danh (biến, hàm, type, module, file, bảng/cột CSDL, trường API) và mọi comment trong code viết **tiếng Anh chuyên nghiệp** (doc comment `///`/`//!` cho API công khai, giải thích vì sao thay vì nhắc lại code, `TODO` kèm chủ sở hữu/link issue). Chuỗi hiển thị cho người dùng là tiếng Việt, sẵn sàng i18n.
 - **Database Layer:** **PostgreSQL 16**, giao dịch ACID, audit fields + soft delete theo ADR-0005.
+- **Đa trung tâm (ADR-0011):** thiết kế multi-tenant để sau này bán/mở cho nhiều trung tâm độc lập; MVP vận hành 1 trung tâm. Dữ liệu nghiệp vụ mang `center_id`/tenant scope, mọi truy vấn và phân quyền kiểm tra phạm vi trung tâm, cách ly dữ liệu giữa các trung tâm là yêu cầu bắt buộc kể cả khi chỉ có một trung tâm đang chạy.
 - **Lưu trữ file:** MinIO/S3 cho tài liệu, bài nộp, bản ghi voice note, PDF hợp đồng/chứng chỉ.
 
 ```mermaid
@@ -49,7 +50,7 @@ graph TD
     subgraph External ["4. Dịch vụ bên ngoài"]
         YouTube["YouTube IFrame API"]
         Zalo["Zalo OA / SMS / Email / Push FCM-APNs"]
-        VietQR["VietQR Napas247 + webhook SePay/Casso"]
+        VietQR["VietQR Napas247 + webhook Casso"]
     end
 
     Clients -->|"REST /api/v1 + WebSocket"| MW
@@ -387,6 +388,7 @@ erDiagram
     - `title` (String): Tên bài học.
     - `orderIndex` (Int).
     - `youtubeUrl` (String, Nullable): Link video YouTube (Unlisted/Public/Playlist).
+    - Nguồn video trừu tượng theo ADR-0011: YouTube unlisted trước, tự host sau; nghiệp vụ tiến độ/heartbeat không phụ thuộc trực tiếp URL YouTube (trường loại nguồn video bổ sung khi triển khai).
     - `content` (Text, Nullable): Nội dung tóm tắt Markdown.
     - `durationMinutes` (Int, Default `0`).
     - `isDripLocked` (Boolean, Default `false`): Mở khóa tuần tự theo tiến độ học (tính năng kế thừa Moodle).

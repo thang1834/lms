@@ -7,9 +7,14 @@
 
 Tài liệu này chốt ma trận **resource × action × 8 vai trò × phạm vi dữ liệu** để triển khai Dynamic RBAC (ADR-0002) nhất quán ở backend, giao diện và kiểm thử. Quyền có dạng `resource:action` tiếng Anh. Ma trận là thiết kế đích: endpoint/tính năng ngoài MVP chỉ mở quyền khi giai đoạn tương ứng triển khai, không cấp quyền trước cho chức năng chưa tồn tại.
 
-> **Cột TA là ĐỀ XUẤT cần chủ dự án duyệt.** Mọi ô của vai trò trợ giảng (`TA`) trong tài liệu này, kể cả ô đánh dấu có quyền, đều là đề xuất thiết kế, **không tự khẳng định quyền TA** và không được seed vào hệ thống trước khi chủ dự án phê duyệt bằng văn bản/issue. Khi chưa duyệt, mặc định an toàn là TA không có quyền nào ngoài đăng nhập và xem hồ sơ của chính mình.
+> **Quyền TA đã chốt một phần (ADR-0011, 16/12/2026):** TA được **điểm danh
+> thay giáo viên, chấm bài và xem điểm** trong phạm vi lớp được phân công phụ
+> trách — ba quyền này trong ma trận bỏ dấu `*` và được seed khi triển khai.
+> **Mọi quyền TA còn lại (ô có dấu `*`) vẫn là ĐỀ XUẤT cần chủ dự án duyệt**,
+> không tự mở rộng từ quyết định trên và không seed trước khi được phê duyệt
+> bằng văn bản/issue.
 
-Tài liệu liên quan: [từ điển thuật ngữ](glossary.md), [đặc tả API](api-specification.md), [kiến trúc hệ thống](architecture.md), [quy tắc backend](backend-rules.md), [quy ước mã nguồn](conventions.md), [danh mục mã lỗi API](api-error-codes.md), [quy tắc cơ sở dữ liệu](database-rules.md), [ADR-0002 Dynamic RBAC 8 vai trò](adr/0002-dynamic-rbac-8-roles.md).
+Tài liệu liên quan: [ADR-0011 quyết định sản phẩm/tích hợp](adr/0011-product-and-integration-decisions.md), [từ điển thuật ngữ](glossary.md), [đặc tả API](api-specification.md), [kiến trúc hệ thống](architecture.md), [quy tắc backend](backend-rules.md), [quy ước mã nguồn](conventions.md), [danh mục mã lỗi API](api-error-codes.md), [quy tắc cơ sở dữ liệu](database-rules.md), [ADR-0002 Dynamic RBAC 8 vai trò](adr/0002-dynamic-rbac-8-roles.md).
 
 ## 1. Tám vai trò
 
@@ -19,7 +24,7 @@ Tài liệu liên quan: [từ điển thuật ngữ](glossary.md), [đặc tả 
 | `ACADEMIC_MANAGER` | Quản lý đào tạo / giáo vụ trưởng | Toàn bộ dữ liệu đào tạo của trung tâm (mọi cơ sở) trừ quản trị hệ thống và phê duyệt lương nếu chưa được giao. |
 | `CLASS_COORDINATOR` | Chuyên viên vận hành lớp | Lớp/cơ sở được phân công phụ trách; nếu trung tâm chưa chia cơ sở thì phạm vi là các lớp được gán. |
 | `TEACHER` | Giảng viên | Lớp/buổi học mình là giảng viên chính hoặc được phân công dạy (kể cả dạy thay trong thời gian hiệu lực). |
-| `TA` | Trợ giảng | **Đề xuất:** lớp/buổi học mình được gán hỗ trợ, trong thời gian hiệu lực phân công. Cần chủ dự án duyệt. |
+| `TA` | Trợ giảng | Lớp/buổi học mình được gán hỗ trợ, trong thời gian hiệu lực phân công. Đã chốt (ADR-0011): điểm danh thay giáo viên, chấm bài, xem điểm trong lớp phụ trách; quyền khác chờ duyệt. |
 | `EXAMINER` | Giám khảo | Đồ án/bài chấm được hội đồng phân công cho mình, trong kỳ chấm còn hiệu lực. |
 | `STUDENT` | Học viên | Dữ liệu của chính mình và nội dung lớp/khóa mình đang ghi danh. |
 | `PARENT` | Phụ huynh | Dữ liệu của học viên đã liên kết xác thực với mình; chỉ đọc trừ khi ghi rõ. |
@@ -33,9 +38,9 @@ Một tài khoản có thể mang nhiều vai trò; quyền hiệu lực là h�
 | ● | Được phép trong phạm vi ghi ở cột "Phạm vi dữ liệu". |
 | ◐ | Được phép có điều kiện bổ sung ghi ở cột phạm vi/ghi chú (trạng thái, thời gian, phê duyệt, chỉ đọc một phần trường). |
 | — | Không được phép. |
-| ●\* / ◐\* | **Đề xuất cho TA, cần chủ dự án duyệt** trước khi cấp. |
+| ●\* / ◐\* | **Đề xuất cho TA, cần chủ dự án duyệt** trước khi cấp. Ô TA không dấu `*` là quyền đã chốt theo ADR-0011. |
 
-Mã phạm vi dùng trong cột cuối: **ALL** = toàn trung tâm; **CAMPUS** = cơ sở được phân công; **CLASS** = lớp phụ trách/được gán; **SESSION** = buổi học được phân công; **OWN** = dữ liệu của chính mình; **CHILD** = học viên đã liên kết với phụ huynh; **ASSIGNED** = đối tượng được phân công chấm/xử lý; **PUBLIC** = công khai không cần đăng nhập. Phạm vi luôn kiểm tra ở backend theo từng bản ghi, không chỉ ẩn nút ở giao diện.
+Mọi phạm vi dưới đây nằm trong một trung tâm (`center_id`, ADR-0011): không vai trò nào truy cập dữ liệu trung tâm khác trừ quản trị toàn hệ thống khi thương mại hoá. Mã phạm vi dùng trong cột cuối: **ALL** = toàn trung tâm; **CAMPUS** = cơ sở được phân công; **CLASS** = lớp phụ trách/được gán; **SESSION** = buổi học được phân công; **OWN** = dữ liệu của chính mình; **CHILD** = học viên đã liên kết với phụ huynh; **ASSIGNED** = đối tượng được phân công chấm/xử lý; **PUBLIC** = công khai không cần đăng nhập. Phạm vi luôn kiểm tra ở backend theo từng bản ghi, không chỉ ẩn nút ở giao diện.
 
 Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã đăng nhập nhưng vai trò không có quyền với chức năng → 403 `PERMISSION_DENIED`; bản ghi tồn tại nhưng ngoài phạm vi dữ liệu → 404 với mã `*_NOT_FOUND` tương ứng để không lộ sự tồn tại của dữ liệu người khác. Chi tiết ở [api-error-codes.md](api-error-codes.md).
 
@@ -112,7 +117,7 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 | `attendance:read` | ● | ● | ● | ● | ◐\* | — | ◐ | ◐ | CLASS/SESSION/OWN/CHILD |
-| `attendance:create/update` (học viên) | — | ◐ | ● | ● | ◐\* | — | ◐ | — | TEACHER/TA\* buổi mình phụ trách; STUDENT chỉ tự điểm danh QR khi buổi mở; sửa sau khóa sổ cần AM/CC và ghi lý do |
+| `attendance:create/update` (học viên) | — | ◐ | ● | ● | ◐ | — | ◐ | — | TEACHER buổi mình dạy; **TA điểm danh thay giáo viên trong lớp phụ trách (đã chốt ADR-0011)**; STUDENT chỉ tự điểm danh QR khi buổi mở; sửa sau khóa sổ cần AM/CC và ghi lý do |
 | `attendance:teacher-checkin` | — | — | ◐ | ● | ◐\* | — | — | — | SESSION của mình; CC ghi nhận hộ kèm lý do khi sự cố |
 | `timesheets:read` | ● | ● | ◐ | ◐ | ◐\* | — | — | — | TEACHER/TA\*: OWN; CC: CLASS/CAMPUS |
 | `session-feedback:create` | — | — | — | — | — | — | ● | — | OWN; một lần mỗi buổi đã tham dự, ẩn danh với giảng viên |
@@ -130,9 +135,9 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `assignments:create/update/delete` | ◐ | ● | — | ● | ◐\* | — | — | — | TEACHER lớp mình; TA\* đề xuất soạn nháp, giảng viên duyệt giao |
 | `submissions:create/update` | — | — | — | — | — | — | ● | — | OWN; trước hạn hoặc theo chính sách nộp muộn/nộp lại |
 | `submissions:read` | ◐ | ● | ◐ | ● | ◐\* | ◐ | ◐ | ◐ | CLASS/ASSIGNED/OWN/CHILD; CC chỉ trạng thái nộp, không xem nội dung bài trừ khi cần hỗ trợ được ghi nhận |
-| `grades:create/update` (chấm bài) | — | ◐ | — | ● | ◐\* | ◐ | — | — | TEACHER lớp mình; TA\* đề xuất chấm nháp/đề xuất điểm, giảng viên chốt; EXAMINER theo ASSIGNED |
+| `grades:create/update` (chấm bài) | — | ◐ | — | ● | ◐ | ◐ | — | — | TEACHER lớp mình; **TA chấm bài trong lớp phụ trách (đã chốt ADR-0011)**; công bố điểm vẫn theo `grades:publish`; EXAMINER theo ASSIGNED |
 | `grades:publish` | — | ● | — | ● | — | ◐ | — | — | Công bố điểm cho học viên/phụ huynh; sửa sau công bố ghi kiểm toán |
-| `gradebook:read` | ● | ● | ◐ | ● | ◐\* | — | ◐ | ◐ | CLASS/OWN/CHILD; điểm chưa công bố không hiện với STUDENT/PARENT |
+| `gradebook:read` | ● | ● | ◐ | ● | ◐ | — | ◐ | ◐ | **TA xem điểm lớp phụ trách (đã chốt ADR-0011)**; CLASS/OWN/CHILD; điểm chưa công bố không hiện với STUDENT/PARENT |
 | `gradebook:configure` | ◐ | ● | — | ◐ | — | — | — | — | TEACHER đề xuất trọng số khóa mình dạy, AM duyệt; tổng 100% |
 | `questions:read/create/update` | ◐ | ● | — | ◐ | — | ◐ | — | — | TEACHER/EXAMINER theo môn được giao; đáp án không lộ cho STUDENT |
 | `quizzes:create/generate` | ◐ | ● | — | ● | — | ◐ | — | — | CLASS/môn được giao |
@@ -210,7 +215,7 @@ Có quyền vẫn phải thỏa điều kiện trạng thái và tính nguyên t
 
 ## 7. Câu hỏi mở cần chủ dự án chốt
 
-- Toàn bộ quyền TA (cột TA\*) — duyệt, sửa hay bỏ từng nhóm: điểm danh, chấm nháp, soạn bài tập nháp, ghi chú sư phạm, xác thực hỏi đáp, xem lương của mình.
+- Quyền TA ngoài ba quyền đã chốt ở ADR-0011 (điểm danh thay, chấm bài, xem điểm) — duyệt, sửa hay bỏ từng nhóm còn lại: soạn bài tập nháp, ghi chú sư phạm, xác thực hỏi đáp, xem lương của mình, thông tin liên hệ, gửi thông báo.
 - Ai phê duyệt lương, hoàn tiền, hủy hóa đơn và sửa học phí: cần vai trò kế toán riêng hay ủy quyền cho vai trò hiện có với tách nhiệm vụ.
 - Phạm vi của `CLASS_COORDINATOR` theo cơ sở hay theo lớp được gán; `ACADEMIC_MANAGER` có xem chi tiết tài chính đến mức nào.
 - Phụ huynh có được ghi danh/đóng học phí/gửi yêu cầu chuyển lớp thay con trong mọi độ tuổi hay chỉ học viên chưa đủ tuổi.
@@ -219,7 +224,7 @@ Có quyền vẫn phải thỏa điều kiện trạng thái và tính nguyên t
 
 ## Checklist triển khai và kiểm thử phân quyền
 
-- [ ] Seed vai trò/quyền khớp ma trận đã duyệt; quyền TA chỉ seed sau phê duyệt của chủ dự án.
+- [ ] Seed vai trò/quyền khớp ma trận đã duyệt; ba quyền TA đã chốt (ADR-0011) được seed, quyền TA còn lại chỉ seed sau phê duyệt của chủ dự án.
 - [ ] Mỗi endpoint khai báo `resource:action` trong OpenAPI và kiểm tra phạm vi ở service; không endpoint nào chỉ kiểm tra đăng nhập.
 - [ ] Kiểm thử hai tài khoản cùng vai trò khác phạm vi cho từng resource: đọc/sửa/xóa/tải file/xuất dữ liệu của nhau đều bị chặn đúng 403/404.
 - [ ] Kiểm thử leo thang: sửa body thêm vai trò/giá/trạng thái, đổi id trong path/body/query, dùng token hết hạn/thu hồi/sai mục đích đều bị chặn.

@@ -1,7 +1,8 @@
 # Sổ Rủi Ro Và Quyết Định Phạm Vi — LMS Center Platform
 
 > **Mục đích:** ghi tập trung rủi ro kỹ thuật/nghiệp vụ, quyết định phạm vi
-> MVP (giữ/cắt tính năng và lý do) và câu hỏi mở chưa chốt, để quyết định
+> MVP (giữ/cắt tính năng và lý do), quyết định đã chốt (ADR-0011) và câu hỏi
+> mở còn lại, để quyết định
 > không nằm rải rác trong chat và để rà soát lại khi bối cảnh thay đổi.
 > **Phạm vi:** toàn bộ kế hoạch 90 tính năng, 87 endpoint, 8 vai trò RBAC,
 > ba bề mặt web/desktop/mobile. **Trạng thái:** repo hiện là docs-only, chưa
@@ -29,8 +30,8 @@
   hiệu lực ghi trạng thái đóng và lý do, không xóa dòng.
 - Quyết định phạm vi ở mục 3 là chốt hiện tại; thay đổi phải cập nhật sổ và
   Project #12/issue tương ứng, nêu lý do thay đổi.
-- Câu hỏi mở ở mục 4 chưa có đáp án thì không tự ý giả định trong code; tính
-  năng phụ thuộc câu hỏi mở phải thiết kế qua lớp trừu tượng/cấu hình hoặc
+- Câu hỏi mở còn lại ở mục 4.7 chưa có đáp án thì không tự ý giả định trong
+  code; tính năng phụ thuộc câu hỏi mở phải thiết kế qua lớp trừu tượng/cấu hình hoặc
   chờ chốt.
 - Rà soát sổ ở mỗi mốc giai đoạn (kết thúc GĐ0–GĐ3, trước khi mở desktop/
   mobile, trước khi mở cho trung tâm thật đầu tiên).
@@ -47,10 +48,10 @@
 | R-04 | App cũ không tương thích API mới, người dùng bị khóa khỏi hệ thống khi ép nâng cấp | Trung bình | API tương thích ngược trong `/api/v1`, hỗ trợ hai phiên bản app gần nhất, feature flag, quy trình ép nâng cấp có thông báo trước (app-release mục 6–7) | Trưởng kỹ thuật |
 | R-05 | Rust/Axum/sqlx ít nhân sự quen thuộc hơn stack phổ thông, tuyển/ bàn giao khó, tốc độ phát triển đầu chậm | Trung bình | Modular monolith + vertical slice mẫu, quy tắc backend rõ, kiểm thử tích hợp; tránh pattern phức tạp không cần thiết (ADR-0010); tài liệu hóa quyết định bằng ADR | Trưởng kỹ thuật |
 | R-06 | Phân quyền RBAC theo phạm vi sai sót gây lộ dữ liệu học viên/phụ huynh (IDOR, tìm kiếm/cache lộ phạm vi) | Cao | Kiểm quyền ở service theo resource + action + phạm vi, bản ghi ngoài phạm vi trả 404, kiểm thử phân quyền bắt buộc, quy tắc tìm kiếm/cache ở [platform-rules](platform-rules.md) | Trưởng kỹ thuật |
-| R-07 | Webhook thanh toán VietQR (SePay/Casso) mất/trùng/sai nội dung chuyển khoản, ghi nhận học phí sai | Cao | Xác thực chữ ký, idempotent theo mã giao dịch, nhật ký thô, đối soát đơn treo định kỳ, quy trình sửa thủ công có kiểm toán | Trưởng kỹ thuật + kế toán trung tâm |
-| R-08 | Kênh thông báo (Zalo OA/ZNS, SMS, email, push) bị giới hạn, tăng giá hoặc thay đổi chính sách | Trung bình | Lớp adapter theo kênh, mẫu tin tập trung, thông báo trong app là kênh gốc; câu hỏi mở mục 4.2 chốt kênh chính/phụ theo chi phí thật | Chủ dự án |
-| R-09 | Video bài giảng phụ thuộc nhà cung cấp ngoài (nhúng YouTube hiện tại), chống tua bị vòng qua hoặc nội dung bị gỡ | Trung bình | Heartbeat kiểm tra tiến độ phía máy chủ, không coi chống tua là bảo mật tuyệt đối; câu hỏi mở mục 4.4 về video host trả phí khi cần bảo vệ nội dung | Trưởng kỹ thuật |
-| R-10 | Chi phí và chất lượng AI (chấm code, chatbot) không kiểm soát, gửi dữ liệu cá nhân thừa cho nhà cung cấp | Trung bình | Timeout/giới hạn chi phí, tối thiểu hóa dữ liệu gửi đi, AI chỉ gợi ý và người duyệt; câu hỏi mở mục 4.5 chốt nhà cung cấp sau MVP | Chủ dự án |
+| R-07 | Webhook thanh toán VietQR qua Casso (ADR-0011) mất/trùng/sai nội dung chuyển khoản, ghi nhận học phí sai | Cao | Xác thực chữ ký, idempotent theo mã giao dịch, nhật ký thô, đối soát đơn treo định kỳ, quy trình sửa thủ công có kiểm toán | Trưởng kỹ thuật + kế toán trung tâm |
+| R-08 | Kênh thông báo (Zalo OA/ZNS, SMS, email, push) bị giới hạn, tăng giá hoặc thay đổi chính sách | Trung bình | Lớp adapter theo kênh, mẫu tin tập trung, thông báo trong app là kênh gốc; kênh đầu tiên email + Zalo OA đã chốt (ADR-0011), theo dõi chi phí thật để chỉnh thứ tự dự phòng | Chủ dự án |
+| R-09 | Video bài giảng phụ thuộc nhà cung cấp ngoài (nhúng YouTube hiện tại), chống tua bị vòng qua hoặc nội dung bị gỡ | Trung bình | Heartbeat kiểm tra tiến độ phía máy chủ, không coi chống tua là bảo mật tuyệt đối; YouTube unlisted trước, tự host sau qua adapter nguồn video (ADR-0011) khi cần bảo vệ nội dung | Trưởng kỹ thuật |
+| R-10 | Chi phí và chất lượng AI (chấm code, chatbot) không kiểm soát, gửi dữ liệu cá nhân thừa cho nhà cung cấp | Trung bình | Timeout/giới hạn chi phí, tối thiểu hóa dữ liệu gửi đi, AI chỉ gợi ý và người duyệt; adapter đa nhà cung cấp Gemini/Muse/custom provider đã chốt (ADR-0011), ngân sách chốt trước khi mở tính năng AI | Chủ dự án |
 | R-11 | Hiệu năng suy giảm giờ cao điểm (điểm danh, ghi danh, nộp bài) khi nhiều lớp cùng lúc | Trung bình | Mục tiêu p95 và kiểm thử tải luồng chính theo backend-rules, phân trang 20 dòng/trang, job nền cho việc nặng, rate limit theo nhóm | Trưởng kỹ thuật |
 | R-12 | Mất dữ liệu do sao lưu không khôi phục được hoặc migration lỗi trên dữ liệu thật | Cao | Sao lưu tự động, diễn tập khôi phục định kỳ, migration không sửa bản đã phát hành, chạy thử trên bản sao dữ liệu trước phát hành | Trưởng kỹ thuật |
 | R-13 | Store từ chối duyệt hoặc thay đổi quy định thanh toán/quyền riêng tư làm chậm ra mắt mobile | Trung bình | Chuẩn bị metadata/khai báo quyền riêng tư/tài khoản demo sớm, lịch phát hành chừa thời gian duyệt, đánh giá lại in-app purchase nếu bán nội dung số | Chủ dự án |
@@ -65,7 +66,7 @@
 | R-17 | Quy định học phí/hoàn phí/bảo lưu/chuyển lớp khác nhau theo trung tâm, hệ thống cứng nhắc không theo kịp | Trung bình | Cấu hình theo trung tâm cho ngưỡng/mẫu/quy tắc chính; trường hợp ngoại lệ xử lý có kiểm toán thay vì sửa code gấp | Quản lý đào tạo |
 | R-18 | Bảng lương giảng viên tính sai do dữ liệu check-in/KPI thiếu chính xác, tranh chấp thù lao | Cao | Công thức minh bạch, trạng thái duyệt nháp → duyệt → đã trả, phiếu lương chi tiết để đối chiếu, sửa sai có nhật ký | Kế toán trung tâm + chủ dự án |
 | R-19 | Hỗ trợ quá tải khi mở nhiều cơ sở cùng lúc, SLA không đạt, lỗi lặp lại không được sửa gốc | Trung bình | Hàng đợi phiếu duy nhất, phân loại/ưu tiên, FAQ/cẩm nang, mở theo đợt từng cơ sở; SLA đề xuất chỉ cam kết khi đủ người trực | Chủ dự án |
-| R-20 | Đa trung tâm/đa cơ sở phát sinh yêu cầu tách dữ liệu, thương hiệu, tài chính ngoài thiết kế ban đầu | Trung bình | Câu hỏi mở mục 4.1 chốt mô hình trước khi code phần phụ thuộc; phạm vi quyền theo cơ sở đã tính trong RBAC | Chủ dự án |
+| R-20 | Đa trung tâm/đa cơ sở phát sinh yêu cầu tách dữ liệu, thương hiệu, tài chính ngoài thiết kế ban đầu | Trung bình | Đã chốt đa trung tâm (ADR-0011): `center_id`/tenant scope và cách ly dữ liệu ngay từ schema đầu, MVP vận hành 1 trung tâm; kiểm thử cách ly chéo tenant | Chủ dự án |
 | R-21 | Dữ liệu cá nhân học viên bị lộ qua tài khoản nhân viên dùng chung/mật khẩu yếu | Cao | 2FA cho quản trị/giáo vụ, khóa đăng nhập sau nhiều lần sai, nhật ký đăng nhập/kiểm toán, đào tạo không dùng chung tài khoản | Chủ dự án |
 
 ## 3. Quyết định phạm vi MVP
@@ -105,9 +106,9 @@ Project #12 và nhu cầu trung tâm thật.
 | Bảng lương giảng viên tự động | Phụ thuộc dữ liệu check-in/KPI ổn định và quy tắc thù lao chốt (R-18); tính tay đối chiếu trong giai đoạn đầu |
 | Video tự học chống tua, drip content, ngân hàng câu hỏi/thi tự động, hội đồng chấm đồ án, chứng chỉ số | Thuộc mô hình khóa học đóng gói/khảo thí chuyên sâu; lớp trực tiếp/hybrid là nhu cầu cốt lõi trước (R-09) |
 | CRM tuyển sinh, chatbot tư vấn, referral/điểm thưởng, NPS | Tăng trưởng chỉ có ý nghĩa khi vận hành lớp học đã trơn tru |
-| AI hỗ trợ chấm code/chatbot, nhận xét giọng nói, bảng trắng, live cockpit nâng cao | Chi phí/chất lượng chưa chốt nhà cung cấp (R-10); giảng viên vẫn dạy được bằng công cụ cơ bản |
+| AI hỗ trợ chấm code/chatbot, nhận xét giọng nói, bảng trắng, live cockpit nâng cao | Nhà cung cấp đã chốt dạng adapter đa provider Gemini/Muse/custom (ADR-0011) nhưng chi phí/chất lượng cần đo thật (R-10); giảng viên vẫn dạy được bằng công cụ cơ bản |
 | Radar nguy cơ bỏ học, phân tích điều hành nâng cao | Cần dữ liệu vận hành thật tích lũy mới có ngưỡng đúng; MVP chỉ cần báo cáo cơ bản |
-| Đa trung tâm thương mại hóa (nhiều pháp nhân dùng chung hệ thống) | Chưa chốt mô hình (mục 4.1); MVP phục vụ một trung tâm nhiều cơ sở theo thiết kế hiện tại |
+| Đa trung tâm thương mại hóa (nhiều pháp nhân dùng chung hệ thống) | Mô hình đã chốt (ADR-0011): thiết kế đa trung tâm ngay từ đầu, MVP vận hành 1 trung tâm; giao diện bán/đăng ký trung tâm mới hoãn sau MVP |
 
 ### 3.4. Điều kiện mở rộng sau MVP
 
@@ -117,75 +118,49 @@ tập khôi phục, và câu hỏi mở liên quan tới giai đoạn đó đã 
 theo từng nhóm tính năng có issue riêng, không mở toàn bộ 90 tính năng cùng
 lúc.
 
-## 4. Câu hỏi mở
+## 4. Quyết định đã chốt và câu hỏi mở
 
-Mỗi câu hỏi ghi rõ vì sao cần chốt, thời điểm cần chốt và hướng xử lý tạm
-thời để không chặn MVP.
+Sáu quyết định dưới đây đã chốt 16/12/2026 theo
+[ADR-0011](adr/0011-product-and-integration-decisions.md); rủi ro liên quan
+(R-07–R-10, R-20) vẫn theo dõi trong quá trình triển khai.
 
-### 4.1. Đa trung tâm
+### 4.1. Đa trung tâm — ĐÃ CHỐT
 
-- **Câu hỏi:** hệ thống phục vụ một trung tâm nhiều cơ sở, hay nhiều trung
-  tâm/pháp nhân độc lập dùng chung một hệ thống (tách dữ liệu, thương hiệu,
-  tài chính, quản trị riêng)?
-- **Vì sao quan trọng:** quyết định mô hình dữ liệu (khóa trung tâm trên mọi
-  bảng), phân quyền, sao lưu/xuất dữ liệu và mô hình kinh doanh.
-- **Cần chốt trước:** khi thiết kế schema GĐ1–GĐ2. **Tạm thời:** thiết kế
-  theo một trung tâm nhiều cơ sở, phạm vi quyền theo cơ sở; tránh giả định
-  khiến việc tách trung tâm sau này phải viết lại toàn bộ, ghi quyết định
-  bằng ADR khi chốt.
+Thiết kế đa trung tâm để sau này bán/mở cho nhiều trung tâm độc lập; MVP vận
+hành 1 trung tâm. Dữ liệu có `center_id`/tenant scope và cách ly giữa trung
+tâm ngay từ schema đầu tiên.
 
-### 4.2. Kênh thông báo chính
+### 4.2. Kênh thông báo chính — ĐÃ CHỐT
 
-- **Câu hỏi:** kênh ngoài chính cho nhắc lịch/báo vắng/nhận xét là Zalo OA/
-  ZNS, SMS, email hay push app; kênh nào là dự phòng khi kênh chính lỗi?
-- **Vì sao quan trọng:** chi phí theo tin, tỉ lệ tới nơi, yêu cầu đăng ký
-  mẫu tin/thương hiệu, phụ huynh thực tế dùng kênh nào.
-- **Cần chốt trước:** thông báo tối thiểu của MVP. **Tạm thời:** thông báo
-  trong app là kênh gốc, lớp adapter theo kênh để đổi nhà cung cấp không sửa
-  nghiệp vụ.
+Kênh thật đầu tiên: **email và Zalo OA**; SMS/push triển khai sau. Thông báo
+trong app vẫn là kênh gốc, lớp adapter theo kênh để đổi thứ tự dự phòng theo
+loại tin và chi phí thật.
 
-### 4.3. SePay hay Casso cho webhook thanh toán
+### 4.3. Webhook thanh toán — ĐÃ CHỐT Casso
 
-- **Câu hỏi:** dùng SePay, Casso hay cả hai (theo ngân hàng của trung tâm)
-  để nhận webhook chuyển khoản VietQR?
-- **Vì sao quan trọng:** định dạng webhook, độ tin cậy, chi phí, hỗ trợ ngân
-  hàng, quy trình đối soát và xử lý giao dịch treo.
-- **Cần chốt trước:** giai đoạn tài chính sau MVP. **Tạm thời:** thiết kế
-  webhook qua adapter + idempotent + đối soát, không khóa cứng một nhà cung
-  cấp trong nghiệp vụ ghi nhận học phí.
+Dùng **Casso** cho webhook biến động số dư VietQR, qua adapter + idempotent +
+đối soát; không khóa cứng định dạng payload vào nghiệp vụ ghi nhận học phí.
 
-### 4.4. Video host
+### 4.4. Video host — ĐÃ CHỐT YouTube unlisted trước
 
-- **Câu hỏi:** tiếp tục nhúng YouTube (không công khai) cho khóa tự học, hay
-  chuyển sang nhà cung cấp video trả phí có bảo vệ nội dung/streaming riêng?
-- **Vì sao quan trọng:** bảo vệ bản quyền bài giảng, chống tải/chia sẻ,
-  chi phí băng thông/lưu trữ, trải nghiệm chống tua và hỏi đáp theo mốc thời
-  gian.
-- **Cần chốt trước:** khi làm khóa học tự học đóng gói. **Tạm thời:** nhúng
-  YouTube + heartbeat tiến độ; không hứa bảo vệ nội dung tuyệt đối.
+Video bài học dùng **YouTube unlisted** giai đoạn đầu, **tự host sau** qua
+adapter/trừu tượng nguồn video; heartbeat tiến độ phía máy chủ, không hứa bảo
+vệ nội dung tuyệt đối ở giai đoạn YouTube.
 
-### 4.5. Nhà cung cấp AI
+### 4.5. Nhà cung cấp AI — ĐÃ CHỐT adapter đa nhà cung cấp
 
-- **Câu hỏi:** dùng nhà cung cấp/mô hình AI nào cho hỗ trợ chấm code và
-  chatbot tư vấn; giới hạn chi phí, dữ liệu nào được gửi, lưu trữ ở đâu?
-- **Vì sao quan trọng:** chi phí vận hành, chất lượng tiếng Việt/code, quyền
-  riêng tư dữ liệu học viên, phụ thuộc nhà cung cấp.
-- **Cần chốt trước:** khi làm tính năng AI sau MVP. **Tạm thời:** không gửi
-  dữ liệu cá nhân thừa, AI chỉ gợi ý và người duyệt; chưa tích hợp AI vào
-  luồng MVP.
+AI chấm code qua adapter cấu hình chọn **Gemini, Muse hoặc custom
+provider**; giới hạn chi phí/dữ liệu gửi ra, AI chỉ gợi ý và người duyệt
+trước khi áp dụng chính thức.
 
-### 4.6. Quyền của trợ giảng (TA)
+### 4.6. Quyền của trợ giảng (TA) — ĐÃ CHỐT phần cốt lõi
 
-- **Câu hỏi:** TA được làm gì mặc định theo lớp — điểm danh, sửa điểm danh,
-  chấm bài, sửa điểm, xem thông tin liên hệ học viên/phụ huynh, gửi thông
-  báo — và quyền nào cần giảng viên chính/quản lý duyệt?
-- **Vì sao quan trọng:** TA thường là nhân sự bán thời gian/sinh viên; quyền
-  rộng gây rủi ro dữ liệu và tranh chấp điểm số, quyền hẹp gây tắc vận hành.
-- **Cần chốt trước:** GĐ3 khi làm điểm danh/đánh giá. **Tạm thời:** nguyên
-  tắc quyền tối thiểu theo lớp được phân công, không sửa điểm chính thức và
-  không xem học phí; mọi thao tác có nhật ký kiểm toán.
+TA được **điểm danh thay giáo viên, chấm bài và xem điểm** trong phạm vi lớp
+phụ trách. Quyền TA khác (sửa điểm sau khóa sổ, thông tin liên hệ, gửi thông
+báo...) vẫn chờ chủ dự án duyệt riêng, không tự mở rộng; mọi thao tác có nhật
+ký kiểm toán.
 
-### 4.7. Câu hỏi mở bổ sung cần theo dõi
+### 4.7. Câu hỏi mở còn lại cần theo dõi
 
 - Bán nội dung số trong app mobile có kích hoạt quy định in-app purchase của
   store không, hay toàn bộ thanh toán là dịch vụ đào tạo ngoài ứng dụng qua

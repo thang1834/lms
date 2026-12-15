@@ -28,7 +28,7 @@
 - [docs/deployment-and-operations.md] / [docs/observability-and-slo.md] / [docs/external-integrations.md] / [docs/data-migration-and-import.md]: Triển khai/runbook, quan trắc/SLO, tích hợp ngoài, nhập/di trú dữ liệu.
 - [docs/app-release-rules.md] / [docs/support-and-training.md] / [docs/analytics-events.md] / [docs/platform-rules.md] / [docs/risk-register.md]: Phát hành app, hỗ trợ/đào tạo, sự kiện analytics, nền tảng dùng chung, sổ rủi ro.
 - [docs/conventions.md]: Quy ước đặt tên/comment tiếng Anh, bảng thuật ngữ Việt -> Anh, commit/PR.
-- [docs/adr/]: Quyết định kiến trúc ADR-0001 đến ADR-0010 (0001 Superseded by 0008, 0003 Deferred, 0010 Clean Architecture thực dụng).
+- [docs/adr/]: Quyết định kiến trúc ADR-0001 đến ADR-0011 (0001 Superseded by 0008, 0003 Deferred, 0010 Clean Architecture thực dụng, 0011 đa trung tâm/email+Zalo OA/Casso/YouTube unlisted/AI đa nhà cung cấp/quyền TA).
 - [CHANGELOG.md]: Lịch sử thay đổi tài liệu/kế hoạch.
 
 ## Nguyên tắc kiến trúc và quy ước
@@ -41,4 +41,5 @@
 7. **Class Coordinator & Student Care:** bảng ca hôm nay, watchdog cảnh báo giảng viên trễ, broadcast khẩn, nhật ký chăm sóc, Churn Radar, chuyển lớp/bảo lưu, sự cố buổi học, cấp phát học liệu, hồ sơ học viên 360 độ.
 8. **Tài khoản học viên:** đăng ký/OTP/kích hoạt/quên mật khẩu tự phục vụ; giáo vụ tạo lẻ và tạo hàng loạt theo lớp từ Excel, liên kết phụ huynh (api-specification mục 2.1/2.14).
 9. **Observability:** OpenTelemetry traces/metrics/logs, structured logging kèm request_id (ADR-0004), triển khai theo giai đoạn.
-10. **MVP:** GĐ0-GĐ3 (chuẩn hoá quyết định, nền tảng/auth-RBAC, dữ liệu nền, lớp/lịch/ghi danh, điểm danh/đánh giá) cộng thông báo tối thiểu; tính năng bổ sung 32-90 theo ưu tiên P0/P1/P2 trên Project.
+10. **Quyết định sản phẩm/tích hợp (ADR-0011, 16/12/2026):** thiết kế đa trung tâm (center_id/tenant scope, cách ly dữ liệu) nhưng MVP vận hành 1 trung tâm; thông báo thật đầu tiên email + Zalo OA (SMS/push sau); webhook thanh toán Casso; video YouTube unlisted trước, tự host sau qua adapter nguồn video; AI chấm code qua adapter đa nhà cung cấp Gemini/Muse/custom provider, giới hạn chi phí/dữ liệu gửi ra; TA được điểm danh thay giáo viên, chấm bài, xem điểm trong lớp phụ trách (quyền TA khác chờ duyệt).
+11. **MVP:** GĐ0-GĐ3 (chuẩn hoá quyết định, nền tảng/auth-RBAC, dữ liệu nền, lớp/lịch/ghi danh, điểm danh/đánh giá) cộng thông báo tối thiểu; tính năng bổ sung 32-90 theo ưu tiên P0/P1/P2 trên Project.

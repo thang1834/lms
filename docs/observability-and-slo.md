@@ -177,7 +177,7 @@ này để quảng bá khi chưa có số đo.
 | Độ trễ API ghi | p95 thời gian phản hồi route ghi thông thường | < 800 ms | Không tính import hàng loạt, sinh báo cáo nặng — các tác vụ này chạy nền và đo riêng |
 | Điểm danh giờ cao điểm | p95 của điểm danh hàng loạt và tỉ lệ lỗi trong khung giờ bắt đầu buổi học | Cùng ngưỡng ghi ở trên, đo riêng theo khung giờ | Kịch bản tải ở [test-plan.md](test-plan.md) |
 | Xử lý webhook thanh toán | Thời gian từ nhận webhook hợp lệ tới cập nhật đơn/ghi danh | p95 < 1 phút, không mất webhook hợp lệ | Webhook trùng không tính là lỗi; đơn treo có đối soát |
-| Giao thông báo | Tỉ lệ tin được nhà cung cấp chấp nhận/giao theo kênh | Theo dõi theo kênh, chốt ngưỡng sau khi chọn kênh đầu tiên | Phụ thuộc nhà cung cấp; tách lỗi hệ thống khỏi lỗi địa chỉ người nhận |
+| Giao thông báo | Tỉ lệ tin được nhà cung cấp chấp nhận/giao theo kênh | Theo dõi theo kênh email/Zalo OA (kênh đầu tiên theo ADR-0011), chốt ngưỡng sau khi có số liệu thật | Phụ thuộc nhà cung cấp; tách lỗi hệ thống khỏi lỗi địa chỉ người nhận |
 | Sao lưu | Tỉ lệ lần sao lưu hằng ngày thành công và tuổi bản sao lưu tốt gần nhất | 100% lần chạy có kết quả rõ ràng; bản tốt gần nhất không quá chu kỳ sao lưu đã chốt | Kèm diễn tập khôi phục ở [deployment-and-operations.md](deployment-and-operations.md) mục 6 |
 
 Quy tắc vận hành SLO:
@@ -228,8 +228,8 @@ hóa đơn thật của nhà cung cấp, không ước lượng thay số thật
 | Máy chủ/container, cơ sở dữ liệu, object storage, băng thông | Hóa đơn hạ tầng; dung lượng lưu trữ và lưu lượng theo metric | Kích thước theo tải đo được; vòng đời xóa file/log cũ; nén và giới hạn dung lượng tải lên |
 | Quan trắc (log/metric/trace) | Dung lượng ingest/lưu trữ theo tín hiệu | Lấy mẫu trace, thời gian lưu log, nhãn metric ít giá trị, tắt `DEBUG` production |
 | Kênh thông báo Zalo OA/SMS/email/push | Số tin theo kênh × đơn giá nhà cung cấp; metric mục 3.3 | Mẫu tin gọn, chống gửi trùng, chọn kênh theo mức quan trọng, hạn mức cảnh báo |
-| Thanh toán VietQR/webhook | Phí nhà cung cấp (nếu có) theo giao dịch/kỳ | Đối soát phí với số giao dịch thật trong báo cáo đối soát |
-| Video/meeting (Zoom/Google Meet/host video) | Gói thuê bao hoặc theo phút/dung lượng | Chọn host theo nhu cầu thật; xem câu hỏi mở ở [external-integrations.md](external-integrations.md) |
+| Thanh toán VietQR/webhook Casso | Phí Casso theo giao dịch/kỳ | Đối soát phí với số giao dịch thật trong báo cáo đối soát |
+| Video/meeting (YouTube unlisted, sau này tự host; Zoom/Google Meet) | Gói thuê bao hoặc theo phút/dung lượng khi tự host | Theo dõi chi phí khi chuyển tự host; xem [external-integrations.md](external-integrations.md) và ADR-0011 |
 | AI | Token/lượt gọi theo tính năng | Ngân sách tháng, giới hạn theo người dùng/tính năng, cache kết quả phù hợp, tắt khi vượt ngân sách |
 | Hóa đơn điện tử/kế toán | Số hóa đơn/phí thuê bao | Chỉ phát hành khi nghiệp vụ yêu cầu, đối soát số lượng |
 

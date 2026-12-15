@@ -25,19 +25,23 @@
 
 ## 2. Quyết định còn mở phải chốt trước GĐ0/GĐ1
 
-- [ ] Một trung tâm hay đa trung tâm (multi-tenant) ngay từ đầu hay thiết
-      kế sẵn khóa `center_id` để mở sau.
-- [ ] Quyền chi tiết của TA trong ma trận RBAC
-      ([`rbac-permission-matrix.md`](rbac-permission-matrix.md)) được chủ
-      dự án duyệt.
-- [ ] Kênh thông báo thật đầu tiên cho MVP: Zalo OA, SMS, email hay push;
-      nhà cung cấp và giới hạn chi phí.
-- [ ] Webhook thanh toán: SePay hay Casso (ảnh hưởng GĐ8, nhưng hợp đồng
-      idempotency/đối soát chốt sớm ở GĐ1).
-- [ ] Video học tập: YouTube unlisted hay tự host/streaming (ảnh hưởng
-      chống tua và chi phí lưu trữ).
-- [ ] Nhà cung cấp AI chấm code/voice note, dữ liệu được phép gửi ra ngoài,
-      giới hạn chi phí theo tháng.
+Đã chốt 16/12/2026 theo
+[ADR-0011](adr/0011-product-and-integration-decisions.md):
+
+- [x] Đa trung tâm (multi-tenant): dữ liệu có `center_id`/tenant scope và
+      cách ly giữa trung tâm ngay từ đầu; MVP vận hành 1 trung tâm.
+- [x] Quyền TA đã chốt phần cốt lõi trong ma trận RBAC
+      ([`rbac-permission-matrix.md`](rbac-permission-matrix.md)): điểm danh
+      thay giáo viên, chấm bài, xem điểm trong lớp phụ trách. Quyền TA khác
+      vẫn chờ duyệt, không tự mở rộng.
+- [x] Kênh thông báo thật đầu tiên cho MVP: email và Zalo OA; SMS/push sau.
+- [x] Webhook thanh toán: Casso (hợp đồng idempotency/đối soát chốt sớm ở
+      GĐ1, triển khai tài chính ở giai đoạn sau).
+- [x] Video học tập: YouTube unlisted trước, tự host sau qua adapter nguồn
+      video.
+- [x] AI chấm code qua adapter đa nhà cung cấp Gemini/Muse/custom
+      provider, cấu hình chọn provider, giới hạn chi phí và dữ liệu gửi ra
+      ngoài.
 - [ ] Đối tượng học viên chính (trẻ em, phổ thông, sinh viên/người đi làm,
       đào tạo nghề/IT) để lọc tính năng theo mô hình trung tâm.
 - [ ] Lịch trình và nhân sự từng giai đoạn; người duyệt nghiệm thu MVP.
@@ -119,7 +123,8 @@
 ## 8. Việc cấm trước khi qua cổng
 
 - Không code tính năng ngoài phạm vi giai đoạn đã chốt.
-- Không tự quyết các câu hỏi mở mục 2 trong code/migration.
+- Không tự quyết các câu hỏi mở còn lại mục 2 trong code/migration; sáu
+  quyết định ADR-0011 phải được tôn trọng trong schema/RBAC/tích hợp.
 - Không đưa secret thật, dữ liệu học viên thật vào repo hoặc môi trường dev.
 - Không tuyên bố hoàn thành giai đoạn khi chưa kiểm chứng trực tiếp kết quả
   kiểm thử/CI và nghiệm thu theo tiêu chí đã ghi.

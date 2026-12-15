@@ -113,8 +113,8 @@ flowchart TD
     - **Tối ưu SEO:** Meta Title, Meta Description, ảnh chia sẻ mạng xã hội (OG Image).
 - **FR-INT-01 (Cấu hình Tích hợp & Cổng Thanh toán):**
   - Cấu hình tài khoản ngân hàng thụ hưởng VietQR (Mã ngân hàng, Số tài khoản, Tên chủ tài khoản, Cú pháp chuyển khoản mặc định).
-  - Cấu hình Webhook Secret tiếp nhận thông báo chuyển khoản tự động (SePay / Casso).
-  - Cấu hình Zalo ZNS / SMS Gateway (App ID, Secret Key, Template IDs cho tin nhắn điểm danh, nhắc lịch, cảnh báo GV trễ).
+  - Cấu hình Webhook Secret tiếp nhận thông báo chuyển khoản tự động qua **Casso** (ADR-0011).
+  - Cấu hình Zalo OA (App ID, Secret Key, Template IDs cho tin nhắn điểm danh, nhắc lịch, cảnh báo GV trễ) và Email SMTP — hai kênh thông báo thật đầu tiên theo ADR-0011; SMS/push triển khai sau.
   - Cấu hình máy chủ gửi Email SMTP (Host, Port, Username, Password, Sender Name).
 - **FR-AUDIT-01 (Nhật ký Kiểm toán Hệ thống - System Audit Logs):**
   - Tự động ghi vết toàn bộ các hành động nhạy cảm trong hệ thống (ai sửa điểm số, ai duyệt bảng lương, ai dời lịch học, ai gán quyền).
