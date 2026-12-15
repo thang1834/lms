@@ -96,3 +96,71 @@
 3. Ước lượng quy mô và chi phí hạ tầng.
 4. Chính sách hoàn tiền, bảo lưu và dữ liệu trẻ em.
 5. Gói onboarding và SLA hỗ trợ.
+
+## 13. Hội đồng thẩm định liên phòng ban — Review 360 độ (16/12/2026)
+
+### Tổng quan đánh giá
+
+- **Readiness Score: 7/10 cho bắt đầu GĐ0–GĐ1; 4/10 cho thương mại hoá.**
+  Tài liệu kỹ thuật, nguyên tắc thiết kế, bảo mật, kiểm thử và vận hành đã
+  đủ sâu để bắt đầu nền tảng; rủi ro lớn nhất không nằm ở code mà ở phạm vi
+  90 tính năng, chưa chốt phân khúc/giá, chưa có bằng chứng người dùng thật
+  và một số chính sách nghiệp vụ/pháp lý còn mở.
+- Rủi ro lớn nhất cần xử lý trước: scope creep làm MVP không bao giờ xong;
+  dữ liệu trẻ em/học viên và hoàn tiền/bảo lưu chưa có chính sách; Project
+  #12 chưa kiểm chứng hoàn tất số lượng tính năng/API.
+
+### Nhận xét theo nhóm vai trò
+
+1. **Ban giám đốc/Kinh doanh:** Giá trị cốt lõi rõ (vận hành trung tâm đào
+   tạo), nhưng nhiều tính năng P1/P2 có nguy cơ tốn nguồn lực hơn giá trị;
+   đa trung tâm đã thiết kế, song chưa có gói giá/giới hạn/đo lường hiệu quả.
+2. **Quản lý dự án:** Phạm vi rộng, phụ thuộc ngoài nhiều (Zalo OA, Casso,
+   YouTube, AI, App Store); chưa có ước lượng effort/lịch mốc/RACI nên tiến
+   độ chưa cam kết được; điểm nghẽn là một người quyết định mọi cổng duyệt.
+3. **PO/BA:** Luồng chính và trạng thái đã ghi, nhưng chính sách hoàn tiền,
+   bảo lưu, chuyển lớp, quyền TA còn lại và phân khúc học viên chưa chốt;
+   tiêu chí nghiệm thu MVP có, từng tính năng cần acceptance criteria riêng.
+4. **Tech Lead/Architect/Dev:** Kiến trúc modular monolith, Clean
+   Architecture thực dụng, tenant scope và adapter tích hợp tốt; rủi ro là
+   trừu tượng hoá quá sớm cho tính năng chưa dùng, state/cache FE chưa chốt
+   thư viện, sự kiện domain và chính sách lưu trữ dữ liệu chưa catalog.
+5. **QA:** Testability cao nhờ FR index, NFR đo được, validation dùng chung;
+   luồng dễ hỏng nhất: ghi danh–thanh toán webhook, điểm danh đồng thời,
+   tạo hàng loạt Excel, refresh token đa thiết bị; cần dữ liệu mẫu ẩn danh.
+6. **Bảo mật/Pháp lý/Quyền riêng tư:** RBAC+phạm vi, audit, token và kiểm
+   thử bảo mật đã kỹ; còn thiếu threat model từng tính năng nhạy cảm, chính
+   sách dữ liệu trẻ em/đồng ý phụ huynh, quyền xuất/xoá dữ liệu, giấy phép
+   thư viện và mức ASVS mục tiêu.
+7. **DevOps/SRE:** Deploy, migration, rollback, quan trắc, SLO đã có; còn
+   thiếu ước lượng chi phí/quy mô, người trực/kênh cảnh báo, diễn tập khôi
+   phục định kỳ và quy trình xét duyệt app store.
+8. **CS/Đào tạo/Bán hàng:** Chưa có luồng demo bán hàng, gói onboarding,
+   microcopy chuẩn, công cụ chẩn đoán cho CS và SLA hỗ trợ; đây là khoảng
+   trống lớn nhất phía khách hàng.
+
+### Câu hỏi cần làm rõ
+
+| Mức | Câu hỏi | Dành cho |
+| --- | --- | --- |
+| Blocker | Phân khúc học viên chính là ai? | Chủ dự án/Kinh doanh |
+| Blocker | MVP cắt tới đâu trong 90 tính năng, tiêu chí cắt là gì? | Chủ dự án/PO |
+| Blocker | Chính sách hoàn tiền, bảo lưu, chuyển học phí? | Chủ dự án/Kế toán |
+| Blocker | Dữ liệu trẻ em/học viên: đồng ý phụ huynh, xuất/xoá dữ liệu thế nào? | Chủ dự án/Pháp lý |
+| High | Mô hình giá/gói đa trung tâm và giới hạn từng gói? | Kinh doanh |
+| High | Quyền TA còn lại và giới hạn phiên/thiết bị? | Chủ dự án/Bảo mật |
+| High | Quy mô thật năm đầu: trung tâm, học viên, QPS giờ cao điểm? | Kinh doanh/DevOps |
+| High | Ai trực vận hành, kênh cảnh báo, SLA sự cố? | Chủ dự án/DevOps |
+| Medium | Thư viện state/form FE và component catalog? | Tech Lead FE |
+| Medium | Mức OWASP ASVS mục tiêu và kiểm thử xâm nhập độc lập khi nào? | Bảo mật/QA |
+| Medium | Gói onboarding, demo bán hàng và SLA hỗ trợ? | CS/Sales |
+
+### Kế hoạch hành động ưu tiên
+
+1. Chốt phân khúc, cắt MVP theo bằng chứng người dùng, đóng băng phạm vi GĐ0–GĐ3.
+2. Chốt chính sách hoàn tiền/bảo lưu/dữ liệu trẻ em và quyền TA còn lại.
+3. Kiểm chứng Project #12 (90 tính năng, 87 API, issue thật, màu badge, title).
+4. Prototype luồng chính và kiểm thử với người dùng thật trước khi code màn hình.
+5. Ước lượng quy mô/chi phí, effort/lịch mốc/RACI.
+6. Threat model tính năng nhạy cảm, chốt ASVS, dữ liệu kiểm thử ẩn danh.
+7. Gói onboarding/demo/SLA hỗ trợ và microcopy chuẩn.
