@@ -91,7 +91,7 @@ Cấu trúc trên là thiết kế đích; các thư mục code chưa tồn tạ
 | [docs/user-flows.md](docs/user-flows.md) | Luồng thao tác người dùng và wireframe màn hình chính |
 | [docs/test-plan.md](docs/test-plan.md) | Chiến lược kiểm thử và test case nghiệp vụ |
 | [docs/conventions.md](docs/conventions.md) | Quy ước mã nguồn, thuật ngữ Việt → Anh, commit/PR |
-| [docs/adr/](docs/adr/) | Quyết định kiến trúc ADR-0001 đến ADR-0009 |
+| [docs/adr/](docs/adr/) | Quyết định kiến trúc ADR-0001 đến ADR-0010 |
 | [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi tài liệu và kế hoạch |
 | [llms.txt](llms.txt) | Tóm tắt dự án cho công cụ AI |
 
