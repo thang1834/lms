@@ -152,6 +152,10 @@ interface cho mọi struct khi chỉ có một bản triển khai.
 
 ## 7. Kiểm tra dữ liệu và lỗi
 
+Bảng quy tắc validation dùng chung FE/BE theo từng loại dữ liệu nằm ở
+[`validation-rules.md`](validation-rules.md); mục này quy định nguyên tắc
+phía backend.
+
 - Kiểm tra hai lớp: hình thức ở DTO (độ dài, định dạng, khoảng giá trị) và
   nghiệp vụ ở service (trùng lịch, đủ chỗ, trạng thái hợp lệ). Cơ sở dữ
   liệu là lớp phòng thủ cuối bằng ràng buộc.

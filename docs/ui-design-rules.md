@@ -109,6 +109,9 @@ tính năng tuỳ chọn chỉ bật khi nghiệp vụ cần và ghi rõ trong P
 
 ## 4. Biểu mẫu (form)
 
+Quy tắc kiểm tra từng loại dữ liệu dùng chung với backend nằm ở
+[`validation-rules.md`](validation-rules.md).
+
 - Nhãn trường luôn hiển thị phía trên ô nhập; placeholder không thay nhãn.
   Trường bắt buộc đánh dấu `*` và ghi chú ở đầu biểu mẫu.
 - Kiểm tra dữ liệu khi rời trường (on blur) và khi gửi; lỗi hiển thị ngay

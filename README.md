@@ -85,6 +85,7 @@ Cấu trúc trên là thiết kế đích; các thư mục code chưa tồn tạ
 | [docs/architecture.md](docs/architecture.md) | Kiến trúc hệ thống, ERD 59 bảng thiết kế, ma trận RBAC |
 | [docs/api-specification.md](docs/api-specification.md) | Quy ước API và danh mục 87 endpoint dự kiến |
 | [docs/backend-rules.md](docs/backend-rules.md) | Quy tắc backend Rust: system design, design pattern, module, bảo mật, vận hành |
+| [docs/validation-rules.md](docs/validation-rules.md) | Quy tắc validation dùng chung FE/BE theo từng loại dữ liệu |
 | [DESIGN.md](DESIGN.md) | Design tokens, theme, thành phần giao diện đặc thù |
 | [docs/ui-design-rules.md](docs/ui-design-rules.md) | Quy tắc thiết kế UI: bố cục, bảng dữ liệu (20 dòng/trang), biểu mẫu, trạng thái, accessibility |
 | [docs/frontend-requirements.md](docs/frontend-requirements.md) | Requirement frontend chi tiết tới từng component |
