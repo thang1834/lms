@@ -79,6 +79,8 @@ Cấu trúc trên là thiết kế đích; các thư mục code chưa tồn tạ
 
 ## Tài liệu
 
+Mục lục tài liệu theo nhóm [01]–[07]: [docs/README.md](docs/README.md).
+
 | Tài liệu | Nội dung |
 | --- | --- |
 | [docs/requirements.md](docs/requirements.md) | Đặc tả yêu cầu (SRS): 31 phân hệ gốc, tính năng bổ sung 32–90, user stories |
