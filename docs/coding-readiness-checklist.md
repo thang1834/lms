@@ -1,0 +1,155 @@
+# Checklist Sẵn Sàng Trước Khi Code — LMS Center Platform
+
+> Cổng kiểm tra (gate) trước khi bắt đầu từng giai đoạn phát triển. Mục đích:
+> không code khi quyết định nền tảng còn mở, tài liệu bắt buộc chưa đủ, hoặc
+> môi trường/CI chưa sẵn sàng — tránh viết lại và tranh cãi phạm vi giữa chừng.
+> Liên quan: [`requirements.md`](requirements.md),
+> [`architecture.md`](architecture.md), [`backend-rules.md`](backend-rules.md),
+> [`frontend-requirements.md`](frontend-requirements.md),
+> [`mvp-acceptance-criteria.md`](mvp-acceptance-criteria.md),
+> [`risk-register.md`](risk-register.md). Kế hoạch và trạng thái theo dõi ở
+> GitHub Project #12 và các issue của repo.
+>
+> Cập nhật: 16/12/2026. Trạng thái hiện tại: **chưa code**; chỉ bắt đầu khi
+> chủ dự án yêu cầu và cổng của giai đoạn tương ứng đạt.
+
+## 1. Nguyên tắc cổng giai đoạn
+
+- Mỗi giai đoạn (GĐ0–GĐ9, desktop, mobile) có cổng bắt đầu riêng; không
+  nhảy giai đoạn khi phụ thuộc chưa xong, trừ quyết định tường minh của
+  chủ dự án ghi vào issue giai đoạn.
+- Hạng mục "chặn" (blocking) chưa đạt thì không bắt đầu code giai đoạn;
+  hạng mục "không chặn" được ghi thành việc theo dõi có chủ sở hữu và hạn.
+- Mọi quyết định chốt tại cổng ghi thành ADR hoặc comment chốt trong issue
+  giai đoạn, không chỉ trao đổi miệng/chat.
+
+## 2. Quyết định còn mở phải chốt trước GĐ0/GĐ1
+
+- [ ] Một trung tâm hay đa trung tâm (multi-tenant) ngay từ đầu hay thiết
+      kế sẵn khóa `center_id` để mở sau.
+- [ ] Quyền chi tiết của TA trong ma trận RBAC
+      ([`rbac-permission-matrix.md`](rbac-permission-matrix.md)) được chủ
+      dự án duyệt.
+- [ ] Kênh thông báo thật đầu tiên cho MVP: Zalo OA, SMS, email hay push;
+      nhà cung cấp và giới hạn chi phí.
+- [ ] Webhook thanh toán: SePay hay Casso (ảnh hưởng GĐ8, nhưng hợp đồng
+      idempotency/đối soát chốt sớm ở GĐ1).
+- [ ] Video học tập: YouTube unlisted hay tự host/streaming (ảnh hưởng
+      chống tua và chi phí lưu trữ).
+- [ ] Nhà cung cấp AI chấm code/voice note, dữ liệu được phép gửi ra ngoài,
+      giới hạn chi phí theo tháng.
+- [ ] Đối tượng học viên chính (trẻ em, phổ thông, sinh viên/người đi làm,
+      đào tạo nghề/IT) để lọc tính năng theo mô hình trung tâm.
+- [ ] Lịch trình và nhân sự từng giai đoạn; người duyệt nghiệm thu MVP.
+
+## 3. Tài liệu bắt buộc trước khi code
+
+- [ ] SRS và tính năng bổ sung 32–90 đã đồng bộ số liệu
+      ([`requirements.md`](requirements.md)).
+- [ ] Kiến trúc, ERD, ADR-0001–0010 còn hiệu lực và không mâu thuẫn
+      ([`architecture.md`](architecture.md), [`adr/`](adr/)).
+- [ ] Danh mục 87 endpoint và mã lỗi
+      ([`api-specification.md`](api-specification.md),
+      [`api-error-codes.md`](api-error-codes.md)).
+- [ ] Quy tắc backend/frontend/UI, database, bảo mật, phân quyền
+      ([`backend-rules.md`](backend-rules.md),
+      [`frontend-requirements.md`](frontend-requirements.md),
+      [`ui-design-rules.md`](ui-design-rules.md),
+      [`database-rules.md`](database-rules.md),
+      [`security-rules.md`](security-rules.md),
+      [`rbac-permission-matrix.md`](rbac-permission-matrix.md)).
+- [ ] Nguyên tắc thiết kế, truy vết functional requirement và NFR đo được
+      ([`design-principles.md`](design-principles.md),
+      [`functional-requirements-index.md`](functional-requirements-index.md),
+      [`nonfunctional-requirements.md`](nonfunctional-requirements.md)).
+- [ ] Thuật ngữ Việt→Anh thống nhất ([`glossary.md`](glossary.md)).
+- [ ] Tiêu chí nghiệm thu MVP và kịch bản UAT
+      ([`mvp-acceptance-criteria.md`](mvp-acceptance-criteria.md)).
+- [ ] Quy trình Git/review/CI ([`git-and-review-rules.md`](git-and-review-rules.md)).
+- [ ] Sơ đồ kiến trúc và luồng đăng nhập/ghi danh/thanh toán bằng Mermaid
+      trong [`architecture.md`](architecture.md) và
+      [`user-flows.md`](user-flows.md) khớp với tài liệu chữ.
+
+## 4. Môi trường và công cụ
+
+- [ ] Phiên bản chốt: Rust toolchain, Node, PostgreSQL 16, trình quản lý gói
+      frontend; ghi vào tài liệu môi trường và kiểm tra tự động khi khởi động.
+- [ ] Monorepo khởi tạo đúng cấu trúc `backend/`, `apps/web|desktop|mobile`,
+      `packages/ui|api-client|shared` (GĐ1), task runner `just` chạy được
+      các lệnh dev/migrate/test/build.
+- [ ] Docker Compose cho PostgreSQL và dịch vụ phụ trợ ở máy dev; biến môi
+      trường mẫu `.env.example` chỉ chứa tên biến, không secret thật.
+- [ ] Máy quản trị Windows: quy trình chạy tay bằng PowerShell 5.1 ghi đầy
+      đủ một lệnh mỗi dòng, không giả định thư mục/branch hiện tại, nêu kết
+      quả kỳ vọng (theo [`git-and-review-rules.md`](git-and-review-rules.md)).
+- [ ] Kho bí mật cho staging/production; không dùng chung secret dev.
+
+## 5. CI và kiểm chứng
+
+- [ ] CI chạy fmt/clippy/kiểm thử backend, type-check/lint/kiểm thử
+      frontend theo khu vực thay đổi; kiểm thử đầy đủ trước phát hành.
+- [ ] Chỉ tuyên bố CI xanh/merge được khi đã kiểm chứng trực tiếp run đã
+      kết thúc, đúng commit đầu nhánh và kết luận của run đó — không dựa
+      báo cáo gián tiếp.
+- [ ] Kiểm thử tích hợp backend dùng PostgreSQL thật; dữ liệu thử dựng bằng
+      seed/factory, không dùng dữ liệu học viên thật.
+- [ ] Kiểm tra link tài liệu và đồng bộ OpenAPI/client trong CI khi đã có code.
+
+## 6. Dữ liệu thử và nghiệm thu
+
+- [ ] Bộ dữ liệu thử chuẩn: 1 trung tâm, 2 cơ sở, đủ 8 vai trò, lớp
+      offline/online/hybrid, học viên có/không phụ huynh, ca trùng lịch để
+      kiểm tra chống trùng.
+- [ ] Kịch bản UAT theo vai trò chạy được trên dữ liệu thử
+      ([`mvp-acceptance-criteria.md`](mvp-acceptance-criteria.md)).
+- [ ] Mẫu Excel import học viên/lớp và dữ liệu lỗi mẫu để kiểm tra báo lỗi
+      từng dòng ([`data-migration-and-import.md`](data-migration-and-import.md)).
+
+## 7. Tiêu chí bắt đầu từng giai đoạn
+
+| Giai đoạn | Điều kiện bắt đầu tối thiểu |
+| --- | --- |
+| GĐ0 | Quyết định mục 2 đã chốt hoặc ghi rõ hoãn kèm ảnh hưởng; docs mục 3 đủ |
+| GĐ1 | Monorepo, CI, môi trường mục 4–5 sẵn sàng; ma trận RBAC và mã lỗi đã duyệt |
+| GĐ2 | Auth/RBAC GĐ1 nghiệm thu; mẫu import và dữ liệu nền chốt |
+| GĐ3 | Dữ liệu nền GĐ2 ổn định; quy tắc xếp lịch/chống trùng và điểm danh chốt |
+| GĐ4–GĐ9 | Giai đoạn phụ thuộc nghiệm thu; tích hợp ngoài liên quan đã chọn nhà cung cấp |
+| Desktop/Mobile | API MVP ổn định, spike Tauri 2 đạt tiêu chí (push/camera/ghi âm/token/build iOS) hoặc chốt Capacitor dự phòng |
+
+## 8. Việc cấm trước khi qua cổng
+
+- Không code tính năng ngoài phạm vi giai đoạn đã chốt.
+- Không tự quyết các câu hỏi mở mục 2 trong code/migration.
+- Không đưa secret thật, dữ liệu học viên thật vào repo hoặc môi trường dev.
+- Không tuyên bố hoàn thành giai đoạn khi chưa kiểm chứng trực tiếp kết quả
+  kiểm thử/CI và nghiệm thu theo tiêu chí đã ghi.
+
+## 9. Cổng chất lượng UI / Backend / Bảo mật
+
+### 9.1 Trước khi code
+
+- [ ] UI: design tokens, quy tắc component, accessibility và responsive đã
+      chốt trong [`ui-design-rules.md`](ui-design-rules.md) và
+      [`frontend-requirements.md`](frontend-requirements.md); danh sách
+      trình duyệt/thiết bị hỗ trợ đã ghi rõ.
+- [ ] Backend: kiến trúc module, hợp đồng API, quy tắc dữ liệu và hiệu năng
+      mục tiêu đã chốt trong [`backend-rules.md`](backend-rules.md) và
+      [`database-rules.md`](database-rules.md).
+- [ ] Bảo mật: mô hình đe dọa, ma trận phân quyền và kế hoạch kiểm thử bảo
+      mật đã có trong [`security-rules.md`](security-rules.md),
+      [`rbac-permission-matrix.md`](rbac-permission-matrix.md) và
+      [`security-testing-plan.md`](security-testing-plan.md).
+
+### 9.2 Trước phát hành mỗi giai đoạn
+
+- [ ] UI: kiểm tra accessibility, responsive các điểm ngắt, trạng thái
+      tải/rỗng/lỗi, hiệu năng giao diện và tương thích trình duyệt/thiết bị
+      theo danh sách hỗ trợ; regression ảnh chụp màn hình quan trọng đạt.
+- [ ] Backend: kiểm thử tải luồng cao điểm của giai đoạn, kiểm thử hợp đồng
+      API/OpenAPI, diễn tập sao lưu/khôi phục, quan trắc và cảnh báo hoạt
+      động trên staging.
+- [ ] Bảo mật: chạy checklist kiểm thử bảo mật của giai đoạn trên môi
+      trường thử với dữ liệu thử; không còn lỗi mức cao/nghiêm trọng chưa
+      sửa; lỗi trung bình có kế hoạch sửa và chủ sở hữu rõ ràng.
+- [ ] Chỉ tuyên bố đạt cổng khi có bằng chứng kiểm chứng trực tiếp: run CI
+      đã kết thúc đúng commit, báo cáo kiểm thử, ảnh chụp/bản ghi nghiệm thu.

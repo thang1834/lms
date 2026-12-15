@@ -362,3 +362,155 @@ không đổi hành vi mặc định của thư viện nếu không có lý do g
   code dài.
 - Giới hạn độ dài nội dung hiển thị bộ đếm khi gần chạm giới hạn; dán nội
   dung từ Word/web phải làm sạch định dạng thừa.
+
+## 15. Bổ sung rà soát 16/12/2026 — accessibility, responsive, trạng thái, hiệu năng, tương thích, kiểm thử giao diện
+
+Mục này bổ sung các khía cạnh còn thiếu/thiếu chi tiết ở các mục trên sau
+rà soát đối chiếu thực hành thiết kế hệ thống và UX đa nền tảng; khi có
+chồng chéo, quy định chi tiết hơn ở mục này được áp dụng.
+
+### 15.1 Accessibility chi tiết (WCAG)
+
+- **Mức đích:** WCAG 2.1 AA cho toàn bộ luồng chính; áp dụng thêm tiêu chí
+  WCAG 2.2 AA không xung đột (tiêu điểm không bị che bởi thanh dính/banner,
+  vùng chạm tối thiểu, xác thực không bắt ghi nhớ). Không tuyên bố đạt mức
+  AAA toàn hệ thống.
+- **Cấu trúc và điều hướng:** mỗi trang một `h1`, thứ tự tiêu đề không nhảy
+  cấp, landmark (`header`/`nav`/`main`/`footer`) đúng vai trò, liên kết
+  "Bỏ qua tới nội dung chính" (skip link) trên web/desktop, thuộc tính ngôn
+  ngữ đúng (`vi` mặc định) để trình đọc màn hình phát âm đúng.
+- **Bàn phím và tiêu điểm:** mọi thao tác dùng được bằng bàn phím theo thứ
+  tự thị giác; vòng tiêu điểm 2–4px tương phản tối thiểu 3:1 với nền kề,
+  không bị thanh dính/modal/banner che; modal/drawer giữ tiêu điểm bên
+  trong khi mở và trả tiêu điểm về phần tử đã mở khi đóng; kéo-thả sắp xếp
+  luôn có cách thay thế bằng nút di chuyển lên/xuống.
+- **Biểu mẫu:** lỗi gắn với trường bằng `aria-describedby`, trường lỗi có
+  `aria-invalid`, tóm tắt lỗi ở đầu biểu mẫu dài có liên kết tới từng
+  trường; không chỉ báo lỗi bằng màu viền. Cho phép dán mật khẩu/OTP và
+  dùng trình quản lý mật khẩu; không chặn dán.
+- **Thông báo động:** toast, kết quả điểm danh, trạng thái thanh toán dùng
+  live region lịch sự (`aria-live="polite"`), lỗi chặn việc dùng
+  `role="alert"`; cập nhật số lượng (thông báo chưa đọc) đọc thành câu đầy
+  đủ ngữ cảnh, không giật tiêu điểm của người dùng.
+- **Nội dung đa phương tiện:** video bài giảng có phụ đề khi có bản ghi;
+  ghi âm nhận xét/bài nói có bản chép chữ hoặc tóm tắt khi nghiệp vụ yêu
+  cầu lưu trữ; biểu đồ có bảng số liệu/mô tả thay thế; ảnh trang trí ẩn khỏi
+  cây accessibility, ảnh nội dung có alt mô tả thông tin, không lặp lại
+  chú thích.
+- **Phóng to và chữ:** giao diện dùng được khi phóng to 200% và khi tăng cỡ
+  chữ hệ điều hành trên mobile mà không mất nội dung/hành động; không khoá
+  phóng to trên web mobile. Chữ thân bài không nhỏ hơn quy định mục 8 kể cả
+  ở mật độ cao.
+- **Thời gian:** bài kiểm tra/phiên đăng nhập sắp hết hạn phải cảnh báo
+  trước bằng chữ và cho gia hạn khi nghiệp vụ cho phép; không tự đăng xuất
+  mất dữ liệu chưa lưu mà không cảnh báo.
+- **Chuyển động và màu:** tôn trọng `prefers-reduced-motion` (tắt shimmer,
+  giảm chuyển cảnh); trạng thái luôn kèm chữ/biểu tượng theo mục 1, kiểm tra
+  thêm với mô phỏng mù màu cho badge/biểu đồ chính.
+
+### 15.2 Responsive và điểm ngắt chi tiết
+
+| Khoảng chiều ngang | Bố cục chuẩn | Kiểm tra bắt buộc |
+| --- | --- | --- |
+| < 640px (mobile) | Bottom navigation tối đa 5 mục, bảng thành thẻ, một cột, hành động chính dễ chạm một tay | 360px, safe area, bàn phím ảo không che nút gửi |
+| 640–1023px (tablet/mobile ngang) | Sidebar thu gọn hoặc điều hướng trên, bảng giữ cột quan trọng, biểu mẫu hai cột khi đủ chỗ | 768px dọc và ngang |
+| 1024–1439px (laptop/desktop nhỏ) | Sidebar đầy đủ, bảng đầy đủ cột chính, drawer chi tiết | 1280px, cửa sổ desktop tối thiểu |
+| ≥ 1440px (desktop lớn) | Nội dung có chiều rộng tối đa theo loại trang, không kéo giãn bảng/biểu mẫu vô hạn | 1920px, phóng to 200% |
+
+- Điểm ngắt là mốc kiểm tra, không phải thiết bị cụ thể: bố cục phải co giãn
+  liên tục giữa các mốc, không cuộn ngang toàn trang, không chữ/nút bị cắt.
+- Phân biệt nhập liệu chạm và chuột (`pointer: coarse/fine`): vùng chạm
+  tối thiểu 44×44pt và khoảng cách chống chạm nhầm trên mobile/tablet;
+  hành động chỉ hiện khi hover bị cấm trên mọi nền tảng.
+- Bảng chuyển thẻ theo chiều ngang khả dụng của vùng chứa, không chỉ theo
+  chiều ngang màn hình; cột hành động và trạng thái luôn nhìn thấy.
+- Xoay màn hình, đổi kích thước cửa sổ desktop và mở bàn phím ảo không làm
+  mất dữ liệu đang nhập hoặc vị trí cuộn quan trọng.
+
+### 15.3 Ma trận trạng thái màn hình mở rộng
+
+Ngoài bốn trạng thái mục 7, màn hình liên quan phải xử lý rõ các trạng thái
+sau, mỗi trạng thái có thông điệp tiếng Việt và hành động tiếp theo:
+
+| Trạng thái | Quy định hiển thị |
+| --- | --- |
+| Ngoại tuyến/mất mạng | Banner hoặc chỉ báo tại chỗ, nêu dữ liệu có thể cũ và thao tác nào tạm dừng; thử lại khi có mạng, không mất dữ liệu đang nhập |
+| Đang làm mới dữ liệu cũ | Giữ nội dung cũ kèm chỉ báo làm mới, không nhấp nháy skeleton |
+| Lỗi một phần | Khối lỗi tại chỗ kèm nút thử lại, phần còn lại của trang vẫn dùng được |
+| Không có quyền (403) / phiên hết hạn (401) | Phân biệt rõ hai trường hợp; hết hạn phiên giữ ngữ cảnh để đăng nhập lại và quay về đúng trang khi an toàn |
+| Vô hiệu hóa có lý do | Nút/trường mờ kèm lý do xem được bằng chạm, di chuột và bàn phím; không disable không giải thích |
+| Đang gửi/đang xử lý nền | Khoá gửi trùng, tiến trình rõ ràng; việc nền dài (xuất file, nhập Excel) báo khi xong qua thông báo trong app |
+| Bảo trì/ép nâng cấp app | Màn hình chặn theo quy định phát hành ứng dụng, nêu lý do, thời gian dự kiến nếu biết và kênh liên hệ |
+| Dữ liệu biên | Tên dài, số tiền lớn, danh sách hàng nghìn bản ghi, ảnh hỏng/thiếu đều có cách hiển thị không vỡ bố cục |
+
+### 15.4 Hiệu năng giao diện chi tiết
+
+- **Chỉ số đích:** LCP < 2,5s như mục 12, đồng thời theo dõi INP (phản hồi
+  tương tác) và CLS (dịch chuyển bố cục) cho trang chính; ngưỡng cụ thể và
+  cách đo (phòng lab/ dữ liệu thật) do đội chốt khi có bản chạy đầu tiên,
+  ghi vào quy trình phát hành. Không tối ưu theo cảm tính khi chưa đo.
+- **Ngân sách bundle:** mỗi route có ngân sách dung lượng JavaScript/CSS đề
+  xuất do đội chốt theo số đo bản đầu; component nặng (Monaco, biểu đồ,
+  bảng trắng, editor) tải lười theo route/tính năng, không vào bundle trang
+  đăng nhập/dashboard cơ bản. CI cảnh báo khi bundle tăng bất thường.
+- **Ảnh và phông chữ:** ảnh WebP/AVIF khi trình duyệt hỗ trợ, nhiều kích
+  thước theo khung hiển thị, `width`/`height` hoặc tỉ lệ khung để tránh
+  CLS, lazy load ngoài màn hình đầu; phông chữ tải không chặn hiển thị chữ
+  (font-display phù hợp) và dự phòng phông hệ thống.
+- **Danh sách dài:** phân trang máy chủ 20 dòng/trang là mặc định; cuộn ảo
+  (virtual scroll) chỉ cho danh sách đặc thù đã ghi rõ lý do, vẫn phải điều
+  hướng bàn phím và đọc màn hình được.
+- **Tương tác:** phản hồi thị giác ngay khi chạm/bấm (trạng thái pressed,
+  loading trên nút), không chờ máy chủ mới báo đã nhận thao tác; debounce
+  tìm kiếm/gợi ý khoảng 300ms, huỷ yêu cầu cũ khi gõ tiếp.
+- **Đo và hồi quy:** kiểm tra hiệu năng trên thiết bị/mạng đại diện (4G,
+  máy cấu hình thấp của trung tâm) trước phát hành lớn; suy giảm vượt
+  ngưỡng đã chốt phải có issue theo dõi như lỗi chức năng.
+
+### 15.5 Tương thích trình duyệt và thiết bị
+
+- **Web:** hỗ trợ hai phiên bản chính gần nhất của Chrome, Cốc Cốc, Edge,
+  Safari và Firefox tại thời điểm phát hành; Cốc Cốc dựa trên Chromium nên
+  kiểm tra riêng các khác biệt thực tế (tiện ích chặn quảng cáo/dịch trang
+  không được làm vỡ luồng chính). Không hỗ trợ Internet Explorer.
+- **Desktop Tauri 2:** Windows (WebView2), macOS (WKWebView), Linux
+  (WebKitGTK) — cùng giao diện Vue nhưng engine hiển thị khác nhau, phải
+  kiểm tra bố cục/phông chữ/in ấn trên từng hệ điều hành trong diện hỗ trợ
+  đã công bố. Phiên bản hệ điều hành tối thiểu chốt khi đóng gói bản đầu
+  tiên và ghi trong ghi chú phát hành.
+- **Mobile Tauri 2:** iOS/Android theo phiên bản tối thiểu chốt khi gửi
+  store; kiểm tra safe area, bàn phím ảo, quyền camera/micro/thông báo,
+  thiết bị cấu hình thấp còn phổ biến với học viên/phụ huynh.
+- **Nguyên tắc kỹ thuật:** phát hiện tính năng (feature detection) thay vì
+  dò tên trình duyệt; tính năng web mới phải có dự phòng suy giảm có kiểm
+  soát; không dùng API chỉ một trình duyệt hỗ trợ cho luồng cốt lõi
+  (đăng nhập, điểm danh, nộp bài, thanh toán) khi chưa có phương án thay thế.
+- Ma trận tương thích chính thức (trình duyệt/hệ điều hành/phiên bản) công
+  bố trong tài liệu hỗ trợ; ngoài ma trận thì hỗ trợ theo khả năng tốt nhất,
+  không hứa hẹn.
+
+### 15.6 Kiểm thử giao diện
+
+- **Storybook:** mọi component dùng chung có story cho variant/state chính
+  (mặc định, hover, focus, disabled, loading, lỗi, rỗng), sáng/tối và
+  chiều ngang mobile/desktop; story là nơi duyệt thiết kế trước khi ghép
+  vào màn hình nghiệp vụ.
+- **Regression ảnh chụp (visual regression):** màn hình quan trọng theo vai
+  trò có ảnh baseline sáng/tối, mobile/desktop; thay đổi ảnh baseline phải
+  được người duyệt xem và chấp thuận tường minh, không tự động cập nhật để
+  cho CI xanh.
+- **Accessibility tự động + thủ công:** kiểm tra tự động (ví dụ axe) trong
+  CI cho trang/component chính, cộng kiểm tra thủ công bàn phím và trình
+  đọc màn hình cho luồng đăng nhập, điểm danh, nộp bài, thanh toán ở mỗi
+  đợt phát hành lớn. Lỗi tự động không phát hiện hết lỗi thật nên không
+  thay thế kiểm tra thủ công.
+- **Thiết bị thật:** trước bản stable desktop/mobile và phát hành web lớn,
+  kiểm tra trên thiết bị thật đại diện: điện thoại Android cấu hình thấp,
+  iPhone còn trong diện hỗ trợ, máy Windows của trung tâm, macOS nếu có
+  người dùng; gồm cài mới, cập nhật từ bản trước, ngoại tuyến, quyền thiết bị.
+- **Trình duyệt thật:** luồng cốt lõi chạy kiểm thử trên Chrome/Cốc Cốc/
+  Edge/Safari theo ma trận mục 15.5; lỗi chỉ xuất hiện trên một engine vẫn
+  là lỗi phải sửa hoặc ghi rõ giới hạn hỗ trợ.
+- **Dữ liệu kiểm thử giao diện:** tên tiếng Việt dài/có dấu, danh sách rỗng
+  và rất dài, số tiền lớn, ảnh thiếu, vai trò không có quyền; không dùng dữ
+  liệu học viên thật trong story/ảnh chụp kiểm thử.

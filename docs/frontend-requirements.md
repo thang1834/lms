@@ -170,3 +170,98 @@ responsive mục 12.
 - Storybook bắt buộc cho component mới/sửa variant; kiểm thử component cho
   hành vi chính; ảnh chụp regression cho màn hình quan trọng.
 - PR giao diện đính kèm ảnh chụp sáng/tối và mobile/desktop khi thay đổi đáng kể.
+
+## 14. Bổ sung rà soát 16/12/2026 — nghiệm thu accessibility, responsive, trạng thái, hiệu năng, tương thích và kiểm thử
+
+Mục này bổ sung tiêu chí nghiệm thu còn thiếu/thiếu chi tiết ở mục 10–13;
+quy tắc thiết kế tương ứng nằm ở `ui-design-rules.md` mục 15. Một component/
+màn hình chỉ đạt nghiệm thu khi thỏa các tiêu chí áp dụng dưới đây, ngoài
+tiêu chí đã nêu ở mục 1.
+
+### 14.1 Accessibility — tiêu chí nghiệm thu
+
+- Đạt WCAG 2.1 AA và các tiêu chí WCAG 2.2 AA đã nêu ở ui-design-rules mục
+  15.1; tương phản chữ thường tối thiểu 4.5:1, chữ lớn/biểu tượng 3:1, kiểm
+  tra riêng sáng/tối và khi trung tâm đổi màu thương hiệu.
+- Điều hướng bàn phím trọn luồng: thứ tự Tab theo thị giác, vòng tiêu điểm
+  nhìn thấy và không bị thanh dính/banner che, Esc đóng lớp phủ, modal giữ
+  và trả tiêu điểm đúng, kéo-thả có nút thay thế, skip link trên web/desktop.
+- Trình đọc màn hình: tiêu đề/landmark đúng cấp, nhãn truy cập cho mọi nút
+  icon, lỗi biểu mẫu gắn `aria-describedby`/`aria-invalid`, toast và cập
+  nhật động qua live region không giật tiêu điểm, biểu đồ có bảng/mô tả
+  thay thế, video có phụ đề khi có bản ghi.
+- Phóng to 200%, tăng cỡ chữ hệ điều hành và `prefers-reduced-motion` không
+  làm mất nội dung/hành động; trạng thái không truyền đạt chỉ bằng màu.
+- Xác thực thân thiện: dán được mật khẩu/OTP, tương thích trình quản lý mật
+  khẩu, cảnh báo trước khi phiên/bài kiểm tra hết hạn.
+
+### 14.2 Responsive và điểm ngắt — tiêu chí nghiệm thu
+
+- Kiểm tra tối thiểu 360px, 768px (dọc/ngang), 1280px, 1920px và co giãn
+  liên tục giữa các mốc theo bảng ui-design-rules mục 15.2; không cuộn ngang
+  toàn trang, không cắt chữ/nút, nội dung desktop lớn có chiều rộng tối đa.
+- Vùng chạm tối thiểu 44×44pt, khoảng cách chống chạm nhầm, safe area
+  iOS/Android, bàn phím ảo không che trường/nút gửi, xoay màn hình và đổi
+  kích thước cửa sổ không mất dữ liệu đang nhập.
+- Bảng dữ liệu chuyển thẻ theo chiều ngang vùng chứa; bottom navigation tối
+  đa 5 mục trên mobile; sidebar thu gọn đúng ở tablet/desktop nhỏ.
+
+### 14.3 Trạng thái màn hình — tiêu chí nghiệm thu
+
+- Ngoài tải/rỗng/lỗi/có dữ liệu (mục 10), màn hình liên quan phải có và
+  được kiểm thử các trạng thái: ngoại tuyến, đang làm mới dữ liệu cũ, lỗi
+  một phần, 401 hết hạn phiên, 403 không có quyền, vô hiệu hóa kèm lý do,
+  đang gửi/xử lý nền, bảo trì/ép nâng cấp, dữ liệu biên (tên dài, số tiền
+  lớn, ảnh hỏng, danh sách rất dài).
+- Mỗi trạng thái có thông điệp tiếng Việt, hành động tiếp theo rõ ràng và
+  không làm mất dữ liệu người dùng đã nhập; skeleton đúng hình dạng nội
+  dung, không nhấp nháy khi tải nhanh.
+
+### 14.4 Hiệu năng giao diện — tiêu chí nghiệm thu
+
+- Theo dõi LCP, INP, CLS cho trang chính; LCP dashboard mục tiêu < 2,5s trên
+  4G như mục 13, ngưỡng INP/CLS và ngân sách bundle theo route do đội chốt
+  khi có bản chạy đầu tiên và ghi vào quy trình phát hành.
+- Component nặng (Monaco, biểu đồ, bảng trắng, rich text editor) tải lười
+  theo route/tính năng; CI cảnh báo bundle tăng bất thường; ảnh WebP/AVIF
+  khi hỗ trợ, đúng kích thước, lazy ngoài màn hình đầu, giữ tỉ lệ khung
+  chống CLS; phông chữ không chặn hiển thị.
+- Danh sách phân trang máy chủ 20 dòng/trang mặc định; phản hồi chạm/bấm
+  tức thì, debounce tìm kiếm khoảng 300ms và huỷ yêu cầu cũ; kiểm tra trên
+  mạng 4G và thiết bị cấu hình thấp đại diện trước phát hành lớn.
+
+### 14.5 Tương thích trình duyệt/thiết bị — ma trận nghiệm thu
+
+| Bề mặt | Ma trận tối thiểu | Ghi chú |
+| --- | --- | --- |
+| Web | Chrome, Cốc Cốc, Edge, Safari, Firefox — hai phiên bản chính gần nhất | Kiểm tra riêng Cốc Cốc với tiện ích chặn quảng cáo/dịch trang; không hỗ trợ Internet Explorer |
+| Desktop Tauri 2 | Windows/WebView2, macOS/WKWebView, Linux/WebKitGTK trong diện hệ điều hành đã công bố | Kiểm tra bố cục, phông chữ, in ấn, phím tắt từng hệ |
+| Mobile Tauri 2 | iOS/Android từ phiên bản tối thiểu chốt khi gửi store | Thiết bị cấu hình thấp, safe area, quyền camera/micro/thông báo, bàn phím ảo |
+
+- Dùng feature detection, không dò tên trình duyệt; luồng cốt lõi (đăng
+  nhập, điểm danh, nộp bài, thanh toán) không phụ thuộc API chỉ một engine
+  hỗ trợ khi chưa có dự phòng.
+- Ma trận chính thức công bố trong tài liệu hỗ trợ; thay đổi ma trận (bỏ
+  trình duyệt/hệ điều hành cũ) thông báo trước cho trung tâm.
+
+### 14.6 Kiểm thử giao diện — yêu cầu bắt buộc
+
+- **Storybook:** component dùng chung có story đủ variant/state chính,
+  sáng/tối, mobile/desktop; story dùng dữ liệu mẫu, không dùng dữ liệu học
+  viên thật.
+- **Visual regression:** màn hình quan trọng theo vai trò có baseline ảnh
+  sáng/tối và mobile/desktop; cập nhật baseline phải được duyệt tường minh.
+- **Accessibility:** kiểm tra tự động trong CI cho component/trang chính,
+  cộng kiểm tra thủ công bàn phím + trình đọc màn hình cho đăng nhập, điểm
+  danh, nộp bài, thanh toán mỗi đợt phát hành lớn.
+- **Thiết bị và trình duyệt thật:** trước bản stable/phát hành lớn, chạy
+  luồng cốt lõi trên thiết bị thật đại diện (Android cấu hình thấp, iPhone
+  trong diện hỗ trợ, Windows trung tâm, macOS nếu có người dùng) và trình
+  duyệt theo ma trận mục 14.5; gồm cài mới/cập nhật, ngoại tuyến, quyền
+  thiết bị, in ấn A4.
+- **Kiểm thử tương tác/E2E:** luồng cốt lõi theo vai trò có kiểm thử tự động
+  đầu-cuối trên dữ liệu mẫu; lỗi giao diện tái phát bổ sung kiểm thử hồi quy
+  tương ứng (component, visual hoặc E2E tùy nguyên nhân).
+- PR giao diện đính kèm bằng chứng nghiệm thu tương ứng: ảnh chụp sáng/tối,
+  mobile/desktop, kết quả kiểm tra accessibility/hiệu năng khi thay đổi
+  chạm tới các khía cạnh đó.

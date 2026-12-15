@@ -7,7 +7,15 @@
 > [`conventions.md`](conventions.md). Tài liệu này quy định cách triển khai
 > để mọi domain nhất quán, kiểm thử được và vận hành được.
 >
-> Cập nhật: 16/12/2026. Quy tắc giao diện tương ứng ở [`ui-design-rules.md`](ui-design-rules.md) và [`frontend-requirements.md`](frontend-requirements.md). Trạng thái: áp dụng từ khi bắt đầu code backend.
+> Cập nhật: 16/12/2026 (bổ sung cùng ngày: hiệu năng/tải, độ tin cậy và suy
+> giảm có kiểm soát, sao lưu/khôi phục và diễn tập, quan trắc, kiểm thử hợp
+> đồng API — mục 5, 8, 10, 11, 12). Quy tắc giao diện tương ứng ở
+> [`ui-design-rules.md`](ui-design-rules.md) và
+> [`frontend-requirements.md`](frontend-requirements.md); vận hành chi tiết ở
+> [`deployment-and-operations.md`](deployment-and-operations.md), quan trắc
+> và SLO ở [`observability-and-slo.md`](observability-and-slo.md), tích hợp
+> ngoài ở [`external-integrations.md`](external-integrations.md). Trạng thái:
+> áp dụng từ khi bắt đầu code backend.
 
 ## 1. Nguyên tắc hệ thống (system design)
 
@@ -120,7 +128,12 @@ interface cho mọi struct khi chỉ có một bản triển khai.
 - Chỉ mục theo truy vấn thật: cột lọc/sắp xếp thường xuyên, khóa ngoại,
   trường tìm kiếm; kiểm tra `EXPLAIN` cho truy vấn danh sách chính.
 - Sao lưu tự động hằng ngày, diễn tập khôi phục định kỳ; migration chạy
-  được trên bản sao dữ liệu thật trước khi phát hành.
+  được trên bản sao dữ liệu thật trước khi phát hành. Chi tiết lịch sao lưu,
+  đích lưu tách khỏi máy chủ chính, mã hóa, RPO/RTO do chủ dự án chốt, quy
+  trình khôi phục và diễn tập đo thời gian thật ở
+  [`deployment-and-operations.md`](deployment-and-operations.md) mục 6; sao
+  lưu thất bại phải cảnh báo ngay, và bản sao lưu chưa từng khôi phục thử
+  không được coi là đường quay lui đáng tin.
 
 ## 6. Xác thực và phân quyền
 
@@ -162,6 +175,28 @@ interface cho mọi struct khi chỉ có một bản triển khai.
   nhân thừa; kết quả AI là gợi ý, người dùng duyệt trước khi áp dụng vào
   điểm số/hồ sơ chính thức.
 
+Độ tin cậy khi dịch vụ ngoài lỗi (chi tiết từng tích hợp ở
+[`external-integrations.md`](external-integrations.md) mục 1.2):
+
+- Mọi lời gọi ra ngoài có timeout kết nối và timeout tổng cấu hình được;
+  không giữ transaction cơ sở dữ liệu trong lúc chờ dịch vụ ngoài, không để
+  request người dùng treo theo nhà cung cấp chậm — việc gửi thông báo/gọi AI
+  đi qua worker và outbox.
+- Thử lại chỉ với lỗi tạm thời, có giới hạn số lần và backoff kèm nhiễu;
+  lỗi vĩnh viễn (sai chữ ký, địa chỉ không hợp lệ) không thử lại. Thử lại
+  phải idempotent: khóa chống trùng phía nhà cung cấp khi có, ràng buộc
+  unique và chuyển trạng thái nguyên tử ở cơ sở dữ liệu khi nhận webhook —
+  kiểm tra-rồi-ghi tách rời bị cấm ở thanh toán, voucher, ghi danh và hạn
+  mức OTP/AI vì yêu cầu đồng thời sẽ vượt qua khe hở giữa hai bước.
+- Circuit breaker theo nhà cung cấp: lỗi liên tục thì tạm ngắt, xếp hàng
+  đợi hoặc chuyển kênh dự phòng, và trạng thái breaker hiển thị ở trang
+  trạng thái nội bộ.
+- Suy giảm có kiểm soát theo tính năng: thông báo chuyển kênh dự phòng, AI
+  báo không khả dụng, thanh toán tự động lỗi vẫn đối soát thủ công được;
+  một nhà cung cấp lỗi không được làm sập đăng nhập, lịch học hay điểm danh.
+  Readiness của hệ thống không đỏ chỉ vì một tích hợp ngoài lỗi; trạng thái
+  từng tích hợp báo riêng.
+
 ## 9. File và nội dung
 
 - File tải lên lưu object storage hoặc thư mục dữ liệu ngoài mã nguồn; cơ sở
@@ -176,29 +211,82 @@ interface cho mọi struct khi chỉ có một bản triển khai.
 
 - Mục tiêu ban đầu: API đọc p95 < 300ms, ghi p95 < 800ms ở tải trung tâm
   điển hình; đo bằng metric thật và kiểm thử tải cho luồng điểm danh/ghi danh.
+  Đây là mục tiêu thiết kế để hiệu chỉnh bằng số đo thật, đồng bộ với SLO đề
+  xuất ở [`observability-and-slo.md`](observability-and-slo.md) mục 6; tác vụ
+  nặng bất đồng bộ (import hàng loạt, sinh báo cáo, tính lương) không tính
+  vào p95 ghi thông thường mà đo riêng theo thời gian hoàn thành job.
+- Kịch bản tải phải mô hình hóa giờ cao điểm thật của trung tâm, không chỉ
+  tải đều: nhiều lớp bắt đầu cùng khung giờ (điểm danh hàng loạt, check-in
+  giáo viên, xem lịch hôm nay, cảnh báo vắng sau 15 phút), ghi danh/thanh
+  toán tập trung khi mở khóa, và tạo hàng loạt học viên theo lớp đầu kỳ.
+  Tham số kịch bản (số lớp đồng thời, sĩ số, tỉ lệ online/hybrid) lấy từ dữ
+  liệu vận hành dự kiến của trung tâm cộng biên dự phòng đã thống nhất, ghi
+  trong báo cáo kiểm thử tải; không dùng con số bịa. Chi tiết kịch bản và
+  cổng đạt ở [`test-plan.md`](test-plan.md) mục 4.
+- Điểm danh hàng loạt và ghi danh hàng loạt ghi theo lô trong transaction có
+  giới hạn kích thước, tránh N+1 và tránh giữ khóa dòng lâu; danh sách lớn
+  luôn phân trang phía máy chủ. Truy vấn danh sách chính phải kiểm tra
+  `EXPLAIN` với dữ liệu có quy mô giống thật trước khi phát hành tính năng.
 - Connection pool có giới hạn rõ; truy vấn chậm ghi log kèm ngưỡng cảnh báo.
+  Hết kết nối pool phải biểu hiện thành lỗi có kiểm soát kèm metric/cảnh báo,
+  không treo request vô hạn.
 - Cache chỉ cho dữ liệu đọc nhiều, ít đổi (cấu hình, danh mục) với thời gian
   hết hạn và xoá cache khi ghi; không cache dữ liệu phân quyền nhạy cảm
   không kèm phạm vi người dùng.
 - Tiến trình không trạng thái để chạy nhiều bản sao sau load balancer khi
   cần; phiên đăng nhập và job dựa trên cơ sở dữ liệu, không bộ nhớ cục bộ.
+  Worker nhiều bản sao phải chống xử lý trùng job bằng khóa/claim nguyên tử
+  ở cơ sở dữ liệu.
 
 ## 11. Quan trắc và vận hành
 
-- Log cấu trúc JSON: thời gian, mức, `request_id`, người dùng, domain, thời
-  lượng; không log bí mật/dữ liệu nhạy cảm.
-- Metric: tỉ lệ lỗi, độ trễ theo endpoint, hàng đợi job, kết nối cơ sở dữ
-  liệu, chi phí kênh thông báo/AI. Cảnh báo khi lỗi tăng hoặc job tồn đọng.
-- Tracing OpenTelemetry theo ADR-0004 cho luồng quan trọng.
-- Health check tách liveness/readiness; trang trạng thái nội bộ cho vận hành.
-- Phát hành: staging giống production, migration chạy trước/tương thích
-  ngược, quay lui được; changelog theo phiên bản.
+Chi tiết trường log, danh mục metric, tracing, ngưỡng cảnh báo, SLO, trang
+trạng thái và chi phí vận hành ở
+[`observability-and-slo.md`](observability-and-slo.md); quy trình phát hành,
+kiểm chứng sau phát hành, quay lui và runbook ở
+[`deployment-and-operations.md`](deployment-and-operations.md). Quy tắc tối
+thiểu phía backend:
+
+- Log cấu trúc JSON: thời gian, mức, `request_id`, `trace_id`/`span_id`,
+  người dùng (mã nội bộ), domain, thời lượng, mã lỗi; không log bí mật, OTP,
+  token hay dữ liệu nhạy cảm đầy đủ. Audit log nghiệp vụ lưu riêng ở cơ sở
+  dữ liệu theo ADR-0005.
+- Metric: tỉ lệ lỗi và độ trễ p50/p95/p99 theo route mẫu (không gắn id thật
+  làm nhãn), hàng đợi job và tuổi job cũ nhất, pool cơ sở dữ liệu, webhook/
+  đơn treo, chi phí kênh thông báo/AI. Cảnh báo khi lỗi tăng, độ trễ vượt
+  SLO, job tồn đọng, sao lưu thất bại.
+- Tracing OpenTelemetry theo ADR-0004 cho luồng quan trọng, truyền ngữ cảnh
+  từ request sang job nền phát sinh.
+- Health check tách liveness/readiness; readiness phản ánh cơ sở dữ liệu và
+  phiên bản schema, không đỏ vì một tích hợp ngoài lỗi. Trang trạng thái nội
+  bộ hiển thị phiên bản/commit đang chạy và trạng thái từng tích hợp.
+- Tính năng quan trọng mới phải kèm log/metric/cảnh báo đủ để biết nó đang
+  chạy đúng; thiếu quan trắc là lý do chưa mở tính năng cho người dùng thật.
+- Phát hành: staging giống production, cùng một artifact cho staging và
+  production, migration tương thích ngược, quay lui được; chỉ tuyên bố phát
+  hành xong sau khi kiểm chứng binary/artifact đang chạy, chế độ runtime và
+  định tuyến từ hệ thống thật. Changelog theo phiên bản.
 
 ## 12. Kiểm thử
 
 - Kiểm thử đơn vị cho quy tắc nghiệp vụ thuần; kiểm thử tích hợp service +
   PostgreSQL thật (container) cho transaction, ràng buộc, phân quyền phạm vi.
-- Kiểm thử hợp đồng API: OpenAPI khớp handler, envelope/mã lỗi đúng mẫu.
+- Kiểm thử hợp đồng API: OpenAPI sinh từ code bằng `utoipa` phải khớp
+  handler thật (route, method, DTO, mã lỗi, envelope, phân trang); CI kiểm
+  tra OpenAPI không lệch code và client TypeScript trong
+  `packages/api-client` được sinh lại khớp OpenAPI — client viết tay hoặc
+  sinh từ OpenAPI cũ là lỗi chặn merge. Thay đổi phá vỡ tương thích trong
+  `/api/v1` (xóa/đổi nghĩa trường, siết validation làm app cũ lỗi) phải bị
+  kiểm thử hợp đồng phát hiện; app desktop/mobile hai phiên bản gần nhất
+  phải có kiểm thử tương thích với backend mới, và app quá cũ nhận
+  `APP_VERSION_TOO_OLD` thay vì lỗi khó hiểu. Chi tiết ở
+  [`test-plan.md`](test-plan.md) mục 8.
+- Kiểm thử tải cho kịch bản giờ cao điểm điểm danh và ghi danh/tạo hàng loạt
+  (mục 10), kiểm thử độ tin cậy bằng giả lập nhà cung cấp ngoài chậm/lỗi/
+  gửi trùng, và diễn tập khôi phục từ bản sao lưu thật trên môi trường tách
+  biệt; lịch và cổng đạt ở [`test-plan.md`](test-plan.md) mục 4–6. Kết quả
+  kiểm thử tải/diễn tập chỉ ghi con số đã đo thật kèm cấu hình máy và dữ
+  liệu kiểm thử.
 - Mỗi lỗi sản xuất có kiểm thử hồi quy. Kiểm thử chạy trong CI; không merge
   khi kiểm thử đỏ trừ quyết định tường minh có ghi lý do.
 - Dữ liệu kiểm thử dựng bằng factory/seed tiếng Anh rõ nghĩa; không dùng dữ
@@ -224,5 +312,11 @@ interface cho mọi struct khi chỉ có một bản triển khai.
 - [ ] Transaction, idempotency, optimistic locking đúng chỗ cần.
 - [ ] Migration mới không sửa migration cũ; ràng buộc/chỉ mục đầy đủ.
 - [ ] Log/metric/request_id đầy đủ; không lộ bí mật trong log/phản hồi.
-- [ ] Kiểm thử đơn vị + tích hợp cho nghiệp vụ và lỗi biên.
+- [ ] Lời gọi ngoài có timeout/thử lại giới hạn/circuit breaker; suy giảm có
+      kiểm soát khi nhà cung cấp lỗi; webhook/voucher/ghi danh chống trùng
+      nguyên tử ở cơ sở dữ liệu, có kiểm thử gửi đồng thời.
+- [ ] OpenAPI khớp handler, client sinh tự động đã cập nhật, tương thích
+      ngược `/api/v1` và app cũ hai phiên bản gần nhất không bị phá vỡ.
+- [ ] Kiểm thử đơn vị + tích hợp cho nghiệp vụ và lỗi biên; kịch bản tải giờ
+      cao điểm liên quan đã chạy khi thay đổi chạm điểm danh/ghi danh/import.
 - [ ] `cargo fmt`, `clippy`, kiểm thử xanh trong CI.

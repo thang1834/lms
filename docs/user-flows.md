@@ -1043,3 +1043,74 @@ sequenceDiagram
 ```
 
 
+
+## 21. Luồng 19: Đăng Nhập, Làm Mới Phiên & Đăng Xuất
+
+```mermaid
+sequenceDiagram
+    actor User as Người dùng (8 vai trò)
+    participant Client as Web/Desktop/Mobile
+    participant API as Backend API /api/v1
+    participant DB as PostgreSQL
+    User->>Client: Nhập email/SĐT + mật khẩu
+    Client->>API: POST /auth/login
+    API->>DB: Kiểm tra tài khoản, băm mật khẩu, trạng thái khóa
+    alt Sai thông tin hoặc bị khóa tạm
+        API-->>Client: 401/429 + mã lỗi tiếng Anh
+        Client-->>User: Thông điệp tiếng Việt, không lộ trường nào sai
+    else Đúng thông tin
+        API->>DB: Tạo phiên thiết bị + refresh token (băm)
+        API-->>Client: Access token ngắn hạn + refresh token
+        Client->>API: GET /auth/me
+        API-->>Client: Hồ sơ, vai trò, quyền theo phạm vi
+        Client-->>User: Vào cổng theo vai trò
+    end
+    Client->>API: POST /auth/refresh (khi access token hết hạn)
+    API->>DB: Xoay refresh token, thu hồi token cũ
+    API-->>Client: Cặp token mới
+    User->>Client: Đăng xuất
+    Client->>API: POST /auth/logout
+    API->>DB: Thu hồi phiên thiết bị hiện tại
+    API-->>Client: 204
+```
+
+Quy tắc kèm theo: 2FA bắt buộc cho SUPER_ADMIN/Giáo vụ, rate limit đăng
+nhập/quên mật khẩu/OTP, token desktop/mobile lưu kho bảo mật hệ điều hành,
+chi tiết ở [`security-rules.md`](security-rules.md) và
+[`rbac-permission-matrix.md`](rbac-permission-matrix.md).
+
+## 22. Luồng 20: Ghi Danh Học Viên Vào Lớp (Kèm Thanh Toán)
+
+```mermaid
+sequenceDiagram
+    actor Staff as Giáo vụ/Vận hành
+    actor Student as Học viên/Phụ huynh
+    participant Client as Web/Desktop/Mobile
+    participant API as Backend API /api/v1
+    participant DB as PostgreSQL
+    participant Pay as VietQR/Webhook ngân hàng
+    Staff->>Client: Chọn lớp, thêm học viên (lẻ hoặc hàng loạt theo lớp)
+    Client->>API: POST /admin/classes/{id}/students/bulk (idempotency key)
+    API->>DB: Kiểm tra sĩ số, trùng ghi danh, xung đột lịch học viên
+    alt Lớp đầy hoặc trùng lịch
+        API-->>Client: 409 + mã lỗi xung đột
+        Client-->>Staff: Hiển thị học viên/lý do bị chặn, không ghi một phần
+    else Hợp lệ
+        API->>DB: Tạo tài khoản (nếu chưa có), ghi danh, khoản học phí
+        API-->>Client: Danh sách ghi danh + mã kích hoạt tài khoản
+        Client-->>Student: Gửi mã kích hoạt và thông tin học phí
+        Student->>Client: Kích hoạt tài khoản, chọn thanh toán VietQR
+        Client->>API: POST /courses/{id}/checkout
+        API-->>Client: Mã VietQR động + hạn thanh toán
+        Student->>Pay: Chuyển khoản đúng nội dung
+        Pay->>API: POST /webhooks/payment (chữ ký + mã giao dịch)
+        API->>DB: Đối soát idempotent, ghi nhận thanh toán, kích hoạt ghi danh
+        API-->>Client: Trạng thái đã thanh toán
+        Client-->>Student: Xác nhận ghi danh và lịch học
+    end
+```
+
+Quy tắc kèm theo: tạo hàng loạt báo lỗi từng dòng và không ghi một phần khi
+lỗi chặn, webhook xử lý lại không kích hoạt hai lần, đối soát đơn treo định
+kỳ; chi tiết ở [`external-integrations.md`](external-integrations.md) và
+[`data-migration-and-import.md`](data-migration-and-import.md).

@@ -2,9 +2,12 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/test-plan.md`  
-> **Phiên bản:** 2.4.0 (Cập nhật stack kiểm thử Rust/Tauri, thêm kiểm thử desktop/mobile)  
+> **Phiên bản:** 2.5.0 (Bổ sung 16/12/2026: kiểm thử tải giờ cao điểm, độ tin
+> cậy/suy giảm có kiểm soát, diễn tập sao lưu/khôi phục, quan trắc/cảnh báo,
+> hợp đồng API và tương thích ngược app cũ, webhook/idempotency và import —
+> mục 4–9)  
 > **Ngày cập nhật:** 16/12/2026  
-> Kiểm thử giao diện theo [`ui-design-rules.md`](ui-design-rules.md) và [`frontend-requirements.md`](frontend-requirements.md); kiểm thử backend theo [`backend-rules.md`](backend-rules.md) mục 12; phạm vi tính năng gồm 31 phân hệ gốc và tính năng bổ sung 32–90 ([`requirements.md`](requirements.md) mục 5), danh mục API 87 endpoint ([`api-specification.md`](api-specification.md)).
+> Kiểm thử giao diện theo [`ui-design-rules.md`](ui-design-rules.md) và [`frontend-requirements.md`](frontend-requirements.md); kiểm thử backend theo [`backend-rules.md`](backend-rules.md) mục 12; vận hành và quan trắc theo [`deployment-and-operations.md`](deployment-and-operations.md) và [`observability-and-slo.md`](observability-and-slo.md); tích hợp ngoài theo [`external-integrations.md`](external-integrations.md); nhập dữ liệu theo [`data-migration-and-import.md`](data-migration-and-import.md); phạm vi tính năng gồm 31 phân hệ gốc và tính năng bổ sung 32–90 ([`requirements.md`](requirements.md) mục 5), danh mục API 87 endpoint ([`api-specification.md`](api-specification.md)). Repo hiện ở giai đoạn tài liệu, chưa có mã nguồn; mọi mục tiêu số trong tài liệu này là ngưỡng thiết kế để chốt và hiệu chỉnh bằng số đo thật, không phải kết quả đã đạt.
 
 ---
 
@@ -208,4 +211,147 @@ cd ../mobile
 npm run tauri android build
 npm run tauri ios build   # cần macOS/Xcode
 ```
+
+---
+
+## 4. Kiểm Thử Hiệu Năng và Tải (Performance and Load Testing)
+
+### 4.1. Mục tiêu và nguyên tắc đo
+
+- Mục tiêu ban đầu đồng bộ [`backend-rules.md`](backend-rules.md) mục 10 và
+  [`observability-and-slo.md`](observability-and-slo.md) mục 6: API đọc
+  p95 < 300 ms, API ghi thông thường p95 < 800 ms ở tải điển hình; tác vụ nền
+  nặng (import, báo cáo, tính lương) đo thời gian hoàn thành job riêng.
+- Chỉ kết luận đạt/không đạt khi báo cáo ghi rõ: commit được kiểm thử, cấu
+  hình máy/môi trường, quy mô dữ liệu, tham số kịch bản, thời gian chạy và số
+  đo thật (p50/p95/p99, tỉ lệ lỗi, thông lượng). Không suy ra hiệu năng
+  production từ máy phát triển cấu hình khác hẳn.
+- Môi trường kiểm thử tải giống staging/production về cấu hình pool, chỉ mục
+  và phiên bản schema; dữ liệu dựng bằng factory/seed có quy mô và phân bố
+  giống thật (số lớp, sĩ số, lịch sử điểm danh), không dùng dữ liệu thật của
+  học viên.
+- Kiểm thử tải chạy trước phát hành lớn chạm điểm danh/ghi danh/import/thanh
+  toán và định kỳ khi quy mô trung tâm tăng; không chạy kiểm thử tải lên
+  production khi chưa có kế hoạch và đồng ý của chủ dự án.
+
+### 4.2. Kịch bản tải bắt buộc
+
+Tham số mỗi kịch bản lấy từ vận hành dự kiến của trung tâm (số lớp bắt đầu
+cùng khung giờ, sĩ số trung bình/tối đa, tỉ lệ online/hybrid, số giáo vụ thao
+tác đồng thời) cộng biên dự phòng đã thống nhất; ghi tham số vào báo cáo thay
+vì dùng con số cố định trong tài liệu này.
+
+| Mã | Kịch bản | Mô hình tải | Kiểm chứng |
+| :--- | :--- | :--- | :--- |
+| TC-LOAD-01 | Điểm danh giờ cao điểm | Nhiều lớp bắt đầu cùng khung giờ: giáo viên check-in, điểm danh hàng loạt cả lớp, coordinator xem bảng ca hôm nay, phụ huynh xem chuyên cần, cảnh báo vắng kích hoạt sau 15 phút | p95 điểm danh/xem lịch đạt mục tiêu, không lỗi 5xx, không trùng bản ghi điểm danh, hàng đợi thông báo không tồn đọng quá ngưỡng |
+| TC-LOAD-02 | Ghi danh và thanh toán tập trung | Nhiều học viên cùng mở checkout, áp voucher, webhook thanh toán về dồn dập gồm cả webhook trùng | Đơn/ghi danh đúng một lần cho mỗi thanh toán, voucher giới hạn không bị dùng vượt, p95 checkout đạt mục tiêu ghi |
+| TC-LOAD-03 | Tạo hàng loạt theo lớp / import Excel | Import file ở giới hạn số dòng cấu hình, gồm dòng hợp lệ và dòng lỗi/trùng | Dry-run và ghi hoàn thành trong thời gian job đã chốt, báo lỗi từng dòng đúng, không khóa bảng làm chậm điểm danh đồng thời |
+| TC-LOAD-04 | Đọc danh sách và báo cáo | Danh sách học viên/lớp/sổ điểm có phân trang, lọc, sắp xếp trên dữ liệu quy mô giống thật; báo cáo nặng chạy nền | p95 đọc đạt mục tiêu, không truy vấn không phân trang, báo cáo không chiếm hết pool kết nối |
+| TC-LOAD-05 | Video heartbeat và live class | Nhiều học viên xem video gửi heartbeat, poll/whiteboard trong buổi học trực tuyến | Heartbeat không làm nghẽn API lõi, WebSocket ổn định, metric heartbeat đúng |
+| TC-LOAD-06 | Tải tăng dần tới điểm gãy (stress, chỉ staging) | Tăng tải vượt dự kiến theo bậc cho tới khi lỗi/độ trễ vượt ngưỡng | Xác định điểm gãy và biểu hiện suy giảm: lỗi có kiểm soát, không hỏng dữ liệu, hồi phục được khi tải giảm |
+
+### 4.3. Cổng đạt
+
+Kịch bản đạt khi đồng thời: p95 trong mục tiêu, tỉ lệ lỗi 5xx bằng không hoặc
+dưới ngưỡng đã chốt trong báo cáo, không mất/trùng dữ liệu nghiệp vụ khi đối
+chiếu sau chạy, pool cơ sở dữ liệu và hàng đợi job trở về trạng thái bình
+thường sau khi tải dừng. Không đạt thì ghi issue hiệu năng kèm truy vấn/route
+chậm nhất từ metric và trace, không nới mục tiêu lặng lẽ để cho qua.
+
+## 5. Kiểm Thử Độ Tin Cậy và Suy Giảm Có Kiểm Soát
+
+Giả lập lỗi nhà cung cấp ngoài bằng adapter giả (fake) trong kiểm thử tích
+hợp, không gọi dịch vụ thật tính phí. Quy tắc thiết kế ở
+[`backend-rules.md`](backend-rules.md) mục 8 và
+[`external-integrations.md`](external-integrations.md) mục 1.2.
+
+| Mã | Kịch bản | Kết quả mong đợi |
+| :--- | :--- | :--- |
+| TC-REL-01 | Nhà cung cấp thông báo chậm quá timeout | Request chính không treo; job thử lại có giới hạn/backoff; tin khẩn chuyển kênh dự phòng theo thứ tự đã chốt |
+| TC-REL-02 | Nhà cung cấp trả lỗi 5xx liên tục | Circuit breaker mở, hàng đợi giữ job, cảnh báo tồn đọng kêu; khi nhà cung cấp hồi phục, job gửi tiếp không trùng tin tính phí |
+| TC-REL-03 | Lỗi vĩnh viễn (sai địa chỉ người nhận, sai chữ ký webhook) | Không thử lại vô ích; ghi nhật ký và mã lỗi rõ ràng; webhook sai chữ ký không đổi trạng thái đơn |
+| TC-REL-04 | AI không khả dụng/vượt ngân sách | Tính năng AI báo không khả dụng rõ ràng; học tập, điểm danh, lịch học chạy bình thường; không phát sinh chi phí tiếp |
+| TC-REL-05 | Worker dừng rồi khởi động lại giữa chừng | Job chưa hoàn thành được xử lý tiếp đúng một lần nhờ claim nguyên tử/idempotency; không gửi trùng thông báo, không kích hoạt ghi danh hai lần |
+| TC-REL-06 | Cơ sở dữ liệu chậm/hết kết nối pool tạm thời | Lỗi có kiểm soát kèm `request_id`, metric/cảnh báo pool kêu, hệ thống hồi phục khi cơ sở dữ liệu bình thường, không ghi dữ liệu nửa vời |
+| TC-REL-07 | Một tích hợp ngoài lỗi toàn bộ | Readiness hệ thống vẫn xanh cho chức năng lõi; trang trạng thái nội bộ báo đúng tích hợp lỗi; đăng nhập/điểm danh dùng được |
+
+## 6. Kiểm Thử Sao Lưu, Khôi Phục và Diễn Tập
+
+Quy trình vận hành ở [`deployment-and-operations.md`](deployment-and-operations.md)
+mục 6; mục này quy định phần kiểm chứng.
+
+| Mã | Kịch bản | Kết quả mong đợi |
+| :--- | :--- | :--- |
+| TC-BACKUP-01 | Sao lưu tự động hằng ngày | Bản sao lưu hoàn tất, ghi thời điểm/phiên bản schema/dung lượng/hash; thất bại thì cảnh báo ngay |
+| TC-BACKUP-02 | Diễn tập khôi phục định kỳ | Khôi phục bản sao lưu production mới nhất vào môi trường tách biệt; đo thời gian thật so với RTO đã chốt; đăng nhập thử, đếm bản ghi bảng chính, mở thử file đính kèm |
+| TC-BACKUP-03 | Khôi phục kèm migration | Bản sao lưu ở schema cũ khôi phục rồi chạy migration tới schema của code hiện tại thành công trên môi trường tách biệt |
+| TC-BACKUP-04 | Quay lui sau phát hành lỗi | Quay về artifact/binary bản trước còn giữ, kiểm chứng phiên bản đang chạy và health check; dữ liệu ghi bởi bản mới không làm code cũ hỏng nhờ migration tương thích ngược |
+| TC-BACKUP-05 | Quay lui đợt import sai | Xóa mềm đúng bản ghi của mã đợt nhập, thu hồi mã kích hoạt chưa dùng, đối chiếu số liệu sau quay lui khớp trước nhập |
+
+Diễn tập thất bại hoặc chậm hơn RTO đã chốt là issue vận hành phải xử lý trước
+khi coi sao lưu là đáng tin; kết quả diễn tập ghi số đo thật và ngày diễn tập,
+không ghi ước lượng.
+
+## 7. Kiểm Thử Quan Trắc và Cảnh Báo
+
+Bổ sung cho TC-OTEL-01 đến TC-OTEL-03 ở Nhóm 8; quy định đầy đủ ở
+[`observability-and-slo.md`](observability-and-slo.md).
+
+| Mã | Kịch bản | Kết quả mong đợi |
+| :--- | :--- | :--- |
+| TC-OBS-01 | Log JSON và che dữ liệu nhạy cảm | Log đủ trường bắt buộc, `request_id`/`trace_id` khớp nhau; mật khẩu, token, OTP, SĐT/email đầy đủ không xuất hiện trong log |
+| TC-OBS-02 | Metric theo route mẫu | Metric độ trễ/lỗi gắn route mẫu `/api/v1/classes/{id}`, không gắn id thật hay dữ liệu cá nhân làm nhãn |
+| TC-OBS-03 | Cảnh báo kích hoạt ở staging | Giả lập lỗi 5xx, hàng đợi tồn đọng, sao lưu thất bại, đĩa sắp đầy: cảnh báo đúng mức, đúng kênh, kèm liên kết runbook |
+| TC-OBS-04 | Health check và trang trạng thái | Liveness/readiness phân biệt đúng; readiness đỏ khi mất cơ sở dữ liệu, không đỏ vì một tích hợp ngoài lỗi; trang trạng thái nội bộ hiện đúng phiên bản/commit đang chạy |
+| TC-OBS-05 | Đo SLI/SLO | Dashboard tính được tỉ lệ thành công API lõi và p95 đọc/ghi từ metric thật trong cửa sổ đo; tháng chưa có dữ liệu báo "chưa đo" |
+| TC-OBS-06 | Metric chi phí | Số tin thông báo theo kênh và lượt gọi/token AI khớp nhật ký tích hợp; cảnh báo ngân sách kêu khi vượt ngưỡng cấu hình ở staging |
+
+## 8. Kiểm Thử Hợp Đồng API và Tương Thích Ngược App Cũ
+
+Quy ước API ở [`api-specification.md`](api-specification.md); quy tắc backend ở
+[`backend-rules.md`](backend-rules.md) mục 4 và 12.
+
+| Mã | Kịch bản | Kết quả mong đợi |
+| :--- | :--- | :--- |
+| TC-CONTRACT-01 | OpenAPI khớp handler | Mọi route/method/DTO/mã lỗi trong OpenAPI sinh bằng `utoipa` khớp handler thật; endpoint mới thiếu mô tả/mã lỗi trong OpenAPI bị CI chặn |
+| TC-CONTRACT-02 | Client sinh tự động không lệch | `packages/api-client` sinh lại từ OpenAPI hiện tại không có khác biệt chưa commit; typecheck web/desktop/mobile xanh với client mới |
+| TC-CONTRACT-03 | Envelope và mã lỗi đúng mẫu | Phản hồi thành công/lỗi đúng envelope, mã lỗi tiếng Anh ổn định, phân trang `page`/`perPage` và `meta` đúng quy ước ở mọi danh sách |
+| TC-CONTRACT-04 | Thay đổi phá vỡ tương thích bị phát hiện | Xóa/đổi tên/đổi nghĩa trường, đổi mã lỗi, siết validation trong `/api/v1` làm kiểm thử hợp đồng đỏ; muốn thay đổi phải lên phiên bản mới hoặc lộ trình deprecation |
+| TC-CONTRACT-05 | App cũ hai phiên bản gần nhất | Bản desktop/mobile của hai phiên bản phát hành gần nhất đăng nhập, xem lịch, điểm danh, nhận thông báo được với backend mới trên staging |
+| TC-CONTRACT-06 | App quá cũ | App dưới `MIN_SUPPORTED_APP_VERSION` nhận `APP_VERSION_TOO_OLD` và hiển thị yêu cầu cập nhật tiếng Việt rõ ràng, không lỗi khó hiểu |
+| TC-CONTRACT-07 | Idempotency-Key và webhook trùng | Gửi lại checkout cùng khóa trả đơn cũ; webhook thanh toán phát lại không kích hoạt ghi danh lần hai (chi tiết mục 9) |
+
+## 9. Kiểm Thử Webhook, Idempotency, Đua Đồng Thời và Import
+
+Các bất biến tiền bạc và dữ liệu ở
+[`external-integrations.md`](external-integrations.md) mục 2.3 và
+[`data-migration-and-import.md`](data-migration-and-import.md) mục 5. Kiểm thử
+đồng thời gửi các yêu cầu thật sự song song (không gửi tuần tự rồi kết luận
+an toàn) trên PostgreSQL thật.
+
+| Mã | Kịch bản | Kết quả mong đợi |
+| :--- | :--- | :--- |
+| TC-PAY-RACE-01 | Hai webhook giống hệt đến đồng thời | Chỉ một lần chuyển đơn sang đã thanh toán và một ghi danh; bản trùng nhận phản hồi idempotent |
+| TC-PAY-RACE-02 | Hai checkout đồng thời dùng voucher còn một lượt | Chỉ một đơn được giảm giá; đơn còn lại báo hết lượt rõ ràng; số lượt voucher không âm |
+| TC-PAY-SEC-01 | Sửa số tiền/giá phía client, số tiền âm/bằng không/sai tiền tệ | Máy chủ tính lại từ dữ liệu gốc và từ chối giá trị không hợp lệ; không ghi danh với số tiền sai |
+| TC-PAY-SEC-02 | Webhook sai/thiếu chữ ký, phát lại webhook cũ, sai nội dung chuyển khoản | Từ chối hoặc đưa vào đối soát thủ công; không tự kích hoạt ghi danh |
+| TC-IMPORT-01 | Import trùng SĐT/email trong file và với dữ liệu hiện có | Báo lỗi/đề xuất theo từng dòng đúng quy tắc chống trùng; không tạo tài khoản trùng kể cả hai đợt nhập đồng thời |
+| TC-IMPORT-02 | Import theo lớp vượt sĩ số, lớp đã đóng, học viên đã ghi danh | Báo lỗi từng dòng, không vượt sĩ số, không ghi danh trùng |
+| TC-IMPORT-03 | Dry-run rồi xác nhận, bấm xác nhận hai lần, nhập lại file đã sửa | Không ghi khi chưa xác nhận; xác nhận trùng không nhân đôi dữ liệu; dòng đã thành công được nhận diện và bỏ qua |
+| TC-IMPORT-04 | Đối chiếu trước/sau và quay lui đợt nhập | Số liệu đối chiếu khớp nguồn; quay lui theo mã đợt nhập khôi phục trạng thái trước nhập khi chưa phát sinh nghiệp vụ |
+
+## 10. Cổng Chất Lượng Trước Phát Hành
+
+- CI xanh chỉ là bằng chứng cho đúng commit đã kiểm thử: ghi PR, nhánh, head
+  commit và run/job trong biên bản phát hành; commit mới sau run xanh cần run
+  mới. Run đang xếp hàng/đang chạy hoặc xanh một phần không tính là đạt cổng.
+- Phân biệt kiểm tra nhanh theo thay đổi trên PR với kiểm thử đầy đủ trước
+  phát hành; biên bản ghi rõ cổng nào đã đạt, cổng nào còn thiếu.
+- Kiểm thử tải, diễn tập khôi phục và kiểm thử tương thích app cũ thuộc cổng
+  phát hành khi thay đổi chạm phạm vi tương ứng (mục 4, 6, 8); kết quả ghi số
+  đo thật, phần chưa kiểm chứng được nêu rõ thay vì bỏ qua lặng lẽ.
+- Sau phát hành, kiểm chứng artifact/binary đang chạy, chế độ runtime và
+  định tuyến theo [`deployment-and-operations.md`](deployment-and-operations.md)
+  mục 3.3; health check tổng hợp không thay thế bằng chứng người dùng thật
+  dùng được.
 

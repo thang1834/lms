@@ -19,8 +19,16 @@
 - [docs/frontend-requirements.md]: Requirement frontend chi tiết 73 component (props, variant/state, hành vi, nghiệm thu).
 - [docs/user-flows.md]: Sơ đồ luồng thao tác người dùng (Mermaid) và wireframe màn hình chính.
 - [docs/test-plan.md]: Chiến lược kiểm thử và ma trận test case nghiệp vụ.
+- [docs/design-principles.md]: Nguyên tắc thiết kế toàn hệ thống kèm hệ quả và kiểm chứng.
+- [docs/functional-requirements-index.md]: Truy vết 90 tính năng tới giai đoạn/ưu tiên/nhóm API/kiểm thử.
+- [docs/nonfunctional-requirements.md]: NFR đo được (hiệu năng, khả dụng, bảo mật, accessibility, chi phí).
+- [docs/glossary.md] / [docs/rbac-permission-matrix.md] / [docs/api-error-codes.md] / [docs/database-rules.md]: Thuật ngữ, ma trận phân quyền 8 vai trò, mã lỗi API, quy tắc CSDL.
+- [docs/security-rules.md] / [docs/security-testing-plan.md] / [docs/privacy-and-compliance.md]: Bảo mật theo thiết kế, kiểm thử bảo mật OWASP, quyền riêng tư/consent.
+- [docs/git-and-review-rules.md] / [docs/coding-readiness-checklist.md] / [docs/mvp-acceptance-criteria.md]: Quy trình Git/review/CI, cổng sẵn sàng code, nghiệm thu MVP/UAT.
+- [docs/deployment-and-operations.md] / [docs/observability-and-slo.md] / [docs/external-integrations.md] / [docs/data-migration-and-import.md]: Triển khai/runbook, quan trắc/SLO, tích hợp ngoài, nhập/di trú dữ liệu.
+- [docs/app-release-rules.md] / [docs/support-and-training.md] / [docs/analytics-events.md] / [docs/platform-rules.md] / [docs/risk-register.md]: Phát hành app, hỗ trợ/đào tạo, sự kiện analytics, nền tảng dùng chung, sổ rủi ro.
 - [docs/conventions.md]: Quy ước đặt tên/comment tiếng Anh, bảng thuật ngữ Việt -> Anh, commit/PR.
-- [docs/adr/]: Quyết định kiến trúc ADR-0001 đến ADR-0009 (0001 Superseded by 0008, 0003 Deferred).
+- [docs/adr/]: Quyết định kiến trúc ADR-0001 đến ADR-0010 (0001 Superseded by 0008, 0003 Deferred, 0010 Clean Architecture thực dụng).
 - [CHANGELOG.md]: Lịch sử thay đổi tài liệu/kế hoạch.
 
 ## Nguyên tắc kiến trúc và quy ước
