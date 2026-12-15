@@ -1,0 +1,17 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: lms
+      POSTGRES_USER: lms
+      POSTGRES_PASSWORD: lms_dev_password
+    ports: ["5432:5432"]
+    volumes: [lms_db:/var/lib/postgresql/data]
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://lms:lms_dev_password@db:5432/lms
+    ports: ["8080:8080"]
+    depends_on: [db]
+volumes:
+  lms_db:
