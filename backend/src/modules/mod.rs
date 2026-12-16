@@ -6,6 +6,7 @@ pub mod attendance;
 pub mod auth;
 pub mod campus;
 pub mod catalog;
+pub mod discussions;
 pub mod platform;
 pub mod scheduling;
 pub mod settings;

@@ -23,6 +23,7 @@ use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::catalog::handler as catalog_handler;
+use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::settings::handler as settings_handler;
@@ -415,6 +416,28 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/classes/{id}/gradebook",
             get(assignments_handler::get_gradebook),
+        )
+        .route(
+            "/api/v1/classes/{id}/questions",
+            get(discussions_handler::list_questions).post(discussions_handler::create_question),
+        )
+        .route(
+            "/api/v1/questions/{id}",
+            get(discussions_handler::get_question)
+                .put(discussions_handler::update_question)
+                .delete(discussions_handler::delete_question),
+        )
+        .route(
+            "/api/v1/questions/{id}/answers",
+            post(discussions_handler::create_answer),
+        )
+        .route(
+            "/api/v1/questions/{id}/accept-answer",
+            post(discussions_handler::accept_answer),
+        )
+        .route(
+            "/api/v1/answers/{id}",
+            put(discussions_handler::update_answer).delete(discussions_handler::delete_answer),
         )
         .route(
             "/api/v1/settings/website",
