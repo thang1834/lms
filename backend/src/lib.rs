@@ -1,8 +1,10 @@
 //! LMS Center Platform backend library.
 //!
 //! Domain modules live here so integration tests and the binary share the
-//! same code. The binary in `main.rs` only wires configuration, routing and
-//! the HTTP server.
+//! same code. The binary in `main.rs` only wires configuration, the
+//! database pool, routing and the HTTP server.
 
+pub mod app;
 pub mod config;
+pub mod db;
 pub mod modules;
