@@ -14,6 +14,7 @@ use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::handler::{audit, normalize_email, validate_full_name};
 use crate::modules::auth::{password, rbac, token};
+use crate::modules::platform::handler::ensure_student_capacity;
 
 /// Account statuses an admin may set. Locking also revokes every session
 /// (RBAC matrix: `users:update-status`); unlocking never resurrects old
@@ -123,6 +124,21 @@ fn to_admin_user(row: AdminUserRow) -> AdminUser {
         must_change_password: row.7,
         created_at: row.5,
     }
+}
+
+/// PLATFORM_ADMIN is the platform operator role (feature 91): it is
+/// provisioned outside center administration and can never be assigned
+/// through these endpoints, so a center admin cannot escalate into
+/// tenant lifecycle control.
+fn ensure_assignable_roles(role_codes: &[String]) -> Result<(), ApiError> {
+    if role_codes.iter().any(|code| code == "PLATFORM_ADMIN") {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "PERMISSION_DENIED",
+            "You do not have permission to perform this action.",
+        ));
+    }
+    Ok(())
 }
 
 fn user_not_found() -> ApiError {
@@ -309,6 +325,7 @@ pub async fn create_user(
         )
     })?;
     let role_codes = normalize_role_codes(&request.roles);
+    ensure_assignable_roles(&role_codes)?;
     let role_ids = resolve_role_ids(&state.pool, caller.center_id(), &role_codes).await?;
 
     let duplicate = sqlx::query_scalar::<_, bool>(
@@ -405,6 +422,7 @@ pub async fn update_user_roles(
         return Err(ApiError::validation("You cannot change your own roles."));
     }
     let role_codes = normalize_role_codes(&request.roles);
+    ensure_assignable_roles(&role_codes)?;
     let role_ids = resolve_role_ids(&state.pool, caller.center_id(), &role_codes).await?;
 
     let mut tx = state.pool.begin().await?;
@@ -727,6 +745,9 @@ async fn create_student_account(
     full_name: &str,
     role_ids: &[String],
 ) -> Result<(String, String, String), ApiError> {
+    // Service-plan cap (feature 91): checked here so single creation
+    // and bulk import enforce the same active-student limit.
+    ensure_student_capacity(&state.pool, center_id).await?;
     let duplicate = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(SELECT 1 FROM users \
          WHERE lower(email) = $1 \
@@ -1040,15 +1061,20 @@ pub async fn bulk_import_students(
                     // error, not a request failure; anything else (a real
                     // database failure) aborts so the admin can retry the
                     // unprocessed remainder instead of guessing.
-                    Err(error) if error.code == "EMAIL_ALREADY_EXISTS" => BulkImportRowResult {
-                        row,
-                        email,
-                        status: "failed",
-                        user_id: None,
-                        activation_code: None,
-                        expires_at: None,
-                        error_code: Some("EMAIL_ALREADY_EXISTS"),
-                    },
+                    Err(error)
+                        if error.code == "EMAIL_ALREADY_EXISTS"
+                            || error.code == "PLAN_LIMIT_EXCEEDED" =>
+                    {
+                        BulkImportRowResult {
+                            row,
+                            email,
+                            status: "failed",
+                            user_id: None,
+                            activation_code: None,
+                            expires_at: None,
+                            error_code: Some(error.code),
+                        }
+                    }
                     Err(error) => return Err(error),
                 }
             }
@@ -1493,6 +1519,15 @@ pub async fn link_parent_student(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_admin_role_is_never_assignable_from_center_admin() {
+        assert!(ensure_assignable_roles(&["TEACHER".to_string()]).is_ok());
+        let error =
+            ensure_assignable_roles(&["SUPER_ADMIN".to_string(), "PLATFORM_ADMIN".to_string()])
+                .unwrap_err();
+        assert_eq!(error.code, "PERMISSION_DENIED");
+    }
 
     #[test]
     fn pagination_defaults_to_twenty_and_caps_at_one_hundred() {

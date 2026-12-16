@@ -56,6 +56,7 @@ Quy tắc thử lại (retry) phía client:
 | `ACCESS_TOKEN_INVALID` | 401 | Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại. | Xóa token cục bộ, đăng nhập lại; không thử refresh vòng lặp. |
 | `REFRESH_TOKEN_INVALID` | 401 | Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại. | Xóa phiên cục bộ, đăng nhập lại. |
 | `REFRESH_TOKEN_REUSED` | 401 | Phiên đăng nhập đã bị thu hồi vì lý do bảo mật. Vui lòng đăng nhập lại. | Đăng nhập lại; gợi ý kiểm tra thiết bị đăng nhập. Máy chủ thu hồi họ token liên quan. |
+| `CENTER_LOCKED` | 403 | Trung tâm đang bị khóa. Vui lòng liên hệ đơn vị vận hành nền tảng. | Không thử đăng nhập tiếp; hiển thị kênh liên hệ vận hành. Chỉ trả sau khi mật khẩu đúng, mật khẩu sai vẫn `INVALID_CREDENTIALS`. |
 | `ACCOUNT_INACTIVE` | 403 | Tài khoản chưa được kích hoạt hoặc đã bị khóa. Vui lòng liên hệ trung tâm. | Không cho thử mật khẩu tiếp; hiển thị kênh liên hệ trung tâm. |
 | `ACCOUNT_LOCKED` | 429 | Tài khoản tạm thời bị khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau. | Đếm ngược theo `retryAfterSeconds`, gợi ý quên mật khẩu. |
 | `OTP_INVALID` | 400 | Mã xác thực không đúng hoặc đã hết hạn. | Cho nhập lại trong giới hạn; không nói mã sai hay hết hạn. |
@@ -91,6 +92,8 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `CERTIFICATE_NOT_FOUND` | 404 | Không tìm thấy chứng chỉ với mã này. | Kiểm tra lại mã chứng chỉ đã nhập. |
 | `ROLE_NOT_FOUND` | 404 | Không tìm thấy vai trò. | Tải lại danh mục vai trò. |
 | `USER_NOT_FOUND` | 404 | Không tìm thấy người dùng. | Tải lại danh sách người dùng thuộc phạm vi quản trị. |
+| `CENTER_NOT_FOUND` | 404 | Không tìm thấy trung tâm. | Chỉ quản trị nền tảng dùng; tải lại danh sách trung tâm. |
+| `SERVICE_PLAN_NOT_FOUND` | 404 | Không tìm thấy gói dịch vụ. | Chỉ quản trị nền tảng dùng; tải lại danh sách gói. |
 
 Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con không liên kết, đồ án không được phân công) trả cùng mã `*_NOT_FOUND` như bản ghi không tồn tại, kể cả với thao tác sửa/xóa/tải file/xuất dữ liệu. Chỉ khi chức năng tự nó không thuộc vai trò mới trả `PERMISSION_DENIED`.
 
@@ -110,6 +113,8 @@ Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con kh
 | `PHONE_ALREADY_EXISTS` | 409 | Số điện thoại này đã được sử dụng. | Như `EMAIL_ALREADY_EXISTS`. |
 | `STUDENT_CODE_ALREADY_EXISTS` | 409 | Mã học viên đã tồn tại. | Gợi ý mã khác hoặc tìm học viên hiện có trong phạm vi. |
 | `DUPLICATE_RESOURCE` | 409 | Dữ liệu này đã tồn tại. | Tải lại danh sách, mở bản ghi hiện có nếu thuộc phạm vi. |
+| `CENTER_SLUG_ALREADY_EXISTS` | 409 | Mã trung tâm (slug) đã được sử dụng. | Chọn slug khác; slug xuất hiện trong địa chỉ đăng nhập nên không trùng. |
+| `SERVICE_PLAN_CODE_ALREADY_EXISTS` | 409 | Mã gói dịch vụ đã tồn tại. | Chọn mã gói khác hoặc sửa gói hiện có. |
 | `BULK_IMPORT_PARTIAL_FAILURE` | 422 | Một số dòng chưa được nhập. Vui lòng xem chi tiết lỗi từng dòng. | Hiển thị bảng lỗi từng dòng từ `details.rows`; dòng thành công không nhập lại. |
 | `UNSUPPORTED_FIELD` | 400 | Dữ liệu gửi lên chứa trường không được hỗ trợ. | Client sửa payload theo OpenAPI; không hiển thị tên trường nhạy cảm cho người dùng cuối. |
 
@@ -213,6 +218,7 @@ URL tải file là URL ký hết hạn ngắn cấp sau kiểm tra quyền trên
 | `AI_REVIEW_UNAVAILABLE` | 503 | Trợ lý chấm AI tạm thời chưa sẵn sàng. Giảng viên vẫn có thể chấm thủ công. | Chuyển sang chấm thủ công, không chặn công bố điểm. |
 | `MAINTENANCE_MODE` | 503 | Hệ thống đang bảo trì. Vui lòng quay lại sau. | Hiện thời gian dự kiến nếu máy chủ cung cấp. |
 | `FEATURE_NOT_ENABLED` | 403 | Tính năng này chưa được mở cho trung tâm/tài khoản của bạn. | Ẩn tính năng sau khi tải lại cấu hình; không thử lại. |
+| `PLAN_LIMIT_EXCEEDED` | 409 | Trung tâm đã chạm giới hạn của gói dịch vụ. | Hiển thị giới hạn/hiện tại từ `details` (`limit`, `current`, `resource`) và hướng nâng gói; tạo hàng loạt báo lỗi từng dòng với mã này. |
 
 Giới hạn tần suất đếm ở máy chủ theo tài khoản/IP/thiết bị phù hợp và đếm nguyên tử; client đổi header/IP giả lập không được làm tăng hạn mức. Lỗi 5xx ghi log đầy đủ kèm `requestId` ở máy chủ nhưng phản hồi không chứa chi tiết nội bộ.
 

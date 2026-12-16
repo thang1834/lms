@@ -59,11 +59,47 @@ pub async fn require_permission(
     .fetch_one(&state.pool)
     .await?;
     if !granted {
-        return Err(ApiError::new(
-            StatusCode::FORBIDDEN,
-            "PERMISSION_DENIED",
-            "You do not have permission to perform this action.",
-        ));
+        return Err(permission_denied());
     }
     Ok(Authorized { claims, user })
+}
+
+/// Platform-operator gate (feature 91): the caller must hold the
+/// permission, belong to no center, and hold the system PLATFORM_ADMIN
+/// role. All three are required so neither a center admin who somehow
+/// gains a platform permission nor a platform-level SUPER_ADMIN (the
+/// website-defaults account) reaches tenant lifecycle endpoints, and a
+/// PLATFORM_ADMIN role row created inside a center is equally useless.
+/// Every failure answers the same `403 PERMISSION_DENIED`.
+pub async fn require_platform_permission(
+    state: &AppState,
+    headers: &HeaderMap,
+    permission: &str,
+) -> Result<Authorized, ApiError> {
+    let authorized = require_permission(state, headers, permission).await?;
+    if authorized.center_id().is_some() {
+        return Err(permission_denied());
+    }
+    let is_platform_admin = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS( \
+             SELECT 1 FROM user_roles ur \
+             JOIN roles r ON r.id = ur.role_id \
+             WHERE ur.user_id = $1::uuid \
+               AND r.code = 'PLATFORM_ADMIN' AND r.center_id IS NULL)",
+    )
+    .bind(authorized.user_id())
+    .fetch_one(&state.pool)
+    .await?;
+    if !is_platform_admin {
+        return Err(permission_denied());
+    }
+    Ok(authorized)
+}
+
+fn permission_denied() -> ApiError {
+    ApiError::new(
+        StatusCode::FORBIDDEN,
+        "PERMISSION_DENIED",
+        "You do not have permission to perform this action.",
+    )
 }

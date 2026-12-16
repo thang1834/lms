@@ -19,6 +19,7 @@ use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
+use crate::modules::platform::handler as platform_handler;
 use crate::modules::settings::handler as settings_handler;
 
 /// Shared state handed to every handler: the connection pool and the
@@ -236,6 +237,22 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/admin/parents/link-student",
             post(admin_handler::link_parent_student),
+        )
+        .route(
+            "/api/v1/platform/service-plans",
+            get(platform_handler::list_service_plans).post(platform_handler::create_service_plan),
+        )
+        .route(
+            "/api/v1/platform/service-plans/{id}",
+            put(platform_handler::update_service_plan),
+        )
+        .route(
+            "/api/v1/platform/centers",
+            get(platform_handler::list_centers).post(platform_handler::create_center),
+        )
+        .route(
+            "/api/v1/platform/centers/{id}",
+            put(platform_handler::update_center),
         )
         .route(
             "/api/v1/settings/website",

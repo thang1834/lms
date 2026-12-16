@@ -6,7 +6,7 @@
 > rò rỉ phân quyền hoặc khó vận hành. **Phạm vi:** backend Rust modular
 > monolith (Axum + Tokio + sqlx + PostgreSQL, Clean Architecture thực dụng
 > theo ADR-0010) phục vụ web Nuxt 4 và desktop/mobile Tauri 2 qua API
-> `/api/v1` (87 endpoint hiện tại, 90 tính năng trên kế hoạch).
+> `/api/v1` (98 endpoint hiện tại, 91 tính năng trên kế hoạch).
 > **Trạng thái:** thiết kế đích — repo hiện là docs-only, chưa có mã nguồn;
 > quy tắc áp dụng từ khi bắt đầu code, mức độ triển khai theo giai đoạn
 > (MVP GĐ0–GĐ3 cộng thông báo tối thiểu). Cập nhật: 16/12/2026.
@@ -266,3 +266,23 @@ giới hạn, không đặt con số bịa.
       thiểu đã có trước khi mở cho người dùng thật.
 - [ ] Tên khóa/job/cờ tiếng Anh, tài liệu này hoặc tài liệu domain liên quan
       đã cập nhật cùng thay đổi.
+
+## 8. Quản trị nền tảng và gói dịch vụ (đã triển khai GĐ1)
+
+- Vai trò hệ thống `PLATFORM_ADMIN` (tài khoản không thuộc trung tâm) tách
+  khỏi 8 vai trò trong trung tâm: chỉ giữ quyền gói dịch vụ/vòng đời trung
+  tâm (`service-plans:*`, `centers:*`) và quyền hồ sơ của chính mình;
+  không có quyền xem dữ liệu nghiệp vụ của tenant. Ngược lại, quản trị
+  trung tâm không chạm được endpoint nền tảng và không gán được vai trò
+  `PLATFORM_ADMIN` qua API admin. Truy cập hỗ trợ vào dữ liệu khách hàng
+  phải là quyền tạm thời, có thời hạn và audit — chưa triển khai, không
+  suy ra từ vai trò nền tảng.
+- Gói dịch vụ là dữ liệu cấu hình (`service_plans`), không hard-code theo
+  tên gói: giá, giới hạn học viên/cơ sở/dung lượng (trống = không giới
+  hạn), cờ tính năng, ngày dùng thử. Giới hạn kiểm tra ở service khi ghi
+  dữ liệu (hiện tại: số học viên hoạt động khi tạo học viên, trả
+  `PLAN_LIMIT_EXCEEDED`); ẩn nút ở client không thay kiểm tra này.
+- Vòng đời trung tâm `trial` → `active`, `locked` khi bị khóa: khóa thu
+  hồi phiên và từ chối đăng nhập (`CENTER_LOCKED`) nhưng không xoá dữ
+  liệu; mở khóa/gia hạn/đổi gói đều ghi audit `platform.center_*`. Chi
+  tiết endpoint ở [đặc tả API](../03-backend-data/api-specification.md) mục 2.24.

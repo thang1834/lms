@@ -532,9 +532,25 @@ pub async fn login(
         ));
     }
 
-    let users = sqlx::query_as::<_, UserRow>(
-        "SELECT u.id::text, u.center_id::text, u.email, u.full_name, u.status, u.password_hash, \
-                u.must_change_password \
+    // Center status rides along so a locked tenant (feature 91) is
+    // refused after the password proof, like an inactive account:
+    // wrong passwords still answer INVALID_CREDENTIALS and reveal
+    // nothing about the tenant state.
+    let users = sqlx::query_as::<
+        _,
+        (
+            String,
+            Option<String>,
+            String,
+            String,
+            String,
+            String,
+            bool,
+            Option<String>,
+        ),
+    >(
+        "SELECT u.id::text, u.center_id::text, u.email, u.full_name, u.status, \
+                u.password_hash, u.must_change_password, c.status \
          FROM users u LEFT JOIN centers c ON c.id = u.center_id \
          WHERE lower(u.email) = $1 AND ($2 = '' OR c.slug = $2) \
          LIMIT 2",
@@ -554,7 +570,17 @@ pub async fn login(
         record_login_failure(&state, &email, &center_slug).await?;
         return Err(invalid_credentials());
     }
-    let user = &users[0];
+    let row = &users[0];
+    let user: &UserRow = &(
+        row.0.clone(),
+        row.1.clone(),
+        row.2.clone(),
+        row.3.clone(),
+        row.4.clone(),
+        row.5.clone(),
+        row.6,
+    );
+    let center_status = &row.7;
 
     let password_attempt = request.password.clone();
     let stored_hash = user.5.clone();
@@ -595,6 +621,13 @@ pub async fn login(
             StatusCode::FORBIDDEN,
             "ACCOUNT_INACTIVE",
             "Account is not active.",
+        ));
+    }
+    if center_status.as_deref() == Some("locked") {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "CENTER_LOCKED",
+            "This center is currently locked. Please contact the platform operator.",
         ));
     }
 
