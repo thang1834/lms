@@ -285,6 +285,8 @@ pub struct SeedReport {
     pub demo_rooms_created: usize,
     pub demo_subjects_created: usize,
     pub demo_courses_created: usize,
+    pub demo_classes_created: usize,
+    pub demo_sessions_created: usize,
 }
 
 /// Runs the configured startup seed steps after migrations. Missing
@@ -305,6 +307,8 @@ pub async fn run_startup_seeds(pool: &PgPool, config: &AppConfig) -> Result<Seed
         report.demo_rooms_created = demo.rooms;
         report.demo_subjects_created = demo.subjects;
         report.demo_courses_created = demo.courses;
+        report.demo_classes_created = demo.classes;
+        report.demo_sessions_created = demo.sessions;
     }
     Ok(report)
 }
@@ -413,6 +417,8 @@ struct DemoSeedOutcome {
     rooms: usize,
     subjects: usize,
     courses: usize,
+    classes: usize,
+    sessions: usize,
 }
 
 /// Seeds the fictional demo center, its campuses/rooms and its sample
@@ -611,12 +617,109 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         }
     }
 
+    // One sample class with a weekly schedule, so the scheduling
+    // screens and the conflict guard have data from the first boot.
+    // Fixed fictional dates keep the seed idempotent across restarts.
+    let mut classes_created = 0usize;
+    let mut sessions_created = 0usize;
+    let demo_course_id: Option<String> = sqlx::query_scalar(
+        "SELECT id::text FROM courses          WHERE center_id = $1::uuid AND code = 'ROBO-101' AND deleted_at IS NULL",
+    )
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| format!("demo class course lookup failed: {error}"))?;
+    let demo_campus_id: Option<String> = sqlx::query_scalar(
+        "SELECT id::text FROM campuses          WHERE center_id = $1::uuid AND code = 'CS1' AND deleted_at IS NULL",
+    )
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| format!("demo class campus lookup failed: {error}"))?;
+    if let (Some(course_id), Some(campus_id)) = (demo_course_id, demo_campus_id) {
+        let teacher_id: Option<String> = sqlx::query_scalar(
+            "SELECT id::text FROM users              WHERE center_id = $1::uuid AND email = 'teacher@anh-duong.example.com'",
+        )
+        .bind(&center_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| format!("demo class teacher lookup failed: {error}"))?;
+        let assistant_id: Option<String> = sqlx::query_scalar(
+            "SELECT id::text FROM users              WHERE center_id = $1::uuid AND email = 'ta@anh-duong.example.com'",
+        )
+        .bind(&center_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| format!("demo class assistant lookup failed: {error}"))?;
+        let class_id: Option<String> = sqlx::query_scalar(
+            "INSERT INTO classes (center_id, course_id, campus_id, code, name,                  teacher_id, assistant_id, capacity, start_date, end_date, status)              VALUES ($1::uuid, $2::uuid, $3::uuid, 'ROBO-101-A',                      'Robotics nhập môn — lớp A', $4::uuid, $5::uuid, 16,                      DATE '2027-01-04', DATE '2027-02-22', 'planned')              ON CONFLICT (center_id, code) WHERE deleted_at IS NULL              DO NOTHING RETURNING id::text",
+        )
+        .bind(&center_id)
+        .bind(&course_id)
+        .bind(&campus_id)
+        .bind(teacher_id.as_deref())
+        .bind(assistant_id.as_deref())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| format!("demo class seed failed: {error}"))?;
+        let class_id = match class_id {
+            Some(id) => {
+                classes_created += 1;
+                id
+            }
+            None => sqlx::query_scalar(
+                "SELECT id::text FROM classes                  WHERE center_id = $1::uuid AND code = 'ROBO-101-A'                    AND deleted_at IS NULL",
+            )
+            .bind(&center_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| format!("demo class lookup failed: {error}"))?,
+        };
+        let room_id: Option<String> = sqlx::query_scalar(
+            "SELECT id::text FROM rooms              WHERE center_id = $1::uuid AND campus_id = $2::uuid                AND code = 'P101' AND deleted_at IS NULL",
+        )
+        .bind(&center_id)
+        .bind(&campus_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| format!("demo class room lookup failed: {error}"))?;
+        // Eight Monday-evening sessions, 18:00-19:30 (+07:00).
+        for week in 0..8 {
+            let day_of_year = 4 + week * 7;
+            let (month, day) = if day_of_year <= 31 {
+                (1, day_of_year)
+            } else {
+                (2, day_of_year - 31)
+            };
+            let starts_at = format!("2027-{month:02}-{day:02}T18:00:00+07:00");
+            let ends_at = starts_at.replace("T18:00", "T19:30");
+            let session_id: Option<String> = sqlx::query_scalar(
+                "INSERT INTO class_sessions (center_id, class_id, room_id,                      teacher_id, assistant_id, starts_at, ends_at, topic)                  VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,                          $6::timestamptz, $7::timestamptz, 'Buổi học Robotics')                  ON CONFLICT (class_id, starts_at) WHERE deleted_at IS NULL                  DO NOTHING RETURNING id::text",
+            )
+            .bind(&center_id)
+            .bind(&class_id)
+            .bind(room_id.as_deref())
+            .bind(teacher_id.as_deref())
+            .bind(assistant_id.as_deref())
+            .bind(&starts_at)
+            .bind(&ends_at)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|error| format!("demo session seed failed: {error}"))?;
+            if session_id.is_some() {
+                sessions_created += 1;
+            }
+        }
+    }
+
     if center_created
         || accounts_created > 0
         || campuses_created > 0
         || rooms_created > 0
         || subjects_created > 0
         || courses_created > 0
+        || classes_created > 0
+        || sessions_created > 0
     {
         insert_audit(
             &mut tx,
@@ -637,6 +740,8 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         rooms_created,
         subjects_created,
         courses_created,
+        classes_created,
+        sessions_created,
         "demo seed data ensured (fictional center, sample accounts must \
          change their temporary password at first sign-in)"
     );
@@ -647,6 +752,8 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         rooms: rooms_created,
         subjects: subjects_created,
         courses: courses_created,
+        classes: classes_created,
+        sessions: sessions_created,
     })
 }
 

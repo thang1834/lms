@@ -211,6 +211,68 @@ export interface Course {
   updatedAt: string;
 }
 
+export interface Class {
+  id: string;
+  centerId: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  campusId: string;
+  campusCode: string;
+  campusName: string;
+  code: string;
+  name: string;
+  teacherId: string | null;
+  teacherName: string | null;
+  assistantId: string | null;
+  assistantName: string | null;
+  capacity: number;
+  startDate: string;
+  endDate: string | null;
+  status: string;
+  sessionCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClassSession {
+  id: string;
+  centerId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  roomId: string | null;
+  roomCode: string | null;
+  roomName: string | null;
+  teacherId: string | null;
+  teacherName: string | null;
+  assistantId: string | null;
+  assistantName: string | null;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  topic: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GenerateSessionsResponse {
+  createdCount: number;
+  sessions: ClassSession[];
+}
+
+export interface SessionConflict {
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  roomCode: string | null;
+  teacherName: string | null;
+  startsAt: string;
+  endsAt: string;
+  conflictTypes: string[];
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;

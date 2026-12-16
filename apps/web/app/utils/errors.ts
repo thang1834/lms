@@ -40,6 +40,12 @@ const MESSAGES: Record<string, string> = {
   SUBJECT_CODE_ALREADY_EXISTS: 'Mã môn học này đã được sử dụng.',
   COURSE_CODE_ALREADY_EXISTS: 'Mã khoá học này đã được sử dụng.',
   SUBJECT_HAS_COURSES: 'Môn học vẫn còn khoá học. Xoá hoặc chuyển các khoá trước.',
+  CLASS_NOT_FOUND: 'Không tìm thấy lớp học trong trung tâm của bạn.',
+  SESSION_NOT_FOUND: 'Không tìm thấy buổi học trong trung tâm của bạn.',
+  CLASS_CODE_ALREADY_EXISTS: 'Mã lớp này đã được sử dụng.',
+  CLASS_HAS_SESSIONS: 'Lớp vẫn còn buổi học. Xoá các buổi học trước.',
+  SESSION_CONFLICT:
+    'Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ này. Xem danh sách buổi xung đột bên dưới.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };
