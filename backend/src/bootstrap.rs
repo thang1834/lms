@@ -13,7 +13,8 @@
 //!   removing them after first boot, the recommended hygiene) is safe.
 //!   There is no default account and no guessable password.
 //! * When `SEED_DEMO_DATA=true`, a fictional demo center ("Trung tâm
-//!   Ánh Dương") with one sample account per in-center role is seeded
+//!   Ánh Dương") with two campuses, sample rooms and one sample account
+//!   per in-center role is seeded
 //!   idempotently for sales demos and local development. It is off by
 //!   default and needs `SEED_DEMO_PASSWORD`; sample accounts also must
 //!   change their temporary password at first sign-in.
@@ -44,9 +45,7 @@ pub struct DemoAccount {
     pub full_name: &'static str,
 }
 
-/// Sample accounts covering the eight in-center roles. The demo center
-/// has no campus rows yet: the campus domain is a later phase, so the
-/// two-campus shape from the sales-demo docs arrives with that domain.
+/// Sample accounts covering the eight in-center roles.
 pub const DEMO_ACCOUNTS: &[DemoAccount] = &[
     DemoAccount {
         role_code: "SUPER_ADMIN",
@@ -90,6 +89,74 @@ pub const DEMO_ACCOUNTS: &[DemoAccount] = &[
     },
 ];
 
+/// One sample room of the demo seed: operational code, display name,
+/// seat capacity and room type (campus handler allowlist).
+pub struct DemoRoom {
+    pub code: &'static str,
+    pub name: &'static str,
+    pub capacity: i32,
+    pub room_type: &'static str,
+}
+
+/// One sample campus of the demo seed with its rooms. Codes and names
+/// are fictional, matching the two-campus sales-demo shape in the docs.
+pub struct DemoCampus {
+    pub code: &'static str,
+    pub name: &'static str,
+    pub address: &'static str,
+    pub rooms: &'static [DemoRoom],
+}
+
+/// Two fictional campuses with sample rooms, seeded idempotently with
+/// the demo center so the campus/room screens and later scheduling
+/// demos have data from the first boot.
+pub const DEMO_CAMPUSES: &[DemoCampus] = &[
+    DemoCampus {
+        code: "CS1",
+        name: "Cơ sở 1 — Ánh Dương",
+        address: "Số 1 đường Mẫu, phường Demo",
+        rooms: &[
+            DemoRoom {
+                code: "P101",
+                name: "Phòng học 101",
+                capacity: 30,
+                room_type: "classroom",
+            },
+            DemoRoom {
+                code: "P102",
+                name: "Phòng học 102",
+                capacity: 24,
+                room_type: "classroom",
+            },
+            DemoRoom {
+                code: "LAB1",
+                name: "Phòng máy tính 1",
+                capacity: 20,
+                room_type: "computer_lab",
+            },
+        ],
+    },
+    DemoCampus {
+        code: "CS2",
+        name: "Cơ sở 2 — Ánh Dương",
+        address: "Số 2 đường Mẫu, phường Demo",
+        rooms: &[
+            DemoRoom {
+                code: "P201",
+                name: "Phòng học 201",
+                capacity: 28,
+                room_type: "classroom",
+            },
+            DemoRoom {
+                code: "P202",
+                name: "Phòng Robotics",
+                capacity: 16,
+                room_type: "lab",
+            },
+        ],
+    },
+];
+
 /// What the bootstrap step decided, kept pure so the rules are testable
 /// without a database.
 #[derive(Debug, PartialEq, Eq)]
@@ -121,6 +188,8 @@ pub struct SeedReport {
     pub platform_admin_created: bool,
     pub demo_center_created: bool,
     pub demo_accounts_created: usize,
+    pub demo_campuses_created: usize,
+    pub demo_rooms_created: usize,
 }
 
 /// Runs the configured startup seed steps after migrations. Missing
@@ -134,9 +203,11 @@ pub async fn run_startup_seeds(pool: &PgPool, config: &AppConfig) -> Result<Seed
         ..SeedReport::default()
     };
     if config.seed_demo_data {
-        let (center_created, accounts_created) = seed_demo_data(pool, config).await?;
-        report.demo_center_created = center_created;
-        report.demo_accounts_created = accounts_created;
+        let demo = seed_demo_data(pool, config).await?;
+        report.demo_center_created = demo.center_created;
+        report.demo_accounts_created = demo.accounts_created;
+        report.demo_campuses_created = demo.campuses_created;
+        report.demo_rooms_created = demo.rooms_created;
     }
     Ok(report)
 }
@@ -236,10 +307,19 @@ async fn bootstrap_platform_admin(pool: &PgPool, config: &AppConfig) -> Result<b
     Ok(true)
 }
 
-/// Seeds the fictional demo center and its sample accounts. Idempotent:
-/// existing rows are left untouched, so restarts and operator edits to
-/// the demo center survive. Returns (center created, accounts created).
-async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<(bool, usize), String> {
+/// What one demo-seed run created; existing rows are left untouched.
+#[derive(Default)]
+struct DemoSeedOutcome {
+    center_created: bool,
+    accounts_created: usize,
+    campuses_created: usize,
+    rooms_created: usize,
+}
+
+/// Seeds the fictional demo center, its campuses/rooms and its sample
+/// accounts. Idempotent: existing rows are left untouched, so restarts
+/// and operator edits to the demo center survive.
+async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOutcome, String> {
     let password = config
         .seed_demo_password
         .as_deref()
@@ -313,7 +393,66 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<(bool, usiz
         assign_system_role(&mut tx, &user_id, account.role_code).await?;
     }
 
-    if center_created || accounts_created > 0 {
+    // Campuses and rooms follow the same idempotent shape: insert the
+    // fictional rows that are missing, never overwrite operator edits.
+    // A campus an operator soft-deleted is re-created by the next seed
+    // run while SEED_DEMO_DATA stays on, which is the documented demo
+    // behaviour; production never enables the seed.
+    let mut campuses_created = 0usize;
+    let mut rooms_created = 0usize;
+    for campus in DEMO_CAMPUSES {
+        let campus_id: Option<String> = sqlx::query_scalar(
+            "INSERT INTO campuses (center_id, code, name, address, status) \
+             VALUES ($1::uuid, $2, $3, $4, 'active') \
+             ON CONFLICT (center_id, code) WHERE deleted_at IS NULL \
+             DO NOTHING RETURNING id::text",
+        )
+        .bind(&center_id)
+        .bind(campus.code)
+        .bind(campus.name)
+        .bind(campus.address)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| format!("demo campus seed failed: {error}"))?;
+        let campus_id = match campus_id {
+            Some(id) => {
+                campuses_created += 1;
+                id
+            }
+            None => sqlx::query_scalar(
+                "SELECT id::text FROM campuses \
+                 WHERE center_id = $1::uuid AND code = $2 AND deleted_at IS NULL",
+            )
+            .bind(&center_id)
+            .bind(campus.code)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| format!("demo campus lookup failed: {error}"))?,
+        };
+        for room in campus.rooms {
+            let room_id: Option<String> = sqlx::query_scalar(
+                "INSERT INTO rooms \
+                     (center_id, campus_id, code, name, capacity, room_type, status) \
+                 VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'active') \
+                 ON CONFLICT (campus_id, code) WHERE deleted_at IS NULL \
+                 DO NOTHING RETURNING id::text",
+            )
+            .bind(&center_id)
+            .bind(&campus_id)
+            .bind(room.code)
+            .bind(room.name)
+            .bind(room.capacity)
+            .bind(room.room_type)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|error| format!("demo room seed failed: {error}"))?;
+            if room_id.is_some() {
+                rooms_created += 1;
+            }
+        }
+    }
+
+    if center_created || accounts_created > 0 || campuses_created > 0 || rooms_created > 0 {
         insert_audit(
             &mut tx,
             Some(&center_id),
@@ -329,10 +468,17 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<(bool, usiz
     tracing::info!(
         center_created,
         accounts_created,
+        campuses_created,
+        rooms_created,
         "demo seed data ensured (fictional center, sample accounts must \
          change their temporary password at first sign-in)"
     );
-    Ok((center_created, accounts_created))
+    Ok(DemoSeedOutcome {
+        center_created,
+        accounts_created,
+        campuses_created,
+        rooms_created,
+    })
 }
 
 /// Grants a system role (`center_id IS NULL`) to a user, idempotently.
@@ -445,5 +591,21 @@ mod tests {
                 .all(|a| a.email.ends_with("@anh-duong.example.com")),
             "demo accounts stay on the reserved fictional domain"
         );
+    }
+
+    #[test]
+    fn demo_seed_has_two_campuses_with_unique_room_codes() {
+        assert_eq!(DEMO_CAMPUSES.len(), 2, "sales demo shape is two campuses");
+        let campus_codes: HashSet<&str> = DEMO_CAMPUSES.iter().map(|c| c.code).collect();
+        assert_eq!(campus_codes.len(), DEMO_CAMPUSES.len());
+        for campus in DEMO_CAMPUSES {
+            assert!(!campus.rooms.is_empty(), "each demo campus has rooms");
+            let room_codes: HashSet<&str> = campus.rooms.iter().map(|r| r.code).collect();
+            assert_eq!(room_codes.len(), campus.rooms.len());
+            assert!(campus
+                .rooms
+                .iter()
+                .all(|r| (1..=1000).contains(&r.capacity)));
+        }
     }
 }

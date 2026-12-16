@@ -106,6 +106,34 @@ export interface AdminUserSession {
   revokedAt: string | null;
 }
 
+export interface Campus {
+  id: string;
+  centerId: string;
+  code: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  status: string;
+  roomCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Room {
+  id: string;
+  centerId: string;
+  campusId: string;
+  campusCode: string;
+  campusName: string;
+  code: string;
+  name: string;
+  capacity: number;
+  roomType: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;

@@ -129,6 +129,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            14,
+            Cow::Borrowed("campuses_rooms"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0014_campuses_rooms.sql")),
+            false,
+        ),
     ])
 }
 
