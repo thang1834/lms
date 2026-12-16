@@ -2,7 +2,7 @@
 //! and lock/unlock (API specification, section 2.14). Every handler first
 //! requires its RBAC permission; conditional grants for non-SUPER_ADMIN
 //! roles land with campus/class scope enforcement, so for now only
-//! SUPER_ADMIN passes these checks in practice.
+//! `SUPER_ADMIN` passes these checks in practice.
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -88,8 +88,8 @@ pub struct AdminUser {
     pub created_at: String,
 }
 
-/// id, email, full_name, center_id, status, created_at, roles (comma
-/// list), must_change_password
+/// id, email, `full_name`, `center_id`, status, `created_at`, roles (comma
+/// list), `must_change_password`
 type AdminUserRow = (
     String,
     String,
@@ -126,7 +126,7 @@ fn to_admin_user(row: AdminUserRow) -> AdminUser {
     }
 }
 
-/// PLATFORM_ADMIN is the platform operator role (feature 91): it is
+/// `PLATFORM_ADMIN` is the platform operator role (feature 91): it is
 /// provisioned outside center administration and can never be assigned
 /// through these endpoints, so a center admin cannot escalate into
 /// tenant lifecycle control.
@@ -837,9 +837,9 @@ async fn create_student_account(
 /// `POST /api/v1/admin/students` — creates a student account in the
 /// caller's center and issues its activation invite code in one
 /// transaction. The RBAC matrix covers student creation with
-/// `users:create` (ACADEMIC_MANAGER/CLASS_COORDINATOR conditional grants
+/// `users:create` (`ACADEMIC_MANAGER/CLASS_COORDINATOR` conditional grants
 /// for students/parents only land with campus/class scope enforcement,
-/// so SUPER_ADMIN is the only holder in practice). The account always
+/// so `SUPER_ADMIN` is the only holder in practice). The account always
 /// receives exactly the STUDENT role; the admin never chooses its
 /// password — an unusable random one is hashed in and
 /// `must_change_password` stays set until the owner activates with the
@@ -1127,8 +1127,8 @@ pub struct AuditLogEntry {
     pub created_at: String,
 }
 
-/// id, center_id, actor_user_id, actor email, actor name, action, entity,
-/// entity_id, metadata, created_at
+/// id, `center_id`, `actor_user_id`, actor email, actor name, action, entity,
+/// `entity_id`, metadata, `created_at`
 type AuditLogRow = (
     i64,
     Option<String>,
@@ -1145,9 +1145,9 @@ type AuditLogRow = (
 /// `GET /api/v1/admin/audit-logs` — newest first, paginated, filterable by
 /// action, entity and actor. Scope filtering happens before counting, so
 /// `total` never leaks another center's activity; platform-level rows
-/// (center_id NULL) are visible only to a caller without a center. The
-/// ACADEMIC_MANAGER conditional grant (◐, training logs in scope) lands
-/// with campus/class scope enforcement; until then only SUPER_ADMIN holds
+/// (`center_id` NULL) are visible only to a caller without a center. The
+/// `ACADEMIC_MANAGER` conditional grant (◐, training logs in scope) lands
+/// with campus/class scope enforcement; until then only `SUPER_ADMIN` holds
 /// `audit-logs:read` in practice.
 #[utoipa::path(
     get,
@@ -1244,6 +1244,10 @@ pub struct AdminUserSession {
     pub revoked_at: Option<String>,
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "revoked/expired flags come straight from the session row; revoked wins"
+)]
 fn session_status(revoked: bool, expired: bool) -> &'static str {
     if revoked {
         "revoked"
@@ -1458,29 +1462,28 @@ pub async fn link_parent_student(
         .bind(caller.user_id())
         .fetch_optional(&mut *tx)
         .await?;
-        let (id, created_at, created) = match inserted {
-            Some((id, created_at)) => (id, created_at, true),
-            None => {
-                let (id, existing_relationship, created_at) =
-                    sqlx::query_as::<_, (String, String, String)>(
-                        "SELECT id::text, relationship, created_at::text \
-                         FROM parent_student_links \
-                         WHERE parent_user_id = $1::uuid \
-                           AND student_user_id = $2::uuid AND deleted_at IS NULL",
-                    )
-                    .bind(&parent_user_id)
-                    .bind(&student.id)
-                    .fetch_one(&mut *tx)
-                    .await?;
-                links.push(ParentStudentLink {
-                    id,
-                    student_user_id: student.id.clone(),
-                    relationship: existing_relationship,
-                    created: false,
-                    created_at,
-                });
-                continue;
-            }
+        let (id, created_at, created) = if let Some((id, created_at)) = inserted {
+            (id, created_at, true)
+        } else {
+            let (id, existing_relationship, created_at) =
+                sqlx::query_as::<_, (String, String, String)>(
+                    "SELECT id::text, relationship, created_at::text \
+                     FROM parent_student_links \
+                     WHERE parent_user_id = $1::uuid \
+                       AND student_user_id = $2::uuid AND deleted_at IS NULL",
+                )
+                .bind(&parent_user_id)
+                .bind(&student.id)
+                .fetch_one(&mut *tx)
+                .await?;
+            links.push(ParentStudentLink {
+                id,
+                student_user_id: student.id.clone(),
+                relationship: existing_relationship,
+                created: false,
+                created_at,
+            });
+            continue;
         };
         let metadata = serde_json::json!({
             "parentUserId": parent_user_id,

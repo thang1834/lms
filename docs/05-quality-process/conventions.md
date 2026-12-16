@@ -149,7 +149,7 @@ Thuật ngữ mới phát sinh khi triển khai phải bổ sung vào bảng nà
 
 ## 7. Công cụ ép tuân thủ
 
-- Rust: `rustfmt` (định dạng), `clippy` với cảnh báo coi như lỗi trong CI, bật kiểm tra thiếu doc comment cho API công khai (`missing_docs` ở crate thư viện dùng chung).
+- Rust: `rustfmt` (định dạng), `clippy --all-targets -- -D warnings` trong CI với cấu hình lint phỏng theo [BeautifulRust](https://github.com/morganlinton/BeautifulRust) (MIT) ở `backend/clippy.toml` + khối `[lints]` trong `backend/Cargo.toml` — cấm `unwrap()` ngoài test, tham số `bool`, cast `as` mất thông tin, `unsafe` thiếu `// SAFETY:`, suppress thiếu `reason`, `dbg!`/`todo!` sót; lint kiểu thư viện (`missing_docs` từng trường, `#[non_exhaustive]`) nới cho crate ứng dụng kèm lý do ghi tại chỗ, bật lại ở crate thư viện dùng chung. Quy tắc Rust idiomatic đầy đủ ở [`backend-rules.md`](../03-backend-data/backend-rules.md) mục 13.
 - TypeScript/Vue: ESLint (quy tắc đặt tên, cấm biến không dùng) và Prettier; typecheck bắt buộc trong CI.
 - Kiểm tra tự động trong CI cho cả ba bề mặt (web, desktop, mobile) và backend; PR không đạt định dạng/lint/test thì không merge.
 - Checklist review PR gồm: đặt tên đúng thuật ngữ mục 5, comment giải thích vì sao, doc comment cho API công khai mới, không còn `TODO` vô chủ, chuỗi hiển thị đi qua i18n, mã lỗi tiếng Anh.

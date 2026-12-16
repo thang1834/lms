@@ -52,7 +52,9 @@ pub fn base32_encode(bytes: &[u8]) -> String {
         let symbols = (chunk.len() * 8).div_ceil(5);
         for index in 0..symbols {
             let shift = 35 - 5 * index;
-            encoded.push(ALPHABET[((value >> shift) & 0x1f) as usize] as char);
+            encoded.push(char::from(
+                ALPHABET[usize::try_from((value >> shift) & 0x1f).unwrap_or(0)],
+            ));
         }
     }
     encoded
@@ -66,9 +68,12 @@ fn percent_encode(value: &str) -> String {
     for byte in value.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                encoded.push(byte as char)
+                encoded.push(char::from(byte));
             }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
+            _ => {
+                use std::fmt::Write as _;
+                let _ = write!(encoded, "%{byte:02X}");
+            }
         }
     }
     encoded
@@ -94,7 +99,7 @@ fn code_at(secret: &[u8], counter: u64) -> String {
     let mut mac = <Hmac<Sha1> as Mac>::new_from_slice(secret).expect("HMAC accepts any key length");
     mac.update(&counter.to_be_bytes());
     let digest = mac.finalize().into_bytes();
-    let offset = (digest[19] & 0x0f) as usize;
+    let offset = usize::from(digest[19] & 0x0f);
     let binary = (u32::from(digest[offset]) & 0x7f) << 24
         | u32::from(digest[offset + 1]) << 16
         | u32::from(digest[offset + 2]) << 8
@@ -115,16 +120,18 @@ pub fn verify_code(
     now_seconds: u64,
     last_used_counter: Option<i64>,
 ) -> Option<i64> {
-    if code.len() != TOTP_DIGITS as usize || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+    if code.len() != usize::try_from(TOTP_DIGITS).unwrap_or(usize::MAX)
+        || !code.bytes().all(|byte| byte.is_ascii_digit())
+    {
         return None;
     }
-    let current = (now_seconds / TOTP_PERIOD_SECONDS) as i64;
+    let current = (now_seconds / TOTP_PERIOD_SECONDS).cast_signed();
     let mut matched = None;
     for counter in [current - 1, current, current + 1] {
         if counter < 0 {
             continue;
         }
-        let expected = code_at(secret, counter as u64);
+        let expected = code_at(secret, counter.cast_unsigned());
         if super::token::constant_time_eq(&expected, code)
             && last_used_counter.is_none_or(|last| counter > last)
         {
@@ -138,8 +145,7 @@ pub fn verify_code(
 pub fn now_seconds() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |duration| duration.as_secs())
 }
 
 fn parse_encryption_key(key_hex: &str) -> Result<[u8; 32], String> {
@@ -196,7 +202,13 @@ pub fn decrypt_secret(key_hex: &str, user_id: &str, stored_hex: &str) -> Result<
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(char::from(HEX[usize::from(byte >> 4)]));
+        encoded.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    encoded
 }
 
 fn hex_decode(value: &str) -> Option<Vec<u8>> {
@@ -230,7 +242,7 @@ mod tests {
         ] {
             assert_eq!(
                 verify_code(RFC_SECRET, expected, now, None),
-                Some((now / TOTP_PERIOD_SECONDS) as i64),
+                Some((now / TOTP_PERIOD_SECONDS).cast_signed()),
                 "now={now}"
             );
         }
@@ -269,10 +281,10 @@ mod tests {
     #[test]
     fn drift_window_and_replay_protection() {
         let now = 1_234_567_890;
-        let current = (now / TOTP_PERIOD_SECONDS) as i64;
-        let previous_code = code_at(RFC_SECRET, (current - 1) as u64);
-        let current_code = code_at(RFC_SECRET, current as u64);
-        let stale_code = code_at(RFC_SECRET, (current - 2) as u64);
+        let current = (now / TOTP_PERIOD_SECONDS).cast_signed();
+        let previous_code = code_at(RFC_SECRET, (current - 1).cast_unsigned());
+        let current_code = code_at(RFC_SECRET, current.cast_unsigned());
+        let stale_code = code_at(RFC_SECRET, (current - 2).cast_unsigned());
         assert_eq!(
             verify_code(RFC_SECRET, &previous_code, now, None),
             Some(current - 1)

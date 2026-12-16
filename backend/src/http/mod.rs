@@ -38,7 +38,7 @@ tokio::task_local! {
 /// (unit tests, background work) so an error envelope always carries one.
 pub fn current_request_id() -> String {
     REQUEST_ID
-        .try_with(|request_id| request_id.clone())
+        .try_with(std::clone::Clone::clone)
         .unwrap_or_else(|_| generate_request_id())
 }
 
@@ -68,8 +68,7 @@ pub async fn request_context(request: Request, next: Next) -> Response {
         .get(&REQUEST_ID_HEADER)
         .and_then(|value| value.to_str().ok())
         .filter(|value| is_valid_request_id(value))
-        .map(str::to_string)
-        .unwrap_or_else(generate_request_id);
+        .map_or_else(generate_request_id, str::to_string);
     let method = request.method().clone();
     let path = request.uri().path().to_string();
     let started = Instant::now();
@@ -80,7 +79,7 @@ pub async fn request_context(request: Request, next: Next) -> Response {
 
     let headers = response.headers_mut();
     if let Ok(value) = HeaderValue::from_str(&request_id) {
-        headers.insert(REQUEST_ID_HEADER.clone(), value);
+        headers.insert(REQUEST_ID_HEADER, value);
     }
     // Baseline hardening for a JSON API: no MIME sniffing, no framing,
     // no referrer leakage, and no caching — responses carry tokens and
@@ -105,7 +104,7 @@ pub async fn request_context(request: Request, next: Next) -> Response {
         method = %method,
         path = %path,
         status = response.status().as_u16(),
-        latency_ms = started.elapsed().as_millis() as u64,
+        latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         "request completed"
     );
     response
@@ -131,7 +130,7 @@ pub async fn request_timeout(
         Ok(response) => response,
         Err(_elapsed) => {
             tracing::error!(
-                timeout_ms = timeout.as_millis() as u64,
+                timeout_ms = u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
                 "request exceeded the hard timeout and was cancelled"
             );
             ApiError::request_timeout().into_response()

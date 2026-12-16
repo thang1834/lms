@@ -108,7 +108,7 @@ impl AuthRateLimiter {
         let mut inner = self
             .inner
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if now.saturating_duration_since(inner.last_cleanup) >= self.window {
             let window = self.window;
             inner
@@ -139,7 +139,7 @@ impl AuthRateLimiter {
     fn bucket_count(&self) -> usize {
         self.inner
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .buckets
             .len()
     }
@@ -169,8 +169,10 @@ pub async fn auth_rate_limit(
     let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
-        .map(|connect_info| connect_info.0.ip().to_string())
-        .unwrap_or_else(|| UNKNOWN_PEER.to_string());
+        .map_or_else(
+            || UNKNOWN_PEER.to_string(),
+            |connect_info| connect_info.0.ip().to_string(),
+        );
     let key = BucketKey { peer, path };
     match limiter.check(key, Instant::now()) {
         Ok(()) => next.run(request).await,

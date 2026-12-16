@@ -90,7 +90,9 @@
 
 ## 5. CI và kiểm chứng
 
-- [ ] CI chạy fmt/clippy/kiểm thử backend, type-check/lint/kiểm thử
+- [ ] CI chạy fmt/clippy `--all-targets -- -D warnings` (cấu hình lint
+      BeautifulRust ở `backend/clippy.toml` + `[lints]`, quy tắc mục 13
+      backend-rules)/kiểm thử backend, type-check/lint/kiểm thử
       frontend theo khu vực thay đổi; kiểm thử đầy đủ trước phát hành.
 - [ ] Chỉ tuyên bố CI xanh/merge được khi đã kiểm chứng trực tiếp run đã
       kết thúc, đúng commit đầu nhánh và kết luận của run đó — không dựa

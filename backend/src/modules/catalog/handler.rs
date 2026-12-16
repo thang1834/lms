@@ -39,6 +39,10 @@ const STAFF_ROLES: [&str; 5] = [
 
 /// Deserializes a field that may be absent, explicitly `null`, or a
 /// value, so partial updates can clear a nullable column.
+#[expect(
+    clippy::option_option,
+    reason = "tri-state PATCH field: absent vs explicit null vs value"
+)]
 fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
@@ -304,7 +308,7 @@ fn validate_code(raw: &str, field: &'static str) -> Result<String, ApiError> {
 
 fn validate_name(raw: &str, field: &'static str) -> Result<String, ApiError> {
     let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if !(2..=160).contains(&name.chars().count()) || name.chars().any(|ch| ch.is_control()) {
+    if !(2..=160).contains(&name.chars().count()) || name.chars().any(char::is_control) {
         return Err(ApiError::validation(field));
     }
     Ok(name)
@@ -585,7 +589,7 @@ pub async fn create_subject(
 }
 
 /// `GET /api/v1/subjects/{id}` — one live subject; inactive subjects
-/// answer SUBJECT_NOT_FOUND to non-staff roles.
+/// answer `SUBJECT_NOT_FOUND` to non-staff roles.
 #[utoipa::path(
     get,
     path = "/api/v1/subjects/{id}",
@@ -898,7 +902,7 @@ pub async fn create_course(
 }
 
 /// `GET /api/v1/courses/{id}` — one live course; drafts/archived
-/// answer COURSE_NOT_FOUND to non-staff roles.
+/// answer `COURSE_NOT_FOUND` to non-staff roles.
 #[utoipa::path(
     get,
     path = "/api/v1/courses/{id}",
