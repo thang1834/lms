@@ -231,8 +231,56 @@ export interface Class {
   endDate: string | null;
   status: string;
   sessionCount: number;
+  /** Active enrollments occupying seats. */
+  enrolledCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ClassEnrollment {
+  id: string;
+  classId: string;
+  studentUserId: string;
+  studentName: string;
+  studentEmail: string;
+  /** `active`, `withdrawn` or `completed`; only `active` occupies a seat. */
+  status: string;
+  enrolledAt: string;
+  withdrawnAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Roster page payload with the seat summary (`enrolledCount/capacity`). */
+export interface ClassStudentsResponse {
+  classId: string;
+  classCode: string;
+  capacity: number;
+  enrolledCount: number;
+  availableSeats: number;
+  students: ClassEnrollment[];
+}
+
+export interface BulkEnrollRowResult {
+  /** 1-based row position in the request. */
+  row: number;
+  email: string;
+  /** `created` (account created and enrolled) or `failed`. */
+  status: string;
+  userId?: string;
+  enrollmentId?: string;
+  /** Plain activation code for a created row, returned exactly once. */
+  activationCode?: string;
+  expiresAt?: string;
+  errorCode?: string;
+}
+
+export interface BulkEnrollStudentsResponse {
+  createdCount: number;
+  failedCount: number;
+  capacity: number;
+  enrolledCount: number;
+  results: BulkEnrollRowResult[];
 }
 
 export interface ClassSession {
@@ -277,6 +325,7 @@ export interface PageMeta {
   page: number;
   perPage: number;
   total: number;
+  totalPages: number;
 }
 
 export interface ApiClientOptions {
@@ -319,6 +368,13 @@ export class ApiClient {
   async getPage<T>(path: string): Promise<{ items: T[]; meta: PageMeta | null }> {
     const envelope = await this.request<T[]>('GET', path);
     return { items: envelope.data, meta: envelope.meta ?? null };
+  }
+
+  /** Paginated payload that is not a bare array (for example a class
+   * roster carrying its seat summary next to the page of students). */
+  async getWithMeta<T>(path: string): Promise<{ data: T; meta: PageMeta | null }> {
+    const envelope = await this.request<T>('GET', path);
+    return { data: envelope.data, meta: envelope.meta ?? null };
   }
 
   async post<T>(path: string, body?: unknown): Promise<T> {

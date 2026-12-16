@@ -44,11 +44,22 @@ const MESSAGES: Record<string, string> = {
   SESSION_NOT_FOUND: 'Không tìm thấy buổi học trong trung tâm của bạn.',
   CLASS_CODE_ALREADY_EXISTS: 'Mã lớp này đã được sử dụng.',
   CLASS_HAS_SESSIONS: 'Lớp vẫn còn buổi học. Xoá các buổi học trước.',
+  CLASS_FULL: 'Lớp đã đủ sĩ số. Tải lại sĩ số hoặc chọn lớp khác.',
+  ENROLLMENT_ALREADY_EXISTS: 'Học viên đã ghi danh lớp này.',
+  ENROLLMENT_NOT_FOUND: 'Không tìm thấy ghi danh trong lớp này.',
+  STUDENT_NOT_FOUND: 'Không tìm thấy học viên trong trung tâm của bạn.',
+  CLASS_HAS_ENROLLMENTS: 'Lớp vẫn còn học viên đang ghi danh. Rút ghi danh trước khi xoá lớp.',
+  INVALID_STATE_TRANSITION: 'Thao tác không phù hợp với trạng thái hiện tại của lớp.',
+  BULK_IMPORT_PARTIAL_FAILURE: 'Một số dòng chưa được xử lý. Xem kết quả từng dòng bên dưới.',
   SESSION_CONFLICT:
     'Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ này. Xem danh sách buổi xung đột bên dưới.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };
+
+export function errorMessageForCode(code: string | undefined): string {
+  return (code && MESSAGES[code]) || 'Đã xảy ra lỗi. Thử lại sau hoặc liên hệ hỗ trợ.';
+}
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {

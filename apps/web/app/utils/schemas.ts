@@ -319,3 +319,14 @@ export const sessionSchema = z
     message: 'Giờ kết thúc phải sau giờ bắt đầu.',
     path: ['endTime'],
   });
+
+export const enrollStudentSchema = z.object({
+  studentUserId: z.string().trim().min(1, 'Chọn học viên hoặc nhập mã tài khoản học viên.'),
+});
+
+export const bulkEnrollSchema = z.object({
+  rowsText: z
+    .string()
+    .trim()
+    .min(1, 'Nhập danh sách học viên, mỗi dòng một học viên: email, Họ tên.'),
+});

@@ -12,6 +12,16 @@
 //! Writes go to `SUPER_ADMIN` and `ACADEMIC_MANAGER` until `CLASS_COORDINATOR`
 //! campus assignment exists.
 //!
+//! Enrollment (same issue, migration `0017_enrollments`): staff list
+//! a class roster with its seat count, enroll an existing student,
+//! withdraw an enrollment (soft delete), or create-and-enroll a bulk
+//! batch through the admin endpoint. Seat capacity, duplicate active
+//! enrollment and closed-class checks run inside the write
+//! transaction serialized per class with an advisory lock, so two
+//! concurrent enrollments racing for the last seat cannot both pass;
+//! a duplicate active enrollment answers `ENROLLMENT_ALREADY_EXISTS`
+//! (not idempotent success) and a full class `CLASS_FULL`.
+//!
 //! Conflict guard: a non-cancelled session may not overlap another
 //! non-cancelled session in the same room, or with the same teacher or
 //! assistant in either role. The check runs inside the write
@@ -30,10 +40,15 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
+use crate::modules::admin::handler::{
+    create_student_account, plan_bulk_import, resolve_role_ids, BulkImportRowPlan,
+    BulkImportStudentsRequest,
+};
 use crate::modules::auth::rbac::{self, Authorized};
 
 const CLASS_STATUSES: [&str; 4] = ["planned", "ongoing", "completed", "cancelled"];
 const SESSION_STATUSES: [&str; 3] = ["scheduled", "completed", "cancelled"];
+const ENROLLMENT_STATUSES: [&str; 3] = ["active", "withdrawn", "completed"];
 /// Roles that read the whole center schedule. TEACHER is narrowed to
 /// own classes in the query itself.
 const SCHEDULE_MANAGER_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
@@ -136,6 +151,9 @@ pub struct Class {
     pub status: String,
     /// Live sessions of the class; deletion is refused while positive.
     pub session_count: i64,
+    /// Active enrollments occupying seats; deletion is refused while
+    /// positive and capacity may not shrink below it.
+    pub enrolled_count: i64,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -281,6 +299,90 @@ pub struct SessionConflict {
     pub ends_at: String,
     /// Which resources clash: any of `room`, `teacher`, `assistant`.
     pub conflict_types: Vec<String>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ListClassStudentsQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    pub search: Option<String>,
+    /// `active` (default listing includes `completed`), `withdrawn`
+    /// rows are soft-deleted and never listed.
+    pub status: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateEnrollmentRequest {
+    /// Existing student account of the same center (active, STUDENT).
+    pub student_user_id: String,
+}
+
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassEnrollment {
+    pub id: String,
+    pub class_id: String,
+    pub student_user_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    /// `active`, `withdrawn` or `completed`; only `active` occupies a seat.
+    pub status: String,
+    pub enrolled_at: String,
+    pub withdrawn_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Roster page payload: the paginated students plus the seat summary
+/// clients render as `enrolledCount/capacity`.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassStudentsResponse {
+    pub class_id: String,
+    pub class_code: String,
+    pub capacity: i32,
+    /// Active enrollments, regardless of the list filter.
+    pub enrolled_count: i64,
+    pub available_seats: i64,
+    pub students: Vec<ClassEnrollment>,
+}
+
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkEnrollRowResult {
+    /// 1-based row position in the request.
+    pub row: usize,
+    pub email: String,
+    /// `created` (account created and enrolled) or `failed`.
+    pub status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enrollment_id: Option<String>,
+    /// Plain activation code for a created row, returned exactly once;
+    /// never logged or audit-logged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activation_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// Stable error code for a failed row (for example `CLASS_FULL`,
+    /// `EMAIL_ALREADY_EXISTS`, `INVALID_EMAIL_FORMAT`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<&'static str>,
+}
+
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkEnrollStudentsResponse {
+    pub created_count: usize,
+    pub failed_count: usize,
+    pub capacity: i32,
+    /// Active enrollments after the batch.
+    pub enrolled_count: i64,
+    pub results: Vec<BulkEnrollRowResult>,
 }
 
 // ---------------------------------------------------------------------
@@ -618,6 +720,275 @@ async fn lock_center_schedule(
     Ok(())
 }
 
+/// Serializes enrollment writes of one class so the seat count,
+/// duplicate check and insert are atomic against concurrent
+/// enrollments, withdrawals and capacity shrinks.
+async fn lock_class_enrollment(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    class_id: &str,
+) -> Result<(), ApiError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("lms-enrollment:{class_id}"))
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+fn student_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "STUDENT_NOT_FOUND",
+        "Student was not found.",
+    )
+}
+
+fn enrollment_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "ENROLLMENT_NOT_FOUND",
+        "Enrollment was not found.",
+    )
+}
+
+/// Seats still free; never negative even if capacity was shrunk
+/// before this guard existed.
+fn available_seats(capacity: i32, enrolled_count: i64) -> i64 {
+    (i64::from(capacity) - enrolled_count).max(0)
+}
+
+/// Whether the student already holds an active enrollment in the
+/// class, as a two-variant enum instead of a bool flag.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExistingEnrollment {
+    Active,
+    None,
+}
+
+/// Pure enrollment gate, evaluated inside the write transaction under
+/// the per-class lock: a completed/cancelled class takes no new
+/// enrollments, a duplicate active enrollment is a conflict (never
+/// silent idempotent success), and a full class refuses the seat.
+fn enrollment_decision(
+    class_status: &str,
+    existing: ExistingEnrollment,
+    enrolled_count: i64,
+    capacity: i32,
+) -> Result<(), ApiError> {
+    if class_status != "planned" && class_status != "ongoing" {
+        let mut error = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "Class is not open for enrollment.",
+        );
+        error.details = Some(serde_json::json!({ "classStatus": class_status }));
+        return Err(error);
+    }
+    if existing == ExistingEnrollment::Active {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "ENROLLMENT_ALREADY_EXISTS",
+            "Student is already enrolled in this class.",
+        ));
+    }
+    if enrolled_count >= i64::from(capacity) {
+        let mut error = ApiError::new(
+            StatusCode::CONFLICT,
+            "CLASS_FULL",
+            "Class has reached its seat capacity.",
+        );
+        error.details = Some(serde_json::json!({
+            "capacity": capacity,
+            "enrolledCount": enrolled_count,
+        }));
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Validates an existing student for enrollment: an account of the
+/// same center answers a plain validation error when it is not an
+/// active STUDENT, while a missing or other-center account answers
+/// the same `STUDENT_NOT_FOUND` as a missing record.
+async fn validate_student(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    student_id: &str,
+) -> Result<String, ApiError> {
+    let student_id = student_id.trim();
+    if uuid::Uuid::parse_str(student_id).is_err() {
+        return Err(student_not_found());
+    }
+    let row = sqlx::query_as::<_, (String, bool)>(
+        "SELECT u.status, EXISTS( \
+             SELECT 1 FROM user_roles ur \
+             JOIN roles r ON r.id = ur.role_id \
+             WHERE ur.user_id = u.id AND r.code = 'STUDENT') \
+         FROM users u \
+         WHERE u.id = $1::uuid AND u.center_id = $2::uuid",
+    )
+    .bind(student_id)
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?;
+    match row {
+        None => Err(student_not_found()),
+        Some((status, is_student)) if status == "active" && is_student => {
+            Ok(student_id.to_string())
+        }
+        Some(_) => Err(ApiError::validation(
+            "studentUserId must be an active student of this center.",
+        )),
+    }
+}
+
+async fn count_active_enrollments(pool: &sqlx::PgPool, class_id: &str) -> Result<i64, ApiError> {
+    let count = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM enrollments \
+         WHERE class_id = $1::uuid AND status = 'active' \
+           AND deleted_at IS NULL",
+    )
+    .bind(class_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
+}
+
+/// Inserts one active enrollment inside the caller's transaction,
+/// serialized per class: re-reads the live class, applies
+/// [`enrollment_decision`] against the current seat count and writes
+/// the audit row in the same transaction. Shared by single
+/// enrollment and bulk create-and-enroll (which rolls the new
+/// account back when this refuses).
+pub(crate) async fn insert_enrollment_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    actor_user_id: &str,
+    class_id: &str,
+    student_id: &str,
+) -> Result<String, ApiError> {
+    lock_class_enrollment(tx, class_id).await?;
+    let class = sqlx::query_as::<_, (i32, String)>(
+        "SELECT capacity, status FROM classes \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(class_id)
+    .bind(center_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let (capacity, class_status) = class.ok_or_else(class_not_found)?;
+    let already_enrolled = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS( \
+             SELECT 1 FROM enrollments \
+             WHERE class_id = $1::uuid AND student_id = $2::uuid \
+               AND status = 'active' AND deleted_at IS NULL)",
+    )
+    .bind(class_id)
+    .bind(student_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    let enrolled_count = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM enrollments \
+         WHERE class_id = $1::uuid AND status = 'active' \
+           AND deleted_at IS NULL",
+    )
+    .bind(class_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    enrollment_decision(
+        &class_status,
+        if already_enrolled {
+            ExistingEnrollment::Active
+        } else {
+            ExistingEnrollment::None
+        },
+        enrolled_count,
+        capacity,
+    )?;
+    let enrollment_id = sqlx::query_scalar::<_, String>(
+        "INSERT INTO enrollments (center_id, class_id, student_id) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid) RETURNING id::text",
+    )
+    .bind(center_id)
+    .bind(class_id)
+    .bind(student_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(|error| match &error {
+        // Lost a race against the one-active-enrollment unique index
+        // (for example a withdrawal still in flight).
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => ApiError::new(
+            StatusCode::CONFLICT,
+            "ENROLLMENT_ALREADY_EXISTS",
+            "Student is already enrolled in this class.",
+        ),
+        _ => ApiError::from(error),
+    })?;
+    audit_tx(
+        tx,
+        center_id,
+        actor_user_id,
+        "enrollment.created",
+        "enrollment",
+        &enrollment_id,
+    )
+    .await?;
+    Ok(enrollment_id)
+}
+
+const ENROLLMENT_SELECT: &str = "SELECT e.id::text AS id, \
+    e.class_id::text AS class_id, e.student_id::text AS student_user_id, \
+    u.full_name AS student_name, u.email AS student_email, e.status, \
+    e.enrolled_at::text AS enrolled_at, \
+    e.withdrawn_at::text AS withdrawn_at, \
+    e.created_at::text AS created_at, e.updated_at::text AS updated_at \
+    FROM enrollments e \
+    JOIN users u ON u.id = e.student_id";
+
+fn enrollment_from_row(row: &sqlx::postgres::PgRow) -> Result<ClassEnrollment, ApiError> {
+    Ok(ClassEnrollment {
+        id: row.try_get("id")?,
+        class_id: row.try_get("class_id")?,
+        student_user_id: row.try_get("student_user_id")?,
+        student_name: row.try_get("student_name")?,
+        student_email: row.try_get("student_email")?,
+        status: row.try_get("status")?,
+        enrolled_at: row.try_get("enrolled_at")?,
+        withdrawn_at: row.try_get("withdrawn_at")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+async fn load_enrollment(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    enrollment_id: &str,
+) -> Result<ClassEnrollment, ApiError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{ENROLLMENT_SELECT} WHERE e.id = $1::uuid \
+         AND e.center_id = $2::uuid AND e.deleted_at IS NULL"
+    )))
+    .bind(enrollment_id)
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?;
+    match row {
+        Some(row) => enrollment_from_row(&row),
+        None => Err(enrollment_not_found()),
+    }
+}
+
+fn class_has_enrollments(enrolled_count: i64) -> ApiError {
+    let mut error = ApiError::new(
+        StatusCode::CONFLICT,
+        "CLASS_HAS_ENROLLMENTS",
+        "Class still has active enrollments; withdraw them first.",
+    );
+    error.details = Some(serde_json::json!({ "enrolledCount": enrolled_count }));
+    error
+}
+
 /// Resolves a live course/campus/room of the center or answers the
 /// same not-found code as a missing record.
 async fn require_live_reference(
@@ -709,6 +1080,9 @@ const CLASS_SELECT: &str = "SELECT c.id::text AS id, c.center_id::text AS center
     c.status, \
     (SELECT count(*) FROM class_sessions s \
      WHERE s.class_id = c.id AND s.deleted_at IS NULL) AS session_count, \
+    (SELECT count(*) FROM enrollments e \
+     WHERE e.class_id = c.id AND e.status = 'active' \
+       AND e.deleted_at IS NULL) AS enrolled_count, \
     c.created_at::text AS created_at, c.updated_at::text AS updated_at \
     FROM classes c \
     JOIN courses co ON co.id = c.course_id \
@@ -737,6 +1111,7 @@ fn class_from_row(row: &sqlx::postgres::PgRow) -> Result<Class, ApiError> {
         end_date: row.try_get("end_date")?,
         status: row.try_get("status")?,
         session_count: row.try_get("session_count")?,
+        enrolled_count: row.try_get("enrolled_count")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -1259,6 +1634,23 @@ pub async fn update_class(
     }
 
     let mut tx = state.pool.begin().await?;
+    // Capacity may not shrink below the seats already taken; the
+    // per-class enrollment lock keeps the count atomic against a
+    // concurrent enrollment.
+    lock_class_enrollment(&mut tx, &class_id).await?;
+    let enrolled_count = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM enrollments \
+         WHERE class_id = $1::uuid AND status = 'active' \
+           AND deleted_at IS NULL",
+    )
+    .bind(&class_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if i64::from(capacity) < enrolled_count {
+        return Err(ApiError::validation(
+            "capacity must not be below the current enrollment count.",
+        ));
+    }
     sqlx::query(
         "UPDATE classes SET course_id = $3::uuid, campus_id = $4::uuid, \
              name = $5, teacher_id = $6::uuid, assistant_id = $7::uuid, \
@@ -1295,12 +1687,12 @@ pub async fn update_class(
 }
 
 /// `DELETE /api/v1/classes/{id}` — soft delete, refused while live
-/// sessions remain.
+/// sessions or active enrollments remain.
 #[utoipa::path(
     delete,
     path = "/api/v1/classes/{id}",
     tag = "scheduling",
-    description = "Soft-delete a class; refused with CLASS_HAS_SESSIONS while live sessions remain. Requires permission classes:cancel.",
+    description = "Soft-delete a class; refused with CLASS_HAS_SESSIONS while live sessions remain and CLASS_HAS_ENROLLMENTS while active enrollments remain. Requires permission classes:cancel.",
     params(("id" = String, Path, description = "Class id (UUID)")),
     security(("bearer_auth" = [])),
     responses((status = 204, description = "Deleted"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -1322,7 +1714,24 @@ pub async fn delete_class(
         error.details = Some(serde_json::json!({ "sessionCount": current.session_count }));
         return Err(error);
     }
+    if current.enrolled_count > 0 {
+        return Err(class_has_enrollments(current.enrolled_count));
+    }
     let mut tx = state.pool.begin().await?;
+    // Recount under the enrollment lock so a concurrent enrollment
+    // cannot land in a class being deleted.
+    lock_class_enrollment(&mut tx, &class_id).await?;
+    let enrolled_count = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM enrollments \
+         WHERE class_id = $1::uuid AND status = 'active' \
+           AND deleted_at IS NULL",
+    )
+    .bind(&class_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if enrolled_count > 0 {
+        return Err(class_has_enrollments(enrolled_count));
+    }
     sqlx::query(
         "UPDATE classes SET deleted_at = now(), updated_at = now() \
          WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL",
@@ -2033,6 +2442,316 @@ pub async fn room_conflicts(
     Ok(Envelope::ok(conflicts))
 }
 
+// ---------------------------------------------------------------------
+// Enrollment endpoints
+// ---------------------------------------------------------------------
+
+/// `GET /api/v1/classes/{id}/students` — roster of one class with
+/// the seat summary; TEACHER only sees own classes.
+#[utoipa::path(
+    get,
+    path = "/api/v1/classes/{id}/students",
+    tag = "scheduling",
+    description = "List enrollments of a class of the caller's center, paginated, with capacity/enrolledCount/availableSeats; TEACHER only sees own classes. Requires permission enrollments:read.",
+    params(("id" = String, Path, description = "Class id (UUID)"), ListClassStudentsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Roster page with seat summary and meta", body = Envelope<ClassStudentsResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_class_students(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(class_id): Path<String>,
+    Query(query): Query<ListClassStudentsQuery>,
+) -> Result<Json<Envelope<ClassStudentsResponse>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "enrollments:read").await?;
+    let center_id = require_center(&caller)?;
+    let own_only = if is_schedule_manager(&state, &caller).await? {
+        None
+    } else {
+        Some(caller.user_id().to_string())
+    };
+    let class = load_class(&state.pool, &center_id, &class_id, own_only.as_deref()).await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let search = search_pattern(query.search.as_deref());
+    let status = validate_choice(
+        query.status.as_deref(),
+        &ENROLLMENT_STATUSES,
+        "status must be active, withdrawn or completed.",
+    )?;
+    let filter = "WHERE e.class_id = $1::uuid AND e.center_id = $2::uuid \
+         AND e.deleted_at IS NULL \
+         AND ($3::text IS NULL OR e.status = $3) \
+         AND ($4::text IS NULL OR u.full_name ILIKE $4 OR u.email ILIKE $4)";
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM enrollments e \
+         JOIN users u ON u.id = e.student_id {filter}"
+    )))
+    .bind(&class.id)
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(search.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{ENROLLMENT_SELECT} {filter} \
+         ORDER BY e.enrolled_at, u.full_name LIMIT $5 OFFSET $6"
+    )))
+    .bind(&class.id)
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(search.as_deref())
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let students = rows
+        .iter()
+        .map(enrollment_from_row)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Envelope::paged(
+        ClassStudentsResponse {
+            class_id: class.id.clone(),
+            class_code: class.code.clone(),
+            capacity: class.capacity,
+            enrolled_count: class.enrolled_count,
+            available_seats: available_seats(class.capacity, class.enrolled_count),
+            students,
+        },
+        page_meta(page, per_page, total),
+    ))
+}
+
+/// `POST /api/v1/classes/{id}/students` — enrolls an existing active
+/// student of the center; seat, duplicate and closed-class checks
+/// run under the per-class lock.
+#[utoipa::path(
+    post,
+    path = "/api/v1/classes/{id}/students",
+    tag = "scheduling",
+    description = "Enroll an existing active student of the caller's center into a class; CLASS_FULL when seats are taken, ENROLLMENT_ALREADY_EXISTS on duplicate active enrollment, INVALID_STATE_TRANSITION for completed/cancelled classes. Requires permission enrollments:create.",
+    params(("id" = String, Path, description = "Class id (UUID)")),
+    request_body = CreateEnrollmentRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "Created", body = Envelope<ClassEnrollment>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_enrollment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(class_id): Path<String>,
+    Json(request): Json<CreateEnrollmentRequest>,
+) -> Result<(StatusCode, Json<Envelope<ClassEnrollment>>), ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "enrollments:create").await?;
+    let center_id = require_center(&caller)?;
+    let class = load_class(&state.pool, &center_id, &class_id, None).await?;
+    let student_id = validate_student(&state.pool, &center_id, &request.student_user_id).await?;
+    let mut tx = state.pool.begin().await?;
+    let enrollment_id = insert_enrollment_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        &class.id,
+        &student_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok((
+        StatusCode::CREATED,
+        Envelope::ok(load_enrollment(&state.pool, &center_id, &enrollment_id).await?),
+    ))
+}
+
+/// `DELETE /api/v1/classes/{id}/students/{studentId}` — withdraws
+/// the active enrollment (soft delete, seat freed); the student can
+/// be enrolled again later as a new row.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/classes/{id}/students/{studentId}",
+    tag = "scheduling",
+    description = "Withdraw the active enrollment of a student from a class (soft delete, seat freed). Requires permission enrollments:update-status.",
+    params(("id" = String, Path, description = "Class id (UUID)"), ("studentId" = String, Path, description = "Student user id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 204, description = "Withdrawn"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn delete_enrollment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((class_id, student_id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "enrollments:update-status").await?;
+    let center_id = require_center(&caller)?;
+    let class = load_class(&state.pool, &center_id, &class_id, None).await?;
+    if uuid::Uuid::parse_str(&student_id).is_err() {
+        return Err(enrollment_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    lock_class_enrollment(&mut tx, &class.id).await?;
+    let enrollment_id = sqlx::query_scalar::<_, String>(
+        "UPDATE enrollments \
+         SET status = 'withdrawn', withdrawn_at = now(), \
+             deleted_at = now(), updated_at = now() \
+         WHERE class_id = $1::uuid AND student_id = $2::uuid \
+           AND center_id = $3::uuid AND status = 'active' \
+           AND deleted_at IS NULL \
+         RETURNING id::text",
+    )
+    .bind(&class.id)
+    .bind(&student_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(enrollment_id) = enrollment_id else {
+        return Err(enrollment_not_found());
+    };
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "enrollment.withdrawn",
+        "enrollment",
+        &enrollment_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn failed_bulk_enroll_row(
+    row: usize,
+    email: String,
+    error_code: &'static str,
+) -> BulkEnrollRowResult {
+    BulkEnrollRowResult {
+        row,
+        email,
+        status: "failed",
+        user_id: None,
+        enrollment_id: None,
+        activation_code: None,
+        expires_at: None,
+        error_code: Some(error_code),
+    }
+}
+
+/// `POST /api/v1/admin/classes/{id}/students/bulk` — creates student
+/// accounts and enrolls them into one class, row by row with the
+/// same semantics as `POST /admin/students/bulk-import`: a bad,
+/// duplicate or over-capacity row never blocks the valid rows, each
+/// created account gets its own 48-hour activation code returned
+/// exactly once, and account + enrollment commit atomically per row
+/// (a `CLASS_FULL` row leaves no orphan account). A completed or
+/// cancelled class refuses the whole request before any account is
+/// created. All rows succeeding answers `201`; any failed row
+/// answers `422` `BULK_IMPORT_PARTIAL_FAILURE` whose `error.details`
+/// carries the same per-row results.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/classes/{id}/students/bulk",
+    tag = "scheduling",
+    description = "Create up to 50 student accounts and enroll them into one class; per-row results report created rows (with one-time activation codes) and row errors such as CLASS_FULL. Requires permission enrollments:create.",
+    params(("id" = String, Path, description = "Class id (UUID)")),
+    request_body = BulkImportStudentsRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "All rows created and enrolled", body = Envelope<BulkEnrollStudentsResponse>), (status = 422, description = "BULK_IMPORT_PARTIAL_FAILURE; error details carry per-row results including activation codes of created rows", body = ErrorEnvelope), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn bulk_enroll_students(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(class_id): Path<String>,
+    Json(request): Json<BulkImportStudentsRequest>,
+) -> Result<(StatusCode, Json<Envelope<BulkEnrollStudentsResponse>>), ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "enrollments:create").await?;
+    let center_id = require_center(&caller)?;
+    let class = load_class(&state.pool, &center_id, &class_id, None).await?;
+    // A closed class refuses the batch before any account exists;
+    // the per-row insert re-checks under the lock in case the class
+    // closes mid-batch.
+    enrollment_decision(&class.status, ExistingEnrollment::None, 0, class.capacity)?;
+    let plans = plan_bulk_import(&request.students)?;
+    let role_ids =
+        resolve_role_ids(&state.pool, Some(&center_id), &["STUDENT".to_string()]).await?;
+
+    let mut results = Vec::with_capacity(plans.len());
+    for (index, plan) in plans.into_iter().enumerate() {
+        let row = index + 1;
+        let result = match plan {
+            BulkImportRowPlan::Failed { email, error_code } => {
+                failed_bulk_enroll_row(row, email, error_code)
+            }
+            BulkImportRowPlan::Valid { email, full_name } => {
+                // Fail fast on a full class instead of hashing a
+                // placeholder password for an account that would roll
+                // back; the locked insert stays authoritative.
+                if count_active_enrollments(&state.pool, &class.id).await?
+                    >= i64::from(class.capacity)
+                {
+                    failed_bulk_enroll_row(row, email, "CLASS_FULL")
+                } else {
+                    match create_student_account(
+                        &state,
+                        Some(&center_id),
+                        caller.user_id(),
+                        &email,
+                        &full_name,
+                        &role_ids,
+                        Some(&class.id),
+                    )
+                    .await
+                    {
+                        Ok((user_id, code, expires_at, enrollment_id)) => BulkEnrollRowResult {
+                            row,
+                            email,
+                            status: "created",
+                            user_id: Some(user_id),
+                            enrollment_id,
+                            activation_code: Some(code),
+                            expires_at: Some(expires_at),
+                            error_code: None,
+                        },
+                        // Row-level refusals never block later rows;
+                        // anything else (a real database failure)
+                        // aborts so the admin can retry the
+                        // unprocessed remainder instead of guessing.
+                        Err(error)
+                            if matches!(
+                                error.code,
+                                "EMAIL_ALREADY_EXISTS"
+                                    | "PLAN_LIMIT_EXCEEDED"
+                                    | "CLASS_FULL"
+                                    | "ENROLLMENT_ALREADY_EXISTS"
+                                    | "INVALID_STATE_TRANSITION"
+                            ) =>
+                        {
+                            failed_bulk_enroll_row(row, email, error.code)
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+            }
+        };
+        results.push(result);
+    }
+
+    let created_count = results.iter().filter(|r| r.status == "created").count();
+    let failed_count = results.len() - created_count;
+    let response = BulkEnrollStudentsResponse {
+        created_count,
+        failed_count,
+        capacity: class.capacity,
+        enrolled_count: count_active_enrollments(&state.pool, &class.id).await?,
+        results,
+    };
+    if failed_count == 0 {
+        return Ok((StatusCode::CREATED, Envelope::ok(response)));
+    }
+    Err(ApiError {
+        status: StatusCode::UNPROCESSABLE_ENTITY,
+        code: "BULK_IMPORT_PARTIAL_FAILURE",
+        message: "Some rows could not be imported.",
+        details: Some(serde_json::to_value(&response).map_err(|_| ApiError::internal())?),
+        retry_after_seconds: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2084,6 +2803,40 @@ mod tests {
         assert!(validate_window("2027-01-04T18:00:00+07:00", "2027-01-04T19:30:00+07:00").is_ok());
         assert!(validate_window("2027-01-04T19:30:00+07:00", "2027-01-04T18:00:00+07:00").is_err());
         assert!(validate_window("2027-01-04T18:00:00+07:00", "2027-01-04T18:10:00+07:00").is_err());
+    }
+
+    #[test]
+    fn enrollment_decision_gates_status_duplicate_and_seats() {
+        // Open class with a free seat enrolls.
+        assert!(enrollment_decision("planned", ExistingEnrollment::None, 0, 20).is_ok());
+        assert!(enrollment_decision("ongoing", ExistingEnrollment::None, 19, 20).is_ok());
+        // Last seat taken: full, with the seat summary in details.
+        let full = enrollment_decision("ongoing", ExistingEnrollment::None, 20, 20).unwrap_err();
+        assert_eq!(full.code, "CLASS_FULL");
+        assert_eq!(full.status, StatusCode::CONFLICT);
+        assert_eq!(full.details.as_ref().unwrap()["capacity"], 20);
+        assert_eq!(full.details.as_ref().unwrap()["enrolledCount"], 20);
+        // Duplicate active enrollment conflicts even with seats free,
+        // and wins over the full check as the more specific refusal.
+        let duplicate =
+            enrollment_decision("planned", ExistingEnrollment::Active, 1, 20).unwrap_err();
+        assert_eq!(duplicate.code, "ENROLLMENT_ALREADY_EXISTS");
+        assert_eq!(
+            enrollment_decision("planned", ExistingEnrollment::Active, 20, 20)
+                .unwrap_err()
+                .code,
+            "ENROLLMENT_ALREADY_EXISTS"
+        );
+        // Completed/cancelled classes take no new enrollments.
+        for status in ["completed", "cancelled"] {
+            let closed = enrollment_decision(status, ExistingEnrollment::None, 0, 20).unwrap_err();
+            assert_eq!(closed.code, "INVALID_STATE_TRANSITION");
+            assert_eq!(closed.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(closed.details.as_ref().unwrap()["classStatus"], status);
+        }
+        assert_eq!(available_seats(20, 7), 13);
+        assert_eq!(available_seats(20, 20), 0);
+        assert_eq!(available_seats(20, 25), 0, "never negative");
     }
 
     #[test]

@@ -287,6 +287,7 @@ pub struct SeedReport {
     pub demo_courses_created: usize,
     pub demo_classes_created: usize,
     pub demo_sessions_created: usize,
+    pub demo_enrollments_created: usize,
 }
 
 /// Runs the configured startup seed steps after migrations. Missing
@@ -309,6 +310,7 @@ pub async fn run_startup_seeds(pool: &PgPool, config: &AppConfig) -> Result<Seed
         report.demo_courses_created = demo.courses;
         report.demo_classes_created = demo.classes;
         report.demo_sessions_created = demo.sessions;
+        report.demo_enrollments_created = demo.enrollments;
     }
     Ok(report)
 }
@@ -419,6 +421,7 @@ struct DemoSeedOutcome {
     courses: usize,
     classes: usize,
     sessions: usize,
+    enrollments: usize,
 }
 
 /// Seeds the fictional demo center, its campuses/rooms and its sample
@@ -622,6 +625,7 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
     // Fixed fictional dates keep the seed idempotent across restarts.
     let mut classes_created = 0usize;
     let mut sessions_created = 0usize;
+    let mut enrollments_created = 0usize;
     let demo_course_id: Option<String> = sqlx::query_scalar(
         "SELECT id::text FROM courses          WHERE center_id = $1::uuid AND code = 'ROBO-101' AND deleted_at IS NULL",
     )
@@ -710,6 +714,35 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
                 sessions_created += 1;
             }
         }
+        // The demo student sits in the sample class, so the roster
+        // and seat summary have data from the first boot.
+        let student_id: Option<String> = sqlx::query_scalar(
+            "SELECT id::text FROM users \
+             WHERE center_id = $1::uuid \
+               AND email = 'student@anh-duong.example.com'",
+        )
+        .bind(&center_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| format!("demo enrollment student lookup failed: {error}"))?;
+        if let Some(student_id) = student_id {
+            let enrollment_id: Option<String> = sqlx::query_scalar(
+                "INSERT INTO enrollments (center_id, class_id, student_id) \
+                 VALUES ($1::uuid, $2::uuid, $3::uuid) \
+                 ON CONFLICT (class_id, student_id) \
+                     WHERE status = 'active' AND deleted_at IS NULL \
+                 DO NOTHING RETURNING id::text",
+            )
+            .bind(&center_id)
+            .bind(&class_id)
+            .bind(&student_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|error| format!("demo enrollment seed failed: {error}"))?;
+            if enrollment_id.is_some() {
+                enrollments_created += 1;
+            }
+        }
     }
 
     if center_created
@@ -720,6 +753,7 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         || courses_created > 0
         || classes_created > 0
         || sessions_created > 0
+        || enrollments_created > 0
     {
         insert_audit(
             &mut tx,
@@ -742,6 +776,7 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         courses_created,
         classes_created,
         sessions_created,
+        enrollments_created,
         "demo seed data ensured (fictional center, sample accounts must \
          change their temporary password at first sign-in)"
     );
@@ -754,6 +789,7 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         courses: courses_created,
         classes: classes_created,
         sessions: sessions_created,
+        enrollments: enrollments_created,
     })
 }
 
