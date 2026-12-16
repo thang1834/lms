@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, and class assignments with submissions, grading and the minimal gradebook. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, and class assignments with submissions, grading and the minimal gradebook. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -151,6 +151,9 @@ impl Modify for SecurityAddon {
         attendance::list_my_timesheet,
         attendance::create_attendance_qr_code,
         attendance::qr_checkin,
+        attendance::list_my_children,
+        attendance::get_child_attendance,
+        attendance::list_attendance_alerts,
         assignments::list_assignments,
         assignments::create_assignment,
         assignments::update_assignment,
@@ -205,6 +208,9 @@ impl Modify for SecurityAddon {
         Envelope<Vec<attendance::TeacherTimesheetEntry>>,
         Envelope<attendance::AttendanceQrCode>,
         Envelope<attendance::QrCheckinResult>,
+        Envelope<Vec<attendance::LinkedChild>>,
+        Envelope<attendance::ChildAttendance>,
+        Envelope<Vec<attendance::AttendanceAlert>>,
         Envelope<Vec<assignments::Assignment>>,
         Envelope<assignments::Assignment>,
         Envelope<assignments::AssignmentSubmissions>,
@@ -303,6 +309,11 @@ impl Modify for SecurityAddon {
         attendance::AttendanceQrCode,
         attendance::QrCheckinRequest,
         attendance::QrCheckinResult,
+        attendance::StudentAttendanceSummary,
+        attendance::LinkedChild,
+        attendance::ChildAttendanceEntry,
+        attendance::ChildAttendance,
+        attendance::AttendanceAlert,
         assignments::MySubmission,
         assignments::Assignment,
         assignments::CreateAssignmentRequest,
@@ -326,7 +337,7 @@ impl Modify for SecurityAddon {
         (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
-        (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets and QR self check-in"),
+        (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
         (name = "assignments", description = "Class assignments, student submissions, grading and the minimal gradebook")
     ),
     modifiers(&SecurityAddon)
@@ -395,6 +406,9 @@ mod tests {
             "/api/v1/sessions/{id}/timesheet",
             "/api/v1/sessions/{id}/attendance/qr-code",
             "/api/v1/attendance/qr-checkin",
+            "/api/v1/attendance/my-children",
+            "/api/v1/attendance/children/{studentId}",
+            "/api/v1/attendance/alerts",
             "/api/v1/classes/{id}/assignments",
             "/api/v1/assignments/{id}",
             "/api/v1/assignments/{id}/submissions",
@@ -408,7 +422,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 93, "health/ready + 91 API operations");
+        assert_eq!(operations, 96, "health/ready + 94 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

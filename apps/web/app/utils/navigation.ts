@@ -75,7 +75,15 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Điểm danh & đánh giá',
     icon: 'i-lucide-clipboard-check',
     to: '/dashboard/attendance',
-    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'TEACHER', 'TA', 'STUDENT'],
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'TA',
+      'STUDENT',
+      'PARENT',
+    ],
   },
   {
     label: 'Bài tập & điểm',
