@@ -73,6 +73,14 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route("/ready", get(ready))
         .route("/api/v1/auth/login", post(auth_handler::login))
         .route("/api/v1/auth/activate", post(auth_handler::activate))
+        .route(
+            "/api/v1/auth/forgot-password",
+            post(auth_handler::forgot_password),
+        )
+        .route(
+            "/api/v1/auth/reset-password",
+            post(auth_handler::reset_password),
+        )
         .route("/api/v1/auth/refresh", post(auth_handler::refresh))
         .route("/api/v1/auth/logout", post(auth_handler::logout))
         .route(

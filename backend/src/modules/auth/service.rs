@@ -45,6 +45,31 @@ pub fn lock_triggered(failed_attempts: i32, max_failed_attempts: u32) -> bool {
     failed_attempts >= 0 && (failed_attempts as u32) >= max_failed_attempts
 }
 
+/// Whether forgot-password may issue a new reset code for an account,
+/// given how many codes were issued inside the trailing hour and how
+/// long ago the latest one was issued (`None` when there is none).
+///
+/// Issuance is throttled per account (security rules, section 10) so the
+/// endpoint cannot be used to spam the owner's mailbox or to keep
+/// revoking a code the owner is about to use. The throttle is silent:
+/// the endpoint answers the same generic success either way, because a
+/// distinct "resend too soon" answer would reveal that the account
+/// exists.
+pub fn password_reset_issue_allowed(
+    issued_last_hour: i64,
+    seconds_since_last_issue: Option<i64>,
+    min_interval_seconds: i64,
+    max_per_hour: i64,
+) -> bool {
+    if issued_last_hour >= max_per_hour {
+        return false;
+    }
+    match seconds_since_last_issue {
+        Some(seconds) => seconds >= min_interval_seconds,
+        None => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,6 +87,18 @@ mod tests {
         assert!(lock_triggered(5, 5));
         assert!(lock_triggered(6, 5));
         assert!(!lock_triggered(-1, 5));
+    }
+
+    #[test]
+    fn password_reset_issuance_is_throttled() {
+        // First request for the account: always allowed.
+        assert!(password_reset_issue_allowed(0, None, 60, 5));
+        // Resend inside the minimum interval: silently refused.
+        assert!(!password_reset_issue_allowed(1, Some(59), 60, 5));
+        assert!(password_reset_issue_allowed(1, Some(60), 60, 5));
+        // Hourly cap reached: refused even after the interval.
+        assert!(!password_reset_issue_allowed(5, Some(3600), 60, 5));
+        assert!(password_reset_issue_allowed(4, Some(3600), 60, 5));
     }
 
     #[test]

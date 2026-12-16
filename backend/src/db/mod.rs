@@ -79,6 +79,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0007_account_invites.sql")),
             false,
         ),
+        Migration::new(
+            8,
+            Cow::Borrowed("password_reset_codes"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0008_password_reset_codes.sql"
+            )),
+            false,
+        ),
     ])
 }
 
