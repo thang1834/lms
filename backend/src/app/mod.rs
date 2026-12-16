@@ -98,5 +98,13 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             "/api/v1/admin/users/{id}/status",
             put(admin_handler::update_user_status),
         )
+        .route(
+            "/api/v1/admin/users/{id}/sessions",
+            get(admin_handler::list_user_sessions),
+        )
+        .route(
+            "/api/v1/admin/audit-logs",
+            get(admin_handler::list_audit_logs),
+        )
         .with_state(state)
 }

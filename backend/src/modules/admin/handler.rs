@@ -113,6 +113,24 @@ fn normalize_pagination(page: Option<i64>, per_page: Option<i64>) -> (i64, i64) 
     (page, per_page)
 }
 
+fn page_meta(page: i64, per_page: i64, total: i64) -> PageMeta {
+    PageMeta {
+        page,
+        per_page,
+        total,
+        total_pages: if total == 0 {
+            0
+        } else {
+            (total + per_page - 1) / per_page
+        },
+    }
+}
+
+/// Trims an optional filter value; blank means "no filter".
+fn clean_filter(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
+}
+
 /// Trims, upper-cases and de-duplicates requested role codes, preserving
 /// first-seen order so error reporting stays predictable.
 fn normalize_role_codes(raw: &[String]) -> Vec<String> {
@@ -240,19 +258,9 @@ pub async fn list_users(
     .fetch_all(&state.pool)
     .await?;
 
-    let total_pages = if total == 0 {
-        0
-    } else {
-        (total + per_page - 1) / per_page
-    };
     Ok(Envelope::paged(
         rows.into_iter().map(to_admin_user).collect(),
-        PageMeta {
-            page,
-            per_page,
-            total,
-            total_pages,
-        },
+        page_meta(page, per_page, total),
     ))
 }
 
@@ -454,6 +462,195 @@ pub async fn update_user_status(
     Ok(Envelope::ok(updated))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListAuditLogsQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    pub action: Option<String>,
+    pub entity: Option<String>,
+    pub actor_user_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditLogEntry {
+    pub id: i64,
+    pub center_id: Option<String>,
+    pub actor_user_id: Option<String>,
+    pub actor_email: Option<String>,
+    pub actor_full_name: Option<String>,
+    pub action: String,
+    pub entity: String,
+    pub entity_id: Option<String>,
+    pub metadata: serde_json::Value,
+    pub created_at: String,
+}
+
+/// id, center_id, actor_user_id, actor email, actor name, action, entity,
+/// entity_id, metadata, created_at
+type AuditLogRow = (
+    i64,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+    String,
+    Option<String>,
+    String,
+    String,
+);
+
+/// `GET /api/v1/admin/audit-logs` — newest first, paginated, filterable by
+/// action, entity and actor. Scope filtering happens before counting, so
+/// `total` never leaks another center's activity; platform-level rows
+/// (center_id NULL) are visible only to a caller without a center. The
+/// ACADEMIC_MANAGER conditional grant (◐, training logs in scope) lands
+/// with campus/class scope enforcement; until then only SUPER_ADMIN holds
+/// `audit-logs:read` in practice.
+pub async fn list_audit_logs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ListAuditLogsQuery>,
+) -> Result<Json<Envelope<Vec<AuditLogEntry>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "audit-logs:read").await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let action = clean_filter(query.action.as_deref());
+    let entity = clean_filter(query.entity.as_deref());
+    // A malformed actor id matches nothing instead of erroring, mirroring
+    // how an unknown filter value behaves.
+    let actor_filter = clean_filter(query.actor_user_id.as_deref());
+    if actor_filter.is_some_and(|value| uuid::Uuid::parse_str(value).is_err()) {
+        return Ok(Envelope::paged(Vec::new(), page_meta(page, per_page, 0)));
+    }
+    let actor_user_id = actor_filter;
+
+    let filter = "WHERE ($1::uuid IS NULL OR a.center_id = $1::uuid) \
+         AND ($2::text IS NULL OR a.action = $2) \
+         AND ($3::text IS NULL OR a.entity = $3) \
+         AND ($4::uuid IS NULL OR a.actor_user_id = $4::uuid)";
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM audit_logs a {filter}"
+    )))
+    .bind(caller.center_id())
+    .bind(action)
+    .bind(entity)
+    .bind(actor_user_id)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query_as::<_, AuditLogRow>(sqlx::AssertSqlSafe(format!(
+        "SELECT a.id, a.center_id::text, a.actor_user_id::text, \
+                u.email, u.full_name, a.action, a.entity, a.entity_id, \
+                a.metadata::text, a.created_at::text \
+         FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id \
+         {filter} ORDER BY a.created_at DESC, a.id DESC LIMIT $5 OFFSET $6"
+    )))
+    .bind(caller.center_id())
+    .bind(action)
+    .bind(entity)
+    .bind(actor_user_id)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Envelope::paged(
+        rows.into_iter()
+            .map(|row| AuditLogEntry {
+                id: row.0,
+                center_id: row.1,
+                actor_user_id: row.2,
+                actor_email: row.3,
+                actor_full_name: row.4,
+                action: row.5,
+                entity: row.6,
+                entity_id: row.7,
+                metadata: serde_json::from_str(&row.8).unwrap_or_else(|_| serde_json::json!({})),
+                created_at: row.9,
+            })
+            .collect(),
+        page_meta(page, per_page, total),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListUserSessionsQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminUserSession {
+    pub id: String,
+    pub device_type: String,
+    /// `active`, `expired` or `revoked`, derived server-side so clients
+    /// never compare timestamps themselves.
+    pub status: &'static str,
+    pub created_at: String,
+    pub expires_at: String,
+    pub revoked_at: Option<String>,
+}
+
+fn session_status(revoked: bool, expired: bool) -> &'static str {
+    if revoked {
+        "revoked"
+    } else if expired {
+        "expired"
+    } else {
+        "active"
+    }
+}
+
+/// `GET /api/v1/admin/users/{id}/sessions` — the account's device sessions,
+/// newest first. Refresh-token hashes never leave the server. A user from
+/// another center answers `USER_NOT_FOUND` like a missing one.
+pub async fn list_user_sessions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(user_id): Path<String>,
+    Query(query): Query<ListUserSessionsQuery>,
+) -> Result<Json<Envelope<Vec<AdminUserSession>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "users:read").await?;
+    load_scoped_user(&state.pool, caller.center_id(), &user_id).await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+
+    let total =
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM sessions WHERE user_id = $1::uuid")
+            .bind(&user_id)
+            .fetch_one(&state.pool)
+            .await?;
+    // id, device_type, revoked, expired, created_at, expires_at, revoked_at
+    let rows = sqlx::query_as::<_, (String, String, bool, bool, String, String, Option<String>)>(
+        "SELECT id::text, device_type, revoked_at IS NOT NULL, \
+                expires_at <= now(), created_at::text, expires_at::text, \
+                revoked_at::text \
+         FROM sessions WHERE user_id = $1::uuid \
+         ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3",
+    )
+    .bind(&user_id)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Envelope::paged(
+        rows.into_iter()
+            .map(|row| AdminUserSession {
+                id: row.0,
+                device_type: row.1,
+                status: session_status(row.2, row.3),
+                created_at: row.4,
+                expires_at: row.5,
+                revoked_at: row.6,
+            })
+            .collect(),
+        page_meta(page, per_page, total),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,6 +660,23 @@ mod tests {
         assert_eq!(normalize_pagination(None, None), (1, 20));
         assert_eq!(normalize_pagination(Some(0), Some(500)), (1, 100));
         assert_eq!(normalize_pagination(Some(3), Some(50)), (3, 50));
+    }
+
+    #[test]
+    fn session_status_prefers_revoked_over_expired() {
+        assert_eq!(session_status(false, false), "active");
+        assert_eq!(session_status(false, true), "expired");
+        assert_eq!(session_status(true, true), "revoked");
+    }
+
+    #[test]
+    fn blank_filters_mean_no_filter() {
+        assert_eq!(clean_filter(None), None);
+        assert_eq!(clean_filter(Some("  ")), None);
+        assert_eq!(
+            clean_filter(Some(" admin.user_locked ")),
+            Some("admin.user_locked")
+        );
     }
 
     #[test]
