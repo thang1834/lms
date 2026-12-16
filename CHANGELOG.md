@@ -10,6 +10,7 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 ## [Unreleased]
 
 ### Added
+- GĐ1 chống dò mật khẩu: migration `0004_login_lockout` (bộ đếm theo email + centerSlug đã thử, email không tồn tại cũng khóa như tài khoản thật), khóa tạm đăng nhập mặc định 5 lần sai/15 phút cấu hình qua `LOGIN_MAX_FAILED_ATTEMPTS`/`LOGIN_LOCKOUT_MINUTES`, trả `ACCOUNT_LOCKED` (429) kèm `Retry-After` + `error.details.retryAfterSeconds`, mật khẩu đúng xóa bộ đếm, audit `auth.login_failed`/`auth.login_locked`.
 - GĐ1 quản trị tiếp: `GET /api/v1/admin/audit-logs` (quyền `audit-logs:read`, phân trang/lọc theo hành động, đối tượng, người thực hiện, phạm vi trung tâm) và `GET /api/v1/admin/users/{id}/sessions` (phiên thiết bị kèm trạng thái active/expired/revoked, không lộ băm refresh token).
 - GĐ1 RBAC + quản trị tài khoản: migration `0003_rbac_permissions` (bảng `permissions`/`role_permissions`, seed 8 vai trò hệ thống, SUPER_ADMIN giữ mọi quyền đã seed), kiểm quyền từ CSDL ở từng yêu cầu (`403 PERMISSION_DENIED`, thu hồi có hiệu lực ngay), `GET/POST /api/v1/admin/users`, `PUT /api/v1/admin/users/{id}/roles`, `PUT /api/v1/admin/users/{id}/status` (khóa thu hồi mọi phiên), phạm vi theo `center_id`, envelope danh sách kèm `meta` phân trang.
 - GĐ1 auth tiếp: `PUT /api/v1/auth/me` (sửa họ tên), `POST /api/v1/auth/change-password` (kiểm mật khẩu hiện tại, chính sách mật khẩu mới, thu hồi mọi phiên), `DELETE /api/v1/auth/sessions/{id}` (thu hồi phiên thiết bị của chính mình).

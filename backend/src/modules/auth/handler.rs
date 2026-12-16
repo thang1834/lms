@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::AppState;
 use crate::http::{ApiError, Envelope};
 use crate::modules::auth::password;
-use crate::modules::auth::service::DeviceType;
+use crate::modules::auth::service::{self, DeviceType};
 use crate::modules::auth::token::{self, AccessClaims, TokenError};
 
 /// Login request body. `centerSlug` is optional while the platform runs a
@@ -85,6 +85,76 @@ fn invalid_credentials() -> ApiError {
         "INVALID_CREDENTIALS",
         "Invalid email or password.",
     )
+}
+
+/// Seconds until the attempted identity may try again, when it is
+/// currently locked. Keyed by email + center slug (migration 0004), so an
+/// unknown email locks exactly like a real account.
+async fn login_retry_after_seconds(
+    pool: &sqlx::PgPool,
+    email: &str,
+    center_slug: &str,
+) -> Result<Option<u64>, ApiError> {
+    let retry_after = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT ceil(extract(epoch FROM locked_until - now()))::bigint \
+         FROM login_throttles \
+         WHERE email = $1 AND center_slug = $2 AND locked_until > now()",
+    )
+    .bind(email)
+    .bind(center_slug)
+    .fetch_optional(pool)
+    .await?;
+    Ok(retry_after.flatten().map(|seconds| seconds.max(1) as u64))
+}
+
+/// Atomically counts one failed login and engages the lock at the
+/// configured threshold. Failures older than the lockout window (or a
+/// lock that already expired) restart the count, and attempts made while
+/// locked never reach this function, so an attacker cannot extend a
+/// victim's lock indefinitely. Returns whether this failure engaged it.
+async fn record_login_failure(
+    state: &AppState,
+    email: &str,
+    center_slug: &str,
+) -> Result<bool, ApiError> {
+    let max_attempts = state.config.login_max_failed_attempts as i32;
+    let lockout_minutes = state.config.login_lockout_minutes as i32;
+    let (failed_attempts, locked) = sqlx::query_as::<_, (i32, bool)>(
+        "INSERT INTO login_throttles \
+             (email, center_slug, failed_attempts, locked_until, last_failed_at) \
+         VALUES ($1, $2, 1, \
+                 CASE WHEN 1 >= $3 \
+                      THEN now() + make_interval(mins => $4) END, \
+                 now()) \
+         ON CONFLICT (email, center_slug) DO UPDATE SET \
+             failed_attempts = CASE \
+                 WHEN (login_throttles.locked_until IS NOT NULL \
+                       AND login_throttles.locked_until <= now()) \
+                      OR login_throttles.last_failed_at \
+                         < now() - make_interval(mins => $4) \
+                 THEN 1 \
+                 ELSE login_throttles.failed_attempts + 1 END, \
+             locked_until = CASE \
+                 WHEN (CASE \
+                     WHEN (login_throttles.locked_until IS NOT NULL \
+                           AND login_throttles.locked_until <= now()) \
+                          OR login_throttles.last_failed_at \
+                             < now() - make_interval(mins => $4) \
+                     THEN 1 \
+                     ELSE login_throttles.failed_attempts + 1 END) >= $3 \
+                 THEN now() + make_interval(mins => $4) \
+                 ELSE login_throttles.locked_until END, \
+             last_failed_at = now() \
+         RETURNING failed_attempts, \
+                   locked_until IS NOT NULL AND locked_until > now()",
+    )
+    .bind(email)
+    .bind(center_slug)
+    .bind(max_attempts)
+    .bind(lockout_minutes)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(locked && service::lock_triggered(failed_attempts, state.config.login_max_failed_attempts))
 }
 
 async fn load_roles(pool: &sqlx::PgPool, user_id: &str) -> Result<Vec<String>, ApiError> {
@@ -170,15 +240,27 @@ pub async fn login(
     }
     let device_type = DeviceType::parse(&request.device_type)
         .ok_or_else(|| ApiError::validation("deviceType must be mobile, tablet or pc."))?;
+    let center_slug = service::normalize_center_slug(request.center_slug.as_deref());
+
+    // Temporary lockout after repeated failures (security rules, section
+    // 10): checked before any password work, keyed by the attempted
+    // identity so unknown emails behave identically to real accounts.
+    if let Some(retry_after) = login_retry_after_seconds(&state.pool, &email, &center_slug).await? {
+        return Err(ApiError::too_many_requests(
+            "ACCOUNT_LOCKED",
+            "Too many failed login attempts. Try again later.",
+            retry_after,
+        ));
+    }
 
     let users = sqlx::query_as::<_, UserRow>(
         "SELECT u.id::text, u.center_id::text, u.email, u.full_name, u.status, u.password_hash \
          FROM users u LEFT JOIN centers c ON c.id = u.center_id \
-         WHERE lower(u.email) = $1 AND ($2::text IS NULL OR c.slug = $2) \
+         WHERE lower(u.email) = $1 AND ($2 = '' OR c.slug = $2) \
          LIMIT 2",
     )
     .bind(&email)
-    .bind(request.center_slug.as_deref())
+    .bind(&center_slug)
     .fetch_all(&state.pool)
     .await?;
 
@@ -189,6 +271,7 @@ pub async fn login(
         let _ =
             tokio::task::spawn_blocking(move || password::verify_against_dummy(&password_attempt))
                 .await;
+        record_login_failure(&state, &email, &center_slug).await?;
         return Err(invalid_credentials());
     }
     let user = &users[0];
@@ -201,8 +284,32 @@ pub async fn login(
     .await
     .unwrap_or(false);
     if !password_ok {
+        let lock_engaged = record_login_failure(&state, &email, &center_slug).await?;
+        // Best-effort audit of the failure (security rules, section 8):
+        // an audit write problem must not turn a 401 into a 500 or leak
+        // that the account exists through a different response.
+        let _ = audit(
+            &state.pool,
+            user.1.as_deref(),
+            &user.0,
+            if lock_engaged {
+                "auth.login_locked"
+            } else {
+                "auth.login_failed"
+            },
+            "user",
+            &user.0,
+        )
+        .await;
         return Err(invalid_credentials());
     }
+    // Correct password: clear the failure counter even if the account
+    // then turns out inactive, so only guessing is throttled.
+    sqlx::query("DELETE FROM login_throttles WHERE email = $1 AND center_slug = $2")
+        .bind(&email)
+        .bind(&center_slug)
+        .execute(&state.pool)
+        .await?;
     if user.4 != "active" {
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,

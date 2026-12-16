@@ -47,6 +47,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0003_rbac_permissions.sql")),
             false,
         ),
+        Migration::new(
+            4,
+            Cow::Borrowed("login_lockout"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0004_login_lockout.sql")),
+            false,
+        ),
     ])
 }
 
