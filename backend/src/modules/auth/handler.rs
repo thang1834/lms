@@ -1,7 +1,7 @@
 //! HTTP handlers for authentication: login, account activation,
 //! forgot/reset password, refresh-token rotation, logout, the
 //! current-user profile, password change and per-device session
-//! revocation (API specification, section 2.1).
+//! listing/revocation (API specification, section 2.1).
 //!
 //! Handlers stay thin: password and token rules live in `password` and
 //! `token`, device-session rules in `service`. Login failures always return
@@ -9,13 +9,13 @@
 //! whether the account is unknown, ambiguous across centers, or the
 //! password is wrong, so the endpoint cannot be used to probe accounts.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
-use crate::http::{ApiError, Envelope};
+use crate::http::{normalize_pagination, page_meta, ApiError, Envelope};
 use crate::modules::auth::password;
 use crate::modules::auth::service::{self, DeviceType};
 use crate::modules::auth::token::{self, AccessClaims, TokenError};
@@ -1163,6 +1163,90 @@ pub async fn reset_password(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListOwnSessionsQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnSession {
+    pub id: String,
+    pub device_type: String,
+    /// `active`, `expired` or `revoked`, derived server-side so clients
+    /// never compare timestamps themselves.
+    pub status: &'static str,
+    /// True for the session this access token was issued to, so the
+    /// client can label "this device" and warn before revoking it.
+    pub current: bool,
+    pub created_at: String,
+    pub expires_at: String,
+    pub revoked_at: Option<String>,
+}
+
+fn session_status(revoked: bool, expired: bool) -> &'static str {
+    if revoked {
+        "revoked"
+    } else if expired {
+        "expired"
+    } else {
+        "active"
+    }
+}
+
+/// `GET /api/v1/auth/sessions` — the caller's own device sessions, newest
+/// first, so the owner can see where the account is signed in and pick a
+/// session to revoke (feature 40, session management). Scoped to the
+/// access token's account only; refresh-token hashes never leave the
+/// server. Allowed while a temporary password must still be changed,
+/// like viewing the profile and revoking a session: the owner may need
+/// to cut off another device before anything else.
+pub async fn list_sessions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ListOwnSessionsQuery>,
+) -> Result<Json<Envelope<Vec<OwnSession>>>, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let user = load_current_user(&state, &claims).await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+
+    let total =
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM sessions WHERE user_id = $1::uuid")
+            .bind(&user.0)
+            .fetch_one(&state.pool)
+            .await?;
+    // id, device_type, revoked, expired, created_at, expires_at, revoked_at
+    let rows = sqlx::query_as::<_, (String, String, bool, bool, String, String, Option<String>)>(
+        "SELECT id::text, device_type, revoked_at IS NOT NULL, \
+                expires_at <= now(), created_at::text, expires_at::text, \
+                revoked_at::text \
+         FROM sessions WHERE user_id = $1::uuid \
+         ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3",
+    )
+    .bind(&user.0)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Envelope::paged(
+        rows.into_iter()
+            .map(|row| OwnSession {
+                current: row.0 == claims.sid,
+                id: row.0,
+                device_type: row.1,
+                status: session_status(row.2, row.3),
+                created_at: row.4,
+                expires_at: row.5,
+                revoked_at: row.6,
+            })
+            .collect(),
+        page_meta(page, per_page, total),
+    ))
+}
+
 /// `DELETE /api/v1/auth/sessions/{id}` — revokes one of the caller's own
 /// device sessions. A session belonging to another account is reported
 /// exactly like a nonexistent one (`SESSION_NOT_FOUND`), and revoking an
@@ -1220,6 +1304,15 @@ pub async fn revoke_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn derives_session_status() {
+        assert_eq!(session_status(false, false), "active");
+        assert_eq!(session_status(false, true), "expired");
+        assert_eq!(session_status(true, false), "revoked");
+        // Revocation wins over expiry: the owner cut the session off.
+        assert_eq!(session_status(true, true), "revoked");
+    }
 
     #[test]
     fn validates_full_name() {
