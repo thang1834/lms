@@ -1,0 +1,3 @@
+//! Domain modules of the modular monolith. Each module owns its handlers,
+//! service and repository following the pragmatic Clean Architecture rules.
+pub mod auth;

@@ -4,6 +4,8 @@
 //! under `modules/` as each phase lands; this skeleton only exposes health
 //! and readiness endpoints so CI and deployment can be verified end to end.
 
+mod modules;
+
 use axum::{routing::get, Json, Router};
 use serde::Serialize;
 use std::net::SocketAddr;
