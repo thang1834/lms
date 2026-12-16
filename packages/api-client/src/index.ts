@@ -321,6 +321,85 @@ export interface SessionConflict {
   conflictTypes: string[];
 }
 
+/** One student row of a session attendance sheet. */
+export interface AttendanceEntry {
+  studentUserId: string;
+  studentName: string;
+  studentEmail: string;
+  /** `active`, `completed` or `withdrawn` enrollment state. */
+  enrollmentStatus: string;
+  /** `present`, `absent`, `excused` or `late`; null when unmarked. */
+  status: string | null;
+  teacherNote: string | null;
+  coordinatorNote: string | null;
+  markedByName: string | null;
+  markedAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface AttendanceSummary {
+  totalStudents: number;
+  present: number;
+  absent: number;
+  excused: number;
+  late: number;
+  unmarked: number;
+}
+
+/** Full attendance sheet of one session (unpaginated marking unit). */
+export interface SessionAttendance {
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  /** `scheduled`, `completed` or `cancelled`. */
+  sessionStatus: string;
+  topic: string | null;
+  summary: AttendanceSummary;
+  entries: AttendanceEntry[];
+}
+
+export interface MarkAttendanceEntry {
+  studentUserId: string;
+  /** `present`, `absent`, `excused` or `late`. */
+  status: string;
+  /** Omit to keep the stored note; null clears it. */
+  teacherNote?: string | null;
+  /** Omit to keep the stored note; null clears it. */
+  coordinatorNote?: string | null;
+}
+
+/** The caller's own feedback for a session. */
+export interface SessionFeedback {
+  id: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+/** Anonymized feedback comment for staff reads (no student identity). */
+export interface FeedbackComment {
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+/**
+ * Feedback view of one session: staff receive the aggregate and
+ * anonymized comments; a student only their own feedback and
+ * attendance status (aggregate null, comments empty).
+ */
+export interface SessionFeedbackSummary {
+  sessionId: string;
+  feedbackCount: number | null;
+  averageRating: number | null;
+  myFeedback: SessionFeedback | null;
+  myAttendanceStatus: string | null;
+  comments: FeedbackComment[];
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;

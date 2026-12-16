@@ -152,6 +152,8 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `SESSION_CANCELLED` | 409 | Buổi học đã bị hủy. | Tải lại lịch, không điểm danh/nộp bài cho buổi này. |
 | `ATTENDANCE_ALREADY_RECORDED` | 409 | Điểm danh cho buổi này đã được ghi nhận. | Tải lại bảng điểm danh; sửa qua luồng sửa có lý do nếu đủ quyền. |
 | `ATTENDANCE_LOCKED` | 422 | Điểm danh đã khóa sổ. Vui lòng liên hệ quản lý đào tạo nếu cần điều chỉnh. | Chỉ xem; gửi yêu cầu điều chỉnh nếu có luồng. |
+| `ATTENDANCE_STUDENT_NOT_ENROLLED` | 422 | Có học viên không còn ghi danh lớp này. | Tải lại bảng điểm danh; `details.studentUserIds` liệt kê học viên ngoài danh sách ghi danh đang hoạt động. |
+| `SESSION_NOT_STARTED` | 422 | Buổi học chưa bắt đầu. | Chỉ đánh giá/nộp bài sau khi buổi học diễn ra. |
 | `MAKEUP_SESSION_CONFLICT` | 409 | Lịch học bù bị trùng với lịch hiện có. | Chọn buổi bù khác sau khi tải lại lịch. |
 | `VERSION_CONFLICT` | 409 | Dữ liệu đã được người khác cập nhật. Vui lòng tải lại trước khi lưu. | Tải bản mới, cho người dùng so sánh/gộp thay đổi; không ghi đè mù. |
 | `INVALID_STATE_TRANSITION` | 422 | Thao tác không phù hợp với trạng thái hiện tại. | Tải lại trạng thái, ẩn thao tác không còn hợp lệ. |
@@ -202,6 +204,7 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `CERTIFICATE_REVOKED` | 422 | Chứng chỉ này đã bị thu hồi. | Trang xác thực hiện trạng thái thu hồi tối thiểu, không lộ lý do nội bộ. |
 | `VIDEO_SEEK_NOT_ALLOWED` | 422 | Bạn cần xem hết phần đã học trước khi tua tới đoạn này. | Đưa trình phát về mốc xem xa nhất máy chủ ghi nhận. |
 | `FEEDBACK_ALREADY_SUBMITTED` | 409 | Bạn đã đánh giá buổi học này. | Hiện đánh giá đã gửi của mình. |
+| `FEEDBACK_NOT_ATTENDED` | 422 | Chỉ học viên có mặt trong buổi học mới đánh giá được buổi này. | Hiện trạng thái điểm danh của chính học viên; liên hệ trung tâm nếu điểm danh chưa đúng. |
 
 Tiến độ xem video, điểm tự động và trạng thái hoàn thành do máy chủ tính từ dữ liệu heartbeat/bài làm; client không tự khai hoàn thành. Nộp bài/làm bài đồng thời nhiều lần bị ràng buộc duy nhất chặn và trả mã 409 tương ứng, không tạo hai bản ghi hiệu lực.
 

@@ -51,6 +51,12 @@ const MESSAGES: Record<string, string> = {
   CLASS_HAS_ENROLLMENTS: 'Lớp vẫn còn học viên đang ghi danh. Rút ghi danh trước khi xoá lớp.',
   INVALID_STATE_TRANSITION: 'Thao tác không phù hợp với trạng thái hiện tại của lớp.',
   BULK_IMPORT_PARTIAL_FAILURE: 'Một số dòng chưa được xử lý. Xem kết quả từng dòng bên dưới.',
+  SESSION_CANCELLED: 'Buổi học đã bị huỷ, không thể điểm danh hay đánh giá.',
+  SESSION_NOT_STARTED: 'Buổi học chưa bắt đầu, chưa thể đánh giá.',
+  ATTENDANCE_STUDENT_NOT_ENROLLED:
+    'Có học viên không còn ghi danh lớp này. Tải lại bảng điểm danh rồi thử lại.',
+  FEEDBACK_ALREADY_SUBMITTED: 'Bạn đã đánh giá buổi học này rồi.',
+  FEEDBACK_NOT_ATTENDED: 'Chỉ học viên có mặt trong buổi học mới đánh giá được buổi này.',
   SESSION_CONFLICT:
     'Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ này. Xem danh sách buổi xung đột bên dưới.',
   PASSWORD_TOO_WEAK:

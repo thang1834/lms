@@ -18,6 +18,7 @@ use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
+use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::catalog::handler as catalog_handler;
@@ -343,6 +344,16 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/admin/classes/{id}/students/bulk",
             post(scheduling_handler::bulk_enroll_students),
+        )
+        .route(
+            "/api/v1/sessions/{id}/attendance",
+            get(attendance_handler::get_session_attendance)
+                .put(attendance_handler::mark_session_attendance),
+        )
+        .route(
+            "/api/v1/sessions/{id}/feedback",
+            get(attendance_handler::get_session_feedback)
+                .post(attendance_handler::create_session_feedback),
         )
         .route(
             "/api/v1/settings/website",

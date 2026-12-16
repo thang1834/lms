@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance and session feedback. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -20,6 +20,7 @@ use utoipa::{Modify, OpenApi};
 use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
+use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
 use crate::modules::campus::handler as campus;
 use crate::modules::catalog::handler as catalog;
@@ -139,6 +140,10 @@ impl Modify for SecurityAddon {
         scheduling::create_enrollment,
         scheduling::delete_enrollment,
         scheduling::bulk_enroll_students,
+        attendance::get_session_attendance,
+        attendance::mark_session_attendance,
+        attendance::create_session_feedback,
+        attendance::get_session_feedback,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -177,6 +182,9 @@ impl Modify for SecurityAddon {
         Envelope<scheduling::ClassStudentsResponse>,
         Envelope<scheduling::ClassEnrollment>,
         Envelope<scheduling::BulkEnrollStudentsResponse>,
+        Envelope<attendance::SessionAttendance>,
+        Envelope<attendance::SessionFeedback>,
+        Envelope<attendance::SessionFeedbackSummary>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -255,6 +263,15 @@ impl Modify for SecurityAddon {
         scheduling::ClassStudentsResponse,
         scheduling::BulkEnrollRowResult,
         scheduling::BulkEnrollStudentsResponse,
+        attendance::AttendanceEntry,
+        attendance::AttendanceSummary,
+        attendance::SessionAttendance,
+        attendance::MarkAttendanceEntry,
+        attendance::MarkAttendanceRequest,
+        attendance::CreateSessionFeedbackRequest,
+        attendance::SessionFeedback,
+        attendance::FeedbackComment,
+        attendance::SessionFeedbackSummary,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -264,7 +281,8 @@ impl Modify for SecurityAddon {
         (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data"),
         (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
-        (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment")
+        (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
+        (name = "attendance", description = "Student attendance sheets and session feedback")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -324,6 +342,8 @@ mod tests {
             "/api/v1/classes/{id}/students",
             "/api/v1/classes/{id}/students/{studentId}",
             "/api/v1/admin/classes/{id}/students/bulk",
+            "/api/v1/sessions/{id}/attendance",
+            "/api/v1/sessions/{id}/feedback",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -331,7 +351,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 75, "health/ready + 73 API operations");
+        assert_eq!(operations, 79, "health/ready + 77 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
