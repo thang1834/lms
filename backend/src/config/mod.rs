@@ -28,6 +28,13 @@ pub struct AppConfig {
     /// Server-side pepper mixed into stored refresh-token hashes
     /// (`REFRESH_TOKEN_PEPPER`).
     pub refresh_token_pepper: String,
+    /// AES-256 key encrypting stored TOTP secrets
+    /// (`TOTP_ENCRYPTION_KEY`, 64 hex characters). Required even before
+    /// anyone enrolls, so enabling two-factor authentication never
+    /// discovers a missing key mid-flow; losing or rotating it without
+    /// re-encrypting makes enrolled secrets unreadable, so it belongs
+    /// in the secret store with the same care as the JWT signing key.
+    pub totp_encryption_key: String,
     /// Access-token lifetime in minutes (`ACCESS_TOKEN_TTL_MINUTES`).
     pub access_token_ttl_minutes: u64,
     /// Refresh-token (session) lifetime in days (`REFRESH_TOKEN_TTL_DAYS`).
@@ -82,6 +89,7 @@ impl std::fmt::Debug for AppConfig {
             )
             .field("jwt_signing_key", &"<redacted>")
             .field("refresh_token_pepper", &"<redacted>")
+            .field("totp_encryption_key", &"<redacted>")
             .field("access_token_ttl_minutes", &self.access_token_ttl_minutes)
             .field("refresh_token_ttl_days", &self.refresh_token_ttl_days)
             .field("login_max_failed_attempts", &self.login_max_failed_attempts)
@@ -134,6 +142,7 @@ impl AppConfig {
             "REFRESH_TOKEN_PEPPER",
             REFRESH_TOKEN_PEPPER_MIN_LENGTH,
         )?;
+        let totp_encryption_key = required_hex_key(&lookup, "TOTP_ENCRYPTION_KEY", 32)?;
         let access_token_ttl_minutes = lookup("ACCESS_TOKEN_TTL_MINUTES")
             .unwrap_or_else(|| "15".to_string())
             .parse::<u64>()
@@ -203,6 +212,7 @@ impl AppConfig {
             database_pool_max_connections,
             jwt_signing_key,
             refresh_token_pepper,
+            totp_encryption_key,
             access_token_ttl_minutes,
             refresh_token_ttl_days,
             login_max_failed_attempts,
@@ -325,12 +335,35 @@ fn required_secret(
     Ok(value)
 }
 
+/// Reads a required hex-encoded key of exactly `byte_length` bytes
+/// (for example the 32-byte AES-256 TOTP encryption key). The error
+/// names the variable and the expected shape, never the value itself.
+fn required_hex_key(
+    lookup: &impl Fn(&str) -> Option<String>,
+    name: &str,
+    byte_length: usize,
+) -> Result<String, String> {
+    let value = lookup(name)
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| format!("{name} is required"))?;
+    let value = value.trim().to_ascii_lowercase();
+    if value.len() != byte_length * 2 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(format!(
+            "{name} must be {} hex characters ({} bytes)",
+            byte_length * 2,
+            byte_length
+        ));
+    }
+    Ok(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const JWT_KEY: &str = "test-jwt-signing-key-0123456789abcdef";
     const PEPPER: &str = "test-refresh-pepper-0123";
+    const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
     fn lookup<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |name| {
@@ -346,6 +379,7 @@ mod tests {
             ("DATABASE_URL", "postgres://localhost/lms"),
             ("JWT_SIGNING_KEY", JWT_KEY),
             ("REFRESH_TOKEN_PEPPER", PEPPER),
+            ("TOTP_ENCRYPTION_KEY", TOTP_KEY),
         ]
     }
 
@@ -366,6 +400,41 @@ mod tests {
         let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
         assert!(error.contains("JWT_SIGNING_KEY must be at least 32"));
         assert!(!error.contains("too-short"));
+    }
+
+    #[test]
+    fn requires_a_32_byte_hex_totp_encryption_key() {
+        let mut pairs = base_pairs();
+        pairs.retain(|(name, _)| *name != "TOTP_ENCRYPTION_KEY");
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert_eq!(error, "TOTP_ENCRYPTION_KEY is required");
+
+        for value in [
+            "abcd",
+            "zz0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        ] {
+            let mut pairs = base_pairs();
+            pairs.retain(|(name, _)| *name != "TOTP_ENCRYPTION_KEY");
+            pairs.push(("TOTP_ENCRYPTION_KEY", value));
+            let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(
+                error.contains("TOTP_ENCRYPTION_KEY must be 64 hex"),
+                "{error}"
+            );
+            assert!(!error.contains(value));
+        }
+
+        // Uppercase hex is accepted and normalized; the key is redacted
+        // in Debug output like every other secret.
+        let mut pairs = base_pairs();
+        pairs.retain(|(name, _)| *name != "TOTP_ENCRYPTION_KEY");
+        pairs.push((
+            "TOTP_ENCRYPTION_KEY",
+            "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F",
+        ));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert_eq!(config.totp_encryption_key, TOTP_KEY);
+        assert!(!format!("{config:?}").contains(TOTP_KEY));
     }
 
     #[test]

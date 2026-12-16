@@ -135,6 +135,22 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             post(auth_handler::reset_password),
         )
         .route("/api/v1/auth/refresh", post(auth_handler::refresh))
+        .route(
+            "/api/v1/auth/two-factor/setup",
+            post(auth_handler::two_factor_setup),
+        )
+        .route(
+            "/api/v1/auth/two-factor/confirm",
+            post(auth_handler::two_factor_confirm),
+        )
+        .route(
+            "/api/v1/auth/two-factor/disable",
+            post(auth_handler::two_factor_disable),
+        )
+        .route(
+            "/api/v1/auth/two-factor/verify",
+            post(auth_handler::two_factor_verify),
+        )
         .route("/api/v1/auth/logout", post(auth_handler::logout))
         .route(
             "/api/v1/auth/change-password",
@@ -273,6 +289,8 @@ mod tests {
             database_pool_max_connections: 1,
             jwt_signing_key: "test-jwt-signing-key-0123456789abcdef".to_string(),
             refresh_token_pepper: "test-refresh-pepper-0123".to_string(),
+            totp_encryption_key: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+                .to_string(),
             access_token_ttl_minutes: 15,
             refresh_token_ttl_days: 30,
             login_max_failed_attempts: 5,

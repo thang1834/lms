@@ -143,6 +143,16 @@ danh ghế cuối, áp mã giảm giá, xác nhận thanh toán.
 - Bước kiểm tra 2FA không được bỏ qua bằng cách gọi thẳng endpoint sau
   đăng nhập: phiên chưa qua 2FA chỉ có quyền tối thiểu để hoàn tất 2FA,
   backend kiểm tra trạng thái này ở mọi endpoint còn lại.
+- Đã triển khai GĐ1 (tính năng 40): TOTP HMAC-SHA1 6 số/30 giây, bật
+  qua setup (xác thực lại mật khẩu, secret trả một lần) + confirm (mã
+  đầu tiên mới kích hoạt), tắt cần mật khẩu + mã hiện tại, secret lưu
+  mã hoá AES-256-GCM bằng `TOTP_ENCRYPTION_KEY` gắn tài khoản, chống
+  phát lại mã theo chu kỳ đã dùng, đăng nhập đúng mật khẩu chỉ nhận
+  challenge token một lần hạn 5 phút (giới hạn 5 lần đoán + giới hạn
+  tần suất theo IP) chứ chưa có phiên/token nào để bỏ qua bước hai;
+  bật/tắt/thất bại/xác minh đều ghi audit, secret/mã không ghi log.
+  Chưa triển khai: ép bắt buộc theo vai trò, mã khôi phục, quản trị
+  đặt lại 2FA cho người khác.
 
 ## 4. Phân quyền RBAC và chống IDOR/BOLA
 

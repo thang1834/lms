@@ -104,6 +104,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            11,
+            Cow::Borrowed("two_factor_totp"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0011_two_factor_totp.sql")),
+            false,
+        ),
     ])
 }
 

@@ -68,6 +68,7 @@ Quy tắc thử lại (retry) phía client:
 | `PASSWORD_TOO_WEAK` | 422 | Mật khẩu chưa đáp ứng yêu cầu bảo mật. | Hiển thị yêu cầu mật khẩu từ `details` (độ dài/loại ký tự), không gửi lại tự động. |
 | `TWO_FACTOR_REQUIRED` | 401 | Vui lòng nhập mã xác thực hai lớp để tiếp tục. | Hiện bước nhập mã 2FA, giữ ngữ cảnh đăng nhập tạm thời ngắn hạn. |
 | `TWO_FACTOR_INVALID` | 400 | Mã xác thực hai lớp không đúng hoặc đã hết hạn. | Cho nhập lại trong giới hạn tần suất. |
+| `TWO_FACTOR_ALREADY_ENABLED` | 409 | Xác thực hai lớp đã được bật cho tài khoản này. | Hiển thị trạng thái đã bật; muốn đổi ứng dụng xác thực thì tắt trước (mật khẩu + mã hiện tại) rồi bật lại. |
 | `SESSION_NOT_FOUND` | 404 | Không tìm thấy phiên đăng nhập này. | Tải lại danh sách thiết bị/phiên. |
 | `APP_VERSION_TOO_OLD` | 426 | Phiên bản ứng dụng đã quá cũ. Vui lòng cập nhật để tiếp tục sử dụng. | Chặn thao tác ghi, dẫn tới cập nhật app; dữ liệu chưa gửi giữ cục bộ nếu an toàn. |
 

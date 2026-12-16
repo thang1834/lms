@@ -54,6 +54,7 @@ const SENSITIVE_AUTH_PATHS: &[&str] = &[
     "/api/v1/auth/reset-password",
     "/api/v1/auth/activate",
     "/api/v1/auth/refresh",
+    "/api/v1/auth/two-factor/verify",
 ];
 
 /// Bucket peer used when the transport provides no peer address.
