@@ -21,15 +21,16 @@ use axum::http::HeaderMap;
 use axum::Json;
 use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::Row;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::app::AppState;
-use crate::http::{ApiError, Envelope};
+use crate::http::{ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::{rbac, service};
 
 /// Social profile links shown in the footer; every value is an external
 /// `https` URL or null. Unknown keys a client sends are outside this
 /// allowlist and ignored, never stored.
-#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SocialLinks {
     pub facebook: Option<String>,
@@ -39,7 +40,7 @@ pub struct SocialLinks {
 }
 
 /// Default SEO metadata for public pages.
-#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SeoMeta {
     pub meta_title: Option<String>,
@@ -99,7 +100,7 @@ impl Settings {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WebsiteSettingsResponse {
     /// Slug of the center this branding was resolved for, or null for
@@ -169,29 +170,37 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Serialize, Default, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SocialLinksRequest {
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub facebook: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub youtube: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub zalo: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub tiktok: Option<Option<String>>,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Serialize, Default, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SeoMetaRequest {
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub meta_title: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub meta_description: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub og_image_url: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<Vec<String>>)]
     pub keywords: Option<Option<Vec<String>>>,
 }
 
@@ -201,44 +210,62 @@ pub struct SeoMetaRequest {
 /// can save one section (colors, contact, SEO) without resending the
 /// rest. Fields outside this allowlist — a center id included — are
 /// ignored; the scope always comes from the caller's account.
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UpdateWebsiteSettingsRequest {
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub site_title: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub site_tagline: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub logo_url: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub logo_dark_url: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub favicon_url: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub header_bg_color: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub header_text_color: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub footer_bg_color: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub footer_text_color: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub footer_copyright: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub primary_color: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub banner_url: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub contact_email: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub contact_phone: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub hotline: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
     pub address: Option<Option<String>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<SocialLinksRequest>)]
     pub social_links: Option<Option<SocialLinksRequest>>,
     #[serde(deserialize_with = "present")]
+    #[schema(value_type = Option<SeoMetaRequest>)]
     pub seo_meta: Option<Option<SeoMetaRequest>>,
 }
 
@@ -740,7 +767,8 @@ where
     )))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
 #[serde(rename_all = "camelCase")]
 pub struct WebsiteSettingsQuery {
     pub center_slug: Option<String>,
@@ -752,6 +780,14 @@ pub struct WebsiteSettingsQuery {
 /// built-in defaults. Unknown slugs and multi-center ambiguity without
 /// a slug take the same fallback, so the response never reveals which
 /// centers exist and never guesses one center's branding for another.
+#[utoipa::path(
+    get,
+    path = "/api/v1/settings/website",
+    tag = "settings",
+    description = "Public website branding for a center slug, with platform and built-in fallbacks; never answers 404.",
+    params(WebsiteSettingsQuery),
+    responses((status = 200, description = "Success envelope", body = Envelope<WebsiteSettingsResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn get_website_settings(
     State(state): State<AppState>,
     Query(query): Query<WebsiteSettingsQuery>,
@@ -807,6 +843,15 @@ pub async fn get_website_settings(
 /// (`admin.website_settings_updated`, changed field names only) is
 /// written in the same transaction; a save that changes nothing on an
 /// existing row writes neither the row nor an audit entry.
+#[utoipa::path(
+    put,
+    path = "/api/v1/admin/settings/website",
+    tag = "settings",
+    description = "Save website branding for the caller center scope; absent fields stay unchanged, explicit null clears. Requires permission website-settings:update.",
+    request_body = UpdateWebsiteSettingsRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Success envelope", body = Envelope<WebsiteSettingsResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn update_website_settings(
     State(state): State<AppState>,
     headers: HeaderMap,

@@ -15,9 +15,10 @@ use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::Json;
 use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 use crate::app::AppState;
-use crate::http::{normalize_pagination, page_meta, ApiError, Envelope};
+use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::password;
 use crate::modules::auth::service::{self, DeviceType};
 use crate::modules::auth::token::{self, AccessClaims, TokenError};
@@ -27,7 +28,7 @@ use crate::modules::auth::totp;
 /// single center; it becomes required in practice once the same email
 /// exists in several centers, because such a login is ambiguous and is
 /// rejected like a wrong password instead of guessing a center.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginRequest {
     pub email: String,
@@ -41,7 +42,7 @@ pub struct LoginRequest {
 /// value is refused. `centerSlug` follows the login rule. Extra fields
 /// (a center id, a status, a role list) are outside this allowlist and
 /// ignored, never mass-assigned.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RegisterRequest {
     pub email: String,
@@ -54,7 +55,7 @@ pub struct RegisterRequest {
 /// OTP verification request body: the registering email, the 6-digit
 /// code from the delivery channel, and `centerSlug` under the login
 /// rule when the same email is pending in several centers.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct VerifyOtpRequest {
     pub email: String,
@@ -63,13 +64,13 @@ pub struct VerifyOtpRequest {
     pub center_slug: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RefreshRequest {
     pub refresh_token: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ActivateRequest {
     /// One-time activation code from the admin invite.
@@ -81,14 +82,14 @@ pub struct ActivateRequest {
 /// optional with a single center, required in practice when the same
 /// email exists in several centers, because an ambiguous request issues
 /// no code instead of guessing a center.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ForgotPasswordRequest {
     pub email: String,
     pub center_slug: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ResetPasswordRequest {
     /// One-time reset code delivered to the account owner.
@@ -96,7 +97,7 @@ pub struct ResetPasswordRequest {
     pub new_password: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangePasswordRequest {
     pub current_password: String,
@@ -110,7 +111,7 @@ pub struct ChangePasswordRequest {
 /// sensitive operation, so the current password is re-proven even
 /// though the caller already holds an access token (security rules,
 /// section 3.3).
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TwoFactorSetupRequest {
     pub current_password: String,
@@ -119,7 +120,7 @@ pub struct TwoFactorSetupRequest {
 /// Two-factor setup response: the secret and provisioning URI are shown
 /// exactly once, to the authenticated owner, so the authenticator app
 /// can be enrolled; only the encrypted secret is stored.
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TwoFactorSetupResponse {
     pub secret: String,
@@ -130,7 +131,7 @@ pub struct TwoFactorSetupResponse {
 
 /// Two-factor confirmation request body: a current code from the newly
 /// enrolled authenticator app, proving possession before enforcement.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TwoFactorConfirmRequest {
     pub code: String,
@@ -138,7 +139,7 @@ pub struct TwoFactorConfirmRequest {
 
 /// Two-factor disable request body: both the current password and a
 /// current authenticator code (security rules, section 3.3).
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TwoFactorDisableRequest {
     pub current_password: String,
@@ -149,20 +150,20 @@ pub struct TwoFactorDisableRequest {
 /// from the `TWO_FACTOR_REQUIRED` login answer plus the authenticator
 /// code. The device type was fixed when the password was proven, so it
 /// cannot be swapped between steps.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TwoFactorVerifyRequest {
     pub challenge_token: String,
     pub code: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProfileRequest {
     pub full_name: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserProfile {
     pub id: String,
@@ -179,7 +180,7 @@ pub struct UserProfile {
     pub two_factor_enabled: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenResponse {
     pub access_token: String,
@@ -500,6 +501,14 @@ async fn issue_session(
 }
 
 /// `POST /api/v1/auth/login`
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/login",
+    tag = "auth",
+    description = "Sign in with email and password. Accounts with two-factor authentication enabled answer 401 TWO_FACTOR_REQUIRED with a short-lived challenge token in error details instead of a session. Ambiguous center or wrong credentials answer INVALID_CREDENTIALS; repeated failures answer ACCOUNT_LOCKED with Retry-After.",
+    request_body = LoginRequest,
+    responses((status = 200, description = "Session tokens and profile", body = Envelope<TokenResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn login(
     State(state): State<AppState>,
     Json(request): Json<LoginRequest>,
@@ -656,6 +665,14 @@ pub async fn login(
 /// token stops working, a new pair is issued. Presenting an already
 /// rotated-out token is treated as theft: every session of the user is
 /// revoked and the event is audit-logged.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/refresh",
+    tag = "auth",
+    description = "Rotate the refresh token and issue a new access token. Reusing a rotated token revokes every session.",
+    request_body = RefreshRequest,
+    responses((status = 200, description = "Rotated session tokens", body = Envelope<TokenResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn refresh(
     State(state): State<AppState>,
     Json(request): Json<RefreshRequest>,
@@ -818,6 +835,14 @@ pub(crate) fn authenticate(
 
 /// `POST /api/v1/auth/logout` — revokes the session behind the access
 /// token server-side, not just on the client.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/logout",
+    tag = "auth",
+    description = "Revoke the current device session.",
+    security(("bearer_auth" = [])),
+    responses((status = 204, description = "Signed out"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -875,6 +900,14 @@ pub(crate) async fn load_current_user(
 }
 
 /// `GET /api/v1/auth/me`
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/me",
+    tag = "auth",
+    description = "Current account profile, roles and account flags.",
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Success envelope", body = Envelope<UserProfile>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn me(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -911,6 +944,15 @@ pub(crate) fn validate_full_name(raw: &str) -> Result<String, ApiError> {
 /// `PUT /api/v1/auth/me` — updates the owner's own profile. Only
 /// `fullName` is self-service for now; changing the login email requires
 /// OTP verification of the new address (separate slice).
+#[utoipa::path(
+    put,
+    path = "/api/v1/auth/me",
+    tag = "auth",
+    description = "Update the display name of the current account.",
+    request_body = UpdateProfileRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Success envelope", body = Envelope<UserProfile>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn update_me(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -947,6 +989,15 @@ pub async fn update_me(
 /// current password, then every session is revoked (security rules,
 /// section 3.2: revoke all sessions on password change), including the
 /// current device, so the client must sign in again with the new password.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/change-password",
+    tag = "auth",
+    description = "Change the password after proving the current one; other sessions are revoked.",
+    request_body = ChangePasswordRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 204, description = "Password changed"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn change_password(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1037,6 +1088,14 @@ fn activation_code_invalid() -> ApiError {
 /// login-failure counter, so a replayed or raced code can never set a
 /// second password. A weak new password is refused before consumption,
 /// leaving the code usable for a corrected retry.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/activate",
+    tag = "auth",
+    description = "Set the first password with a one-time admin invite activation code.",
+    request_body = ActivateRequest,
+    responses((status = 204, description = "Account activated"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn activate(
     State(state): State<AppState>,
     Json(request): Json<ActivateRequest>,
@@ -1199,6 +1258,14 @@ fn deliver_password_reset_code(email: &str, code: &str, ttl_minutes: i32) {
 /// active account, revoking every still-unused code first so at most
 /// one code is live; only its peppered, purpose-bound hash is stored
 /// and the plain code leaves solely through the delivery seam.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/forgot-password",
+    tag = "auth",
+    description = "Request a one-time password reset code. The answer never reveals whether the account exists.",
+    request_body = ForgotPasswordRequest,
+    responses((status = 204, description = "Reset request accepted"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn forgot_password(
     State(state): State<AppState>,
     Json(request): Json<ForgotPasswordRequest>,
@@ -1295,6 +1362,14 @@ fn password_reset_code_invalid() -> ApiError {
 /// login-failure counter, so a replayed or raced code can never set a
 /// second password. A weak new password is refused before consumption,
 /// leaving the code usable for a corrected retry.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/reset-password",
+    tag = "auth",
+    description = "Set a new password with the one-time reset code; all sessions are revoked.",
+    request_body = ResetPasswordRequest,
+    responses((status = 204, description = "Password reset"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn reset_password(
     State(state): State<AppState>,
     Json(request): Json<ResetPasswordRequest>,
@@ -1638,6 +1713,14 @@ async fn reissue_registration_otp(
 /// input-shape problems (email format, name, password policy, role,
 /// center slug) answer distinctly, as they describe the request, not
 /// an existing account.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/register",
+    tag = "auth",
+    description = "Self-register a student or parent account; a one-time OTP is issued through the delivery channel. The answer is identical whether the email is new or already registered.",
+    request_body = RegisterRequest,
+    responses((status = 204, description = "Registration accepted"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn register(
     State(state): State<AppState>,
     Json(request): Json<RegisterRequest>,
@@ -1765,6 +1848,14 @@ fn otp_invalid() -> ApiError {
 /// attempt limit. Changing the contact email of an already active
 /// account through this endpoint lands with the profile slice; for
 /// now only registration verification is served.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/verify-otp",
+    tag = "auth",
+    description = "Verify the registration OTP and activate the account.",
+    request_body = VerifyOtpRequest,
+    responses((status = 204, description = "Account activated"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn verify_otp(
     State(state): State<AppState>,
     Json(request): Json<VerifyOtpRequest>,
@@ -1910,6 +2001,15 @@ pub async fn verify_otp(
 /// setup before confirmation replaces the pending secret; an already
 /// enabled account must disable first, so a hijacked session cannot
 /// silently swap the second factor.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/two-factor/setup",
+    tag = "auth",
+    description = "Start TOTP enrollment after re-proving the current password. The secret and otpauth URI are returned exactly once.",
+    request_body = TwoFactorSetupRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Enrollment secret shown once", body = Envelope<TwoFactorSetupResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn two_factor_setup(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1973,6 +2073,15 @@ pub async fn two_factor_setup(
 /// same code cannot immediately be replayed at sign-in. Other device
 /// sessions are revoked: enabling a second factor is exactly when
 /// sessions minted without it should stop working.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/two-factor/confirm",
+    tag = "auth",
+    description = "Confirm TOTP enrollment with a current authenticator code.",
+    request_body = TwoFactorConfirmRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 204, description = "Two-factor authentication enabled"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn two_factor_confirm(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -2043,6 +2152,15 @@ pub async fn two_factor_confirm(
 /// after proving both the current password and a current code
 /// (security rules, section 3.3). Other device sessions and any live
 /// second-step challenges are revoked with it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/two-factor/disable",
+    tag = "auth",
+    description = "Disable TOTP after proving the current password and a current authenticator code.",
+    request_body = TwoFactorDisableRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 204, description = "Two-factor authentication disabled"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn two_factor_disable(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -2120,6 +2238,14 @@ pub async fn two_factor_disable(
 /// counted atomically against the challenge and revoke it at the
 /// limit; a consumed code counter can never verify again. Every
 /// failure shape answers the same `TWO_FACTOR_INVALID`.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/two-factor/verify",
+    tag = "auth",
+    description = "Second sign-in step: exchange the login challenge token and authenticator code for a session.",
+    request_body = TwoFactorVerifyRequest,
+    responses((status = 200, description = "Session tokens and profile", body = Envelope<TokenResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn two_factor_verify(
     State(state): State<AppState>,
     Json(request): Json<TwoFactorVerifyRequest>,
@@ -2272,14 +2398,15 @@ pub async fn two_factor_verify(
     ))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
 #[serde(rename_all = "camelCase")]
 pub struct ListOwnSessionsQuery {
     pub page: Option<i64>,
     pub per_page: Option<i64>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnSession {
     pub id: String,
@@ -2312,6 +2439,15 @@ fn session_status(revoked: bool, expired: bool) -> &'static str {
 /// server. Allowed while a temporary password must still be changed,
 /// like viewing the profile and revoking a session: the owner may need
 /// to cut off another device before anything else.
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/sessions",
+    tag = "auth",
+    description = "Own device sessions, newest first, paginated (default 20 per page).",
+    params(ListOwnSessionsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of sessions with meta", body = Envelope<Vec<OwnSession>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn list_sessions(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -2360,6 +2496,15 @@ pub async fn list_sessions(
 /// device sessions. A session belonging to another account is reported
 /// exactly like a nonexistent one (`SESSION_NOT_FOUND`), and revoking an
 /// already-revoked own session stays a successful no-op.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/auth/sessions/{id}",
+    tag = "auth",
+    description = "Revoke one own device session. Another account session answers SESSION_NOT_FOUND.",
+    params(("id" = String, Path, description = "Resource id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 204, description = "Session revoked"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn revoke_session(
     State(state): State<AppState>,
     headers: HeaderMap,

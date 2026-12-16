@@ -1,0 +1,221 @@
+//! OpenAPI document generated from code with `utoipa` (ADR-0008).
+//!
+//! The generated document is the final source of truth for the API
+//! contract of every implemented endpoint; `docs/03-backend-data/
+//! api-specification.md` keeps the conventions and the planned catalog.
+//! Coverage in this slice: health/readiness probes, the full auth group
+//! (including TOTP two-factor), website settings, and the admin account
+//! endpoints. Endpoints of later phases join the document in the same
+//! pull request that implements them (backend rules, section 3).
+//!
+//! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
+//! schema details only (never secrets or example credentials), but
+//! security rules section 7 makes public OpenAPI an explicit owner
+//! decision, so production keeps it off unless deliberately enabled.
+
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
+
+use crate::app;
+use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
+use crate::modules::admin::handler as admin;
+use crate::modules::auth::handler as auth;
+use crate::modules::settings::handler as settings;
+
+/// Registers the bearer access-token scheme referenced by protected
+/// operations as `bearer_auth`.
+struct SecurityAddon;
+
+impl Modify for SecurityAddon {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.add_security_scheme(
+                "bearer_auth",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .bearer_format("JWT")
+                        .description(Some(
+                            "Short-lived JWT access token from login, refresh or \
+                             two-factor verify.",
+                        ))
+                        .build(),
+                ),
+            );
+        }
+    }
+}
+
+/// The generated OpenAPI document for the implemented API surface.
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "LMS Center Platform API",
+        version = "0.1.0",
+        description = "Multi-tenant training center management API. Every JSON \
+                       response uses the { data, meta?, error } envelope; errors \
+                       carry a stable machine-readable code clients localize. \
+                       List endpoints paginate with page/perPage (default 20, \
+                       max 100). Generated from code with utoipa (ADR-0008)."
+    ),
+    paths(
+        app::health,
+        app::ready,
+        auth::login,
+        auth::register,
+        auth::verify_otp,
+        auth::activate,
+        auth::forgot_password,
+        auth::reset_password,
+        auth::refresh,
+        auth::two_factor_setup,
+        auth::two_factor_confirm,
+        auth::two_factor_disable,
+        auth::two_factor_verify,
+        auth::logout,
+        auth::change_password,
+        auth::me,
+        auth::update_me,
+        auth::list_sessions,
+        auth::revoke_session,
+        admin::list_users,
+        admin::create_user,
+        admin::update_user_roles,
+        admin::update_user_status,
+        admin::reset_user_password,
+        admin::invite_user,
+        admin::list_user_sessions,
+        admin::list_audit_logs,
+        admin::create_student,
+        admin::bulk_import_students,
+        admin::link_parent_student,
+        settings::get_website_settings,
+        settings::update_website_settings,
+    ),
+    components(schemas(
+        Envelope<auth::TokenResponse>,
+        Envelope<auth::UserProfile>,
+        Envelope<auth::TwoFactorSetupResponse>,
+        Envelope<Vec<auth::OwnSession>>,
+        Envelope<Vec<admin::AdminUser>>,
+        Envelope<admin::AdminUser>,
+        Envelope<admin::InviteResponse>,
+        Envelope<admin::CreateStudentResponse>,
+        Envelope<admin::BulkImportStudentsResponse>,
+        Envelope<admin::LinkStudentResponse>,
+        Envelope<Vec<admin::AuditLogEntry>>,
+        Envelope<Vec<admin::AdminUserSession>>,
+        Envelope<settings::WebsiteSettingsResponse>,
+        ErrorEnvelope,
+        ErrorBody,
+        PageMeta,
+        app::HealthResponse,
+        auth::LoginRequest,
+        auth::RegisterRequest,
+        auth::VerifyOtpRequest,
+        auth::RefreshRequest,
+        auth::ActivateRequest,
+        auth::ForgotPasswordRequest,
+        auth::ResetPasswordRequest,
+        auth::ChangePasswordRequest,
+        auth::TwoFactorSetupRequest,
+        auth::TwoFactorSetupResponse,
+        auth::TwoFactorConfirmRequest,
+        auth::TwoFactorDisableRequest,
+        auth::TwoFactorVerifyRequest,
+        auth::UpdateProfileRequest,
+        auth::UserProfile,
+        auth::TokenResponse,
+        auth::OwnSession,
+        admin::CreateUserRequest,
+        admin::CreateStudentRequest,
+        admin::UpdateRolesRequest,
+        admin::UpdateStatusRequest,
+        admin::ResetPasswordRequest,
+        admin::AdminUser,
+        admin::InviteResponse,
+        admin::CreateStudentResponse,
+        admin::BulkImportStudentsRequest,
+        admin::BulkImportRowResult,
+        admin::BulkImportStudentsResponse,
+        admin::AuditLogEntry,
+        admin::AdminUserSession,
+        admin::LinkStudentRequest,
+        admin::ParentStudentLink,
+        admin::LinkStudentResponse,
+        settings::SocialLinks,
+        settings::SeoMeta,
+        settings::WebsiteSettingsResponse,
+        settings::SocialLinksRequest,
+        settings::SeoMetaRequest,
+        settings::UpdateWebsiteSettingsRequest,
+    )),
+    tags(
+        (name = "system", description = "Health and readiness probes"),
+        (name = "auth", description = "Registration, sign-in, sessions and two-factor authentication"),
+        (name = "admin", description = "Account administration; every operation names its RBAC permission"),
+        (name = "settings", description = "Public website branding and its admin update")
+    ),
+    modifiers(&SecurityAddon)
+)]
+pub struct ApiDoc;
+
+/// Builds the OpenAPI document. Pure and deterministic, so tests and the
+/// TypeScript client generator can rely on the same output the HTTP
+/// endpoint serves.
+pub fn document() -> utoipa::openapi::OpenApi {
+    ApiDoc::openapi()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn document_covers_implemented_surface_without_secrets() {
+        let json = serde_json::to_value(document()).expect("document serializes");
+        assert_eq!(json["openapi"], "3.1.0");
+        let paths = json["paths"].as_object().expect("paths object");
+        // Health/ready + 17 auth + 11 admin + 2 settings operations.
+        for expected in [
+            "/health",
+            "/ready",
+            "/api/v1/auth/login",
+            "/api/v1/auth/register",
+            "/api/v1/auth/verify-otp",
+            "/api/v1/auth/two-factor/verify",
+            "/api/v1/auth/me",
+            "/api/v1/auth/sessions/{id}",
+            "/api/v1/admin/users",
+            "/api/v1/admin/students/bulk-import",
+            "/api/v1/admin/parents/link-student",
+            "/api/v1/settings/website",
+            "/api/v1/admin/settings/website",
+        ] {
+            assert!(paths.contains_key(expected), "missing path {expected}");
+        }
+        let operations: usize = paths
+            .values()
+            .map(|item| item.as_object().map_or(0, |methods| methods.len()))
+            .sum();
+        assert_eq!(operations, 32, "health/ready + 30 API operations");
+        // The envelope and bearer scheme are part of the contract.
+        let schemas = &json["components"]["schemas"];
+        assert!(schemas.get("ErrorEnvelope").is_some());
+        assert!(schemas.get("TokenResponse").is_some());
+        assert!(json["components"]["securitySchemes"]
+            .get("bearer_auth")
+            .is_some());
+        // Schema only: no example credentials or secret values anywhere.
+        let text = json.to_string();
+        for forbidden in [
+            "dev-only",
+            "JWT_SIGNING_KEY",
+            "TOTP_ENCRYPTION_KEY",
+            "REFRESH_TOKEN_PEPPER",
+            "lms_dev_password",
+        ] {
+            assert!(!text.contains(forbidden), "document leaks {forbidden}");
+        }
+    }
+}

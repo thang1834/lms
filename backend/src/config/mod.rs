@@ -75,6 +75,14 @@ pub struct AppConfig {
     /// until a proxy or the process supervisor gives up; it also bounds
     /// how long graceful shutdown can wait for in-flight requests.
     pub request_timeout_seconds: u64,
+    /// Whether `GET /api/v1/openapi.json` serves the generated OpenAPI
+    /// document (`OPENAPI_ENABLED`). Defaults to off: the document holds
+    /// schema details only, but security rules section 7 makes public
+    /// OpenAPI an explicit owner decision, so each environment opts in
+    /// deliberately (development and staging on, production off unless
+    /// the owner decides otherwise). When off, the route answers the
+    /// generic 404 like an unknown path.
+    pub openapi_enabled: bool,
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -108,6 +116,7 @@ impl std::fmt::Debug for AppConfig {
                 &self.metrics_token.as_ref().map(|_| "<redacted>"),
             )
             .field("request_timeout_seconds", &self.request_timeout_seconds)
+            .field("openapi_enabled", &self.openapi_enabled)
             .finish()
     }
 }
@@ -222,7 +231,19 @@ impl AppConfig {
             auth_rate_limit_window_seconds,
             metrics_token,
             request_timeout_seconds,
+            openapi_enabled: parse_openapi_enabled(lookup("OPENAPI_ENABLED").as_deref())?,
         })
+    }
+}
+
+/// Parses `OPENAPI_ENABLED`: unset or blank keeps the document hidden;
+/// `true`/`1` serve it, `false`/`0` hide it, anything else fails fast
+/// so a typo never silently exposes or hides the contract.
+fn parse_openapi_enabled(value: Option<&str>) -> Result<bool, String> {
+    match value.map(str::trim) {
+        None | Some("") | Some("false") | Some("0") => Ok(false),
+        Some("true") | Some("1") => Ok(true),
+        Some(_) => Err("OPENAPI_ENABLED must be true or false".to_string()),
     }
 }
 
@@ -453,6 +474,7 @@ mod tests {
         assert_eq!(config.auth_rate_limit_window_seconds, 60);
         assert_eq!(config.metrics_token, None);
         assert_eq!(config.request_timeout_seconds, 30);
+        assert!(!config.openapi_enabled);
     }
 
     #[test]
@@ -592,5 +614,24 @@ mod tests {
         pairs.push(("DATABASE_POOL_MAX_CONNECTIONS", "0"));
         let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
         assert!(error.contains("DATABASE_POOL_MAX_CONNECTIONS"));
+    }
+    #[test]
+    fn openapi_enabled_is_opt_in_and_rejects_typos() {
+        for (value, expected) in [
+            ("true", true),
+            ("1", true),
+            ("false", false),
+            ("0", false),
+            ("", false),
+        ] {
+            let mut pairs = base_pairs();
+            pairs.push(("OPENAPI_ENABLED", value));
+            let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+            assert_eq!(config.openapi_enabled, expected, "{value}");
+        }
+        let mut pairs = base_pairs();
+        pairs.push(("OPENAPI_ENABLED", "yes"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert_eq!(error, "OPENAPI_ENABLED must be true or false");
     }
 }

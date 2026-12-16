@@ -16,6 +16,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
+use utoipa::ToSchema;
 
 pub mod metrics;
 pub mod rate_limit;
@@ -257,7 +258,7 @@ pub async fn cors(
 
 /// Pagination metadata for list responses (API specification, 1.2/1.3):
 /// page from 1, perPage defaults to 20 and is capped at 100.
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PageMeta {
     pub page: i64,
@@ -291,7 +292,7 @@ pub(crate) fn page_meta(page: i64, per_page: i64, total: i64) -> PageMeta {
 
 /// Success envelope wrapping a payload. `meta` appears only on paginated
 /// list responses.
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub struct Envelope<T: Serialize> {
     pub data: T,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -317,23 +318,23 @@ impl<T: Serialize> Envelope<T> {
     }
 }
 
-#[derive(Serialize)]
-struct ErrorBody {
-    code: &'static str,
-    message: &'static str,
+#[derive(Serialize, ToSchema)]
+pub struct ErrorBody {
+    pub code: &'static str,
+    pub message: &'static str,
     #[serde(rename = "requestId")]
-    request_id: String,
+    pub request_id: String,
     /// Optional machine-readable context (API specification, 1.2), for
     /// example `retryAfterSeconds` on a 429. Never carries secrets or
     /// another user's data.
     #[serde(skip_serializing_if = "Option::is_none")]
-    details: Option<serde_json::Value>,
+    pub details: Option<serde_json::Value>,
 }
 
-#[derive(Serialize)]
-struct ErrorEnvelope {
-    data: Option<()>,
-    error: ErrorBody,
+#[derive(Serialize, ToSchema)]
+pub struct ErrorEnvelope {
+    pub data: Option<()>,
+    pub error: ErrorBody,
 }
 
 /// An API error with a stable machine-readable code.
