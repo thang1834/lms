@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! and the subject/course catalog. Endpoints of later phases join the document in the same
+//! the subject/course catalog, and class scheduling with conflict guard. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -24,6 +24,7 @@ use crate::modules::auth::handler as auth;
 use crate::modules::campus::handler as campus;
 use crate::modules::catalog::handler as catalog;
 use crate::modules::platform::handler as platform;
+use crate::modules::scheduling::handler as scheduling;
 use crate::modules::settings::handler as settings;
 
 /// Registers the bearer access-token scheme referenced by protected
@@ -122,6 +123,18 @@ impl Modify for SecurityAddon {
         catalog::get_course,
         catalog::update_course,
         catalog::delete_course,
+        scheduling::list_classes,
+        scheduling::create_class,
+        scheduling::get_class,
+        scheduling::update_class,
+        scheduling::delete_class,
+        scheduling::list_sessions,
+        scheduling::create_session,
+        scheduling::generate_sessions,
+        scheduling::update_session,
+        scheduling::reschedule_session,
+        scheduling::delete_session,
+        scheduling::room_conflicts,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -151,6 +164,12 @@ impl Modify for SecurityAddon {
         Envelope<catalog::Subject>,
         Envelope<Vec<catalog::Course>>,
         Envelope<catalog::Course>,
+        Envelope<Vec<scheduling::Class>>,
+        Envelope<scheduling::Class>,
+        Envelope<Vec<scheduling::ClassSession>>,
+        Envelope<scheduling::ClassSession>,
+        Envelope<scheduling::GenerateSessionsResponse>,
+        Envelope<Vec<scheduling::SessionConflict>>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -214,6 +233,16 @@ impl Modify for SecurityAddon {
         catalog::CreateCourseRequest,
         catalog::UpdateCourseRequest,
         catalog::Course,
+        scheduling::CreateClassRequest,
+        scheduling::UpdateClassRequest,
+        scheduling::Class,
+        scheduling::CreateSessionRequest,
+        scheduling::UpdateSessionRequest,
+        scheduling::RescheduleSessionRequest,
+        scheduling::GenerateSessionsRequest,
+        scheduling::ClassSession,
+        scheduling::GenerateSessionsResponse,
+        scheduling::SessionConflict,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -222,7 +251,8 @@ impl Modify for SecurityAddon {
         (name = "settings", description = "Public website branding and its admin update"),
         (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data"),
         (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
-        (name = "catalog", description = "Subject and course master data, scoped to the caller's center")
+        (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
+        (name = "scheduling", description = "Classes, weekly sessions and the room/teacher conflict guard")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -272,6 +302,13 @@ mod tests {
             "/api/v1/subjects/{id}",
             "/api/v1/courses",
             "/api/v1/courses/{id}",
+            "/api/v1/classes",
+            "/api/v1/classes/{id}",
+            "/api/v1/classes/{id}/sessions",
+            "/api/v1/classes/{id}/sessions/generate",
+            "/api/v1/sessions/{id}",
+            "/api/v1/sessions/{id}/reschedule",
+            "/api/v1/rooms/conflicts",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -279,7 +316,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, |methods| methods.len()))
             .sum();
-        assert_eq!(operations, 59, "health/ready + 57 API operations");
+        assert_eq!(operations, 71, "health/ready + 69 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

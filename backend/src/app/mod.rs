@@ -22,6 +22,7 @@ use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::platform::handler as platform_handler;
+use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::settings::handler as settings_handler;
 
 /// Shared state handed to every handler: the connection pool and the
@@ -299,6 +300,36 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(catalog_handler::get_course)
                 .put(catalog_handler::update_course)
                 .delete(catalog_handler::delete_course),
+        )
+        .route(
+            "/api/v1/classes",
+            get(scheduling_handler::list_classes).post(scheduling_handler::create_class),
+        )
+        .route(
+            "/api/v1/classes/{id}",
+            get(scheduling_handler::get_class)
+                .put(scheduling_handler::update_class)
+                .delete(scheduling_handler::delete_class),
+        )
+        .route(
+            "/api/v1/classes/{id}/sessions",
+            get(scheduling_handler::list_sessions).post(scheduling_handler::create_session),
+        )
+        .route(
+            "/api/v1/classes/{id}/sessions/generate",
+            post(scheduling_handler::generate_sessions),
+        )
+        .route(
+            "/api/v1/sessions/{id}",
+            put(scheduling_handler::update_session).delete(scheduling_handler::delete_session),
+        )
+        .route(
+            "/api/v1/sessions/{id}/reschedule",
+            put(scheduling_handler::reschedule_session),
+        )
+        .route(
+            "/api/v1/rooms/conflicts",
+            get(scheduling_handler::room_conflicts),
         )
         .route(
             "/api/v1/settings/website",

@@ -98,6 +98,8 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `ROOM_NOT_FOUND` | 404 | Không tìm thấy phòng học. | Tải lại danh sách phòng thuộc trung tâm của mình; phòng trung tâm khác cũng trả mã này. |
 | `SUBJECT_NOT_FOUND` | 404 | Không tìm thấy môn học. | Tải lại danh sách môn thuộc trung tâm của mình; môn trung tâm khác/môn tạm ngưng với vai trò ngoài nhân viên cũng trả mã này. |
 | `COURSE_NOT_FOUND` | 404 | Không tìm thấy khoá học. | Tải lại danh sách khoá thuộc trung tâm của mình; khoá trung tâm khác/khoá chưa xuất bản với vai trò ngoài nhân viên cũng trả mã này. |
+| `CLASS_NOT_FOUND` | 404 | Không tìm thấy lớp học. | Tải lại danh sách lớp thuộc trung tâm của mình; lớp trung tâm khác/lớp không phụ trách với giáo viên cũng trả mã này. |
+| `SESSION_NOT_FOUND` | 404 | Không tìm thấy buổi học. | Tải lại lịch học của lớp; buổi trung tâm khác cũng trả mã này. |
 
 Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con không liên kết, đồ án không được phân công) trả cùng mã `*_NOT_FOUND` như bản ghi không tồn tại, kể cả với thao tác sửa/xóa/tải file/xuất dữ liệu. Chỉ khi chức năng tự nó không thuộc vai trò mới trả `PERMISSION_DENIED`.
 
@@ -125,6 +127,9 @@ Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con kh
 | `SUBJECT_CODE_ALREADY_EXISTS` | 409 | Mã môn học đã tồn tại trong trung tâm. | Chọn mã khác hoặc sửa môn hiện có; mã của môn đã xoá mềm dùng lại được. |
 | `COURSE_CODE_ALREADY_EXISTS` | 409 | Mã khoá học đã tồn tại trong trung tâm. | Chọn mã khác hoặc sửa khoá hiện có; mã của khoá đã xoá mềm dùng lại được. |
 | `SUBJECT_HAS_COURSES` | 409 | Môn học vẫn còn khoá học. | Xoá hoặc chuyển các khoá sang môn khác trước (`details.courseCount`). |
+| `CLASS_CODE_ALREADY_EXISTS` | 409 | Mã lớp đã tồn tại trong trung tâm. | Chọn mã khác hoặc sửa lớp hiện có; mã của lớp đã xoá mềm dùng lại được. |
+| `CLASS_HAS_SESSIONS` | 409 | Lớp vẫn còn buổi học. | Xoá các buổi học trước (`details.sessionCount`). |
+| `SESSION_CONFLICT` | 409 | Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ. | Hiển thị danh sách buổi xung đột từ `details.conflicts` (lớp/phòng/giáo viên/loại xung đột), chọn giờ/phòng/giáo viên khác; sinh lịch lặp bị từ chối toàn bộ đợt. |
 | `BULK_IMPORT_PARTIAL_FAILURE` | 422 | Một số dòng chưa được nhập. Vui lòng xem chi tiết lỗi từng dòng. | Hiển thị bảng lỗi từng dòng từ `details.rows`; dòng thành công không nhập lại. |
 | `UNSUPPORTED_FIELD` | 400 | Dữ liệu gửi lên chứa trường không được hỗ trợ. | Client sửa payload theo OpenAPI; không hiển thị tên trường nhạy cảm cho người dùng cuối. |
 

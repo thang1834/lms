@@ -254,3 +254,68 @@ export const courseSchema = z
       value.minAge == null || value.maxAge == null || value.minAge <= value.maxAge,
     { message: 'Tuổi tối thiểu không được lớn hơn tuổi tối đa.', path: ['maxAge'] },
   );
+
+export const classSchema = z
+  .object({
+    courseId: z.string().min(1, 'Chọn khoá học.'),
+    campusId: z.string().min(1, 'Chọn cơ sở.'),
+    code: codeSchema,
+    name: z.string().trim().min(2, 'Nhập tên lớp.').max(160, 'Tên tối đa 160 ký tự.'),
+    teacherId: z.string().trim().optional(),
+    assistantId: z.string().trim().optional(),
+    capacity: z.coerce
+      .number({ message: 'Nhập sĩ số tối đa.' })
+      .int('Sĩ số là số nguyên.')
+      .min(1, 'Sĩ số tối thiểu 1.')
+      .max(500, 'Sĩ số tối đa 500.'),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày khai giảng.'),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$|^$/, 'Ngày kết thúc chưa đúng định dạng.')
+      .optional(),
+    status: z.enum(['planned', 'ongoing', 'completed', 'cancelled']),
+  })
+  .refine((value) => !value.endDate || value.endDate >= value.startDate, {
+    message: 'Ngày kết thúc không được trước ngày khai giảng.',
+    path: ['endDate'],
+  });
+
+export const generateSessionsSchema = z
+  .object({
+    weekdays: z
+      .array(z.number().int().min(1).max(7))
+      .min(1, 'Chọn ít nhất một thứ trong tuần.'),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ bắt đầu dạng HH:MM.'),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ kết thúc dạng HH:MM.'),
+    roomId: z.string().trim().optional(),
+    fromDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$|^$/, 'Ngày bắt đầu chưa đúng định dạng.')
+      .optional(),
+    toDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$|^$/, 'Ngày kết thúc chưa đúng định dạng.')
+      .optional(),
+    topic: z.string().trim().max(300, 'Chủ đề tối đa 300 ký tự.').optional(),
+  })
+  .refine((value) => value.endTime > value.startTime, {
+    message: 'Giờ kết thúc phải sau giờ bắt đầu.',
+    path: ['endTime'],
+  })
+  .refine((value) => !value.fromDate || !value.toDate || value.toDate >= value.fromDate, {
+    message: 'Ngày kết thúc không được trước ngày bắt đầu.',
+    path: ['toDate'],
+  });
+
+export const sessionSchema = z
+  .object({
+    roomId: z.string().trim().optional(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày học.'),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ bắt đầu dạng HH:MM.'),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ kết thúc dạng HH:MM.'),
+    topic: z.string().trim().max(300, 'Chủ đề tối đa 300 ký tự.').optional(),
+  })
+  .refine((value) => value.endTime > value.startTime, {
+    message: 'Giờ kết thúc phải sau giờ bắt đầu.',
+    path: ['endTime'],
+  });
