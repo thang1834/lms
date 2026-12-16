@@ -18,6 +18,7 @@ use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
+use crate::modules::assignments::handler as assignments_handler;
 use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
@@ -378,6 +379,30 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/attendance/qr-checkin",
             post(attendance_handler::qr_checkin),
+        )
+        .route(
+            "/api/v1/classes/{id}/assignments",
+            get(assignments_handler::list_assignments).post(assignments_handler::create_assignment),
+        )
+        .route(
+            "/api/v1/assignments/{id}",
+            put(assignments_handler::update_assignment),
+        )
+        .route(
+            "/api/v1/assignments/{id}/submissions",
+            get(assignments_handler::list_submissions).post(assignments_handler::submit_assignment),
+        )
+        .route(
+            "/api/v1/submissions/{id}/grade",
+            put(assignments_handler::grade_submission),
+        )
+        .route(
+            "/api/v1/assignments/{id}/publish-grades",
+            post(assignments_handler::publish_grades),
+        )
+        .route(
+            "/api/v1/classes/{id}/gradebook",
+            get(assignments_handler::get_gradebook),
         )
         .route(
             "/api/v1/settings/website",

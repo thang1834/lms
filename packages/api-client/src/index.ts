@@ -495,6 +495,140 @@ export interface QrCheckinResult {
   lateMinutes: number;
 }
 
+/** The caller's own submission; score/feedback null until published. */
+export interface MySubmission {
+  id: string;
+  contentText: string | null;
+  contentUrl: string | null;
+  /** 1 for the first submission, incremented on every resubmit. */
+  version: number;
+  isLate: boolean;
+  submittedAt: string;
+  score: number | null;
+  feedback: string | null;
+  gradedAt: string | null;
+}
+
+/** One class assignment; counts are staff-only, mySubmission student-only. */
+export interface Assignment {
+  id: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  title: string;
+  description: string | null;
+  /** `draft` (staff only) or `published`. */
+  status: string;
+  maxScore: number;
+  dueAt: string | null;
+  allowLate: boolean;
+  gradesPublished: boolean;
+  gradesPublishedAt: string | null;
+  submissionCount: number;
+  gradedCount: number;
+  mySubmission: MySubmission | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateAssignmentRequest {
+  title: string;
+  description?: string | null;
+  maxScore?: number;
+  dueAt?: string | null;
+  allowLate?: boolean;
+  status?: string;
+}
+
+export interface UpdateAssignmentRequest {
+  title?: string;
+  description?: string | null;
+  maxScore?: number;
+  dueAt?: string | null;
+  allowLate?: boolean;
+  status?: string;
+}
+
+export interface SubmitAssignmentRequest {
+  contentText?: string | null;
+  contentUrl?: string | null;
+}
+
+/** One student row of an assignment submission sheet (staff view). */
+export interface SubmissionEntry {
+  submissionId: string | null;
+  studentUserId: string;
+  studentName: string;
+  studentEmail: string;
+  enrollmentStatus: string;
+  contentText: string | null;
+  contentUrl: string | null;
+  version: number | null;
+  isLate: boolean | null;
+  submittedAt: string | null;
+  score: number | null;
+  feedback: string | null;
+  gradedByName: string | null;
+  gradedAt: string | null;
+}
+
+/** Submission sheet of one assignment with submitted/graded/late counts. */
+export interface AssignmentSubmissions {
+  assignmentId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  title: string;
+  status: string;
+  maxScore: number;
+  dueAt: string | null;
+  gradesPublished: boolean;
+  totalStudents: number;
+  submittedCount: number;
+  gradedCount: number;
+  lateCount: number;
+  entries: SubmissionEntry[];
+}
+
+export interface GradeSubmissionRequest {
+  score: number;
+  feedback?: string | null;
+}
+
+export interface GradebookAssignment {
+  id: string;
+  title: string;
+  maxScore: number;
+  dueAt: string | null;
+  gradesPublished: boolean;
+}
+
+export interface GradebookCell {
+  assignmentId: string;
+  submitted: boolean;
+  isLate: boolean | null;
+  /** Null when ungraded or not yet published (student view). */
+  score: number | null;
+}
+
+export interface GradebookRow {
+  studentUserId: string;
+  studentName: string;
+  studentEmail: string;
+  cells: GradebookCell[];
+  averagePercent: number | null;
+}
+
+/** Minimal class gradebook; a student receives only their own row. */
+export interface ClassGradebook {
+  classId: string;
+  classCode: string;
+  className: string;
+  assignments: GradebookAssignment[];
+  rows: GradebookRow[];
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;
