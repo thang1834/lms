@@ -10,7 +10,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
-use crate::http::{ApiError, Envelope, PageMeta};
+use crate::http::{normalize_pagination, page_meta, ApiError, Envelope};
 use crate::modules::auth::handler::{audit, validate_full_name};
 use crate::modules::auth::{password, rbac, token};
 
@@ -129,27 +129,6 @@ fn user_not_found() -> ApiError {
         "USER_NOT_FOUND",
         "User was not found.",
     )
-}
-
-/// Normalizes pagination per the API conventions: page from 1, perPage
-/// defaults to 20 and is capped at 100 (admin tables default to 20 rows).
-fn normalize_pagination(page: Option<i64>, per_page: Option<i64>) -> (i64, i64) {
-    let page = page.unwrap_or(1).max(1);
-    let per_page = per_page.unwrap_or(20).clamp(1, 100);
-    (page, per_page)
-}
-
-fn page_meta(page: i64, per_page: i64, total: i64) -> PageMeta {
-    PageMeta {
-        page,
-        per_page,
-        total,
-        total_pages: if total == 0 {
-            0
-        } else {
-            (total + per_page - 1) / per_page
-        },
-    }
 }
 
 /// Normalizes and validates an account email the same way for staff and

@@ -237,6 +237,29 @@ pub struct PageMeta {
     pub total_pages: i64,
 }
 
+/// Normalizes pagination per the API conventions (section 1.3): page from
+/// 1, perPage defaults to 20 and is capped at 100. Shared by every list
+/// endpoint so admin tables and self-service lists page identically.
+pub(crate) fn normalize_pagination(page: Option<i64>, per_page: Option<i64>) -> (i64, i64) {
+    let page = page.unwrap_or(1).max(1);
+    let per_page = per_page.unwrap_or(20).clamp(1, 100);
+    (page, per_page)
+}
+
+/// Builds the `meta` block for one page of a list response.
+pub(crate) fn page_meta(page: i64, per_page: i64, total: i64) -> PageMeta {
+    PageMeta {
+        page,
+        per_page,
+        total,
+        total_pages: if total == 0 {
+            0
+        } else {
+            (total + per_page - 1) / per_page
+        },
+    }
+}
+
 /// Success envelope wrapping a payload. `meta` appears only on paginated
 /// list responses.
 #[derive(Serialize)]
