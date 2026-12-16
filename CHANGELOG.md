@@ -10,6 +10,7 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 ## [Unreleased]
 
 ### Added
+- GĐ1 auth tiếp: `PUT /api/v1/auth/me` (sửa họ tên), `POST /api/v1/auth/change-password` (kiểm mật khẩu hiện tại, chính sách mật khẩu mới, thu hồi mọi phiên), `DELETE /api/v1/auth/sessions/{id}` (thu hồi phiên thiết bị của chính mình).
 - **GĐ1 auth (16/12/2026):** endpoint `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh` (xoay refresh token, phát hiện dùng lại thì thu hồi mọi phiên), `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`; mật khẩu Argon2id, JWT access token HS256 ghim thuật toán (mặc định 15 phút), refresh token lưu dạng băm có pepper, giới hạn một phiên mỗi loại thiết bị, envelope/mã lỗi thống nhất, audit log đăng nhập/đăng xuất/dùng lại token; cấu hình bắt buộc `JWT_SIGNING_KEY`/`REFRESH_TOKEN_PEPPER` (fail-fast khi thiếu/yếu); migration `0002_refresh_token_rotation`; sửa Dockerfile backend thiếu `migrations/` và `Cargo.lock`.
 - Bổ sung BRD, user stories/use cases, module detail/class diagram, test cases cốt lõi; cập nhật mục lục docs.
 - Mục lục tài liệu theo nhóm [01]–[07] tại `docs/README.md`; kiểm tra 474 liên kết nội bộ, 0 liên kết hỏng.

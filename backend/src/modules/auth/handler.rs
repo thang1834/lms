@@ -1,5 +1,6 @@
 //! HTTP handlers for authentication: login, refresh-token rotation,
-//! logout and the current-user profile (API specification, section 2.1).
+//! logout, the current-user profile, password change and per-device
+//! session revocation (API specification, section 2.1).
 //!
 //! Handlers stay thin: password and token rules live in `password` and
 //! `token`, device-session rules in `service`. Login failures always return
@@ -7,7 +8,7 @@
 //! whether the account is unknown, ambiguous across centers, or the
 //! password is wrong, so the endpoint cannot be used to probe accounts.
 
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::Json;
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,22 @@ pub struct LoginRequest {
 #[serde(rename_all = "camelCase")]
 pub struct RefreshRequest {
     pub refresh_token: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+/// Profile fields the account owner may change directly. Email changes go
+/// through the OTP verification flow (`verify-otp`), so email is not
+/// accepted here.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProfileRequest {
+    pub full_name: String,
 }
 
 #[derive(Serialize)]
@@ -87,15 +104,17 @@ async fn audit(
     center_id: Option<&str>,
     actor_user_id: &str,
     action: &str,
+    entity: &str,
     entity_id: &str,
 ) -> Result<(), ApiError> {
     sqlx::query(
         "INSERT INTO audit_logs (center_id, actor_user_id, action, entity, entity_id) \
-         VALUES ($1::uuid, $2::uuid, $3, 'session', $4)",
+         VALUES ($1::uuid, $2::uuid, $3, $4, $5)",
     )
     .bind(center_id)
     .bind(actor_user_id)
     .bind(action)
+    .bind(entity)
     .bind(entity_id)
     .execute(pool)
     .await?;
@@ -223,6 +242,7 @@ pub async fn login(
         user.1.as_deref(),
         &user.0,
         "auth.login",
+        "session",
         &session_id,
     )
     .await?;
@@ -294,6 +314,7 @@ pub async fn refresh(
             center_id.as_deref(),
             &user_id,
             "auth.refresh_token_reused",
+            "session",
             &session_id,
         )
         .await?;
@@ -410,18 +431,16 @@ pub async fn logout(
         claims.center_id.as_deref(),
         &claims.sub,
         "auth.logout",
+        "session",
         &claims.sid,
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /api/v1/auth/me`
-pub async fn me(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Envelope<UserProfile>>, ApiError> {
-    let claims = authenticate(&state, &headers)?;
+/// Loads the account behind a verified access token and rejects inactive
+/// accounts, shared by every authenticated auth endpoint.
+async fn load_current_user(state: &AppState, claims: &AccessClaims) -> Result<UserRow, ApiError> {
     let user = sqlx::query_as::<_, UserRow>(
         "SELECT id::text, center_id::text, email, full_name, status, password_hash \
          FROM users WHERE id = $1::uuid",
@@ -443,6 +462,209 @@ pub async fn me(
             "Account is not active.",
         ));
     }
+    Ok(user)
+}
+
+/// `GET /api/v1/auth/me`
+pub async fn me(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Envelope<UserProfile>>, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let user = load_current_user(&state, &claims).await?;
     let roles = load_roles(&state.pool, &user.0).await?;
     Ok(Envelope::ok(profile(&user, roles)))
+}
+
+/// Normalizes and validates a display name per the shared validation
+/// rules: 2-100 characters, keeps Vietnamese diacritics, must contain a
+/// letter, no control characters, surrounding/repeated whitespace trimmed.
+fn validate_full_name(raw: &str) -> Result<String, ApiError> {
+    if raw.chars().any(|c| c.is_control()) {
+        return Err(ApiError::validation(
+            "fullName contains invalid characters.",
+        ));
+    }
+    let normalized = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let length = normalized.chars().count();
+    if !(2..=100).contains(&length) || !normalized.chars().any(|c| c.is_alphabetic()) {
+        return Err(ApiError::validation(
+            "fullName must be 2-100 characters and contain a letter.",
+        ));
+    }
+    Ok(normalized)
+}
+
+/// `PUT /api/v1/auth/me` — updates the owner's own profile. Only
+/// `fullName` is self-service for now; changing the login email requires
+/// OTP verification of the new address (separate slice).
+pub async fn update_me(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<UpdateProfileRequest>,
+) -> Result<Json<Envelope<UserProfile>>, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let mut user = load_current_user(&state, &claims).await?;
+    let full_name = validate_full_name(&request.full_name)?;
+    sqlx::query("UPDATE users SET full_name = $2 WHERE id = $1::uuid")
+        .bind(&user.0)
+        .bind(&full_name)
+        .execute(&state.pool)
+        .await?;
+    audit(
+        &state.pool,
+        user.1.as_deref(),
+        &user.0,
+        "auth.profile_updated",
+        "user",
+        &user.0,
+    )
+    .await?;
+    user.3 = full_name;
+    let roles = load_roles(&state.pool, &user.0).await?;
+    Ok(Envelope::ok(profile(&user, roles)))
+}
+
+/// `POST /api/v1/auth/change-password` — the signed-in user proves the
+/// current password, then every session is revoked (security rules,
+/// section 3.2: revoke all sessions on password change), including the
+/// current device, so the client must sign in again with the new password.
+pub async fn change_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ChangePasswordRequest>,
+) -> Result<StatusCode, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let user = load_current_user(&state, &claims).await?;
+
+    let current_attempt = request.current_password.clone();
+    let stored_hash = user.5.clone();
+    let current_ok = tokio::task::spawn_blocking(move || {
+        password::verify_password(&current_attempt, &stored_hash)
+    })
+    .await
+    .unwrap_or(false);
+    if !current_ok {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "CURRENT_PASSWORD_INCORRECT",
+            "Current password is incorrect.",
+        ));
+    }
+    if request.new_password == request.current_password {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "PASSWORD_TOO_WEAK",
+            "New password must differ from the current password.",
+        ));
+    }
+    password::validate_new_password(&request.new_password, &user.2, &user.3).map_err(|reason| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "PASSWORD_TOO_WEAK",
+            reason,
+        )
+    })?;
+
+    let new_password = request.new_password.clone();
+    let new_hash = tokio::task::spawn_blocking(move || password::hash_password(&new_password))
+        .await
+        .map_err(|_| ApiError::internal())?
+        .map_err(|error| {
+            tracing::error!(%error, "cannot hash new password");
+            ApiError::internal()
+        })?;
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1::uuid")
+        .bind(&user.0)
+        .bind(&new_hash)
+        .execute(&state.pool)
+        .await?;
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND revoked_at IS NULL",
+    )
+    .bind(&user.0)
+    .execute(&state.pool)
+    .await?;
+    audit(
+        &state.pool,
+        user.1.as_deref(),
+        &user.0,
+        "auth.password_changed",
+        "user",
+        &user.0,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/auth/sessions/{id}` — revokes one of the caller's own
+/// device sessions. A session belonging to another account is reported
+/// exactly like a nonexistent one (`SESSION_NOT_FOUND`), and revoking an
+/// already-revoked own session stays a successful no-op.
+pub async fn revoke_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let session_not_found = || {
+        ApiError::new(
+            StatusCode::NOT_FOUND,
+            "SESSION_NOT_FOUND",
+            "Session was not found.",
+        )
+    };
+    if uuid::Uuid::parse_str(&session_id).is_err() {
+        return Err(session_not_found());
+    }
+    let revoked = sqlx::query(
+        "UPDATE sessions SET revoked_at = now() \
+         WHERE id = $1::uuid AND user_id = $2::uuid AND revoked_at IS NULL",
+    )
+    .bind(&session_id)
+    .bind(&claims.sub)
+    .execute(&state.pool)
+    .await?;
+    if revoked.rows_affected() == 0 {
+        let own_session = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM sessions \
+             WHERE id = $1::uuid AND user_id = $2::uuid)",
+        )
+        .bind(&session_id)
+        .bind(&claims.sub)
+        .fetch_one(&state.pool)
+        .await?;
+        if !own_session {
+            return Err(session_not_found());
+        }
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    audit(
+        &state.pool,
+        claims.center_id.as_deref(),
+        &claims.sub,
+        "auth.session_revoked",
+        "session",
+        &session_id,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_full_name() {
+        assert_eq!(
+            validate_full_name("  Nguyễn   Văn  A ").unwrap(),
+            "Nguyễn Văn A"
+        );
+        assert!(validate_full_name("A").is_err());
+        assert!(validate_full_name("123 456").is_err());
+        assert!(validate_full_name(&"a".repeat(101)).is_err());
+        assert!(validate_full_name("Nguyen\u{0007}Van").is_err());
+    }
 }

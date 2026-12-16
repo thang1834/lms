@@ -9,6 +9,70 @@ use std::sync::OnceLock;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::{Argon2, PasswordHash};
 
+/// Minimum password length from the shared validation rules.
+pub const MIN_PASSWORD_LENGTH: usize = 8;
+
+/// Upper bound so a multi-megabyte "password" cannot turn Argon2 hashing
+/// into a denial-of-service vector.
+pub const MAX_PASSWORD_LENGTH: usize = 128;
+
+/// Passwords rejected outright as too common (security rules, section 3.1).
+/// A short built-in list for GĐ1; a breached-password corpus check can
+/// replace it later without changing the API surface.
+const COMMON_PASSWORDS: &[&str] = &[
+    "12345678",
+    "123456789",
+    "1234567890",
+    "password",
+    "password1",
+    "password123",
+    "qwerty123",
+    "11111111",
+    "00000000",
+    "iloveyou",
+    "matkhau123",
+    "12345678a",
+];
+
+/// Validates a newly chosen password against the shared policy: length,
+/// common-password blocklist, and not trivially derived from the account's
+/// own email local part or full name. Returns a short technical reason the
+/// caller maps to `PASSWORD_TOO_WEAK`.
+pub fn validate_new_password(
+    password: &str,
+    email: &str,
+    full_name: &str,
+) -> Result<(), &'static str> {
+    let length = password.chars().count();
+    if length < MIN_PASSWORD_LENGTH {
+        return Err("Password must be at least 8 characters long.");
+    }
+    if length > MAX_PASSWORD_LENGTH {
+        return Err("Password must be at most 128 characters long.");
+    }
+    let lowered = password.to_lowercase();
+    if COMMON_PASSWORDS.contains(&lowered.as_str()) {
+        return Err("Password is too common.");
+    }
+    let email_local = email.split('@').next().unwrap_or_default().to_lowercase();
+    if !email_local.is_empty() && lowered == email_local {
+        return Err("Password must not match the account email.");
+    }
+    let normalized_name = full_name
+        .to_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>();
+    let normalized_password = lowered
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>();
+    if !normalized_name.is_empty() && normalized_password == normalized_name {
+        return Err("Password must not match the account name.");
+    }
+    Ok(())
+}
+
 /// Hashes a new password for storage in `users.password_hash`.
 pub fn hash_password(password: &str) -> Result<String, String> {
     Argon2::default()
@@ -50,6 +114,23 @@ mod tests {
         assert!(hash.starts_with("$argon2id$"), "unexpected hash: {hash}");
         assert!(verify_password("correct horse battery staple", &hash));
         assert!(!verify_password("wrong password", &hash));
+    }
+
+    #[test]
+    fn validates_new_password_policy() {
+        assert!(validate_new_password("short", "a@b.c", "Nguyen Van A").is_err());
+        assert!(validate_new_password("password123", "a@b.c", "Nguyen Van A").is_err());
+        assert!(validate_new_password("PASSWORD123", "a@b.c", "Nguyen Van A").is_err());
+        assert!(
+            validate_new_password("nguyenvana", "a@b.c", "Nguyen Van A").is_err(),
+            "password matching the account name must be rejected"
+        );
+        assert!(
+            validate_new_password("teacher01", "teacher01@example.com", "Nguyen Van A").is_err(),
+            "password matching the email local part must be rejected"
+        );
+        assert!(validate_new_password("correct horse 9", "a@b.c", "Nguyen Van A").is_ok());
+        assert!(validate_new_password(&"x".repeat(129), "a@b.c", "Nguyen Van A").is_err());
     }
 
     #[test]
