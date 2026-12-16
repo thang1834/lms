@@ -8,9 +8,10 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 use crate::app::AppState;
-use crate::http::{normalize_pagination, page_meta, ApiError, Envelope};
+use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::handler::{audit, normalize_email, validate_full_name};
 use crate::modules::auth::{password, rbac, token};
 
@@ -19,7 +20,8 @@ use crate::modules::auth::{password, rbac, token};
 /// sessions, the user signs in again.
 const SETTABLE_STATUSES: [&str; 2] = ["active", "locked"];
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
 #[serde(rename_all = "camelCase")]
 pub struct ListUsersQuery {
     pub page: Option<i64>,
@@ -29,7 +31,7 @@ pub struct ListUsersQuery {
     pub role: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateUserRequest {
     pub email: String,
@@ -44,32 +46,32 @@ pub struct CreateUserRequest {
 /// through the activation code. Extra fields a client sends (a password,
 /// roles, a center id) are outside this DTO allowlist and ignored, never
 /// mass-assigned (RBAC matrix, section 5).
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateStudentRequest {
     pub email: String,
     pub full_name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateRolesRequest {
     pub roles: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStatusRequest {
     pub status: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ResetPasswordRequest {
     pub new_password: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminUser {
     pub id: String,
@@ -211,6 +213,15 @@ async fn load_scoped_user(
 /// `GET /api/v1/admin/users` — paginated, newest first, filterable by
 /// search text (email/name), status and role code. Scope filtering happens
 /// before counting, so `total` never leaks other centers' accounts.
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/users",
+    tag = "admin",
+    description = "List accounts in the caller center scope. Requires permission users:read.",
+    params(ListUsersQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of users with meta", body = Envelope<Vec<AdminUser>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn list_users(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -273,6 +284,15 @@ pub async fn list_users(
 /// center with an initial password (same policy as self-service changes)
 /// and optional roles. Duplicate email in the center answers
 /// `EMAIL_ALREADY_EXISTS` (allowed here: the caller is an admin).
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/users",
+    tag = "admin",
+    description = "Create an account with roles in the caller center scope. Requires permission users:create.",
+    request_body = CreateUserRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "Created", body = Envelope<AdminUser>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn create_user(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -363,6 +383,16 @@ pub async fn create_user(
 /// `PUT /api/v1/admin/users/{id}/roles` — replaces the account's role set.
 /// An admin cannot change their own roles here (no self-escalation outside
 /// an approval flow, RBAC matrix section 3.1); another admin must do it.
+#[utoipa::path(
+    put,
+    path = "/api/v1/admin/users/{id}/roles",
+    tag = "admin",
+    description = "Replace the role set of an account in scope. Requires permission roles:assign.",
+    request_body = UpdateRolesRequest,
+    params(("id" = String, Path, description = "Resource id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Success envelope", body = Envelope<AdminUser>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn update_user_roles(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -407,6 +437,16 @@ pub async fn update_user_roles(
 /// `PUT /api/v1/admin/users/{id}/status` — locks or unlocks the account.
 /// Locking revokes every session immediately; an admin cannot lock their
 /// own account (that would also strand the center without an admin path).
+#[utoipa::path(
+    put,
+    path = "/api/v1/admin/users/{id}/status",
+    tag = "admin",
+    description = "Lock or unlock an account in scope; locking revokes sessions. Requires permission users:update-status.",
+    request_body = UpdateStatusRequest,
+    params(("id" = String, Path, description = "Resource id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Success envelope", body = Envelope<AdminUser>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn update_user_status(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -475,6 +515,16 @@ fn ensure_not_self_reset(caller_id: &str, target_id: &str) -> Result<(), ApiErro
 /// not blocked by an earlier lockout. The temporary password follows the
 /// shared policy and must differ from the current one; it is never
 /// returned or audit-logged, only the reset event is.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/users/{id}/reset-password",
+    tag = "admin",
+    description = "Set a temporary password that must be changed at next sign-in. Requires permission users:reset-password.",
+    request_body = ResetPasswordRequest,
+    params(("id" = String, Path, description = "Resource id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Success envelope", body = Envelope<AdminUser>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn reset_user_password(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -572,7 +622,7 @@ pub async fn reset_user_password(
 /// (security rules: one-time codes expire fast and are single-use).
 const INVITE_TTL_HOURS: i32 = 48;
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InviteResponse {
     pub user_id: String,
@@ -590,6 +640,15 @@ pub struct InviteResponse {
 /// unused code for the account first, so at most one code is ever live.
 /// Locked accounts cannot be invited: unlocking stays an explicit admin
 /// decision, never a side effect of activation.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/users/{id}/invite",
+    tag = "admin",
+    description = "Issue a one-time activation code, returned exactly once. Requires permission users:invite.",
+    params(("id" = String, Path, description = "Resource id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Success envelope", body = Envelope<InviteResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn invite_user(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -644,7 +703,7 @@ pub async fn invite_user(
     }))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateStudentResponse {
     #[serde(flatten)]
@@ -767,6 +826,15 @@ async fn create_student_account(
 /// `POST /admin/users/{id}/invite`) and sets their own first password.
 /// Duplicate email in the center answers `EMAIL_ALREADY_EXISTS`, like
 /// staff creation.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/students",
+    tag = "admin",
+    description = "Create a student account plus one-time activation code. Requires permission users:create.",
+    request_body = CreateStudentRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "Created", body = Envelope<CreateStudentResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn create_student(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -803,7 +871,7 @@ pub async fn create_student(
 /// larger sheets are split by the client into several requests.
 const MAX_STUDENTS_PER_BULK_IMPORT: usize = 50;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkImportStudentsRequest {
     /// Rows already parsed from the uploaded sheet by the client; the
@@ -812,7 +880,7 @@ pub struct BulkImportStudentsRequest {
     pub students: Vec<CreateStudentRequest>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkImportRowResult {
     /// 1-based row position in the request, matching the sheet order the
@@ -835,7 +903,7 @@ pub struct BulkImportRowResult {
     pub error_code: Option<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BulkImportStudentsResponse {
     pub created_count: usize,
@@ -916,6 +984,15 @@ fn plan_bulk_import(students: &[CreateStudentRequest]) -> Result<Vec<BulkImportR
 /// `BULK_IMPORT_PARTIAL_FAILURE` whose `error.details` carries the same
 /// results (created rows included, so their activation codes are not
 /// lost and must not be re-imported).
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/students/bulk-import",
+    tag = "admin",
+    description = "Create up to 50 student accounts; per-row results report created rows and row errors. Requires permission users:create.",
+    request_body = BulkImportStudentsRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "All rows created", body = Envelope<BulkImportStudentsResponse>), (status = 422, description = "BULK_IMPORT_PARTIAL_FAILURE; error details carry per-row results including activation codes of created rows", body = ErrorEnvelope), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn bulk_import_students(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -998,7 +1075,8 @@ pub async fn bulk_import_students(
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
 #[serde(rename_all = "camelCase")]
 pub struct ListAuditLogsQuery {
     pub page: Option<i64>,
@@ -1008,7 +1086,7 @@ pub struct ListAuditLogsQuery {
     pub actor_user_id: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditLogEntry {
     pub id: i64,
@@ -1045,6 +1123,15 @@ type AuditLogRow = (
 /// ACADEMIC_MANAGER conditional grant (◐, training logs in scope) lands
 /// with campus/class scope enforcement; until then only SUPER_ADMIN holds
 /// `audit-logs:read` in practice.
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/audit-logs",
+    tag = "admin",
+    description = "Audit log entries in scope, newest first. Requires permission audit-logs:read.",
+    params(ListAuditLogsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of audit entries with meta", body = Envelope<Vec<AuditLogEntry>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn list_audit_logs(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1110,14 +1197,15 @@ pub async fn list_audit_logs(
     ))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
 #[serde(rename_all = "camelCase")]
 pub struct ListUserSessionsQuery {
     pub page: Option<i64>,
     pub per_page: Option<i64>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminUserSession {
     pub id: String,
@@ -1143,6 +1231,15 @@ fn session_status(revoked: bool, expired: bool) -> &'static str {
 /// `GET /api/v1/admin/users/{id}/sessions` — the account's device sessions,
 /// newest first. Refresh-token hashes never leave the server. A user from
 /// another center answers `USER_NOT_FOUND` like a missing one.
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/users/{id}/sessions",
+    tag = "admin",
+    description = "Device sessions of an account in scope. Requires permission users:read.",
+    params(("id" = String, Path, description = "Resource id (UUID)"), ListUserSessionsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of sessions with meta", body = Envelope<Vec<AdminUserSession>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn list_user_sessions(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1196,7 +1293,7 @@ const LINK_RELATIONSHIPS: [&str; 4] = ["father", "mother", "guardian", "other"];
 /// so a single call can never fan out into an unbounded write.
 const MAX_STUDENTS_PER_LINK_REQUEST: usize = 20;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkStudentRequest {
     pub parent_user_id: String,
@@ -1204,7 +1301,7 @@ pub struct LinkStudentRequest {
     pub relationship: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ParentStudentLink {
     pub id: String,
@@ -1216,7 +1313,7 @@ pub struct ParentStudentLink {
     pub created_at: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkStudentResponse {
     pub parent_user_id: String,
@@ -1278,6 +1375,15 @@ fn normalize_link_request(
 /// the scope answer `USER_NOT_FOUND`. Linking an already-linked pair is
 /// idempotent (`created: false`, existing row returned, relationship
 /// unchanged). New links and their audit rows commit in one transaction.
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/parents/link-student",
+    tag = "admin",
+    description = "Link one parent account to up to 20 student accounts, idempotently. Requires permission parents:link-student.",
+    request_body = LinkStudentRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Success envelope", body = Envelope<LinkStudentResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
 pub async fn link_parent_student(
     State(state): State<AppState>,
     headers: HeaderMap,

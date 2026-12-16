@@ -10,6 +10,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Serialize;
 use sqlx::PgPool;
+use utoipa::ToSchema;
 
 use crate::config::AppConfig;
 use crate::db;
@@ -31,14 +32,21 @@ pub struct AppState {
     pub metrics: Arc<HttpMetrics>,
 }
 
-#[derive(Serialize)]
-struct HealthResponse {
-    status: &'static str,
-    service: &'static str,
+#[derive(Serialize, ToSchema)]
+pub struct HealthResponse {
+    pub status: &'static str,
+    pub service: &'static str,
 }
 
 /// Liveness probe: the process is up and able to answer HTTP requests.
-async fn health() -> Json<HealthResponse> {
+#[utoipa::path(
+    get,
+    path = "/health",
+    tag = "system",
+    description = "Liveness probe: the process is up and able to answer HTTP requests.",
+    responses((status = 200, description = "Process is alive", body = HealthResponse))
+)]
+pub async fn health() -> Json<HealthResponse> {
     Json(HealthResponse {
         status: "ok",
         service: "lms-backend",
@@ -48,7 +56,17 @@ async fn health() -> Json<HealthResponse> {
 /// Readiness probe: the database is reachable. Migrations already ran at
 /// startup before the server binds, so a successful ping also means the
 /// schema is at the version this binary expects.
-async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
+#[utoipa::path(
+    get,
+    path = "/ready",
+    tag = "system",
+    description = "Readiness probe: the database is reachable and migrations already ran at startup.",
+    responses(
+        (status = 200, description = "Ready to serve traffic", body = HealthResponse),
+        (status = 503, description = "Database unreachable", body = HealthResponse)
+    )
+)]
+pub async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
     match db::ping(&state.pool).await {
         Ok(()) => (
             StatusCode::OK,
@@ -104,6 +122,19 @@ async fn metrics(State(state): State<AppState>, headers: HeaderMap) -> Result<Re
     }
 }
 
+/// Generated OpenAPI document (ADR-0008). Opt-in per environment via
+/// `OPENAPI_ENABLED` (security rules, section 7): when disabled it
+/// answers the generic 404, so its existence is not advertised. The
+/// document contains schema details only, never secrets.
+async fn openapi_document(
+    State(state): State<AppState>,
+) -> Result<Json<utoipa::openapi::OpenApi>, ApiError> {
+    if !state.config.openapi_enabled {
+        return Err(ApiError::not_found());
+    }
+    Ok(Json(crate::openapi::document()))
+}
+
 /// Builds the application router with the shared state.
 pub fn router(pool: PgPool, config: AppConfig) -> Router {
     let cors_allowed_origins = Arc::new(config.cors_allowed_origins.clone());
@@ -122,6 +153,7 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route("/health", get(health))
         .route("/ready", get(ready))
         .route("/metrics", get(metrics))
+        .route("/api/v1/openapi.json", get(openapi_document))
         .route("/api/v1/auth/login", post(auth_handler::login))
         .route("/api/v1/auth/register", post(auth_handler::register))
         .route("/api/v1/auth/verify-otp", post(auth_handler::verify_otp))
@@ -272,6 +304,7 @@ mod tests {
             max_requests,
             window_seconds,
             Some("test-metrics-token-0123456789".to_string()),
+            true,
         )
     }
 
@@ -279,6 +312,7 @@ mod tests {
         max_requests: u32,
         window_seconds: u64,
         metrics_token: Option<String>,
+        openapi_enabled: bool,
     ) -> Router {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://lms:lms@localhost:5432/lms")
@@ -303,6 +337,7 @@ mod tests {
             auth_rate_limit_window_seconds: window_seconds,
             metrics_token,
             request_timeout_seconds: 30,
+            openapi_enabled,
         };
         router(pool, config)
     }
@@ -820,12 +855,57 @@ mod tests {
 
     #[tokio::test]
     async fn metrics_disabled_without_token_looks_like_unknown_route() {
-        let router = test_router_with_metrics(30, 60, None);
+        let router = test_router_with_metrics(30, 60, None, true);
         let response = router
             .oneshot(
                 Request::builder()
                     .uri("/metrics")
                     .header("authorization", "Bearer anything-0123456789")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let json = body_json(response).await;
+        assert_eq!(json["error"]["code"], "RESOURCE_NOT_FOUND");
+    }
+    #[tokio::test]
+    async fn openapi_document_serves_generated_contract_when_enabled() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/openapi.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let json = body_json(response).await;
+        assert_eq!(json["openapi"], "3.1.0");
+        let paths = json["paths"].as_object().unwrap();
+        for expected in [
+            "/health",
+            "/api/v1/auth/login",
+            "/api/v1/auth/two-factor/verify",
+            "/api/v1/admin/users",
+            "/api/v1/settings/website",
+        ] {
+            assert!(paths.contains_key(expected), "missing {expected}");
+        }
+        let text = json.to_string();
+        assert!(!text.contains("test-jwt-signing-key"));
+        assert!(!text.contains("test-refresh-pepper"));
+    }
+
+    #[tokio::test]
+    async fn openapi_document_is_hidden_when_disabled() {
+        let router = test_router_with_metrics(30, 60, None, false);
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/openapi.json")
                     .body(Body::empty())
                     .unwrap(),
             )
