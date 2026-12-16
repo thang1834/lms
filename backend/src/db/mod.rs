@@ -223,6 +223,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0025_assignment_rubrics.sql")),
             false,
         ),
+        Migration::new(
+            26,
+            Cow::Borrowed("qa_inbox_snippets"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0026_qa_inbox_snippets.sql")),
+            false,
+        ),
     ])
 }
 

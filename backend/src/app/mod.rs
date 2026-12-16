@@ -452,6 +452,30 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             put(discussions_handler::update_answer).delete(discussions_handler::delete_answer),
         )
         .route(
+            "/api/v1/questions/{id}/answers/from-snippet",
+            post(discussions_handler::answer_from_snippet),
+        )
+        .route(
+            "/api/v1/qa-inbox/questions",
+            get(discussions_handler::list_inbox_questions),
+        )
+        .route(
+            "/api/v1/qa-inbox/questions/{id}/assign",
+            put(discussions_handler::assign_question),
+        )
+        .route(
+            "/api/v1/qa-inbox/questions/{id}/handling-status",
+            put(discussions_handler::update_handling_status),
+        )
+        .route(
+            "/api/v1/qa-snippets",
+            get(discussions_handler::list_snippets).post(discussions_handler::create_snippet),
+        )
+        .route(
+            "/api/v1/qa-snippets/{id}",
+            put(discussions_handler::update_snippet).delete(discussions_handler::delete_snippet),
+        )
+        .route(
             "/api/v1/courses/{id}/lessons",
             get(lessons_handler::list_course_lessons).post(lessons_handler::create_lesson),
         )
