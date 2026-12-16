@@ -89,7 +89,15 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Bài tập & điểm',
     icon: 'i-lucide-notebook-pen',
     to: '/dashboard/assignments',
-    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'TEACHER', 'TA', 'STUDENT'],
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'TA',
+      'STUDENT',
+      'PARENT',
+    ],
   },
   {
     label: 'Hỏi đáp lớp học',

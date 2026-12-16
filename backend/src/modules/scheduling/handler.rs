@@ -6,9 +6,10 @@
 //! `SESSION_NOT_FOUND` as a missing record, and platform-level
 //! accounts are refused. RBAC matrix section 3.4: `SUPER_ADMIN`,
 //! `ACADEMIC_MANAGER` and `CLASS_COORDINATOR` read the center schedule,
-//! `TEACHER` reads only classes they teach or assist; `TA`, `EXAMINER`,
-//! `STUDENT` and `PARENT` conditional read waits for enrollment scope and
-//! is not granted yet, so draft/planned classes never leak to them.
+//! `TEACHER`/`TA` read only classes they teach or assist, `STUDENT`
+//! only classes they are actively enrolled in and `PARENT` only
+//! classes a linked child is actively enrolled in (migration
+//! `0027`); `EXAMINER` conditional read still waits for its slice.
 //! Writes go to `SUPER_ADMIN` and `ACADEMIC_MANAGER` until `CLASS_COORDINATOR`
 //! campus assignment exists.
 //!
@@ -1118,9 +1119,12 @@ fn class_from_row(row: &sqlx::postgres::PgRow) -> Result<Class, ApiError> {
 }
 
 /// Loads one live class the caller may see. `own_only` narrows a
-/// TEACHER/TA to classes they teach or assist and a STUDENT to
+/// TEACHER/TA to classes they teach or assist, a STUDENT to
 /// classes they are actively enrolled in (attendance slice,
-/// migration `0018_attendance_feedback`).
+/// migration `0018_attendance_feedback`) and a PARENT to classes a
+/// linked child is actively enrolled in (weighted-gradebook
+/// slice, migration `0027`, so the parent gradebook can discover
+/// its classes; sessions/enrollments reads stay ungranted).
 async fn load_class(
     pool: &sqlx::PgPool,
     center_id: &str,
@@ -1138,7 +1142,16 @@ async fn load_class(
               OR EXISTS( \
                   SELECT 1 FROM enrollments e \
                   WHERE e.class_id = c.id AND e.student_id = $3::uuid \
-                    AND e.status = 'active' AND e.deleted_at IS NULL))"
+                    AND e.status = 'active' AND e.deleted_at IS NULL) \
+              OR EXISTS( \
+                  SELECT 1 FROM parent_student_links l \
+                  JOIN enrollments pe \
+                      ON pe.student_id = l.student_user_id \
+                     AND pe.class_id = c.id AND pe.status = 'active' \
+                     AND pe.deleted_at IS NULL \
+                  WHERE l.parent_user_id = $3::uuid \
+                    AND l.center_id = c.center_id \
+                    AND l.deleted_at IS NULL))"
     )))
     .bind(class_id)
     .bind(center_id)
@@ -1313,7 +1326,7 @@ fn conflict_error(conflicts: &[SessionConflict]) -> ApiError {
     get,
     path = "/api/v1/classes",
     tag = "scheduling",
-    description = "List classes of the caller's center, paginated, filterable by status/course/campus/teacher; TEACHER only sees own classes. Requires permission classes:read.",
+    description = "List classes of the caller's center, paginated, filterable by status/course/campus/teacher; TEACHER/TA only see assigned classes, STUDENT only enrolled classes, PARENT only classes a linked child is actively enrolled in. Requires permission classes:read.",
     params(ListClassesQuery),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Page of classes with meta", body = Envelope<Vec<Class>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -1354,7 +1367,16 @@ pub async fn list_classes(
               OR EXISTS( \
                   SELECT 1 FROM enrollments e \
                   WHERE e.class_id = c.id AND e.student_id = $7::uuid \
-                    AND e.status = 'active' AND e.deleted_at IS NULL))";
+                    AND e.status = 'active' AND e.deleted_at IS NULL) \
+              OR EXISTS( \
+                  SELECT 1 FROM parent_student_links l \
+                  JOIN enrollments pe \
+                      ON pe.student_id = l.student_user_id \
+                     AND pe.class_id = c.id AND pe.status = 'active' \
+                     AND pe.deleted_at IS NULL \
+                  WHERE l.parent_user_id = $7::uuid \
+                    AND l.center_id = c.center_id \
+                    AND l.deleted_at IS NULL))";
     let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM classes c {filter}"
     )))
@@ -1517,7 +1539,7 @@ pub async fn create_class(
     get,
     path = "/api/v1/classes/{id}",
     tag = "scheduling",
-    description = "Get one class of the caller's center; another center's class answers CLASS_NOT_FOUND, TEACHER only sees own classes. Requires permission classes:read.",
+    description = "Get one class of the caller's center; another center's class answers CLASS_NOT_FOUND, TEACHER/TA only see assigned classes, STUDENT only enrolled classes, PARENT only classes a linked child is actively enrolled in. Requires permission classes:read.",
     params(("id" = String, Path, description = "Class id (UUID)")),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Success envelope", body = Envelope<Class>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
