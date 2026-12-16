@@ -35,6 +35,11 @@ const MESSAGES: Record<string, string> = {
   CAMPUS_CODE_ALREADY_EXISTS: 'Mã cơ sở này đã được sử dụng.',
   ROOM_CODE_ALREADY_EXISTS: 'Mã phòng này đã được sử dụng trong cơ sở.',
   CAMPUS_HAS_ROOMS: 'Cơ sở vẫn còn phòng học. Xoá hoặc chuyển các phòng trước.',
+  SUBJECT_NOT_FOUND: 'Không tìm thấy môn học trong trung tâm của bạn.',
+  COURSE_NOT_FOUND: 'Không tìm thấy khoá học trong trung tâm của bạn.',
+  SUBJECT_CODE_ALREADY_EXISTS: 'Mã môn học này đã được sử dụng.',
+  COURSE_CODE_ALREADY_EXISTS: 'Mã khoá học này đã được sử dụng.',
+  SUBJECT_HAS_COURSES: 'Môn học vẫn còn khoá học. Xoá hoặc chuyển các khoá trước.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };

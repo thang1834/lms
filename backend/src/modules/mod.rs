@@ -3,5 +3,6 @@
 pub mod admin;
 pub mod auth;
 pub mod campus;
+pub mod catalog;
 pub mod platform;
 pub mod settings;

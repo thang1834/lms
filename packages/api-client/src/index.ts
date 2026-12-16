@@ -178,6 +178,39 @@ export interface Room {
   updatedAt: string;
 }
 
+export interface Subject {
+  id: string;
+  centerId: string;
+  code: string;
+  name: string;
+  description: string | null;
+  status: string;
+  courseCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Course {
+  id: string;
+  centerId: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  code: string;
+  name: string;
+  description: string | null;
+  targetAudience: string;
+  minAge: number | null;
+  maxAge: number | null;
+  totalSessions: number;
+  sessionDurationMinutes: number;
+  /** Reference tuition in integer VND. */
+  tuitionFeeVnd: number;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;

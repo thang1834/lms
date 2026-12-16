@@ -216,3 +216,41 @@ export const roomSchema = z.object({
   roomType: z.enum(['classroom', 'computer_lab', 'lab', 'music', 'art', 'meeting', 'other']),
   status: z.enum(['active', 'inactive', 'maintenance']),
 });
+
+export const subjectSchema = z.object({
+  code: codeSchema,
+  name: z.string().trim().min(2, 'Nhập tên môn học.').max(160, 'Tên tối đa 160 ký tự.'),
+  description: z.string().trim().max(2000, 'Mô tả tối đa 2000 ký tự.').optional(),
+  status: z.enum(['active', 'inactive']),
+});
+
+export const courseSchema = z
+  .object({
+    subjectId: z.string().min(1, 'Chọn môn học.'),
+    code: codeSchema,
+    name: z.string().trim().min(2, 'Nhập tên khoá học.').max(160, 'Tên tối đa 160 ký tự.'),
+    description: z.string().trim().max(2000, 'Mô tả tối đa 2000 ký tự.').optional(),
+    targetAudience: z.enum(['children', 'students', 'working_learners', 'all']),
+    minAge: z.coerce.number().int().min(3, 'Tuổi tối thiểu từ 3.').max(100).nullable().optional(),
+    maxAge: z.coerce.number().int().min(3).max(100, 'Tuổi tối đa 100.').nullable().optional(),
+    totalSessions: z.coerce
+      .number({ message: 'Nhập số buổi.' })
+      .int('Số buổi là số nguyên.')
+      .min(1, 'Tối thiểu 1 buổi.')
+      .max(500, 'Tối đa 500 buổi.'),
+    sessionDurationMinutes: z.coerce
+      .number({ message: 'Nhập thời lượng buổi.' })
+      .int('Thời lượng là số nguyên phút.')
+      .min(15, 'Tối thiểu 15 phút/buổi.')
+      .max(480, 'Tối đa 480 phút/buổi.'),
+    tuitionFeeVnd: z.coerce
+      .number({ message: 'Nhập học phí tham chiếu.' })
+      .int('Học phí là số nguyên VND.')
+      .min(0, 'Học phí không âm.'),
+    status: z.enum(['draft', 'published', 'archived']),
+  })
+  .refine(
+    (value) =>
+      value.minAge == null || value.maxAge == null || value.minAge <= value.maxAge,
+    { message: 'Tuổi tối thiểu không được lớn hơn tuổi tối đa.', path: ['maxAge'] },
+  );
