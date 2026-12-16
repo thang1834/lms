@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "scripts": { "dev": "nuxt dev", "build": "nuxt build", "typecheck": "nuxt typecheck" },
-  "dependencies": { "nuxt": "^4.0.0", "@nuxt/ui": "^4.0.0", "pinia": "^3.0.0", "vee-validate": "^4.0.0", "zod": "^3.0.0" }
+  "dependencies": { "nuxt": "^4.0.0", "@nuxt/ui": "^4.0.0", "pinia": "^4.1.0", "vee-validate": "^4.0.0", "zod": "^4.6.7" }
 }

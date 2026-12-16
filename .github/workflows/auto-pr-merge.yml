@@ -9,7 +9,7 @@ jobs:
   auto:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create PR if missing
         env:
           GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
