@@ -1,6 +1,7 @@
-//! HTTP handlers for authentication: login, refresh-token rotation,
-//! logout, the current-user profile, password change and per-device
-//! session revocation (API specification, section 2.1).
+//! HTTP handlers for authentication: login, account activation,
+//! forgot/reset password, refresh-token rotation, logout, the
+//! current-user profile, password change and per-device session
+//! revocation (API specification, section 2.1).
 //!
 //! Handlers stay thin: password and token rules live in `password` and
 //! `token`, device-session rules in `service`. Login failures always return
@@ -42,6 +43,25 @@ pub struct RefreshRequest {
 #[serde(rename_all = "camelCase")]
 pub struct ActivateRequest {
     /// One-time activation code from the admin invite.
+    pub code: String,
+    pub new_password: String,
+}
+
+/// Forgot-password request body. `centerSlug` follows the login rule:
+/// optional with a single center, required in practice when the same
+/// email exists in several centers, because an ambiguous request issues
+/// no code instead of guessing a center.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForgotPasswordRequest {
+    pub email: String,
+    pub center_slug: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetPasswordRequest {
+    /// One-time reset code delivered to the account owner.
     pub code: String,
     pub new_password: String,
 }
@@ -848,6 +868,15 @@ pub async fn activate(
     .bind(&user_id)
     .execute(&mut *tx)
     .await?;
+    // A pending password-reset code is a parallel path to setting the
+    // password; activation supersedes it.
+    sqlx::query(
+        "UPDATE password_reset_codes SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "DELETE FROM login_throttles \
          WHERE email = lower($1) \
@@ -868,6 +897,265 @@ pub async fn activate(
         center_id.as_deref(),
         &user_id,
         "auth.account_activated",
+        "user",
+        &user_id,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Reset codes stay valid for 30 minutes: long enough for the owner to
+/// open the delivery channel and type the code, short enough that a
+/// leaked code ages out quickly (security rules: one-time codes expire
+/// fast and are single-use).
+const PASSWORD_RESET_TTL_MINUTES: i32 = 30;
+/// Minimum gap between two reset-code issuances for one account, and the
+/// hourly issuance cap. Both are enforced silently (see
+/// `service::password_reset_issue_allowed`).
+const PASSWORD_RESET_MIN_INTERVAL_SECONDS: i64 = 60;
+const PASSWORD_RESET_MAX_PER_HOUR: i64 = 5;
+
+/// Delivery seam for the plain reset code. The email/Zalo OA channel
+/// (ADR-0011) is not wired yet, so this intentionally sends nothing: the
+/// code lifecycle (issue, hash-only storage, expiry, single use) is
+/// complete, and the channel adapter plugs in here without changing the
+/// endpoints. The plain code must never be returned by the public
+/// forgot-password response (that would hand any caller the account),
+/// and must never be logged or audit-logged.
+fn deliver_password_reset_code(email: &str, code: &str, ttl_minutes: i32) {
+    // TODO(notification channel): send `code` to the verified `email`
+    // (and/or linked Zalo) via the channel adapter, stating the
+    // `ttl_minutes` validity. Until then the request is audit-logged and
+    // the owner falls back to the admin reset/invite flow.
+    let _ = (email, code, ttl_minutes);
+}
+
+/// `POST /api/v1/auth/forgot-password` — requests a one-time reset code
+/// for the account owner. Always answers the same generic `204`,
+/// whether the email is unknown, ambiguous across centers, locked, or
+/// throttled, so the endpoint cannot probe account existence (security
+/// rules, section 3.1). A code is issued only for exactly one matching
+/// active account, revoking every still-unused code first so at most
+/// one code is live; only its peppered, purpose-bound hash is stored
+/// and the plain code leaves solely through the delivery seam.
+pub async fn forgot_password(
+    State(state): State<AppState>,
+    Json(request): Json<ForgotPasswordRequest>,
+) -> Result<StatusCode, ApiError> {
+    let email = request.email.trim().to_lowercase();
+    let center_slug = service::normalize_center_slug(request.center_slug.as_deref());
+
+    // user id, center id, status
+    let users = sqlx::query_as::<_, (String, Option<String>, String)>(
+        "SELECT u.id::text, u.center_id::text, u.status \
+         FROM users u LEFT JOIN centers c ON c.id = u.center_id \
+         WHERE lower(u.email) = $1 AND ($2 = '' OR c.slug = $2) \
+         LIMIT 2",
+    )
+    .bind(&email)
+    .bind(&center_slug)
+    .fetch_all(&state.pool)
+    .await?;
+    if users.len() != 1 || users[0].2 != "active" {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let (user_id, center_id, _) = &users[0];
+
+    // Per-account issuance throttle, counted from the codes table itself
+    // so it needs no extra state and survives restarts.
+    let (issued_last_hour, seconds_since_last_issue) = sqlx::query_as::<_, (i64, Option<i64>)>(
+        "SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour'), \
+                    extract(epoch FROM now() - max(created_at))::bigint \
+             FROM password_reset_codes WHERE user_id = $1::uuid",
+    )
+    .bind(user_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if !service::password_reset_issue_allowed(
+        issued_last_hour,
+        seconds_since_last_issue,
+        PASSWORD_RESET_MIN_INTERVAL_SECONDS,
+        PASSWORD_RESET_MAX_PER_HOUR,
+    ) {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+
+    let code = token::generate_one_time_code();
+    let code_hash =
+        token::hash_one_time_code(&state.config.refresh_token_pepper, "password-reset", &code);
+    let mut tx = state.pool.begin().await?;
+    sqlx::query(
+        "UPDATE password_reset_codes SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO password_reset_codes (user_id, code_hash, expires_at) \
+         VALUES ($1::uuid, $2, now() + make_interval(mins => $3))",
+    )
+    .bind(user_id)
+    .bind(&code_hash)
+    .bind(PASSWORD_RESET_TTL_MINUTES)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    audit(
+        &state.pool,
+        center_id.as_deref(),
+        user_id,
+        "auth.password_reset_requested",
+        "user",
+        user_id,
+    )
+    .await?;
+    deliver_password_reset_code(&email, &code, PASSWORD_RESET_TTL_MINUTES);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn password_reset_code_invalid() -> ApiError {
+    // One answer for a wrong, expired, revoked or already-used code, and
+    // for a locked account, so the endpoint cannot probe account state
+    // (API error codes: PASSWORD_RESET_CODE_INVALID).
+    ApiError::new(
+        StatusCode::BAD_REQUEST,
+        "PASSWORD_RESET_CODE_INVALID",
+        "Password reset code is invalid or has expired.",
+    )
+}
+
+/// `POST /api/v1/auth/reset-password` — the account owner trades a
+/// one-time reset code for a new password. The code is consumed
+/// atomically in the same transaction that sets the password, clears any
+/// forced-change flag, revokes every existing session and any other
+/// pending one-time code (reset or activation invite), and clears the
+/// login-failure counter, so a replayed or raced code can never set a
+/// second password. A weak new password is refused before consumption,
+/// leaving the code usable for a corrected retry.
+pub async fn reset_password(
+    State(state): State<AppState>,
+    Json(request): Json<ResetPasswordRequest>,
+) -> Result<StatusCode, ApiError> {
+    let code = request.code.trim();
+    if code.is_empty() {
+        return Err(password_reset_code_invalid());
+    }
+    let code_hash =
+        token::hash_one_time_code(&state.config.refresh_token_pepper, "password-reset", code);
+    // reset code id, user id, center id, email, full name, current password hash
+    let reset = sqlx::query_as::<_, (String, String, Option<String>, String, String, String)>(
+        "SELECT r.id::text, u.id::text, u.center_id::text, u.email, \
+                u.full_name, u.password_hash \
+         FROM password_reset_codes r JOIN users u ON u.id = r.user_id \
+         WHERE r.code_hash = $1 AND r.used_at IS NULL \
+           AND r.revoked_at IS NULL AND r.expires_at > now() \
+           AND u.status = 'active'",
+    )
+    .bind(&code_hash)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((reset_id, user_id, center_id, email, full_name, current_hash)) = reset else {
+        return Err(password_reset_code_invalid());
+    };
+
+    password::validate_new_password(&request.new_password, &email, &full_name).map_err(
+        |reason| {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "PASSWORD_TOO_WEAK",
+                reason,
+            )
+        },
+    )?;
+    let candidate = request.new_password.clone();
+    let same_as_current =
+        tokio::task::spawn_blocking(move || password::verify_password(&candidate, &current_hash))
+            .await
+            .unwrap_or(false);
+    if same_as_current {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "PASSWORD_TOO_WEAK",
+            "New password must differ from the current password.",
+        ));
+    }
+    let plain_password = request.new_password.clone();
+    let password_hash =
+        tokio::task::spawn_blocking(move || password::hash_password(&plain_password))
+            .await
+            .map_err(|_| ApiError::internal())?
+            .map_err(|error| {
+                tracing::error!(%error, "cannot hash reset password");
+                ApiError::internal()
+            })?;
+
+    let mut tx = state.pool.begin().await?;
+    let consumed = sqlx::query(
+        "UPDATE password_reset_codes SET used_at = now() \
+         WHERE id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL \
+           AND expires_at > now()",
+    )
+    .bind(&reset_id)
+    .execute(&mut *tx)
+    .await?;
+    if consumed.rows_affected() == 0 {
+        // Lost a race against a parallel reset or a fresh forgot request.
+        return Err(password_reset_code_invalid());
+    }
+    sqlx::query(
+        "UPDATE users SET password_hash = $2, must_change_password = false \
+         WHERE id = $1::uuid",
+    )
+    .bind(&user_id)
+    .bind(&password_hash)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    // Any other pending one-time code (a raced reset code, an activation
+    // invite) is a parallel path to setting the password; the completed
+    // reset supersedes them all.
+    sqlx::query(
+        "UPDATE password_reset_codes SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE account_invites SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM login_throttles \
+         WHERE email = lower($1) \
+           AND (center_slug = '' \
+                OR center_slug = COALESCE( \
+                    (SELECT c.slug FROM centers c \
+                     JOIN users u ON u.center_id = c.id \
+                     WHERE u.id = $2::uuid), ''))",
+    )
+    .bind(&email)
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    audit(
+        &state.pool,
+        center_id.as_deref(),
+        &user_id,
+        "auth.password_reset",
         "user",
         &user_id,
     )
