@@ -44,6 +44,12 @@ export const NAV_ITEMS: NavItem[] = [
     to: '/dashboard/admin/users',
     roles: ['SUPER_ADMIN'],
   },
+  {
+    label: 'Cơ sở & phòng học',
+    icon: 'i-lucide-building',
+    to: '/dashboard/campuses',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'TEACHER', 'TA'],
+  },
   { label: 'Hồ sơ của tôi', icon: 'i-lucide-user-round', to: '/dashboard/me', roles: [] },
   { label: 'Phiên đăng nhập', icon: 'i-lucide-monitor-smartphone', to: '/dashboard/sessions', roles: [] },
   { label: 'Đổi mật khẩu', icon: 'i-lucide-key-round', to: '/dashboard/change-password', roles: [] },

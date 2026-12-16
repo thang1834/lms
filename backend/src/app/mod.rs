@@ -19,6 +19,7 @@ use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
+use crate::modules::campus::handler as campus_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::settings::handler as settings_handler;
 
@@ -257,6 +258,26 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/platform/centers/{id}",
             put(platform_handler::update_center),
+        )
+        .route(
+            "/api/v1/campuses",
+            get(campus_handler::list_campuses).post(campus_handler::create_campus),
+        )
+        .route(
+            "/api/v1/campuses/{id}",
+            get(campus_handler::get_campus)
+                .put(campus_handler::update_campus)
+                .delete(campus_handler::delete_campus),
+        )
+        .route(
+            "/api/v1/rooms",
+            get(campus_handler::list_rooms).post(campus_handler::create_room),
+        )
+        .route(
+            "/api/v1/rooms/{id}",
+            get(campus_handler::get_room)
+                .put(campus_handler::update_room)
+                .delete(campus_handler::delete_room),
         )
         .route(
             "/api/v1/settings/website",

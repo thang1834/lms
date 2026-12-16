@@ -141,6 +141,19 @@ export interface PlatformCenter {
   updatedAt: string;
 }
 
+export interface Campus {
+  id: string;
+  centerId: string;
+  code: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  status: string;
+  roomCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** The created center (flattened) plus its first admin's invite. */
 export interface CreateCenterResponse extends PlatformCenter {
   adminUserId: string;
@@ -148,6 +161,21 @@ export interface CreateCenterResponse extends PlatformCenter {
   /** Plain activation code, returned exactly once; never persist it. */
   activationCode: string;
   activationExpiresAt: string;
+}
+
+export interface Room {
+  id: string;
+  centerId: string;
+  campusId: string;
+  campusCode: string;
+  campusName: string;
+  code: string;
+  name: string;
+  capacity: number;
+  roomType: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface PageMeta {

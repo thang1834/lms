@@ -509,17 +509,52 @@ pub(crate) async fn ensure_student_capacity(
         return Ok(());
     };
     if plan_limit_reached(limit, current) {
-        let mut error = ApiError::new(
-            StatusCode::CONFLICT,
-            "PLAN_LIMIT_EXCEEDED",
-            "The center has reached its service plan limit.",
-        );
-        error.details = Some(serde_json::json!({
-            "limit": limit,
-            "current": current,
-            "resource": "activeStudents",
-        }));
-        return Err(error);
+        return Err(plan_limit_error(limit, current, "activeStudents"));
+    }
+    Ok(())
+}
+
+fn plan_limit_error(limit: Option<i32>, current: i64, resource: &str) -> ApiError {
+    let mut error = ApiError::new(
+        StatusCode::CONFLICT,
+        "PLAN_LIMIT_EXCEEDED",
+        "The center has reached its service plan limit.",
+    );
+    error.details = Some(serde_json::json!({
+        "limit": limit,
+        "current": current,
+        "resource": resource,
+    }));
+    error
+}
+
+/// Enforces the center's campus plan cap before a campus is created
+/// (phase 2 master data). Live (not soft-deleted) campuses count
+/// whether active or inactive: an inactive campus still occupies the
+/// plan slot until it is deleted. Same concurrency note as
+/// [`ensure_student_capacity`]: the count and insert are not one
+/// transaction, so racing creations at the boundary can overshoot by
+/// the number of racing requests and the next creation is refused.
+pub(crate) async fn ensure_campus_capacity(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+) -> Result<(), ApiError> {
+    let row = sqlx::query_as::<_, (Option<i32>, i64)>(
+        "SELECT sp.max_campuses, \
+                (SELECT count(*) FROM campuses cp \
+                 WHERE cp.center_id = c.id AND cp.deleted_at IS NULL) \
+         FROM centers c \
+         LEFT JOIN service_plans sp ON sp.id = c.service_plan_id \
+         WHERE c.id = $1::uuid",
+    )
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((limit, current)) = row else {
+        return Ok(());
+    };
+    if plan_limit_reached(limit, current) {
+        return Err(plan_limit_error(limit, current, "campuses"));
     }
     Ok(())
 }

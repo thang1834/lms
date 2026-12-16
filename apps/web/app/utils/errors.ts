@@ -30,6 +30,11 @@ const MESSAGES: Record<string, string> = {
   CENTER_SLUG_ALREADY_EXISTS: 'Mã trung tâm (slug) này đã được dùng. Chọn slug khác.',
   SERVICE_PLAN_NOT_FOUND: 'Không tìm thấy gói dịch vụ.',
   SERVICE_PLAN_CODE_ALREADY_EXISTS: 'Mã gói dịch vụ này đã được dùng. Chọn mã khác.',
+  CAMPUS_NOT_FOUND: 'Không tìm thấy cơ sở trong trung tâm của bạn.',
+  ROOM_NOT_FOUND: 'Không tìm thấy phòng học trong trung tâm của bạn.',
+  CAMPUS_CODE_ALREADY_EXISTS: 'Mã cơ sở này đã được sử dụng.',
+  ROOM_CODE_ALREADY_EXISTS: 'Mã phòng này đã được sử dụng trong cơ sở.',
+  CAMPUS_HAS_ROOMS: 'Cơ sở vẫn còn phòng học. Xoá hoặc chuyển các phòng trước.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };
