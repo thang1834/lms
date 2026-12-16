@@ -120,6 +120,10 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             post(admin_handler::create_student),
         )
         .route(
+            "/api/v1/admin/students/bulk-import",
+            post(admin_handler::bulk_import_students),
+        )
+        .route(
             "/api/v1/admin/parents/link-student",
             post(admin_handler::link_parent_student),
         )
