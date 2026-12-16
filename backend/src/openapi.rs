@@ -77,6 +77,7 @@ impl Modify for SecurityAddon {
         auth::me,
         auth::update_me,
         auth::list_sessions,
+        auth::list_login_history,
         auth::revoke_session,
         admin::list_users,
         admin::create_user,
@@ -97,6 +98,7 @@ impl Modify for SecurityAddon {
         Envelope<auth::UserProfile>,
         Envelope<auth::TwoFactorSetupResponse>,
         Envelope<Vec<auth::OwnSession>>,
+        Envelope<Vec<auth::LoginHistoryEntry>>,
         Envelope<Vec<admin::AdminUser>>,
         Envelope<admin::AdminUser>,
         Envelope<admin::InviteResponse>,
@@ -127,6 +129,7 @@ impl Modify for SecurityAddon {
         auth::UserProfile,
         auth::TokenResponse,
         auth::OwnSession,
+        auth::LoginHistoryEntry,
         admin::CreateUserRequest,
         admin::CreateStudentRequest,
         admin::UpdateRolesRequest,
@@ -176,7 +179,7 @@ mod tests {
         let json = serde_json::to_value(document()).expect("document serializes");
         assert_eq!(json["openapi"], "3.1.0");
         let paths = json["paths"].as_object().expect("paths object");
-        // Health/ready + 17 auth + 11 admin + 2 settings operations.
+        // Health/ready + 18 auth + 11 admin + 2 settings operations.
         for expected in [
             "/health",
             "/ready",
@@ -186,6 +189,7 @@ mod tests {
             "/api/v1/auth/two-factor/verify",
             "/api/v1/auth/me",
             "/api/v1/auth/sessions/{id}",
+            "/api/v1/auth/login-history",
             "/api/v1/admin/users",
             "/api/v1/admin/students/bulk-import",
             "/api/v1/admin/parents/link-student",
@@ -198,7 +202,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, |methods| methods.len()))
             .sum();
-        assert_eq!(operations, 32, "health/ready + 30 API operations");
+        assert_eq!(operations, 33, "health/ready + 31 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

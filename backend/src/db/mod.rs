@@ -111,6 +111,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0011_two_factor_totp.sql")),
             false,
         ),
+        Migration::new(
+            12,
+            Cow::Borrowed("login_history_index"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0012_login_history_index.sql"
+            )),
+            false,
+        ),
     ])
 }
 
