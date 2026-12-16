@@ -5,7 +5,7 @@
 //! operator manages plans and tenant lifecycle; it does not read tenant
 //! business data (no `users:*`/`audit-logs:read` grant), and a center
 //! admin cannot reach these endpoints (platform permissions are granted
-//! only to the system PLATFORM_ADMIN role, and
+//! only to the system `PLATFORM_ADMIN` role, and
 //! `rbac::require_platform_permission` additionally requires a
 //! center-less account holding that role). Plan limits are enforced in
 //! the service layer, starting with the active-student cap on student
@@ -31,6 +31,10 @@ const CENTER_STATUSES: [&str; 3] = ["trial", "active", "locked"];
 /// Deserializes a field that may be absent, explicitly `null`, or a
 /// value, so partial updates can clear a nullable column (for example
 /// setting a plan limit back to unlimited) instead of only overwriting.
+#[expect(
+    clippy::option_option,
+    reason = "tri-state PATCH field: absent vs explicit null vs value"
+)]
 fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
@@ -158,7 +162,7 @@ pub struct CreateCenterRequest {
     pub name: String,
     pub slug: String,
     pub service_plan_id: String,
-    /// First SUPER_ADMIN of the new center; receives a one-time
+    /// First `SUPER_ADMIN` of the new center; receives a one-time
     /// activation code and sets their own password.
     pub admin_email: String,
     pub admin_full_name: String,
@@ -282,7 +286,7 @@ fn validate_display_name(
     field: &'static str,
 ) -> Result<String, ApiError> {
     let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if !(2..=max_len).contains(&name.chars().count()) || name.chars().any(|ch| ch.is_control()) {
+    if !(2..=max_len).contains(&name.chars().count()) || name.chars().any(char::is_control) {
         return Err(ApiError::validation(field));
     }
     Ok(name)
@@ -814,7 +818,7 @@ pub async fn list_centers(
 }
 
 /// `POST /api/v1/platform/centers` — onboards a tenant: center row on
-/// the chosen plan (trial deadline from the plan), its first SUPER_ADMIN
+/// the chosen plan (trial deadline from the plan), its first `SUPER_ADMIN`
 /// account, and a one-time activation code, all in one transaction.
 #[utoipa::path(
     post,
@@ -838,8 +842,7 @@ pub async fn create_center(
     let status = request
         .status
         .as_deref()
-        .map(|value| value.trim().to_lowercase())
-        .unwrap_or_else(|| "trial".to_string());
+        .map_or_else(|| "trial".to_string(), |value| value.trim().to_lowercase());
     if !["trial", "active"].contains(&status.as_str()) {
         return Err(ApiError::validation(
             "status must be trial or active when creating a center.",
@@ -1132,6 +1135,10 @@ mod tests {
         #[serde(rename_all = "camelCase")]
         struct Patch {
             #[serde(default, deserialize_with = "double_option")]
+            #[expect(
+                clippy::option_option,
+                reason = "tri-state PATCH field: absent vs explicit null vs value"
+            )]
             max_active_students: Option<Option<i32>>,
         }
         let absent: Patch = serde_json::from_str("{}").unwrap();

@@ -1,4 +1,4 @@
-//! OpenAPI document generated from code with `utoipa` (ADR-0008).
+//! `OpenAPI` document generated from code with `utoipa` (ADR-0008).
 //!
 //! The generated document is the final source of truth for the API
 //! contract of every implemented endpoint; `docs/03-backend-data/
@@ -11,7 +11,7 @@
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
 //! schema details only (never secrets or example credentials), but
-//! security rules section 7 makes public OpenAPI an explicit owner
+//! security rules section 7 makes public `OpenAPI` an explicit owner
 //! decision, so production keeps it off unless deliberately enabled.
 
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -51,7 +51,7 @@ impl Modify for SecurityAddon {
     }
 }
 
-/// The generated OpenAPI document for the implemented API surface.
+/// The generated `OpenAPI` document for the implemented API surface.
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -258,7 +258,7 @@ impl Modify for SecurityAddon {
 )]
 pub struct ApiDoc;
 
-/// Builds the OpenAPI document. Pure and deterministic, so tests and the
+/// Builds the `OpenAPI` document. Pure and deterministic, so tests and the
 /// TypeScript client generator can rely on the same output the HTTP
 /// endpoint serves.
 pub fn document() -> utoipa::openapi::OpenApi {
@@ -314,7 +314,7 @@ mod tests {
         }
         let operations: usize = paths
             .values()
-            .map(|item| item.as_object().map_or(0, |methods| methods.len()))
+            .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
         assert_eq!(operations, 71, "health/ready + 69 API operations");
         // The envelope and bearer scheme are part of the contract.

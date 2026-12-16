@@ -253,8 +253,20 @@ pub enum BootstrapDecision {
 /// Decides the bootstrap action from configuration presence and the
 /// current platform-admin count. Configuration alone never creates a
 /// second admin, and an existing admin is never modified.
-pub fn bootstrap_decision(configured: bool, existing_platform_admins: i64) -> BootstrapDecision {
-    if !configured {
+/// Whether the bootstrap environment variables are set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BootstrapConfig {
+    /// Both bootstrap variables are present.
+    Configured,
+    /// Bootstrap variables are absent (the normal state after setup).
+    NotConfigured,
+}
+
+pub fn bootstrap_decision(
+    config: BootstrapConfig,
+    existing_platform_admins: i64,
+) -> BootstrapDecision {
+    if config == BootstrapConfig::NotConfigured {
         BootstrapDecision::NotConfigured
     } else if existing_platform_admins > 0 {
         BootstrapDecision::AlreadyBootstrapped
@@ -289,14 +301,14 @@ pub async fn run_startup_seeds(pool: &PgPool, config: &AppConfig) -> Result<Seed
     };
     if config.seed_demo_data {
         let demo = seed_demo_data(pool, config).await?;
-        report.demo_center_created = demo.center_created;
-        report.demo_accounts_created = demo.accounts_created;
-        report.demo_campuses_created = demo.campuses_created;
-        report.demo_rooms_created = demo.rooms_created;
-        report.demo_subjects_created = demo.subjects_created;
-        report.demo_courses_created = demo.courses_created;
-        report.demo_classes_created = demo.classes_created;
-        report.demo_sessions_created = demo.sessions_created;
+        report.demo_center_created = demo.center;
+        report.demo_accounts_created = demo.accounts;
+        report.demo_campuses_created = demo.campuses;
+        report.demo_rooms_created = demo.rooms;
+        report.demo_subjects_created = demo.subjects;
+        report.demo_courses_created = demo.courses;
+        report.demo_classes_created = demo.classes;
+        report.demo_sessions_created = demo.sessions;
     }
     Ok(report)
 }
@@ -336,7 +348,7 @@ async fn bootstrap_platform_admin(pool: &PgPool, config: &AppConfig) -> Result<b
     .await
     .map_err(|error| format!("bootstrap check failed: {error}"))?;
 
-    match bootstrap_decision(true, existing) {
+    match bootstrap_decision(BootstrapConfig::Configured, existing) {
         BootstrapDecision::AlreadyBootstrapped => {
             tracing::info!(
                 "platform admin already exists; ignoring BOOTSTRAP_PLATFORM_ADMIN_* \
@@ -399,14 +411,14 @@ async fn bootstrap_platform_admin(pool: &PgPool, config: &AppConfig) -> Result<b
 /// What one demo-seed run created; existing rows are left untouched.
 #[derive(Default)]
 struct DemoSeedOutcome {
-    center_created: bool,
-    accounts_created: usize,
-    campuses_created: usize,
-    rooms_created: usize,
-    subjects_created: usize,
-    courses_created: usize,
-    classes_created: usize,
-    sessions_created: usize,
+    center: bool,
+    accounts: usize,
+    campuses: usize,
+    rooms: usize,
+    subjects: usize,
+    courses: usize,
+    classes: usize,
+    sessions: usize,
 }
 
 /// Seeds the fictional demo center, its campuses/rooms and its sample
@@ -734,14 +746,14 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
          change their temporary password at first sign-in)"
     );
     Ok(DemoSeedOutcome {
-        center_created,
-        accounts_created,
-        campuses_created,
-        rooms_created,
-        subjects_created,
-        courses_created,
-        classes_created,
-        sessions_created,
+        center: center_created,
+        accounts: accounts_created,
+        campuses: campuses_created,
+        rooms: rooms_created,
+        subjects: subjects_created,
+        courses: courses_created,
+        classes: classes_created,
+        sessions: sessions_created,
     })
 }
 
@@ -813,16 +825,19 @@ mod tests {
     #[test]
     fn bootstrap_only_creates_the_first_platform_admin() {
         assert_eq!(
-            bootstrap_decision(false, 0),
+            bootstrap_decision(BootstrapConfig::NotConfigured, 0),
             BootstrapDecision::NotConfigured
         );
-        assert_eq!(bootstrap_decision(true, 0), BootstrapDecision::Create);
         assert_eq!(
-            bootstrap_decision(true, 1),
+            bootstrap_decision(BootstrapConfig::Configured, 0),
+            BootstrapDecision::Create
+        );
+        assert_eq!(
+            bootstrap_decision(BootstrapConfig::Configured, 1),
             BootstrapDecision::AlreadyBootstrapped
         );
         assert_eq!(
-            bootstrap_decision(true, 3),
+            bootstrap_decision(BootstrapConfig::Configured, 3),
             BootstrapDecision::AlreadyBootstrapped
         );
     }

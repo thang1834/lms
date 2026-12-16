@@ -298,15 +298,106 @@ thiểu phía backend:
 
 ## 13. Quy ước mã nguồn Rust
 
-- Theo `conventions.md`: định danh và comment tiếng Anh chuyên nghiệp, doc
-  comment cho public API, giải thích vì sao thay vì nhắc lại code.
-- `cargo fmt` + `clippy` không cảnh báo trong CI; cấm `unwrap()`/`expect()`
-  trong đường chạy sản xuất trừ trường hợp chứng minh không thể lỗi và ghi
-  comment lý do; lỗi truyền bằng `Result` và kiểu lỗi domain.
-- Không clone thừa để né borrow checker ở đường nóng; ưu tiên mượn và DTO
-  rõ ràng. Async không chặn luồng: việc nặng CPU đưa sang worker/`spawn_blocking`.
-- Phụ thuộc mới phải có lý do, kiểm tra giấy phép và mức bảo trì; khoá phiên
-  bản bằng `Cargo.lock` commit trong repo.
+Quy ước này chưng cất thêm từ
+[BeautifulRust](https://github.com/morganlinton/BeautifulRust) (MIT, Morgan
+Linton; bản thân nó tổng hợp Google Rust Style Guide, Rust API Guidelines,
+Effective Rust, Rust Design Patterns và Microsoft Pragmatic Rust
+Guidelines), áp dụng từ 16/12/2026. Cấu hình lint máy kiểm được nằm ở
+`backend/clippy.toml` + khối `[lints]` trong `backend/Cargo.toml` (phỏng
+theo `lints/` của BeautifulRust, điều chỉnh cho crate ứng dụng); mục này
+ghi các quy tắc máy không kiểm hết được. Theo `conventions.md`: định danh
+và comment tiếng Anh chuyên nghiệp, doc comment cho public API, giải thích
+vì sao thay vì nhắc lại code.
+
+### 13.1. Tư duy và mô hình hoá bằng kiểu
+
+- Viết code "hình dáng Rust": lỗi bằng `Result`, tài nguyên bằng ownership
+  và `Drop`, đa hình bằng trait/enum, vắng mặt bằng `Option`. Không dịch
+  nguyên cấu trúc Java/Python (lớp `Manager`/`Factory` rỗng, `Deref` giả
+  kế thừa, helper kiểu `throw_if_null`).
+- Trạng thái không hợp lệ phải không biểu diễn được: enum thay cờ `bool`
+  và comment "phải là X khi Y", newtype cho ID/đơn vị/tiền khi nhầm lẫn
+  gây hậu quả (ví dụ tiền VND nguyên, không float), constructor có kiểm
+  tra một lần ở biên rồi bên trong tin vào kiểu.
+- Backend là ứng dụng, không phải thư viện công khai: ưu tiên đơn giản,
+  kiểu cụ thể, không trừu tượng dự phòng. Quy tắc API thư viện
+  (`missing_docs` từng trường, `#[non_exhaustive]`, `# Errors`/`# Panics`
+  từng hàm) được nới trong `[lints]` kèm lý do ghi tại chỗ; tài liệu API
+  nằm ở OpenAPI + danh mục mã lỗi. Crate dùng chung thật sự (nếu tách sau)
+  áp lại các lint `[lib]` đó.
+- `match` trên enum phải exhaustive, không dùng `_` nuốt biến thể mới;
+  hàm trả giá trị quan trọng gắn `#[must_use]` khi bỏ qua là lỗi logic.
+
+### 13.2. Ownership, mượn và clone
+
+- Không clone để né borrow checker: kéo dài biến tạm bằng `let` có tên,
+  rút ngắn phạm vi mượn bằng block, `std::mem::take`/`Option::take` khi
+  chuyển trường ra khỏi `&mut self`, tách struct để mượn rời từng trường;
+  clone dữ liệu nhỏ bất biến là lựa chọn có chủ đích và ghi comment nếu
+  không hiển nhiên. `redundant_clone`/`clone_on_ref_ptr` bị lint chặn.
+- Tham số nhận kiểu mượn tổng quát nhất: `&str` không `&String`, `&[T]`
+  không `&Vec<T>`, `Option<&T>` không `&Option<T>`. Hàm lưu trữ/tiêu thụ
+  đối số thì nhận theo giá trị `T`, chỉ đọc thì `&T`, sửa tại chỗ `&mut T`;
+  không dùng `&mut` làm tham số đầu ra.
+- Struct ưu tiên sở hữu dữ liệu (`String`, `Vec<u8>`) thay vì mang
+  lifetime lan khắp nơi; lifetime khi cần đặt tên mô tả (`'src`, `'conn`).
+  `Rc`/`Arc`/`RefCell`/`Mutex` chỉ khi chia sẻ sở hữu/biến đổi nội bộ là
+  một phần thiết kế, không để trong chữ ký công khai.
+- Iterator/combinator thay vòng lặp thủ công khi rõ hơn, nhưng không ép
+  chuỗi combinator khó đọc; dựng chuỗi bằng `format!`/`write!`/`push_str`,
+  không cộng `String` bằng `+` (lint `string_add`).
+
+### 13.3. Lỗi, panic và cast
+
+- Cấm `unwrap()` trong đường chạy sản xuất (lint `unwrap_used`; test được
+  phép vì panic là assertion). `expect("lý do không thể lỗi")` là dạng
+  được phép duy nhất khi bất biến đã chứng minh được. Lỗi truyền bằng
+  `Result` và kiểu lỗi domain; hàm trả `Result` không panic thêm
+  (`panic_in_result_fn`).
+- Tham số `bool` bị lint chặn (`max-fn-params-bools = 0`): dùng enum hai
+  biến thể hoặc tách hai hàm; ngoại lệ hẹp (cờ gương cột CSDL, helper
+  test) dùng `#[expect(..., reason = "...")]` ghi lý do tại chỗ.
+- Cast `as` mất thông tin bị lint chặn (`as_conversions`,
+  `cast_possible_truncation`, `cast_sign_loss`): dùng `From`/`TryFrom`
+  (bão hoà bằng `unwrap_or(MAX)` khi ngữ nghĩa cho phép) hoặc
+  `cast_signed()`/`cast_unsigned()` khi đổi dấu là có chủ đích.
+- `assert!` phải có thông điệp (`missing_assert_message`); không để
+  `dbg!`/`todo!` sót; log qua `tracing`, không `println!`/`eprintln!`
+  trong backend.
+
+### 13.4. Unsafe, suppress và tài liệu
+
+- Mọi khối `unsafe` có comment `// SAFETY:` giải thích bất biến và chỉ
+  chứa một thao tác unsafe (`undocumented_unsafe_blocks`,
+  `multiple_unsafe_ops_per_block`, `unsafe_op_in_unsafe_fn`).
+- Suppress lint bằng `#[expect(clippy::..., reason = "...")]` ở phạm vi
+  hẹp nhất: `expect` tự báo khi lint không còn kích hoạt để dọn suppress
+  cũ; `#[allow]` chỉ cho code sinh tự động/macro và vẫn phải có `reason`
+  (lint `allow_attributes`, `allow_attributes_without_reason`).
+- Không đặt `#![deny(warnings)]` trong source (toolchain mới thêm cảnh
+  báo sẽ vỡ build); ép cảnh báo thành lỗi ở CI bằng `-D warnings`.
+  Cấu hình lint khai một chỗ trong `Cargo.toml`, không rải thuộc tính
+  crate.
+- DTO chứa bí mật (mật khẩu, token, mã một lần) không derive `Debug`;
+  `missing_debug_implementations` được nới ở cấp crate vì lý do này,
+  derive `Debug` xét từng kiểu khi an toàn.
+
+### 13.5. Checklist trước khi bàn giao code Rust
+
+Chạy và sửa hết những gì các lệnh sau báo, trước khi đẩy branch:
+
+```bash
+cargo fmt --manifest-path backend/Cargo.toml --check
+cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path backend/Cargo.toml
+```
+
+- Sửa lint thay vì tắt lint; chỉ suppress khi lint sai cho đúng một mục,
+  kèm `reason` như mục 13.4.
+- Async không chặn luồng: việc nặng CPU đưa sang worker/`spawn_blocking`;
+  không giữ lock qua điểm `await`.
+- Phụ thuộc mới phải có lý do, kiểm tra giấy phép và mức bảo trì; khoá
+  phiên bản bằng `Cargo.lock` commit trong repo.
 
 ## 14. Checklist duyệt backend
 
@@ -323,7 +414,9 @@ thiểu phía backend:
       ngược `/api/v1` và app cũ hai phiên bản gần nhất không bị phá vỡ.
 - [ ] Kiểm thử đơn vị + tích hợp cho nghiệp vụ và lỗi biên; kịch bản tải giờ
       cao điểm liên quan đã chạy khi thay đổi chạm điểm danh/ghi danh/import.
-- [ ] `cargo fmt`, `clippy`, kiểm thử xanh trong CI.
+- [ ] `cargo fmt --check`, `clippy --all-targets -- -D warnings` (cấu
+      hình lint mục 13), kiểm thử xanh trong CI; suppress lint nào cũng
+      có `reason`, không `unwrap()`/`dbg!`/`todo!` sót trong code sản xuất.
 
 ## 15. Bài học áp dụng từ go8 (tham khảo, không sao chép)
 

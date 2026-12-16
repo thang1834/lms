@@ -2,7 +2,7 @@
 fmt:
     cargo fmt --manifest-path backend/Cargo.toml
 lint:
-    cargo clippy --manifest-path backend/Cargo.toml -- -D warnings
+    cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings
 test:
     cargo test --manifest-path backend/Cargo.toml
     python3 scripts/check_links.py

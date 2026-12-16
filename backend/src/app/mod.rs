@@ -126,7 +126,7 @@ async fn metrics(State(state): State<AppState>, headers: HeaderMap) -> Result<Re
     }
 }
 
-/// Generated OpenAPI document (ADR-0008). Opt-in per environment via
+/// Generated `OpenAPI` document (ADR-0008). Opt-in per environment via
 /// `OPENAPI_ENABLED` (security rules, section 7): when disabled it
 /// answers the generic 404, so its existence is not advertised. The
 /// document contains schema details only, never secrets.
@@ -402,6 +402,10 @@ mod tests {
         )
     }
 
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test helper mirroring AppConfig flags"
+    )]
     fn test_router_with_metrics(
         max_requests: u32,
         window_seconds: u64,

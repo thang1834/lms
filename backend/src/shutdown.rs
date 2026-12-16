@@ -37,8 +37,8 @@ where
     Terminate: Future<Output = ()>,
 {
     tokio::select! {
-        _ = ctrl_c => "SIGINT",
-        _ = terminate => "SIGTERM",
+        () = ctrl_c => "SIGINT",
+        () = terminate => "SIGTERM",
     }
 }
 

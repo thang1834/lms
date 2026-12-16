@@ -65,11 +65,11 @@ pub async fn require_permission(
 }
 
 /// Platform-operator gate (feature 91): the caller must hold the
-/// permission, belong to no center, and hold the system PLATFORM_ADMIN
+/// permission, belong to no center, and hold the system `PLATFORM_ADMIN`
 /// role. All three are required so neither a center admin who somehow
-/// gains a platform permission nor a platform-level SUPER_ADMIN (the
+/// gains a platform permission nor a platform-level `SUPER_ADMIN` (the
 /// website-defaults account) reaches tenant lifecycle endpoints, and a
-/// PLATFORM_ADMIN role row created inside a center is equally useless.
+/// `PLATFORM_ADMIN` role row created inside a center is equally useless.
 /// Every failure answers the same `403 PERMISSION_DENIED`.
 pub async fn require_platform_permission(
     state: &AppState,

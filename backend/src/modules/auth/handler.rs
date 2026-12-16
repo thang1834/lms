@@ -191,8 +191,8 @@ pub struct TokenResponse {
     pub user: UserProfile,
 }
 
-/// Row shape shared by the user lookups: id, center_id, email, full_name,
-/// status, password_hash, must_change_password.
+/// Row shape shared by the user lookups: id, `center_id`, email, `full_name`,
+/// status, `password_hash`, `must_change_password`.
 pub(crate) type UserRow = (String, Option<String>, String, String, String, String, bool);
 
 /// Refuses work other than signing in, viewing the profile, changing the
@@ -235,7 +235,9 @@ async fn login_retry_after_seconds(
     .bind(center_slug)
     .fetch_optional(pool)
     .await?;
-    Ok(retry_after.flatten().map(|seconds| seconds.max(1) as u64))
+    Ok(retry_after
+        .flatten()
+        .map(|seconds| seconds.max(1).cast_unsigned()))
 }
 
 /// Atomically counts one failed login and engages the lock at the
@@ -248,8 +250,8 @@ async fn record_login_failure(
     email: &str,
     center_slug: &str,
 ) -> Result<bool, ApiError> {
-    let max_attempts = state.config.login_max_failed_attempts as i32;
-    let lockout_minutes = state.config.login_lockout_minutes as i32;
+    let max_attempts = state.config.login_max_failed_attempts.cast_signed();
+    let lockout_minutes = state.config.login_lockout_minutes.cast_signed();
     let (failed_attempts, locked) = sqlx::query_as::<_, (i32, bool)>(
         "INSERT INTO login_throttles \
              (email, center_slug, failed_attempts, locked_until, last_failed_at) \
@@ -322,6 +324,10 @@ pub(crate) async fn audit(
     Ok(())
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "two_factor_enabled mirrors the stored account flag verbatim"
+)]
 fn profile(user: &UserRow, roles: Vec<String>, two_factor_enabled: bool) -> UserProfile {
     UserProfile {
         id: user.0.clone(),
@@ -334,6 +340,10 @@ fn profile(user: &UserRow, roles: Vec<String>, two_factor_enabled: bool) -> User
     }
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "two_factor_enabled mirrors the stored account flag verbatim"
+)]
 fn token_response(
     state: &AppState,
     user: &UserRow,
@@ -959,14 +969,14 @@ pub async fn me(
 /// rules: 2-100 characters, keeps Vietnamese diacritics, must contain a
 /// letter, no control characters, surrounding/repeated whitespace trimmed.
 pub(crate) fn validate_full_name(raw: &str) -> Result<String, ApiError> {
-    if raw.chars().any(|c| c.is_control()) {
+    if raw.chars().any(char::is_control) {
         return Err(ApiError::validation(
             "fullName contains invalid characters.",
         ));
     }
     let normalized = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     let length = normalized.chars().count();
-    if !(2..=100).contains(&length) || !normalized.chars().any(|c| c.is_alphabetic()) {
+    if !(2..=100).contains(&length) || !normalized.chars().any(char::is_alphabetic) {
         return Err(ApiError::validation(
             "fullName must be 2-100 characters and contain a letter.",
         ));
@@ -1603,8 +1613,8 @@ async fn resolve_registration_center(
         )
         .fetch_all(pool)
         .await?;
-        if centers.len() == 1 {
-            return Ok(centers.into_iter().next().unwrap());
+        if let [only_center] = centers.as_slice() {
+            return Ok(only_center.clone());
         }
         return Err(ApiError::validation(
             "centerSlug is required to choose a center.",
@@ -2294,7 +2304,6 @@ pub async fn two_factor_verify(
     );
 
     // challenge id, device type, user row fields, secret, last counter
-    #[allow(clippy::type_complexity)]
     let challenge = sqlx::query_as::<
         _,
         (
@@ -2455,6 +2464,10 @@ pub struct OwnSession {
     pub revoked_at: Option<String>,
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "revoked/expired flags come straight from the session row; revoked wins"
+)]
 fn session_status(revoked: bool, expired: bool) -> &'static str {
     if revoked {
         "revoked"

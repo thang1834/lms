@@ -4,12 +4,12 @@
 //! `center_id` scopes every read and write, another center's record
 //! (or a soft-deleted one) answers the same `CLASS_NOT_FOUND` /
 //! `SESSION_NOT_FOUND` as a missing record, and platform-level
-//! accounts are refused. RBAC matrix section 3.4: SUPER_ADMIN,
-//! ACADEMIC_MANAGER and CLASS_COORDINATOR read the center schedule,
-//! TEACHER reads only classes they teach or assist; TA, EXAMINER,
-//! STUDENT and PARENT conditional read waits for enrollment scope and
+//! accounts are refused. RBAC matrix section 3.4: `SUPER_ADMIN`,
+//! `ACADEMIC_MANAGER` and `CLASS_COORDINATOR` read the center schedule,
+//! `TEACHER` reads only classes they teach or assist; `TA`, `EXAMINER`,
+//! `STUDENT` and `PARENT` conditional read waits for enrollment scope and
 //! is not granted yet, so draft/planned classes never leak to them.
-//! Writes go to SUPER_ADMIN and ACADEMIC_MANAGER until CLASS_COORDINATOR
+//! Writes go to `SUPER_ADMIN` and `ACADEMIC_MANAGER` until `CLASS_COORDINATOR`
 //! campus assignment exists.
 //!
 //! Conflict guard: a non-cancelled session may not overlap another
@@ -40,6 +40,10 @@ const SCHEDULE_MANAGER_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "C
 /// Upper bound for one weekly generation batch.
 const MAX_GENERATED_SESSIONS: usize = 200;
 
+#[expect(
+    clippy::option_option,
+    reason = "tri-state PATCH field: absent vs explicit null vs value"
+)]
 fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
@@ -291,15 +295,15 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let mp = (month + 9) % 12;
     let doy = (153 * mp + 2) / 5 + day - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe - 719468
+    era * 146_097 + doe - 719_468
 }
 
 /// Inverse of `days_from_civil`.
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719468;
-    let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
     let y = yoe + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
@@ -339,7 +343,7 @@ fn parse_date(raw: &str, field: &'static str) -> Result<(String, i64), ApiError>
 /// ISO weekday of an epoch day: 1 = Monday .. 7 = Sunday.
 /// 1970-01-01 (day 0) was a Thursday.
 fn iso_weekday(epoch_days: i64) -> i32 {
-    ((epoch_days.rem_euclid(7) + 3) % 7 + 1) as i32
+    i32::try_from((epoch_days.rem_euclid(7) + 3) % 7 + 1).unwrap_or(1)
 }
 
 /// Parses `HH:MM` into minutes after midnight.
@@ -375,7 +379,7 @@ fn parse_datetime_minutes(raw: &str, field: &'static str) -> Result<i64, ApiErro
             let sign_at = rest.rfind(['+', '-'])?;
             let (time, offset) = rest.split_at(sign_at);
             let sign: i64 = if offset.starts_with('-') { -1 } else { 1 };
-            let offset = parse_time(&offset[1..], field).ok()? as i64;
+            let offset = i64::from(parse_time(&offset[1..], field).ok()?);
             if offset > 14 * 60 {
                 return None;
             }
@@ -383,12 +387,12 @@ fn parse_datetime_minutes(raw: &str, field: &'static str) -> Result<i64, ApiErro
         };
         let segments: Vec<&str> = time_part.split(':').collect();
         let minutes = match segments.len() {
-            2 => parse_time(time_part, field).ok()? as i64,
+            2 => i64::from(parse_time(time_part, field).ok()?),
             3 => {
                 if segments[2] != "00" {
                     return None;
                 }
-                parse_time(&format!("{}:{}", segments[0], segments[1]), field).ok()? as i64
+                i64::from(parse_time(&format!("{}:{}", segments[0], segments[1]), field).ok()?)
             }
             _ => return None,
         };
@@ -438,7 +442,7 @@ fn format_datetime(epoch_days: i64, minutes: i32, utc_offset_minutes: i32) -> St
     )
 }
 
-/// Expands a weekly pattern into concrete (starts_at, ends_at) pairs.
+/// Expands a weekly pattern into concrete (`starts_at`, `ends_at`) pairs.
 /// Pure so the calendar logic is unit-tested without a database.
 fn generate_weekly_sessions(
     from_days: i64,
@@ -522,7 +526,7 @@ fn validate_code(raw: &str, field: &'static str) -> Result<String, ApiError> {
 
 fn validate_name(raw: &str, field: &'static str) -> Result<String, ApiError> {
     let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if !(2..=160).contains(&name.chars().count()) || name.chars().any(|ch| ch.is_control()) {
+    if !(2..=160).contains(&name.chars().count()) || name.chars().any(char::is_control) {
         return Err(ApiError::validation(field));
     }
     Ok(name)
@@ -536,7 +540,7 @@ fn validate_topic(raw: Option<&str>) -> Result<Option<String>, ApiError> {
     if value.is_empty() {
         return Ok(None);
     }
-    if value.chars().count() > 300 || value.chars().any(|ch| ch.is_control()) {
+    if value.chars().count() > 300 || value.chars().any(char::is_control) {
         return Err(ApiError::validation(
             "topic must be at most 300 characters.",
         ));
@@ -829,7 +833,10 @@ async fn load_session(
 /// room, teacher or assistant (a person clashes in either role).
 /// Runs on the caller's transaction or pool via a generic executor
 /// shape: callers pass the transaction so check + insert stay atomic.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "conflict guard takes the full booking window and resources"
+)]
 async fn find_conflicts(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     center_id: &str,
@@ -905,7 +912,7 @@ async fn find_conflicts(
 
 /// The 409 every conflict-guarded write answers, with the clashing
 /// sessions in `details.conflicts` for the client to display.
-fn conflict_error(conflicts: Vec<SessionConflict>) -> ApiError {
+fn conflict_error(conflicts: &[SessionConflict]) -> ApiError {
     let mut error = ApiError::new(
         StatusCode::CONFLICT,
         "SESSION_CONFLICT",
@@ -1343,6 +1350,10 @@ pub async fn delete_class(
 
 /// Resolves room/teacher/assistant for a session write, defaulting
 /// teacher/assistant to the class assignment when not provided.
+#[expect(
+    clippy::option_option,
+    reason = "tri-state PATCH field: absent vs explicit null vs value"
+)]
 async fn resolve_session_staff(
     state: &AppState,
     center_id: &str,
@@ -1355,8 +1366,7 @@ async fn resolve_session_staff(
         Some(Some(raw)) => Some(
             require_live_reference(&state.pool, "rooms", center_id, raw, room_not_found).await?,
         ),
-        Some(None) => None,
-        None => None,
+        Some(None) | None => None,
     };
     let teacher_id = match teacher_id {
         Some(value) => {
@@ -1511,7 +1521,7 @@ pub async fn create_session(
     )
     .await?;
     if !conflicts.is_empty() {
-        return Err(conflict_error(conflicts));
+        return Err(conflict_error(&conflicts));
     }
     let session_id = sqlx::query_scalar::<_, String>(
         "INSERT INTO class_sessions (center_id, class_id, room_id, \
@@ -1657,7 +1667,7 @@ pub async fn generate_sessions(
         }
     }
     if !all_conflicts.is_empty() {
-        return Err(conflict_error(all_conflicts));
+        return Err(conflict_error(&all_conflicts));
     }
     let mut created_ids = Vec::new();
     for (starts_at, ends_at) in &planned {
@@ -1705,7 +1715,10 @@ pub async fn generate_sessions(
 
 /// Shared update path for PUT and reschedule: applies the merged
 /// window/resources under the conflict guard (excluding itself).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "merged session update carries every editable field"
+)]
 async fn apply_session_update(
     state: &AppState,
     caller: &Authorized,
@@ -1736,7 +1749,7 @@ async fn apply_session_update(
         )
         .await?;
         if !conflicts.is_empty() {
-            return Err(conflict_error(conflicts));
+            return Err(conflict_error(&conflicts));
         }
     }
     sqlx::query(
@@ -2047,7 +2060,10 @@ mod tests {
         assert_eq!(sessions[0].0, "2027-01-04T18:00:00+07:00");
         assert_eq!(sessions[0].1, "2027-01-04T19:30:00+07:00");
         assert_eq!(sessions[3].0, "2027-01-13T18:00:00+07:00");
-        assert!(generate_weekly_sessions(monday, monday + 1, &[5], 600, 660, 420).is_empty());
+        assert_eq!(
+            generate_weekly_sessions(monday, monday + 1, &[5], 600, 660, 420).len(),
+            0
+        );
     }
 
     #[test]

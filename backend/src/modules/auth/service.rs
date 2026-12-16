@@ -33,8 +33,7 @@ impl DeviceType {
 /// trimmed, lowercased, empty when the client sent none. The same
 /// normalization is applied to the user lookup so both agree on identity.
 pub fn normalize_center_slug(raw: Option<&str>) -> String {
-    raw.map(|slug| slug.trim().to_lowercase())
-        .unwrap_or_default()
+    raw.map_or_default(|slug| slug.trim().to_lowercase())
 }
 
 /// Whether a failure count has reached the configured lockout threshold.
@@ -42,7 +41,7 @@ pub fn normalize_center_slug(raw: Option<&str>) -> String {
 /// `INVALID_CREDENTIALS`; the lock applies from the next attempt, which
 /// answers `ACCOUNT_LOCKED` (429) until the lockout window passes.
 pub fn lock_triggered(failed_attempts: i32, max_failed_attempts: u32) -> bool {
-    failed_attempts >= 0 && (failed_attempts as u32) >= max_failed_attempts
+    failed_attempts >= 0 && failed_attempts.cast_unsigned() >= max_failed_attempts
 }
 
 /// Whether a public endpoint may issue a new one-time code (password
@@ -79,7 +78,7 @@ pub fn one_time_code_issue_allowed(
 /// `STUDENT`.
 pub fn parse_self_service_role(raw: Option<&str>) -> Option<&'static str> {
     match raw.map(|role| role.trim().to_lowercase()).as_deref() {
-        None | Some("") | Some("student") => Some("STUDENT"),
+        None | Some("" | "student") => Some("STUDENT"),
         Some("parent") => Some("PARENT"),
         _ => None,
     }

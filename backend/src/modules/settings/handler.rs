@@ -1,10 +1,10 @@
 //! HTTP handlers for website branding settings: `GET
 //! /api/v1/settings/website` (public) and `PUT
 //! /api/v1/admin/settings/website` (permission `website-settings:update`,
-//! seeded in migration 0003; only SUPER_ADMIN holds it).
+//! seeded in migration 0003; only `SUPER_ADMIN` holds it).
 //!
 //! Center scoping mirrors the rest of GĐ1: the update writes the row for
-//! the caller's own center scope, so a platform SUPER_ADMIN (no center)
+//! the caller's own center scope, so a platform `SUPER_ADMIN` (no center)
 //! maintains the platform-default row exactly like `POST /admin/users`
 //! creates a platform account, and a center admin can never touch
 //! another center's branding — there is no client-supplied center id to
@@ -162,6 +162,10 @@ fn to_response(
 /// null stays `Some(None)`. Combined with `#[serde(default)]`, an absent
 /// field is `None`, so the update can tell "leave unchanged" apart from
 /// "clear this field".
+#[expect(
+    clippy::option_option,
+    reason = "tri-state PATCH field: absent vs explicit null vs value"
+)]
 fn present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: Deserializer<'de>,
@@ -272,6 +276,10 @@ pub struct UpdateWebsiteSettingsRequest {
 /// Trims a nullable text field; blank means clear. Control characters
 /// are rejected (validation rules: short text), except newlines in the
 /// multi-line address, which are kept with `\r\n` normalized to `\n`.
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "allow_newlines selects the address variant of the same cleaner"
+)]
 fn clean_text(
     raw: Option<&str>,
     max_chars: usize,
@@ -715,7 +723,7 @@ const SETTINGS_SELECT: &str = "SELECT id::text, site_title, site_tagline, \
     contact_phone, hotline, address, social_links::text, \
     seo_meta::text, updated_at::text FROM website_settings";
 
-/// One stored row: id, settings, updated_at. `center_id` of `None`
+/// One stored row: id, settings, `updated_at`. `center_id` of `None`
 /// selects the platform-default row.
 async fn load_settings<'e, E>(
     executor: E,
@@ -838,7 +846,7 @@ pub async fn get_website_settings(
 }
 
 /// `PUT /api/v1/admin/settings/website` — saves branding for the
-/// caller's center scope (platform row for a platform SUPER_ADMIN),
+/// caller's center scope (platform row for a platform `SUPER_ADMIN`),
 /// creating the row on first save. The audit row
 /// (`admin.website_settings_updated`, changed field names only) is
 /// written in the same transaction; a save that changes nothing on an
@@ -1126,7 +1134,7 @@ mod tests {
             &request(serde_json::json!({ "headerBgColor": "#123456" })),
         )
         .unwrap();
-        assert!(changed.is_empty());
+        assert_eq!(changed, Vec::<&str>::new());
     }
 
     #[test]

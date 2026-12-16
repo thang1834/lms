@@ -75,10 +75,10 @@ pub struct AppConfig {
     /// until a proxy or the process supervisor gives up; it also bounds
     /// how long graceful shutdown can wait for in-flight requests.
     pub request_timeout_seconds: u64,
-    /// Whether `GET /api/v1/openapi.json` serves the generated OpenAPI
+    /// Whether `GET /api/v1/openapi.json` serves the generated `OpenAPI`
     /// document (`OPENAPI_ENABLED`). Defaults to off: the document holds
     /// schema details only, but security rules section 7 makes public
-    /// OpenAPI an explicit owner decision, so each environment opts in
+    /// `OpenAPI` an explicit owner decision, so each environment opts in
     /// deliberately (development and staging on, production off unless
     /// the owner decides otherwise). When off, the route answers the
     /// generic 404 like an unknown path.
@@ -354,8 +354,8 @@ fn required_temporary_password(
 /// enables demo data or hides a setting.
 fn parse_bool_flag(lookup: &impl Fn(&str) -> Option<String>, name: &str) -> Result<bool, String> {
     match lookup(name).as_deref().map(str::trim) {
-        None | Some("") | Some("false") | Some("0") => Ok(false),
-        Some("true") | Some("1") => Ok(true),
+        None | Some("" | "false" | "0") => Ok(false),
+        Some("true" | "1") => Ok(true),
         Some(_) => Err(format!("{name} must be true or false")),
     }
 }
@@ -378,8 +378,8 @@ fn is_plausible_email(value: &str) -> bool {
 /// so a typo never silently exposes or hides the contract.
 fn parse_openapi_enabled(value: Option<&str>) -> Result<bool, String> {
     match value.map(str::trim) {
-        None | Some("") | Some("false") | Some("0") => Ok(false),
-        Some("true") | Some("1") => Ok(true),
+        None | Some("" | "false" | "0") => Ok(false),
+        Some("true" | "1") => Ok(true),
         Some(_) => Err("OPENAPI_ENABLED must be true or false".to_string()),
     }
 }
@@ -757,7 +757,7 @@ mod tests {
     #[test]
     fn cors_origins_default_to_no_cross_origin_access() {
         let config = AppConfig::from_lookup(lookup(&base_pairs())).unwrap();
-        assert!(config.cors_allowed_origins.is_empty());
+        assert_eq!(config.cors_allowed_origins, Vec::<String>::new());
     }
 
     #[test]

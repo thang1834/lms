@@ -65,7 +65,7 @@ impl HttpMetrics {
         let mut series = self
             .series
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let entry = series
             .entry((method.to_string(), route.to_string(), status))
             .or_default();
@@ -86,7 +86,7 @@ impl HttpMetrics {
         let series = self
             .series
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut out = String::new();
 
         let _ = writeln!(
@@ -204,11 +204,10 @@ pub async fn record_metrics(
         return next.run(request).await;
     }
     let method = request.method().as_str().to_string();
-    let route = request
-        .extensions()
-        .get::<MatchedPath>()
-        .map(|matched| matched.as_str().to_string())
-        .unwrap_or_else(|| "unmatched".to_string());
+    let route = request.extensions().get::<MatchedPath>().map_or_else(
+        || "unmatched".to_string(),
+        |matched| matched.as_str().to_string(),
+    );
     metrics.in_flight.fetch_add(1, Ordering::Relaxed);
     let started = Instant::now();
     let response = next.run(request).await;
@@ -228,7 +227,7 @@ pub async fn record_metrics(
 pub fn token_matches(provided: &str, expected: &str) -> bool {
     let provided = provided.as_bytes();
     let expected = expected.as_bytes();
-    let mut difference = (provided.len() ^ expected.len()) as u8;
+    let mut difference = u8::try_from(provided.len() ^ expected.len()).unwrap_or(u8::MAX);
     for index in 0..provided.len().max(expected.len()) {
         let left = provided.get(index).copied().unwrap_or(0);
         let right = expected.get(index).copied().unwrap_or(0);

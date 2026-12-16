@@ -52,8 +52,7 @@ pub enum TokenError {
 fn now_seconds() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |duration| duration.as_secs())
 }
 
 /// Issues a signed access token valid for `ttl_minutes`.
@@ -173,7 +172,7 @@ pub fn generate_otp_code() -> String {
 /// comparison is constant-time).
 pub fn constant_time_eq(left: &str, right: &str) -> bool {
     let (left, right) = (left.as_bytes(), right.as_bytes());
-    let mut difference = (left.len() ^ right.len()) as u8;
+    let mut difference = u8::try_from(left.len() ^ right.len()).unwrap_or(u8::MAX);
     for index in 0..left.len().max(right.len()) {
         let a = left.get(index).copied().unwrap_or(0);
         let b = right.get(index).copied().unwrap_or(0);
@@ -183,7 +182,13 @@ pub fn constant_time_eq(left: &str, right: &str) -> bool {
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(char::from(HEX[usize::from(byte >> 4)]));
+        encoded.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    encoded
 }
 
 #[cfg(test)]
