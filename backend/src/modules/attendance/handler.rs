@@ -1,5 +1,5 @@
-//! HTTP handlers for student attendance and session feedback
-//! (phase 3, issue #7, student side).
+//! HTTP handlers for student attendance, session feedback and
+//! teacher/TA timesheet check-in (phase 3, issue #7).
 //!
 //! Tenant isolation mirrors scheduling: the caller's `center_id`
 //! scopes every read and write, another center's session (or a
@@ -13,6 +13,18 @@
 //! `STUDENT` QR self check-in and `PARENT` child read wait for
 //! their own slices and are not granted yet.
 //!
+//! Teacher/TA check-in and check-out (same issue, staff side) keep
+//! one live `teacher_attendance` row per (session, staff member):
+//! the assigned teacher/assistant checks themselves in and out, a
+//! `CLASS_COORDINATOR` may record on their behalf with a mandatory
+//! reason, the server derives on-time/late (check-in after the
+//! scheduled start is late, `lateMinutes` counted from that start)
+//! and the actual taught minutes at check-out. A second check-in,
+//! a check-out without check-in and a second check-out are explicit
+//! 409 conflicts, never silent idempotent success. The automatic
+//! late alert after 10 minutes, QR check-in and payroll are later
+//! slices; this slice only records and reports the timesheet.
+//!
 //! Marking is one bulk upsert for the whole sheet: every entry must
 //! name a student actively enrolled in the session's class (or one
 //! who already has an attendance row for the session, so history of
@@ -25,15 +37,15 @@
 
 use std::collections::HashSet;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::Row;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::app::AppState;
-use crate::http::{ApiError, Envelope, ErrorEnvelope};
+use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
 
 const ATTENDANCE_STATUSES: [&str; 4] = ["present", "absent", "excused", "late"];
@@ -177,6 +189,85 @@ pub struct SessionFeedbackSummary {
     pub my_feedback: Option<SessionFeedback>,
     pub my_attendance_status: Option<String>,
     pub comments: Vec<FeedbackComment>,
+}
+
+/// Check-in / check-out request for one teaching session. Without
+/// `staffUserId` (or with the caller's own id) the caller checks
+/// themselves in or out and must be the session's teacher or
+/// assistant; a `CLASS_COORDINATOR` naming another staff member
+/// records on their behalf and must give the reason in `note`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TeacherCheckinRequest {
+    pub session_id: String,
+    /// Staff member being recorded; omit for the caller themselves.
+    pub staff_user_id: Option<String>,
+    /// Optional note; mandatory reason when recording on behalf.
+    pub note: Option<String>,
+}
+
+/// One teacher/TA timesheet row. On the session sheet an expected
+/// staff member who has not checked in yet appears with `id`,
+/// `status` and the time fields null, so managers see who is
+/// missing instead of only who arrived.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TeacherTimesheetEntry {
+    pub id: Option<String>,
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub starts_at: String,
+    pub ends_at: String,
+    /// `scheduled`, `completed` or `cancelled`.
+    pub session_status: String,
+    pub topic: Option<String>,
+    pub staff_user_id: String,
+    pub staff_name: String,
+    pub staff_email: String,
+    /// `teacher` or `assistant` for this session.
+    pub staff_role: String,
+    /// `on_time` or `late`, derived by the server at check-in;
+    /// null before check-in.
+    pub status: Option<String>,
+    pub check_in_at: Option<String>,
+    pub check_out_at: Option<String>,
+    /// Minutes after the scheduled start, 0 when on time.
+    pub late_minutes: Option<i64>,
+    /// Actual taught minutes between check-in and check-out.
+    pub actual_duration_minutes: Option<i64>,
+    pub note: Option<String>,
+    pub check_out_note: Option<String>,
+    /// Who recorded the check-in (the staff member, or the
+    /// coordinator recording on their behalf).
+    pub recorded_by_name: Option<String>,
+    pub check_out_recorded_by_name: Option<String>,
+}
+
+/// The timesheet of one session: the expected teacher/assistant
+/// (checked in or not) plus anyone else with a recorded row.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionTimesheet {
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub starts_at: String,
+    pub ends_at: String,
+    /// `scheduled`, `completed` or `cancelled`.
+    pub session_status: String,
+    pub topic: Option<String>,
+    pub entries: Vec<TeacherTimesheetEntry>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ListMyTimesheetQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 // ---------------------------------------------------------------------
@@ -353,6 +444,152 @@ fn feedback_gate(
     Ok(())
 }
 
+/// On-time/late assessment at check-in: checking in at or before
+/// the scheduled start is on time; afterwards the shift is late
+/// and `lateMinutes` counts whole minutes from the scheduled start,
+/// rounded up so a late check-in never reports zero late minutes.
+/// The automatic alert threshold (10 minutes, later phase) does not
+/// change this record: any check-in after the start is late.
+fn checkin_assessment(seconds_after_start: i64) -> (&'static str, i64) {
+    if seconds_after_start <= 0 {
+        ("on_time", 0)
+    } else {
+        ("late", (seconds_after_start + 59) / 60)
+    }
+}
+
+/// Actual taught minutes between check-in and check-out, whole
+/// minutes; a check-out in the same minute reports zero.
+fn actual_duration_minutes(seconds_between: i64) -> i64 {
+    (seconds_between / 60).max(0)
+}
+
+/// Which half of the shift a timesheet write records.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TimesheetAction {
+    CheckIn,
+    CheckOut,
+}
+
+/// State of the existing live row for one (session, staff member).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TimesheetState {
+    NotCheckedIn,
+    CheckedIn,
+    CheckedOut,
+}
+
+/// Pure timesheet gate: a cancelled session records nothing, a
+/// second check-in and a second check-out are conflicts, and a
+/// check-out without check-in cannot invent a shift. None of these
+/// is idempotent success, so a double tap surfaces instead of
+/// silently rewriting the recorded time.
+fn timesheet_gate(
+    action: TimesheetAction,
+    session_status: &str,
+    state: TimesheetState,
+) -> Result<(), ApiError> {
+    if session_status == "cancelled" {
+        return Err(session_cancelled());
+    }
+    match (action, state) {
+        (TimesheetAction::CheckIn, TimesheetState::NotCheckedIn)
+        | (TimesheetAction::CheckOut, TimesheetState::CheckedIn) => Ok(()),
+        (TimesheetAction::CheckIn, _) => Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "TEACHER_ALREADY_CHECKED_IN",
+            "Teacher has already checked in for this session.",
+        )),
+        (TimesheetAction::CheckOut, TimesheetState::NotCheckedIn) => Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "TEACHER_NOT_CHECKED_IN",
+            "Teacher has not checked in for this session.",
+        )),
+        (TimesheetAction::CheckOut, TimesheetState::CheckedOut) => Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "TEACHER_ALREADY_CHECKED_OUT",
+            "Teacher has already checked out of this session.",
+        )),
+    }
+}
+
+/// One validated check-in/check-out request, note normalized.
+#[derive(Debug)]
+struct ValidatedCheckin {
+    session_id: String,
+    staff_user_id: Option<String>,
+    note: Option<String>,
+}
+
+fn validate_checkin_request(request: TeacherCheckinRequest) -> Result<ValidatedCheckin, ApiError> {
+    let session_id = request.session_id.trim().to_string();
+    if uuid::Uuid::parse_str(&session_id).is_err() {
+        return Err(session_not_found());
+    }
+    let staff_user_id = match request.staff_user_id {
+        None => None,
+        Some(value) => {
+            let value = value.trim().to_string();
+            if uuid::Uuid::parse_str(&value).is_err() {
+                return Err(ApiError::validation(
+                    "staffUserId must be a staff account id.",
+                ));
+            }
+            Some(value)
+        }
+    };
+    let note = match request.note {
+        None => None,
+        Some(value) => {
+            let value = value.trim();
+            if value.is_empty() {
+                None
+            } else if value.chars().count() > MAX_NOTE_CHARS || value.chars().any(char::is_control)
+            {
+                return Err(ApiError::validation("note must be at most 500 characters."));
+            } else {
+                Some(value.to_string())
+            }
+        }
+    };
+    Ok(ValidatedCheckin {
+        session_id,
+        staff_user_id,
+        note,
+    })
+}
+
+/// Resolves who the shift belongs to. Recording for somebody else
+/// is a coordinator-only correction and needs the reason in `note`
+/// (RBAC matrix 3.5); a teacher/TA naming a colleague is refused
+/// instead of silently recording their own shift.
+fn resolve_timesheet_target(
+    caller_user_id: &str,
+    caller_roles: &[String],
+    request: &ValidatedCheckin,
+) -> Result<String, ApiError> {
+    let target = request
+        .staff_user_id
+        .clone()
+        .unwrap_or_else(|| caller_user_id.to_string());
+    if target == caller_user_id {
+        return Ok(target);
+    }
+    if !caller_roles.iter().any(|role| role == "CLASS_COORDINATOR") {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "PERMISSION_DENIED",
+            "You do not have permission to perform this action.",
+        ));
+    }
+    if request.note.is_none() {
+        return Err(ApiError::validation(
+            "note must give the reason when recording on behalf of another staff member.",
+        ));
+    }
+    Ok(target)
+}
+
 fn summarize(entries: &[AttendanceEntry]) -> AttendanceSummary {
     let mut summary = AttendanceSummary {
         total_students: i64::try_from(entries.len()).unwrap_or(i64::MAX),
@@ -448,6 +685,55 @@ struct SessionScope {
     timing: SessionTiming,
     caller_assigned: bool,
     caller_enrolled: bool,
+    /// Session-level assignment; falls back to the class assignment
+    /// for the effective teacher/assistant of the session.
+    teacher_id: Option<String>,
+    assistant_id: Option<String>,
+    class_teacher_id: Option<String>,
+    class_assistant_id: Option<String>,
+}
+
+impl SessionScope {
+    /// The teacher/assistant role of one user for this session, if
+    /// they are assigned directly or through the class. Teacher
+    /// wins when one account holds both assignments.
+    fn staff_role_for(&self, user_id: &str) -> Option<&'static str> {
+        if self.teacher_id.as_deref() == Some(user_id)
+            || self.class_teacher_id.as_deref() == Some(user_id)
+        {
+            Some("teacher")
+        } else if self.assistant_id.as_deref() == Some(user_id)
+            || self.class_assistant_id.as_deref() == Some(user_id)
+        {
+            Some("assistant")
+        } else {
+            None
+        }
+    }
+
+    /// Expected staff of the session: the effective teacher and
+    /// assistant (session assignment, else class assignment),
+    /// deduplicated when one account holds both.
+    fn expected_staff(&self) -> Vec<(String, &'static str)> {
+        let mut expected = Vec::new();
+        if let Some(teacher) = self
+            .teacher_id
+            .clone()
+            .or_else(|| self.class_teacher_id.clone())
+        {
+            expected.push((teacher, "teacher"));
+        }
+        if let Some(assistant) = self
+            .assistant_id
+            .clone()
+            .or_else(|| self.class_assistant_id.clone())
+        {
+            if !expected.iter().any(|(id, _)| *id == assistant) {
+                expected.push((assistant, "assistant"));
+            }
+        }
+        expected
+    }
 }
 
 async fn load_session_scope(
@@ -464,6 +750,10 @@ async fn load_session_scope(
              c.code AS class_code, c.name AS class_name, \
              s.starts_at::text AS starts_at, s.ends_at::text AS ends_at, \
              s.status, s.topic, (s.starts_at <= now()) AS started, \
+             s.teacher_id::text AS teacher_id, \
+             s.assistant_id::text AS assistant_id, \
+             c.teacher_id::text AS class_teacher_id, \
+             c.assistant_id::text AS class_assistant_id, \
              COALESCE(s.teacher_id = $3::uuid \
                  OR s.assistant_id = $3::uuid \
                  OR c.teacher_id = $3::uuid \
@@ -503,6 +793,10 @@ async fn load_session_scope(
         },
         caller_assigned: row.try_get("caller_assigned")?,
         caller_enrolled: row.try_get("caller_enrolled")?,
+        teacher_id: row.try_get("teacher_id")?,
+        assistant_id: row.try_get("assistant_id")?,
+        class_teacher_id: row.try_get("class_teacher_id")?,
+        class_assistant_id: row.try_get("class_assistant_id")?,
     })
 }
 
@@ -734,6 +1028,441 @@ pub async fn mark_session_attendance(
     Ok(Envelope::ok(
         load_attendance_sheet(&state.pool, &center_id, &session).await?,
     ))
+}
+
+// ---------------------------------------------------------------------
+// Teacher/TA timesheet endpoints
+// ---------------------------------------------------------------------
+
+/// Columns of one recorded timesheet row with its session, class
+/// and staff names, shared by every timesheet read.
+const TIMESHEET_COLUMNS: &str = "t.id::text AS id, t.session_id::text AS session_id, \
+     t.class_id::text AS class_id, c.code AS class_code, c.name AS class_name, \
+     s.starts_at::text AS starts_at, s.ends_at::text AS ends_at, \
+     s.status AS session_status, s.topic, \
+     t.staff_user_id::text AS staff_user_id, u.full_name AS staff_name, \
+     u.email AS staff_email, t.staff_role, t.status, \
+     t.check_in_at::text AS check_in_at, t.check_out_at::text AS check_out_at, \
+     t.late_minutes::bigint AS late_minutes, \
+     t.actual_duration_minutes::bigint AS actual_duration_minutes, \
+     t.note, t.check_out_note, r.full_name AS recorded_by_name, \
+     x.full_name AS check_out_recorded_by_name";
+
+const TIMESHEET_JOINS: &str = "FROM teacher_attendance t \
+     JOIN class_sessions s ON s.id = t.session_id \
+     JOIN classes c ON c.id = t.class_id \
+     JOIN users u ON u.id = t.staff_user_id \
+     LEFT JOIN users r ON r.id = t.recorded_by \
+     LEFT JOIN users x ON x.id = t.check_out_recorded_by";
+
+fn timesheet_entry_from_row(
+    row: &sqlx::postgres::PgRow,
+) -> Result<TeacherTimesheetEntry, ApiError> {
+    Ok(TeacherTimesheetEntry {
+        id: row.try_get("id")?,
+        session_id: row.try_get("session_id")?,
+        class_id: row.try_get("class_id")?,
+        class_code: row.try_get("class_code")?,
+        class_name: row.try_get("class_name")?,
+        starts_at: row.try_get("starts_at")?,
+        ends_at: row.try_get("ends_at")?,
+        session_status: row.try_get("session_status")?,
+        topic: row.try_get("topic")?,
+        staff_user_id: row.try_get("staff_user_id")?,
+        staff_name: row.try_get("staff_name")?,
+        staff_email: row.try_get("staff_email")?,
+        staff_role: row.try_get("staff_role")?,
+        status: row.try_get("status")?,
+        check_in_at: row.try_get("check_in_at")?,
+        check_out_at: row.try_get("check_out_at")?,
+        late_minutes: row.try_get("late_minutes")?,
+        actual_duration_minutes: row.try_get("actual_duration_minutes")?,
+        note: row.try_get("note")?,
+        check_out_note: row.try_get("check_out_note")?,
+        recorded_by_name: row.try_get("recorded_by_name")?,
+        check_out_recorded_by_name: row.try_get("check_out_recorded_by_name")?,
+    })
+}
+
+async fn load_timesheet_entry(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    record_id: &str,
+) -> Result<TeacherTimesheetEntry, ApiError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {TIMESHEET_COLUMNS} {TIMESHEET_JOINS} \
+         WHERE t.id = $1::uuid AND t.center_id = $2::uuid \
+           AND t.deleted_at IS NULL"
+    )))
+    .bind(record_id)
+    .bind(center_id)
+    .fetch_one(pool)
+    .await?;
+    timesheet_entry_from_row(&row)
+}
+
+/// Session timesheet: recorded rows plus a blank row for every
+/// expected teacher/assistant who has not checked in yet, teacher
+/// first, so a missing check-in is visible instead of absent.
+async fn load_session_timesheet(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    session: &SessionScope,
+) -> Result<SessionTimesheet, ApiError> {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {TIMESHEET_COLUMNS} {TIMESHEET_JOINS} \
+         WHERE t.session_id = $1::uuid AND t.center_id = $2::uuid \
+           AND t.deleted_at IS NULL \
+         ORDER BY (t.staff_role = 'teacher') DESC, u.full_name, u.email"
+    )))
+    .bind(&session.session_id)
+    .bind(center_id)
+    .fetch_all(pool)
+    .await?;
+    let mut entries = Vec::with_capacity(rows.len());
+    for row in &rows {
+        entries.push(timesheet_entry_from_row(row)?);
+    }
+    let missing: Vec<(String, &'static str)> = session
+        .expected_staff()
+        .into_iter()
+        .filter(|(id, _)| !entries.iter().any(|entry| entry.staff_user_id == *id))
+        .collect();
+    if !missing.is_empty() {
+        let ids: Vec<String> = missing.iter().map(|(id, _)| id.clone()).collect();
+        let users = sqlx::query(
+            "SELECT id::text AS id, full_name, email FROM users \
+             WHERE id::text = ANY($1) AND center_id = $2::uuid",
+        )
+        .bind(&ids)
+        .bind(center_id)
+        .fetch_all(pool)
+        .await?;
+        for (id, role) in &missing {
+            let Some(user) = users.iter().find(|row| {
+                row.try_get::<String, _>("id")
+                    .is_ok_and(|value| value == *id)
+            }) else {
+                continue;
+            };
+            let blank = TeacherTimesheetEntry {
+                id: None,
+                session_id: session.session_id.clone(),
+                class_id: session.class_id.clone(),
+                class_code: session.class_code.clone(),
+                class_name: session.class_name.clone(),
+                starts_at: session.starts_at.clone(),
+                ends_at: session.ends_at.clone(),
+                session_status: session.status.clone(),
+                topic: session.topic.clone(),
+                staff_user_id: id.clone(),
+                staff_name: user.try_get("full_name")?,
+                staff_email: user.try_get("email")?,
+                staff_role: (*role).to_string(),
+                status: None,
+                check_in_at: None,
+                check_out_at: None,
+                late_minutes: None,
+                actual_duration_minutes: None,
+                note: None,
+                check_out_note: None,
+                recorded_by_name: None,
+                check_out_recorded_by_name: None,
+            };
+            // Teacher blank row first, assistant after recorded rows
+            // of the teacher, mirroring the recorded ordering.
+            if *role == "teacher" {
+                entries.insert(0, blank);
+            } else {
+                entries.push(blank);
+            }
+        }
+    }
+    Ok(SessionTimesheet {
+        session_id: session.session_id.clone(),
+        class_id: session.class_id.clone(),
+        class_code: session.class_code.clone(),
+        class_name: session.class_name.clone(),
+        starts_at: session.starts_at.clone(),
+        ends_at: session.ends_at.clone(),
+        session_status: session.status.clone(),
+        topic: session.topic.clone(),
+        entries,
+    })
+}
+
+/// Shared check-in/check-out write: permission, target resolution
+/// (self, or coordinator on behalf with a reason), assignment
+/// scope, then the state gate and the write inside one transaction
+/// serialized per (session, staff member).
+async fn record_timesheet(
+    state: &AppState,
+    headers: &HeaderMap,
+    request: TeacherCheckinRequest,
+    action: TimesheetAction,
+) -> Result<TeacherTimesheetEntry, ApiError> {
+    let caller = rbac::require_permission(state, headers, "attendance:teacher-checkin").await?;
+    let center_id = require_center(&caller)?;
+    let request = validate_checkin_request(request)?;
+    let roles = caller_roles(state, &caller).await?;
+    let target_id = resolve_timesheet_target(caller.user_id(), &roles, &request)?;
+    let session = load_session_scope(
+        &state.pool,
+        &center_id,
+        &request.session_id,
+        caller.user_id(),
+    )
+    .await?;
+    // Only the session's teacher/assistant has a shift to record;
+    // anyone else (including a coordinator naming an unassigned
+    // colleague) sees the same not-found as a missing session.
+    let Some(staff_role) = session.staff_role_for(&target_id) else {
+        return Err(session_not_found());
+    };
+
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!(
+            "lms-teacher-timesheet:{}:{target_id}",
+            session.session_id
+        ))
+        .execute(&mut *tx)
+        .await?;
+    // Re-read the session under the lock: it may have been
+    // cancelled after the scope load above. The server clock is
+    // the only clock: clients never send check-in times.
+    let live = sqlx::query(
+        "SELECT status, \
+             floor(extract(epoch from (now() - starts_at)))::bigint \
+                 AS seconds_after_start \
+         FROM class_sessions \
+         WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL",
+    )
+    .bind(&session.session_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(live) = live else {
+        return Err(session_not_found());
+    };
+    let live_status: String = live.try_get("status")?;
+    let seconds_after_start: i64 = live.try_get("seconds_after_start")?;
+    let existing = sqlx::query(
+        "SELECT id::text AS id, check_out_at IS NOT NULL AS checked_out, \
+             floor(extract(epoch from (now() - check_in_at)))::bigint \
+                 AS seconds_since_check_in \
+         FROM teacher_attendance \
+         WHERE session_id = $1::uuid AND staff_user_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(&session.session_id)
+    .bind(&target_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let state_of_row = match &existing {
+        None => TimesheetState::NotCheckedIn,
+        Some(row) if row.try_get::<bool, _>("checked_out")? => TimesheetState::CheckedOut,
+        Some(_) => TimesheetState::CheckedIn,
+    };
+    timesheet_gate(action, &live_status, state_of_row)?;
+
+    let record_id = match action {
+        TimesheetAction::CheckIn => {
+            let (status, late_minutes) = checkin_assessment(seconds_after_start);
+            sqlx::query_scalar::<_, String>(
+                "INSERT INTO teacher_attendance ( \
+                     center_id, class_id, session_id, staff_user_id, \
+                     staff_role, status, check_in_at, late_minutes, \
+                     note, recorded_by) \
+                 VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, \
+                     now(), $7, $8, $9::uuid) \
+                 RETURNING id::text",
+            )
+            .bind(&center_id)
+            .bind(&session.class_id)
+            .bind(&session.session_id)
+            .bind(&target_id)
+            .bind(staff_role)
+            .bind(status)
+            .bind(i32::try_from(late_minutes).unwrap_or(i32::MAX))
+            .bind(request.note.as_deref())
+            .bind(caller.user_id())
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| match &error {
+                // One live row per (session, staff member) unique
+                // index, the backstop behind the advisory lock.
+                sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => {
+                    ApiError::new(
+                        StatusCode::CONFLICT,
+                        "TEACHER_ALREADY_CHECKED_IN",
+                        "Teacher has already checked in for this session.",
+                    )
+                }
+                _ => ApiError::from(error),
+            })?
+        }
+        TimesheetAction::CheckOut => {
+            // The gate above already refused check-out without a
+            // checked-in row; this only satisfies the type checker.
+            let Some(existing) = existing else {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "TEACHER_NOT_CHECKED_IN",
+                    "Teacher has not checked in for this session.",
+                ));
+            };
+            let seconds_since_check_in: i64 = existing.try_get("seconds_since_check_in")?;
+            sqlx::query_scalar::<_, String>(
+                "UPDATE teacher_attendance \
+                 SET check_out_at = now(), \
+                     actual_duration_minutes = $2, \
+                     check_out_note = $3, \
+                     check_out_recorded_by = $4::uuid, \
+                     updated_at = now() \
+                 WHERE id = $1::uuid \
+                 RETURNING id::text",
+            )
+            .bind(existing.try_get::<String, _>("id")?)
+            .bind(
+                i32::try_from(actual_duration_minutes(seconds_since_check_in)).unwrap_or(i32::MAX),
+            )
+            .bind(request.note.as_deref())
+            .bind(caller.user_id())
+            .fetch_one(&mut *tx)
+            .await?
+        }
+    };
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        match action {
+            TimesheetAction::CheckIn => "teacher_attendance.checked_in",
+            TimesheetAction::CheckOut => "teacher_attendance.checked_out",
+        },
+        "teacher_attendance",
+        &record_id,
+    )
+    .await?;
+    tx.commit().await?;
+    load_timesheet_entry(&state.pool, &center_id, &record_id).await
+}
+
+/// `POST /api/v1/attendance/teacher-checkin` — the assigned
+/// teacher/TA checks in to a teaching session (or a coordinator
+/// records it on their behalf with a reason).
+#[utoipa::path(
+    post,
+    path = "/api/v1/attendance/teacher-checkin",
+    tag = "attendance",
+    description = "Teacher/TA check-in for one class session: the caller must be the session teacher or assistant, or a CLASS_COORDINATOR recording on their behalf with staffUserId and a mandatory reason in note. The server derives on_time/late and lateMinutes from the scheduled start; a cancelled session answers SESSION_CANCELLED, a second check-in TEACHER_ALREADY_CHECKED_IN, an unassigned staff member SESSION_NOT_FOUND. Requires permission attendance:teacher-checkin.",
+    request_body = TeacherCheckinRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "Recorded check-in", body = Envelope<TeacherTimesheetEntry>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn teacher_checkin(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<TeacherCheckinRequest>,
+) -> Result<(StatusCode, Json<Envelope<TeacherTimesheetEntry>>), ApiError> {
+    let entry = record_timesheet(&state, &headers, request, TimesheetAction::CheckIn).await?;
+    Ok((StatusCode::CREATED, Envelope::ok(entry)))
+}
+
+/// `POST /api/v1/attendance/teacher-checkout` — completes the
+/// shift and derives the actual taught minutes.
+#[utoipa::path(
+    post,
+    path = "/api/v1/attendance/teacher-checkout",
+    tag = "attendance",
+    description = "Teacher/TA check-out for one class session, same caller rules as check-in; derives actualDurationMinutes from check-in to check-out. Check-out without check-in answers TEACHER_NOT_CHECKED_IN, a second check-out TEACHER_ALREADY_CHECKED_OUT, a cancelled session SESSION_CANCELLED. Requires permission attendance:teacher-checkin.",
+    request_body = TeacherCheckinRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Recorded check-out", body = Envelope<TeacherTimesheetEntry>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn teacher_checkout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<TeacherCheckinRequest>,
+) -> Result<Json<Envelope<TeacherTimesheetEntry>>, ApiError> {
+    let entry = record_timesheet(&state, &headers, request, TimesheetAction::CheckOut).await?;
+    Ok(Envelope::ok(entry))
+}
+
+/// `GET /api/v1/sessions/{id}/timesheet` — expected and recorded
+/// teacher/TA shifts of one session; TEACHER/TA only their own
+/// sessions, managers the whole center.
+#[utoipa::path(
+    get,
+    path = "/api/v1/sessions/{id}/timesheet",
+    tag = "attendance",
+    description = "Teacher/TA timesheet of one class session: expected teacher/assistant rows (status null before check-in) with on_time/late, lateMinutes, check-in/out times and actualDurationMinutes; TEACHER/TA only see assigned sessions. Requires permission timesheets:read.",
+    params(("id" = String, Path, description = "Session id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Session timesheet", body = Envelope<SessionTimesheet>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn get_session_timesheet(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Result<Json<Envelope<SessionTimesheet>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "timesheets:read").await?;
+    let center_id = require_center(&caller)?;
+    let session =
+        load_session_scope(&state.pool, &center_id, &session_id, caller.user_id()).await?;
+    require_staff_scope(staff_scope(&caller_roles(&state, &caller).await?), &session)?;
+    Ok(Envelope::ok(
+        load_session_timesheet(&state.pool, &center_id, &session).await?,
+    ))
+}
+
+/// `GET /api/v1/attendance/my-timesheet` — the caller's own
+/// recorded shifts, newest session first, paginated.
+#[utoipa::path(
+    get,
+    path = "/api/v1/attendance/my-timesheet",
+    tag = "attendance",
+    description = "The caller's own teacher/TA timesheet rows (newest session first, page/perPage default 20 max 100 with meta); accounts without recorded shifts receive an empty page. Requires permission timesheets:read.",
+    params(ListMyTimesheetQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Own timesheet page", body = Envelope<Vec<TeacherTimesheetEntry>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_my_timesheet(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ListMyTimesheetQuery>,
+) -> Result<Json<Envelope<Vec<TeacherTimesheetEntry>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "timesheets:read").await?;
+    let center_id = require_center(&caller)?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM teacher_attendance \
+         WHERE center_id = $1::uuid AND staff_user_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(&center_id)
+    .bind(caller.user_id())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {TIMESHEET_COLUMNS} {TIMESHEET_JOINS} \
+         WHERE t.center_id = $1::uuid AND t.staff_user_id = $2::uuid \
+           AND t.deleted_at IS NULL \
+         ORDER BY s.starts_at DESC, t.check_in_at DESC \
+         LIMIT $3 OFFSET $4"
+    )))
+    .bind(&center_id)
+    .bind(caller.user_id())
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut entries = Vec::with_capacity(rows.len());
+    for row in &rows {
+        entries.push(timesheet_entry_from_row(row)?);
+    }
+    Ok(Envelope::paged(entries, page_meta(page, per_page, total)))
 }
 
 // ---------------------------------------------------------------------
@@ -1072,5 +1801,148 @@ mod tests {
         assert_eq!(summary.excused, 1);
         assert_eq!(summary.late, 1);
         assert_eq!(summary.unmarked, 1);
+    }
+
+    #[test]
+    fn checkin_assessment_derives_late_minutes_from_scheduled_start() {
+        // Early and exactly-on-time check-ins are on time.
+        assert_eq!(checkin_assessment(-600), ("on_time", 0));
+        assert_eq!(checkin_assessment(0), ("on_time", 0));
+        // Any second after the start is late, rounded up to whole
+        // minutes so late never reports zero minutes.
+        assert_eq!(checkin_assessment(1), ("late", 1));
+        assert_eq!(checkin_assessment(60), ("late", 1));
+        assert_eq!(checkin_assessment(61), ("late", 2));
+        assert_eq!(checkin_assessment(10 * 60), ("late", 10));
+        assert_eq!(checkin_assessment(25 * 60 + 30), ("late", 26));
+    }
+
+    #[test]
+    fn actual_duration_counts_whole_taught_minutes() {
+        assert_eq!(actual_duration_minutes(0), 0);
+        assert_eq!(actual_duration_minutes(59), 0);
+        assert_eq!(actual_duration_minutes(60), 1);
+        assert_eq!(actual_duration_minutes(90 * 60 + 45), 90);
+        assert_eq!(actual_duration_minutes(-30), 0);
+    }
+
+    #[test]
+    fn timesheet_gate_covers_cancelled_and_double_taps() {
+        use TimesheetAction::{CheckIn, CheckOut};
+        use TimesheetState::{CheckedIn, CheckedOut, NotCheckedIn};
+        assert!(timesheet_gate(CheckIn, "scheduled", NotCheckedIn).is_ok());
+        assert!(timesheet_gate(CheckIn, "completed", NotCheckedIn).is_ok());
+        assert!(timesheet_gate(CheckOut, "scheduled", CheckedIn).is_ok());
+        assert_eq!(
+            timesheet_gate(CheckIn, "cancelled", NotCheckedIn)
+                .unwrap_err()
+                .code,
+            "SESSION_CANCELLED"
+        );
+        assert_eq!(
+            timesheet_gate(CheckOut, "cancelled", CheckedIn)
+                .unwrap_err()
+                .code,
+            "SESSION_CANCELLED"
+        );
+        // Double check-in stays a conflict even after check-out:
+        // one session is one shift.
+        for state in [CheckedIn, CheckedOut] {
+            assert_eq!(
+                timesheet_gate(CheckIn, "scheduled", state)
+                    .unwrap_err()
+                    .code,
+                "TEACHER_ALREADY_CHECKED_IN"
+            );
+        }
+        assert_eq!(
+            timesheet_gate(CheckOut, "scheduled", NotCheckedIn)
+                .unwrap_err()
+                .code,
+            "TEACHER_NOT_CHECKED_IN"
+        );
+        assert_eq!(
+            timesheet_gate(CheckOut, "scheduled", CheckedOut)
+                .unwrap_err()
+                .code,
+            "TEACHER_ALREADY_CHECKED_OUT"
+        );
+    }
+
+    #[test]
+    fn timesheet_target_is_self_or_coordinator_with_reason() {
+        let request = |staff: Option<&str>, note: Option<&str>| ValidatedCheckin {
+            session_id: STUDENT_A.to_string(),
+            staff_user_id: staff.map(str::to_string),
+            note: note.map(str::to_string),
+        };
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        // Self check-in, with or without naming oneself.
+        assert_eq!(
+            resolve_timesheet_target(STUDENT_A, &roles(&["TEACHER"]), &request(None, None))
+                .unwrap(),
+            STUDENT_A
+        );
+        assert_eq!(
+            resolve_timesheet_target(STUDENT_A, &roles(&["TA"]), &request(Some(STUDENT_A), None))
+                .unwrap(),
+            STUDENT_A
+        );
+        // A teacher naming a colleague is refused, not redirected.
+        assert_eq!(
+            resolve_timesheet_target(
+                STUDENT_A,
+                &roles(&["TEACHER"]),
+                &request(Some(STUDENT_B), Some("Ghi hộ"))
+            )
+            .unwrap_err()
+            .code,
+            "PERMISSION_DENIED"
+        );
+        // Coordinator on behalf needs the reason.
+        assert_eq!(
+            resolve_timesheet_target(
+                STUDENT_A,
+                &roles(&["CLASS_COORDINATOR"]),
+                &request(Some(STUDENT_B), None)
+            )
+            .unwrap_err()
+            .code,
+            "VALIDATION_FAILED"
+        );
+        assert_eq!(
+            resolve_timesheet_target(
+                STUDENT_A,
+                &roles(&["CLASS_COORDINATOR"]),
+                &request(Some(STUDENT_B), Some("Giáo viên quên điện thoại"))
+            )
+            .unwrap(),
+            STUDENT_B
+        );
+        // Request shape: bad session id reads as not-found, bad
+        // staff id and overlong note are validation errors.
+        let raw =
+            |session: &str, staff: Option<&str>, note: Option<String>| TeacherCheckinRequest {
+                session_id: session.to_string(),
+                staff_user_id: staff.map(str::to_string),
+                note,
+            };
+        assert_eq!(
+            validate_checkin_request(raw("not-a-uuid", None, None))
+                .unwrap_err()
+                .code,
+            "SESSION_NOT_FOUND"
+        );
+        assert!(validate_checkin_request(raw(STUDENT_A, Some("nope"), None)).is_err());
+        assert!(validate_checkin_request(raw(
+            STUDENT_A,
+            None,
+            Some("x".repeat(MAX_NOTE_CHARS + 1))
+        ))
+        .is_err());
+        let validated =
+            validate_checkin_request(raw(STUDENT_A, None, Some("  Đến sớm  ".to_string())))
+                .unwrap();
+        assert_eq!(validated.note.as_deref(), Some("Đến sớm"));
     }
 }

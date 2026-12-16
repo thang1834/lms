@@ -400,6 +400,63 @@ export interface SessionFeedbackSummary {
   comments: FeedbackComment[];
 }
 
+/**
+ * Teacher/TA check-in or check-out request. Omit `staffUserId` to
+ * record your own shift; a class coordinator naming another staff
+ * member must give the reason in `note`.
+ */
+export interface TeacherCheckinRequest {
+  sessionId: string;
+  staffUserId?: string | null;
+  note?: string | null;
+}
+
+/**
+ * One teacher/TA timesheet row. On the session sheet an expected
+ * staff member who has not checked in yet has `id`, `status` and
+ * the time fields null.
+ */
+export interface TeacherTimesheetEntry {
+  id: string | null;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  /** `scheduled`, `completed` or `cancelled`. */
+  sessionStatus: string;
+  topic: string | null;
+  staffUserId: string;
+  staffName: string;
+  staffEmail: string;
+  /** `teacher` or `assistant` for this session. */
+  staffRole: string;
+  /** `on_time` or `late`; null before check-in. */
+  status: string | null;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  lateMinutes: number | null;
+  actualDurationMinutes: number | null;
+  note: string | null;
+  checkOutNote: string | null;
+  recordedByName: string | null;
+  checkOutRecordedByName: string | null;
+}
+
+/** Expected and recorded teacher/TA shifts of one session. */
+export interface SessionTimesheet {
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  sessionStatus: string;
+  topic: string | null;
+  entries: TeacherTimesheetEntry[];
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;
