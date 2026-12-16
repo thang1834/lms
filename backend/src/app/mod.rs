@@ -15,6 +15,7 @@ use crate::db;
 use crate::http::{cors, request_context, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
+use crate::modules::settings::handler as settings_handler;
 
 /// Shared state handed to every handler: the connection pool and the
 /// validated runtime configuration (including auth secrets).
@@ -136,6 +137,14 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/admin/parents/link-student",
             post(admin_handler::link_parent_student),
+        )
+        .route(
+            "/api/v1/settings/website",
+            get(settings_handler::get_website_settings),
+        )
+        .route(
+            "/api/v1/admin/settings/website",
+            put(settings_handler::update_website_settings),
         )
         // Unknown paths and unsupported methods answer with the standard
         // error envelope too, never the framework default body.

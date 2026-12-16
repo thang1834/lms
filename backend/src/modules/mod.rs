@@ -2,3 +2,4 @@
 //! service and repository following the pragmatic Clean Architecture rules.
 pub mod admin;
 pub mod auth;
+pub mod settings;
