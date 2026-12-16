@@ -38,6 +38,13 @@ pub struct AppConfig {
     /// Temporary login lockout length in minutes (`LOGIN_LOCKOUT_MINUTES`);
     /// also the window after which old failures stop counting.
     pub login_lockout_minutes: u32,
+    /// Browser origins allowed to read API responses cross-origin
+    /// (`CORS_ALLOWED_ORIGINS`, comma-separated). Empty means no
+    /// cross-origin browser access; same-origin and native app calls are
+    /// unaffected. Wildcards are rejected at startup (security rules,
+    /// section 5: explicit allowlist per environment, never `*` for an
+    /// authenticated API).
+    pub cors_allowed_origins: Vec<String>,
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -56,6 +63,7 @@ impl std::fmt::Debug for AppConfig {
             .field("refresh_token_ttl_days", &self.refresh_token_ttl_days)
             .field("login_max_failed_attempts", &self.login_max_failed_attempts)
             .field("login_lockout_minutes", &self.login_lockout_minutes)
+            .field("cors_allowed_origins", &self.cors_allowed_origins)
             .finish()
     }
 }
@@ -118,6 +126,8 @@ impl AppConfig {
             .ok_or_else(|| {
                 "LOGIN_LOCKOUT_MINUTES must be a number between 1 and 1440".to_string()
             })?;
+        let cors_allowed_origins =
+            parse_cors_allowed_origins(lookup("CORS_ALLOWED_ORIGINS").as_deref())?;
         Ok(Self {
             database_url,
             port,
@@ -128,7 +138,101 @@ impl AppConfig {
             refresh_token_ttl_days,
             login_max_failed_attempts,
             login_lockout_minutes,
+            cors_allowed_origins,
         })
+    }
+}
+
+/// Maximum number of CORS origins accepted, so a pasted list gone wrong
+/// fails fast instead of silently widening the allowlist.
+const CORS_ALLOWED_ORIGINS_MAX: usize = 20;
+
+/// Parses `CORS_ALLOWED_ORIGINS`: a comma-separated list of exact origins
+/// (`scheme://host[:port]`, no path, query, fragment or credentials).
+/// Unset or blank means no cross-origin browser access. `http`/`https`
+/// cover the web app; `tauri://localhost` is the desktop/mobile shell
+/// origin. Origins are normalized to lowercase scheme/host and
+/// de-duplicated, matching how browsers serialize the `Origin` header.
+fn parse_cors_allowed_origins(value: Option<&str>) -> Result<Vec<String>, String> {
+    let Some(value) = value.filter(|value| !value.trim().is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let mut origins: Vec<String> = Vec::new();
+    for entry in value.split(',') {
+        let origin = normalize_origin(entry.trim()).ok_or_else(|| {
+            "CORS_ALLOWED_ORIGINS must be a comma-separated list of exact origins \
+             like https://app.example.com (no wildcard, path or credentials)"
+                .to_string()
+        })?;
+        if !origins.contains(&origin) {
+            origins.push(origin);
+        }
+    }
+    if origins.len() > CORS_ALLOWED_ORIGINS_MAX {
+        return Err(format!(
+            "CORS_ALLOWED_ORIGINS must list at most {CORS_ALLOWED_ORIGINS_MAX} origins"
+        ));
+    }
+    Ok(origins)
+}
+
+/// Validates and normalizes one origin, or returns `None` when it is not
+/// an exact `scheme://host[:port]` origin.
+fn normalize_origin(value: &str) -> Option<String> {
+    let (scheme, authority) = value.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    if !matches!(scheme.as_str(), "http" | "https" | "tauri") {
+        return None;
+    }
+    if authority.is_empty() || authority.contains(['/', '?', '#', '@', '*', ' ', '\t']) {
+        return None;
+    }
+    let (host, port) = if let Some(rest) = authority.strip_prefix('[') {
+        // Bracketed IPv6 literal, optionally followed by `:port`.
+        let (host, rest) = rest.split_once(']')?;
+        if host.is_empty()
+            || !host
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() || matches!(byte, b':' | b'.'))
+        {
+            return None;
+        }
+        let port = match rest {
+            "" => None,
+            rest => Some(rest.strip_prefix(':')?),
+        };
+        (format!("[{}]", host.to_ascii_lowercase()), port)
+    } else {
+        let (host, port) = match authority.rsplit_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        };
+        if host.is_empty()
+            || host.starts_with(['.', '-'])
+            || host.ends_with(['.', '-'])
+            || host.contains("..")
+            || !host
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.'))
+        {
+            return None;
+        }
+        (host.to_ascii_lowercase(), port)
+    };
+    // The Tauri shell only ever presents this one origin; anything else
+    // under the scheme is a configuration mistake, not a real client.
+    if scheme == "tauri" && host != "localhost" {
+        return None;
+    }
+    match port {
+        None => Some(format!("{scheme}://{host}")),
+        Some(port) => {
+            let port: u16 = port.parse().ok()?;
+            if port == 0 {
+                return None;
+            }
+            Some(format!("{scheme}://{host}:{port}"))
+        }
     }
 }
 
@@ -216,6 +320,57 @@ mod tests {
         pairs.push(("LOGIN_LOCKOUT_MINUTES", "1441"));
         let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
         assert!(error.contains("LOGIN_LOCKOUT_MINUTES"));
+    }
+
+    #[test]
+    fn cors_origins_default_to_no_cross_origin_access() {
+        let config = AppConfig::from_lookup(lookup(&base_pairs())).unwrap();
+        assert!(config.cors_allowed_origins.is_empty());
+    }
+
+    #[test]
+    fn parses_normalizes_and_deduplicates_cors_origins() {
+        let mut pairs = base_pairs();
+        pairs.push((
+            "CORS_ALLOWED_ORIGINS",
+            " http://localhost:3000, HTTPS://App.Example.com:443 ,\
+             http://localhost:3000, tauri://localhost, http://[::1]:3000 ",
+        ));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert_eq!(
+            config.cors_allowed_origins,
+            vec![
+                "http://localhost:3000",
+                "https://app.example.com:443",
+                "tauri://localhost",
+                "http://[::1]:3000",
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_wildcard_and_non_origin_cors_values() {
+        for value in [
+            "*",
+            "https://*.example.com",
+            "https://app.example.com/login",
+            "https://user@app.example.com",
+            "https://app.example.com?next=/",
+            "ftp://app.example.com",
+            "tauri://evil.example.com",
+            "app.example.com",
+            "https://app.example.com,",
+            "https://app.example.com:0",
+            "https://app.example.com:notaport",
+        ] {
+            let mut pairs = base_pairs();
+            pairs.push(("CORS_ALLOWED_ORIGINS", value));
+            let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(
+                error.contains("CORS_ALLOWED_ORIGINS"),
+                "value {value:?} gave error {error:?}"
+            );
+        }
     }
 
     #[test]

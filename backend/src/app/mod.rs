@@ -12,7 +12,7 @@ use sqlx::PgPool;
 
 use crate::config::AppConfig;
 use crate::db;
-use crate::http::{request_context, ApiError};
+use crate::http::{cors, request_context, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
 
@@ -65,6 +65,7 @@ async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthRespons
 
 /// Builds the application router with the shared state.
 pub fn router(pool: PgPool, config: AppConfig) -> Router {
+    let cors_allowed_origins = Arc::new(config.cors_allowed_origins.clone());
     let state = AppState {
         pool,
         config: Arc::new(config),
@@ -140,6 +141,12 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         // error envelope too, never the framework default body.
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
+        // CORS sits inside the request-context layer so preflight answers
+        // still carry the trace id, security headers and a log line.
+        .layer(axum::middleware::from_fn_with_state(
+            cors_allowed_origins,
+            cors,
+        ))
         // Outermost layer: trace id, security headers and one structured
         // log line cover every response, including the fallbacks above.
         .layer(axum::middleware::from_fn(request_context))
@@ -169,6 +176,10 @@ mod tests {
             refresh_token_ttl_days: 30,
             login_max_failed_attempts: 5,
             login_lockout_minutes: 15,
+            cors_allowed_origins: vec![
+                "http://localhost:3000".to_string(),
+                "https://app.example.com".to_string(),
+            ],
         };
         router(pool, config)
     }
@@ -257,5 +268,139 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("req_"));
+    }
+
+    #[tokio::test]
+    async fn allowed_origin_reads_response_cross_origin() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .header("origin", "http://localhost:3000")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers();
+        assert_eq!(
+            headers["access-control-allow-origin"],
+            "http://localhost:3000"
+        );
+        assert_eq!(
+            headers["access-control-expose-headers"],
+            "x-request-id, retry-after"
+        );
+        assert_eq!(headers["vary"], "Origin");
+        assert!(!headers.contains_key("access-control-allow-credentials"));
+    }
+
+    #[tokio::test]
+    async fn unlisted_origin_gets_no_cors_headers() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .header("origin", "https://evil.example.com")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        // The request itself still runs (CORS is a browser read barrier,
+        // not authentication), but no header lets that origin read it.
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers();
+        assert!(!headers.contains_key("access-control-allow-origin"));
+        assert_eq!(headers["vary"], "Origin");
+    }
+
+    #[tokio::test]
+    async fn request_without_origin_is_untouched() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(!response
+            .headers()
+            .contains_key("access-control-allow-origin"));
+    }
+
+    #[tokio::test]
+    async fn preflight_from_allowed_origin_is_answered() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .method("OPTIONS")
+                    .uri("/api/v1/auth/login")
+                    .header("origin", "https://app.example.com")
+                    .header("access-control-request-method", "POST")
+                    .header(
+                        "access-control-request-headers",
+                        "authorization, content-type, x-request-id",
+                    )
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let headers = response.headers();
+        assert_eq!(
+            headers["access-control-allow-origin"],
+            "https://app.example.com"
+        );
+        assert!(headers["access-control-allow-methods"]
+            .to_str()
+            .unwrap()
+            .contains("POST"));
+        assert!(headers["access-control-allow-headers"]
+            .to_str()
+            .unwrap()
+            .contains("authorization"));
+        assert_eq!(headers["access-control-max-age"], "600");
+        assert!(!headers.contains_key("access-control-allow-credentials"));
+        // Outer request-context layer still stamps the trace id.
+        assert!(headers["x-request-id"]
+            .to_str()
+            .unwrap()
+            .starts_with("req_"));
+    }
+
+    #[tokio::test]
+    async fn preflight_outside_allowlist_is_not_answered() {
+        for (origin, method, request_headers) in [
+            ("https://evil.example.com", "POST", "authorization"),
+            ("https://app.example.com", "TRACE", "authorization"),
+            ("https://app.example.com", "POST", "x-custom-header"),
+        ] {
+            let response = test_router()
+                .oneshot(
+                    Request::builder()
+                        .method("OPTIONS")
+                        .uri("/api/v1/auth/login")
+                        .header("origin", origin)
+                        .header("access-control-request-method", method)
+                        .header("access-control-request-headers", request_headers)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_ne!(response.status(), StatusCode::NO_CONTENT);
+            assert!(
+                !response
+                    .headers()
+                    .contains_key("access-control-allow-origin"),
+                "origin {origin} method {method} headers {request_headers}"
+            );
+        }
     }
 }
