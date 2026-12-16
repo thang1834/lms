@@ -1,11 +1,26 @@
-//! HTTP router assembly: health and readiness probes for now, domain
-//! routes join here as each phase lands.
+//! HTTP router assembly: health/readiness probes and domain routes as each
+//! phase lands (auth first, in GĐ1).
 
-use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
 use serde::Serialize;
 use sqlx::PgPool;
 
+use crate::config::AppConfig;
 use crate::db;
+use crate::modules::auth::handler as auth_handler;
+
+/// Shared state handed to every handler: the connection pool and the
+/// validated runtime configuration (including auth secrets).
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: PgPool,
+    pub config: Arc<AppConfig>,
+}
 
 #[derive(Serialize)]
 struct HealthResponse {
@@ -24,8 +39,8 @@ async fn health() -> Json<HealthResponse> {
 /// Readiness probe: the database is reachable. Migrations already ran at
 /// startup before the server binds, so a successful ping also means the
 /// schema is at the version this binary expects.
-async fn ready(State(pool): State<PgPool>) -> (StatusCode, Json<HealthResponse>) {
-    match db::ping(&pool).await {
+async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
+    match db::ping(&state.pool).await {
         Ok(()) => (
             StatusCode::OK,
             Json(HealthResponse {
@@ -46,10 +61,18 @@ async fn ready(State(pool): State<PgPool>) -> (StatusCode, Json<HealthResponse>)
     }
 }
 
-/// Builds the application router with the shared connection pool as state.
-pub fn router(pool: PgPool) -> Router {
+/// Builds the application router with the shared state.
+pub fn router(pool: PgPool, config: AppConfig) -> Router {
+    let state = AppState {
+        pool,
+        config: Arc::new(config),
+    };
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
-        .with_state(pool)
+        .route("/api/v1/auth/login", post(auth_handler::login))
+        .route("/api/v1/auth/refresh", post(auth_handler::refresh))
+        .route("/api/v1/auth/logout", post(auth_handler::logout))
+        .route("/api/v1/auth/me", get(auth_handler::me))
+        .with_state(state)
 }

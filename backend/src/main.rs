@@ -38,7 +38,7 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match axum::serve(listener, app::router(pool)).await {
+    match axum::serve(listener, app::router(pool, config)).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(%error, "http server failed");

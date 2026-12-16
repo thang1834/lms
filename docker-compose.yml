@@ -11,6 +11,10 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgres://lms:lms_dev_password@db:5432/lms
+      # Dev-only placeholders so local compose starts; real environments
+      # must inject strong random secrets, never these values.
+      JWT_SIGNING_KEY: dev-only-jwt-signing-key-change-me-0123456789
+      REFRESH_TOKEN_PEPPER: dev-only-refresh-pepper-change-me
     ports: ["8080:8080"]
     depends_on: [db]
 volumes:

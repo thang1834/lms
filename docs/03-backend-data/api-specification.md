@@ -77,6 +77,8 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 | `PUT` | `/api/v1/auth/me` | Cập nhật hồ sơ cá nhân |
 | `DELETE` | `/api/v1/auth/sessions/{id}` | Thu hồi một phiên/thiết bị đăng nhập |
 
+Đã triển khai (GĐ1): `login`, `refresh`, `logout`, `GET me`. Đăng nhập nhận `{ email, password, deviceType: "mobile" | "tablet" | "pc", centerSlug? }` — `centerSlug` tuỳ chọn khi vận hành một trung tâm, bắt buộc trên thực tế khi cùng email tồn tại ở nhiều trung tâm (thiếu nó, đăng nhập mơ hồ bị từ chối như sai mật khẩu, không đoán trung tâm). Trả về envelope `data: { accessToken, refreshToken, tokenType: "Bearer", expiresIn, user: { id, email, fullName, centerId, roles } }`; access token JWT HS256 mặc định 15 phút, refresh token xoay vòng (dùng lại token cũ bị coi là chiếm phiên: thu hồi mọi phiên của người dùng), mỗi loại thiết bị tối đa một phiên đồng thời. `logout` thu hồi phiên phía máy chủ và trả `204`.
+
 ### 2.2 Khóa Học, Xếp Lớp & Lịch Học Linh Hoạt (`class`) — 2 endpoint
 
 | Method | Path | Mô tả |

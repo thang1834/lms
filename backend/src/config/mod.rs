@@ -1,12 +1,19 @@
 //! Runtime configuration loaded from environment variables.
 //!
 //! Required settings fail fast at startup so a misconfigured deployment
-//! never serves traffic with silent defaults.
+//! never serves traffic with silent defaults. Secrets have no defaults and
+//! are never printed: this struct intentionally does not derive `Debug`.
 
 use std::env;
 
-/// Application configuration.
-#[derive(Debug, Clone)]
+/// Minimum length for the JWT signing key (HS256 needs a strong secret).
+const JWT_SIGNING_KEY_MIN_LENGTH: usize = 32;
+/// Minimum length for the refresh-token pepper.
+const REFRESH_TOKEN_PEPPER_MIN_LENGTH: usize = 16;
+
+/// Application configuration. `Debug` is implemented manually below and
+/// redacts every secret field.
+#[derive(Clone)]
 pub struct AppConfig {
     /// PostgreSQL connection string.
     pub database_url: String,
@@ -14,6 +21,33 @@ pub struct AppConfig {
     pub port: u16,
     /// Maximum number of pooled PostgreSQL connections.
     pub database_pool_max_connections: u32,
+    /// Secret key signing JWT access tokens (`JWT_SIGNING_KEY`).
+    pub jwt_signing_key: String,
+    /// Server-side pepper mixed into stored refresh-token hashes
+    /// (`REFRESH_TOKEN_PEPPER`).
+    pub refresh_token_pepper: String,
+    /// Access-token lifetime in minutes (`ACCESS_TOKEN_TTL_MINUTES`).
+    pub access_token_ttl_minutes: u64,
+    /// Refresh-token (session) lifetime in days (`REFRESH_TOKEN_TTL_DAYS`).
+    pub refresh_token_ttl_days: i32,
+}
+
+impl std::fmt::Debug for AppConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AppConfig")
+            .field("database_url", &"<redacted>")
+            .field("port", &self.port)
+            .field(
+                "database_pool_max_connections",
+                &self.database_pool_max_connections,
+            )
+            .field("jwt_signing_key", &"<redacted>")
+            .field("refresh_token_pepper", &"<redacted>")
+            .field("access_token_ttl_minutes", &self.access_token_ttl_minutes)
+            .field("refresh_token_ttl_days", &self.refresh_token_ttl_days)
+            .finish()
+    }
 }
 
 impl AppConfig {
@@ -39,17 +73,59 @@ impl AppConfig {
             .ok()
             .filter(|value| *value > 0)
             .ok_or_else(|| "DATABASE_POOL_MAX_CONNECTIONS must be a positive number".to_string())?;
+        let jwt_signing_key =
+            required_secret(&lookup, "JWT_SIGNING_KEY", JWT_SIGNING_KEY_MIN_LENGTH)?;
+        let refresh_token_pepper = required_secret(
+            &lookup,
+            "REFRESH_TOKEN_PEPPER",
+            REFRESH_TOKEN_PEPPER_MIN_LENGTH,
+        )?;
+        let access_token_ttl_minutes = lookup("ACCESS_TOKEN_TTL_MINUTES")
+            .unwrap_or_else(|| "15".to_string())
+            .parse::<u64>()
+            .ok()
+            .filter(|value| *value > 0)
+            .ok_or_else(|| "ACCESS_TOKEN_TTL_MINUTES must be a positive number".to_string())?;
+        let refresh_token_ttl_days = lookup("REFRESH_TOKEN_TTL_DAYS")
+            .unwrap_or_else(|| "30".to_string())
+            .parse::<i32>()
+            .ok()
+            .filter(|value| *value > 0)
+            .ok_or_else(|| "REFRESH_TOKEN_TTL_DAYS must be a positive number".to_string())?;
         Ok(Self {
             database_url,
             port,
             database_pool_max_connections,
+            jwt_signing_key,
+            refresh_token_pepper,
+            access_token_ttl_minutes,
+            refresh_token_ttl_days,
         })
     }
+}
+
+/// Reads a required secret, rejecting missing or too-short values. The error
+/// names the variable and the minimum length, never the value itself.
+fn required_secret(
+    lookup: &impl Fn(&str) -> Option<String>,
+    name: &str,
+    min_length: usize,
+) -> Result<String, String> {
+    let value = lookup(name)
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| format!("{name} is required"))?;
+    if value.chars().count() < min_length {
+        return Err(format!("{name} must be at least {min_length} characters"));
+    }
+    Ok(value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const JWT_KEY: &str = "test-jwt-signing-key-0123456789abcdef";
+    const PEPPER: &str = "test-refresh-pepper-0123";
 
     fn lookup<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |name| {
@@ -60,6 +136,14 @@ mod tests {
         }
     }
 
+    fn base_pairs() -> Vec<(&'static str, &'static str)> {
+        vec![
+            ("DATABASE_URL", "postgres://localhost/lms"),
+            ("JWT_SIGNING_KEY", JWT_KEY),
+            ("REFRESH_TOKEN_PEPPER", PEPPER),
+        ]
+    }
+
     #[test]
     fn requires_database_url() {
         let error = AppConfig::from_lookup(lookup(&[])).unwrap_err();
@@ -67,24 +151,35 @@ mod tests {
     }
 
     #[test]
+    fn requires_auth_secrets() {
+        let error = AppConfig::from_lookup(lookup(&[("DATABASE_URL", "postgres://localhost/lms")]))
+            .unwrap_err();
+        assert_eq!(error, "JWT_SIGNING_KEY is required");
+
+        let mut pairs = base_pairs();
+        pairs[1].1 = "too-short";
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("JWT_SIGNING_KEY must be at least 32"));
+        assert!(!error.contains("too-short"));
+    }
+
+    #[test]
     fn applies_defaults_and_prefers_app_port() {
-        let config = AppConfig::from_lookup(lookup(&[
-            ("DATABASE_URL", "postgres://localhost/lms"),
-            ("APP_PORT", "9090"),
-            ("PORT", "8080"),
-        ]))
-        .unwrap();
+        let mut pairs = base_pairs();
+        pairs.push(("APP_PORT", "9090"));
+        pairs.push(("PORT", "8080"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
         assert_eq!(config.port, 9090);
         assert_eq!(config.database_pool_max_connections, 10);
+        assert_eq!(config.access_token_ttl_minutes, 15);
+        assert_eq!(config.refresh_token_ttl_days, 30);
     }
 
     #[test]
     fn rejects_zero_pool_size() {
-        let error = AppConfig::from_lookup(lookup(&[
-            ("DATABASE_URL", "postgres://localhost/lms"),
-            ("DATABASE_POOL_MAX_CONNECTIONS", "0"),
-        ]))
-        .unwrap_err();
+        let mut pairs = base_pairs();
+        pairs.push(("DATABASE_POOL_MAX_CONNECTIONS", "0"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
         assert!(error.contains("DATABASE_POOL_MAX_CONNECTIONS"));
     }
 }
