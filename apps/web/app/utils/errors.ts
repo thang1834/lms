@@ -78,6 +78,9 @@ const MESSAGES: Record<string, string> = {
   QUESTION_NOT_FOUND: 'Không tìm thấy câu hỏi trong lớp của bạn.',
   ANSWER_NOT_FOUND: 'Không tìm thấy câu trả lời này.',
   QUESTION_CLOSED: 'Câu hỏi đã đóng, không trả lời hay sửa được nữa. Liên hệ giáo viên nếu cần mở lại.',
+  SNIPPET_NOT_FOUND: 'Không tìm thấy câu trả lời mẫu này. Tải lại kho câu trả lời mẫu.',
+  SNIPPET_TITLE_ALREADY_EXISTS:
+    'Đã có câu trả lời mẫu trùng tiêu đề trong trung tâm. Đổi tiêu đề khác rồi lưu lại.',
   LESSON_NOT_FOUND: 'Không tìm thấy bài giảng trong khoá học của bạn.',
   LESSON_LOCKED: 'Bài giảng chưa được mở. Hoàn thành bài trước để mở bài này.',
   VIDEO_SEEK_NOT_ALLOWED:

@@ -790,6 +790,25 @@ export interface ClassQuestion {
   isPinned: boolean;
   acceptedAnswerId: string | null;
   answerCount: number;
+  /** Course lesson the question is about, when linked. */
+  lessonId: string | null;
+  lessonTitle: string | null;
+  /** Video position in seconds the question refers to. */
+  lessonTimestampSeconds: number | null;
+  /** Assignment of the same class the question is about. */
+  assignmentId: string | null;
+  assignmentTitle: string | null;
+  /** Staff member dispatched to handle the question. */
+  assigneeId: string | null;
+  assigneeName: string | null;
+  /** Staff handling workflow, separate from `status`. */
+  handlingStatus: 'open' | 'assigned' | 'answered' | 'resolved' | 'escalated' | string;
+  /** First-response deadline: creation time plus two hours. */
+  slaDueAt: string;
+  /** Past the SLA deadline and not yet answered/resolved. */
+  isOverdue: boolean;
+  assignedAt: string | null;
+  resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -815,6 +834,43 @@ export interface QuestionDetail {
 export interface CreateQuestionRequest {
   title: string;
   body: string;
+  /** Optional lesson of the class course the question is about. */
+  lessonId?: string;
+  /** Video position in seconds; requires `lessonId`. */
+  lessonTimestampSeconds?: number;
+  /** Optional assignment of the same class. */
+  assignmentId?: string;
+}
+
+/** Explicit null unassigns; omitting the field is rejected. */
+export interface AssignQuestionRequest {
+  assigneeId: string | null;
+}
+
+export interface UpdateHandlingStatusRequest {
+  handlingStatus: 'open' | 'assigned' | 'answered' | 'resolved' | 'escalated';
+}
+
+/** One reusable answer snippet of the center library. */
+export interface AnswerSnippet {
+  id: string;
+  title: string;
+  body: string;
+  createdById: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SnippetRequest {
+  title: string;
+  body: string;
+}
+
+/** Answer from a snippet; `body` overrides the text for this answer only. */
+export interface AnswerFromSnippetRequest {
+  snippetId: string;
+  body?: string;
 }
 
 /** Author edits title/body while open; moderator pins/closes. */

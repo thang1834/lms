@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import type { Class, ClassQuestion, QuestionDetail } from '@lms/api-client';
+import type {
+  Assignment,
+  Class,
+  ClassQuestion,
+  CourseLessons,
+  QuestionDetail,
+} from '@lms/api-client';
 
 // Class Q&A / discussions (phase 4, issue #8). Anyone in scope
 // asks and answers; the question author or a moderator (manager
@@ -106,19 +112,67 @@ async function loadQuestions() {
 // --- Ask a question --------------------------------------------------
 const askOpen = ref(false);
 const asking = ref(false);
-const askForm = reactive({ title: '', body: '' });
+const askForm = reactive({
+  title: '',
+  body: '',
+  lessonId: '',
+  lessonTimestampSeconds: '',
+  assignmentId: '',
+});
+// Optional question context for the staff inbox: a lesson of the
+// class course (with video timestamp) and/or a class assignment.
+const contextLessons = ref<{ label: string; value: string }[]>([]);
+const contextAssignments = ref<{ label: string; value: string }[]>([]);
+
+async function loadQuestionContext() {
+  contextLessons.value = [];
+  contextAssignments.value = [];
+  const currentClass = classes.value.find((item) => item.id === selectedClassId.value);
+  if (!currentClass) return;
+  try {
+    const [lessons, assignments] = await Promise.all([
+      api.get<CourseLessons>(`/api/v1/courses/${currentClass.courseId}/lessons`),
+      api.getPage<Assignment>(
+        `/api/v1/classes/${currentClass.id}/assignments?page=1&perPage=100`,
+      ),
+    ]);
+    contextLessons.value = lessons.lessons
+      .filter((lesson) => lesson.status === 'published')
+      .map((lesson) => ({ label: lesson.title, value: lesson.id }));
+    contextAssignments.value = assignments.items
+      .filter((assignment) => assignment.status === 'published')
+      .map((assignment) => ({ label: assignment.title, value: assignment.id }));
+  } catch {
+    // Context is optional; asking without it still works.
+  }
+}
 
 async function askQuestion() {
   if (!selectedClassId.value) return;
   asking.value = true;
   try {
+    const timestamp = askForm.lessonTimestampSeconds.trim();
     const created = await api.post<ClassQuestion>(
       `/api/v1/classes/${selectedClassId.value}/questions`,
-      { title: askForm.title, body: askForm.body },
+      {
+        title: askForm.title,
+        body: askForm.body,
+        ...(askForm.lessonId ? { lessonId: askForm.lessonId } : {}),
+        ...(askForm.lessonId && timestamp
+          ? { lessonTimestampSeconds: Number(timestamp) }
+          : {}),
+        ...(askForm.assignmentId ? { assignmentId: askForm.assignmentId } : {}),
+      },
     );
     toast.add({ title: 'Đã đăng câu hỏi cho lớp.', color: 'success' });
     askOpen.value = false;
-    Object.assign(askForm, { title: '', body: '' });
+    Object.assign(askForm, {
+      title: '',
+      body: '',
+      lessonId: '',
+      lessonTimestampSeconds: '',
+      assignmentId: '',
+    });
     questionPage.value = 1;
     await loadQuestions();
     await openQuestion(created.id);
@@ -307,7 +361,9 @@ async function deleteAnswer(answerId: string) {
 watch(selectedClassId, async () => {
   questionPage.value = 1;
   detail.value = null;
-  await loadQuestions();
+  askForm.lessonId = '';
+  askForm.assignmentId = '';
+  await Promise.all([loadQuestions(), loadQuestionContext()]);
 });
 watch([questionPage, questionPerPage], loadQuestions);
 watch(statusFilter, async () => {
@@ -378,6 +434,32 @@ onMounted(loadClasses);
               placeholder="Mô tả rõ chỗ chưa hiểu, đã thử cách nào rồi…"
             />
           </UFormField>
+          <div class="grid gap-4 md:grid-cols-3">
+            <UFormField label="Bài giảng liên quan (không bắt buộc)">
+              <USelect
+                v-model="askForm.lessonId"
+                :items="[{ label: 'Không gắn bài giảng', value: '' }, ...contextLessons]"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Mốc video (giây)">
+              <UInput
+                v-model="askForm.lessonTimestampSeconds"
+                type="number"
+                min="0"
+                class="w-full"
+                placeholder="Ví dụ: 125"
+                :disabled="!askForm.lessonId"
+              />
+            </UFormField>
+            <UFormField label="Bài tập liên quan (không bắt buộc)">
+              <USelect
+                v-model="askForm.assignmentId"
+                :items="[{ label: 'Không gắn bài tập', value: '' }, ...contextAssignments]"
+                class="w-full"
+              />
+            </UFormField>
+          </div>
           <div class="flex gap-2">
             <UButton type="submit" icon="i-lucide-send" :loading="asking">Đăng câu hỏi</UButton>
             <UButton variant="soft" color="neutral" @click="askOpen = false">Huỷ</UButton>
@@ -505,6 +587,15 @@ onMounted(loadClasses);
                   {{ detail.question.authorName }} ·
                   {{ formatDateTime(detail.question.createdAt) }} ·
                   {{ detail.question.classCode }} — {{ detail.question.className }}
+                  <span v-if="detail.question.lessonTitle">
+                    · Bài giảng {{ detail.question.lessonTitle }}
+                    <span v-if="detail.question.lessonTimestampSeconds !== null">
+                      tại {{ detail.question.lessonTimestampSeconds }} giây
+                    </span>
+                  </span>
+                  <span v-if="detail.question.assignmentTitle">
+                    · Bài tập {{ detail.question.assignmentTitle }}
+                  </span>
                 </p>
               </div>
               <UBadge :color="statusColor(detail.question.status)" variant="soft">
