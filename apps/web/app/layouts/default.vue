@@ -1,0 +1,104 @@
+<script setup lang="ts">
+// Portal shell: permission-aware sidebar, current center/user header,
+// light/dark toggle and sign-out (ui-design-rules.md app shell).
+const auth = useAuthStore();
+const route = useRoute();
+const colorMode = useColorMode();
+
+const items = computed(() => visibleNavItems(auth.roles));
+const centerLabel = computed(() =>
+  auth.roles.includes('PLATFORM_ADMIN')
+    ? 'Nền tảng'
+    : (auth.centerSlug ?? 'Trung tâm của bạn'),
+);
+
+async function signOut() {
+  const slug = auth.centerSlug ?? 'trung-tam';
+  await auth.logout();
+  await navigateTo(`/${slug}/login`);
+}
+</script>
+
+<template>
+  <div class="flex min-h-screen bg-neutral-50 dark:bg-neutral-950">
+    <aside
+      class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-neutral-200 bg-white md:flex dark:border-neutral-800 dark:bg-neutral-900"
+    >
+      <div class="px-5 py-4">
+        <p class="text-base font-semibold tracking-tight">LMS Center Platform</p>
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ centerLabel }}</p>
+      </div>
+      <nav class="flex-1 space-y-1 px-3" aria-label="Điều hướng chính">
+        <UButton
+          v-for="item in items"
+          :key="item.label"
+          :to="item.to"
+          :icon="item.icon"
+          :color="route.path === item.to ? 'primary' : 'neutral'"
+          :variant="route.path === item.to ? 'soft' : 'ghost'"
+          block
+          class="justify-start"
+        >
+          {{ item.label }}
+        </UButton>
+      </nav>
+      <div class="border-t border-neutral-200 px-5 py-4 dark:border-neutral-800">
+        <p class="truncate text-sm font-medium">{{ auth.user?.fullName }}</p>
+        <p class="truncate text-xs text-neutral-500 dark:text-neutral-400">
+          {{ auth.user?.email }}
+        </p>
+        <div class="mt-2 flex flex-wrap gap-1">
+          <UBadge v-for="role in auth.roles" :key="role" color="neutral" variant="subtle">
+            {{ roleLabel(role) }}
+          </UBadge>
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header
+        class="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-neutral-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6 dark:border-neutral-800 dark:bg-neutral-900/90"
+      >
+        <div class="min-w-0">
+          <p class="truncate text-sm font-semibold md:hidden">{{ centerLabel }}</p>
+          <p class="hidden text-sm text-neutral-500 md:block dark:text-neutral-400">
+            Xin chào, {{ auth.user?.fullName }}
+          </p>
+        </div>
+        <div class="flex items-center gap-1">
+          <UButton
+            :icon="colorMode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
+            color="neutral"
+            variant="ghost"
+            aria-label="Đổi giao diện sáng/tối"
+            @click="colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'"
+          />
+          <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" @click="signOut">
+            Đăng xuất
+          </UButton>
+        </div>
+      </header>
+
+      <nav
+        class="flex gap-1 overflow-x-auto px-4 py-2 md:hidden"
+        aria-label="Điều hướng chính"
+      >
+        <UButton
+          v-for="item in items"
+          :key="item.label"
+          :to="item.to"
+          :icon="item.icon"
+          size="sm"
+          :color="route.path === item.to ? 'primary' : 'neutral'"
+          :variant="route.path === item.to ? 'soft' : 'ghost'"
+        >
+          {{ item.label }}
+        </UButton>
+      </nav>
+
+      <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <slot />
+      </main>
+    </div>
+  </div>
+</template>

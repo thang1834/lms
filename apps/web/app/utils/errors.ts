@@ -1,0 +1,39 @@
+import { ApiClientError } from '@lms/api-client';
+
+/**
+ * Vietnamese user-facing text for stable backend error codes
+ * (docs/03-backend-data/api-error-codes.md). Unknown codes fall back to
+ * a generic message; the raw code stays available for support reports.
+ */
+const MESSAGES: Record<string, string> = {
+  NETWORK_ERROR: 'Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.',
+  INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
+  ACCOUNT_LOCKED: 'Tài khoản tạm khoá do đăng nhập sai nhiều lần. Thử lại sau ít phút.',
+  ACCOUNT_INACTIVE: 'Tài khoản chưa được kích hoạt hoặc đã bị khoá. Liên hệ trung tâm để được hỗ trợ.',
+  CENTER_LOCKED: 'Trung tâm đang tạm khoá. Liên hệ quản trị viên để biết thêm.',
+  TWO_FACTOR_REQUIRED: 'Nhập mã xác thực hai lớp để tiếp tục.',
+  TWO_FACTOR_INVALID: 'Mã xác thực không đúng hoặc đã hết hạn.',
+  PASSWORD_CHANGE_REQUIRED: 'Bạn cần đổi mật khẩu trước khi tiếp tục.',
+  CURRENT_PASSWORD_INCORRECT: 'Mật khẩu hiện tại không đúng.',
+  ACTIVATION_CODE_INVALID: 'Mã kích hoạt không đúng, đã hết hạn hoặc đã được dùng.',
+  OTP_INVALID: 'Mã xác thực không đúng hoặc đã hết hạn.',
+  EMAIL_ALREADY_EXISTS: 'Email này đã được đăng ký.',
+  INVALID_EMAIL_FORMAT: 'Email không đúng định dạng.',
+  VALIDATION_FAILED: 'Dữ liệu chưa hợp lệ. Kiểm tra lại các trường đã nhập.',
+  RATE_LIMIT_EXCEEDED: 'Thao tác quá nhanh. Chờ một lát rồi thử lại.',
+  PERMISSION_DENIED: 'Bạn không có quyền thực hiện thao tác này.',
+  AUTHENTICATION_REQUIRED: 'Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.',
+  ACCESS_TOKEN_EXPIRED: 'Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.',
+  PLAN_LIMIT_EXCEEDED: 'Đã chạm giới hạn của gói dịch vụ.',
+};
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiClientError) {
+    return MESSAGES[error.code] ?? 'Đã xảy ra lỗi. Thử lại sau hoặc liên hệ hỗ trợ.';
+  }
+  return 'Đã xảy ra lỗi. Thử lại sau hoặc liên hệ hỗ trợ.';
+}
+
+export function errorCode(error: unknown): string | null {
+  return error instanceof ApiClientError ? error.code : null;
+}
