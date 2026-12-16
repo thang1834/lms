@@ -122,6 +122,8 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route("/ready", get(ready))
         .route("/metrics", get(metrics))
         .route("/api/v1/auth/login", post(auth_handler::login))
+        .route("/api/v1/auth/register", post(auth_handler::register))
+        .route("/api/v1/auth/verify-otp", post(auth_handler::verify_otp))
         .route("/api/v1/auth/activate", post(auth_handler::activate))
         .route(
             "/api/v1/auth/forgot-password",
@@ -683,6 +685,22 @@ mod tests {
         assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
         let json = body_json(response).await;
         assert_eq!(json["error"]["code"], "RATE_LIMIT_EXCEEDED");
+    }
+
+    #[tokio::test]
+    async fn register_and_verify_otp_are_rate_limited() {
+        // Both registration endpoints joined the sensitive auth group:
+        // each has its own per-peer bucket, so exhausting one does not
+        // block the other, and the 429 is keyed by IP + endpoint only.
+        let router = test_router_with_rate_limit(1, 60);
+        for uri in ["/api/v1/auth/register", "/api/v1/auth/verify-otp"] {
+            let first = post_auth(&router, uri, [203, 0, 113, 1], None).await;
+            assert_ne!(first.status(), StatusCode::TOO_MANY_REQUESTS, "{uri}");
+            let blocked = post_auth(&router, uri, [203, 0, 113, 1], None).await;
+            assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS, "{uri}");
+            let json = body_json(blocked).await;
+            assert_eq!(json["error"]["code"], "RATE_LIMIT_EXCEEDED");
+        }
     }
 
     async fn body_text(response: axum::response::Response) -> String {

@@ -1,4 +1,5 @@
-//! HTTP handlers for authentication: login, account activation,
+//! HTTP handlers for authentication: registration with OTP
+//! verification, login, account activation,
 //! forgot/reset password, refresh-token rotation, logout, the
 //! current-user profile, password change and per-device session
 //! listing/revocation (API specification, section 2.1).
@@ -30,6 +31,33 @@ pub struct LoginRequest {
     pub email: String,
     pub password: String,
     pub device_type: String,
+    pub center_slug: Option<String>,
+}
+
+/// Self-registration request body. `role` may only pick `student`
+/// (default) or `parent`; staff roles are admin-assigned and any other
+/// value is refused. `centerSlug` follows the login rule. Extra fields
+/// (a center id, a status, a role list) are outside this allowlist and
+/// ignored, never mass-assigned.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisterRequest {
+    pub email: String,
+    pub full_name: String,
+    pub password: String,
+    pub role: Option<String>,
+    pub center_slug: Option<String>,
+}
+
+/// OTP verification request body: the registering email, the 6-digit
+/// code from the delivery channel, and `centerSlug` under the login
+/// rule when the same email is pending in several centers.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifyOtpRequest {
+    pub email: String,
+    #[serde(alias = "otp")]
+    pub code: String,
     pub center_slug: Option<String>,
 }
 
@@ -869,9 +897,17 @@ pub async fn activate(
     .execute(&mut *tx)
     .await?;
     // A pending password-reset code is a parallel path to setting the
-    // password; activation supersedes it.
+    // password; activation supersedes it, as it does a registration
+    // OTP left over from before the account became active.
     sqlx::query(
         "UPDATE password_reset_codes SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE registration_otp_codes SET revoked_at = now() \
          WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
     )
     .bind(&user_id)
@@ -911,7 +947,7 @@ pub async fn activate(
 const PASSWORD_RESET_TTL_MINUTES: i32 = 30;
 /// Minimum gap between two reset-code issuances for one account, and the
 /// hourly issuance cap. Both are enforced silently (see
-/// `service::password_reset_issue_allowed`).
+/// `service::one_time_code_issue_allowed`).
 const PASSWORD_RESET_MIN_INTERVAL_SECONDS: i64 = 60;
 const PASSWORD_RESET_MAX_PER_HOUR: i64 = 5;
 
@@ -971,7 +1007,7 @@ pub async fn forgot_password(
     .bind(user_id)
     .fetch_one(&state.pool)
     .await?;
-    if !service::password_reset_issue_allowed(
+    if !service::one_time_code_issue_allowed(
         issued_last_hour,
         seconds_since_last_issue,
         PASSWORD_RESET_MIN_INTERVAL_SECONDS,
@@ -1137,6 +1173,13 @@ pub async fn reset_password(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
+        "UPDATE registration_otp_codes SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
         "DELETE FROM login_throttles \
          WHERE email = lower($1) \
            AND (center_slug = '' \
@@ -1160,6 +1203,477 @@ pub async fn reset_password(
         &user_id,
     )
     .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Registration OTP codes stay valid for 10 minutes: a 6-digit code has
+/// far less entropy than the 256-bit invite/reset codes, so it expires
+/// faster and is revoked after a few wrong guesses (security rules:
+/// one-time codes expire fast, are single-use and attempt-limited).
+const REGISTRATION_OTP_TTL_MINUTES: i32 = 10;
+/// Wrong guesses allowed against one registration OTP before it is
+/// revoked; the owner then requests a fresh code by registering again.
+const REGISTRATION_OTP_MAX_ATTEMPTS: i32 = 5;
+/// Minimum gap between two registration OTP issuances for one account,
+/// and the hourly issuance cap, enforced silently like the reset-code
+/// throttle so the generic register response cannot probe existence.
+const REGISTRATION_OTP_MIN_INTERVAL_SECONDS: i64 = 60;
+const REGISTRATION_OTP_MAX_PER_HOUR: i64 = 5;
+
+/// Account status between self-registration and OTP verification. Login
+/// already refuses every non-`active` status with `ACCOUNT_INACTIVE`
+/// (after the password check, so a wrong password still answers
+/// `INVALID_CREDENTIALS`), and forgot-password/invite only serve
+/// `active` accounts, so a pending account has no parallel path in.
+const PENDING_VERIFICATION_STATUS: &str = "pending_verification";
+
+/// Normalizes and validates an account email the same way for
+/// registration and admin account creation, so every surface answers
+/// `INVALID_EMAIL_FORMAT` identically (shared validation rules: trim,
+/// lowercase, at most 254 characters).
+pub(crate) fn normalize_email(raw: &str) -> Result<String, ApiError> {
+    let email = raw.trim().to_lowercase();
+    let valid = email.len() <= 254
+        && !email.contains(char::is_whitespace)
+        && !email.chars().any(char::is_control)
+        && email.matches('@').count() == 1
+        && email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty()
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+        });
+    if !valid {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "INVALID_EMAIL_FORMAT",
+            "Email address is not valid.",
+        ));
+    }
+    Ok(email)
+}
+
+/// Resolves the center a self-registration belongs to. `centerSlug`
+/// follows the login rule (optional while one center runs, required in
+/// practice with several), except registration must land in a concrete
+/// center: a self-registered account is never a platform account, so an
+/// unknown slug or an ambiguous omission is a validation error naming
+/// the field. Center slugs are public identifiers (website settings
+/// resolve by slug), so this reveals nothing the login form does not.
+async fn resolve_registration_center(
+    pool: &sqlx::PgPool,
+    center_slug: &str,
+) -> Result<String, ApiError> {
+    if center_slug.is_empty() {
+        let centers = sqlx::query_scalar::<_, String>(
+            "SELECT id::text FROM centers ORDER BY created_at, id LIMIT 2",
+        )
+        .fetch_all(pool)
+        .await?;
+        if centers.len() == 1 {
+            return Ok(centers.into_iter().next().unwrap());
+        }
+        return Err(ApiError::validation(
+            "centerSlug is required to choose a center.",
+        ));
+    }
+    sqlx::query_scalar::<_, String>("SELECT id::text FROM centers WHERE slug = $1")
+        .bind(center_slug)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| ApiError::validation("centerSlug is not valid."))
+}
+
+/// Resolves a self-service role code to the role row visible in the
+/// registration center (center role preferred over the system role,
+/// like admin role assignment). The seeded system roles guarantee a
+/// row exists; a missing one is a server configuration error.
+async fn resolve_self_service_role_id(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    role_code: &str,
+) -> Result<String, ApiError> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT id::text FROM roles \
+         WHERE code = $1 AND (center_id IS NULL OR center_id = $2::uuid) \
+         ORDER BY center_id NULLS LAST LIMIT 1",
+    )
+    .bind(role_code)
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| {
+        tracing::error!(role_code, "self-service role is not seeded");
+        ApiError::internal()
+    })
+}
+
+/// Delivery seam for the plain registration OTP, mirroring the
+/// password-reset seam: the email/Zalo OA channel (ADR-0011) is not
+/// wired yet, so this intentionally sends nothing. The plain code must
+/// never be returned by the public register response (that would let
+/// any caller verify an address they do not own) and must never be
+/// logged or audit-logged.
+fn deliver_registration_otp(email: &str, code: &str, ttl_minutes: i32) {
+    // TODO(notification channel): send `code` to the registering
+    // `email` (and/or linked Zalo) via the channel adapter, stating the
+    // `ttl_minutes` validity. Until then the request is audit-logged
+    // and the account stays pending verification.
+    let _ = (email, code, ttl_minutes);
+}
+
+/// The stored hash binds the code to one account and one purpose, so
+/// the same 6 digits issued to two accounts (or reused by another
+/// flow) never collide or cross over.
+fn registration_otp_hash(state: &AppState, user_id: &str, code: &str) -> String {
+    token::hash_one_time_code(
+        &state.config.refresh_token_pepper,
+        &format!("registration-otp:{user_id}"),
+        code,
+    )
+}
+
+/// Re-issues a registration OTP for an account still pending
+/// verification (registering again is the resend path), revoking the
+/// previous code so at most one is live. Issuance is throttled per
+/// account and silently skipped when throttled, keeping the generic
+/// register response indistinguishable; the plain code leaves only
+/// through the delivery seam.
+async fn reissue_registration_otp(
+    state: &AppState,
+    user_id: &str,
+    center_id: &str,
+    email: &str,
+) -> Result<(), ApiError> {
+    let (issued_last_hour, seconds_since_last_issue) = sqlx::query_as::<_, (i64, Option<i64>)>(
+        "SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour'), \
+                extract(epoch FROM now() - max(created_at))::bigint \
+         FROM registration_otp_codes WHERE user_id = $1::uuid",
+    )
+    .bind(user_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if !service::one_time_code_issue_allowed(
+        issued_last_hour,
+        seconds_since_last_issue,
+        REGISTRATION_OTP_MIN_INTERVAL_SECONDS,
+        REGISTRATION_OTP_MAX_PER_HOUR,
+    ) {
+        return Ok(());
+    }
+
+    let code = token::generate_otp_code();
+    let code_hash = registration_otp_hash(state, user_id, &code);
+    let mut tx = state.pool.begin().await?;
+    sqlx::query(
+        "UPDATE registration_otp_codes SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO registration_otp_codes (user_id, code_hash, expires_at) \
+         VALUES ($1::uuid, $2, now() + make_interval(mins => $3))",
+    )
+    .bind(user_id)
+    .bind(&code_hash)
+    .bind(REGISTRATION_OTP_TTL_MINUTES)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_logs \
+             (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, 'auth.registration_otp_resent', 'user', $3)",
+    )
+    .bind(center_id)
+    .bind(user_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    deliver_registration_otp(email, &code, REGISTRATION_OTP_TTL_MINUTES);
+    Ok(())
+}
+
+/// `POST /api/v1/auth/register` — self-registration for students and
+/// parents (API specification, section 2.1). The owner chooses their
+/// password up front (same policy as every password change); the
+/// account is created `pending_verification` with exactly the STUDENT
+/// role (PARENT when `role: "parent"`; staff roles are never
+/// client-chosen) and cannot sign in until `verify-otp` proves control
+/// of the email. The response is the same generic `204` whether the
+/// account was just created, was already pending (registering again
+/// re-issues the OTP, throttled silently, without touching the stored
+/// name/password — an unauthenticated caller must not be able to
+/// change a pending account's password and then wait for the owner to
+/// verify it), or already exists active/locked, so the endpoint
+/// cannot probe account existence, mirroring forgot-password. Only
+/// input-shape problems (email format, name, password policy, role,
+/// center slug) answer distinctly, as they describe the request, not
+/// an existing account.
+pub async fn register(
+    State(state): State<AppState>,
+    Json(request): Json<RegisterRequest>,
+) -> Result<StatusCode, ApiError> {
+    let email = normalize_email(&request.email)?;
+    let full_name = validate_full_name(&request.full_name)?;
+    let role_code = service::parse_self_service_role(request.role.as_deref())
+        .ok_or_else(|| ApiError::validation("role must be student or parent."))?;
+    password::validate_new_password(&request.password, &email, &full_name).map_err(|reason| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "PASSWORD_TOO_WEAK",
+            reason,
+        )
+    })?;
+    let center_slug = service::normalize_center_slug(request.center_slug.as_deref());
+    let center_id = resolve_registration_center(&state.pool, &center_slug).await?;
+
+    // Hash before the existence check so a duplicate registration costs
+    // the same Argon2 work as a fresh one and timing cannot probe
+    // whether the email is already registered in this center.
+    let plain_password = request.password.clone();
+    let password_hash =
+        tokio::task::spawn_blocking(move || password::hash_password(&plain_password))
+            .await
+            .map_err(|_| ApiError::internal())?
+            .map_err(|error| {
+                tracing::error!(%error, "cannot hash registration password");
+                ApiError::internal()
+            })?;
+
+    // user id, status
+    let existing = sqlx::query_as::<_, (String, String)>(
+        "SELECT id::text, status FROM users \
+         WHERE lower(email) = $1 AND center_id = $2::uuid",
+    )
+    .bind(&email)
+    .bind(&center_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    if let Some((user_id, status)) = existing {
+        if status == PENDING_VERIFICATION_STATUS {
+            reissue_registration_otp(&state, &user_id, &center_id, &email).await?;
+        }
+        return Ok(StatusCode::NO_CONTENT);
+    }
+
+    let role_id = resolve_self_service_role_id(&state.pool, &center_id, role_code).await?;
+    let code = token::generate_otp_code();
+    let mut tx = state.pool.begin().await?;
+    let user_id = match sqlx::query_scalar::<_, String>(
+        "INSERT INTO users \
+             (center_id, email, password_hash, full_name, status, must_change_password) \
+         VALUES ($1::uuid, $2, $3, $4, $5, false) RETURNING id::text",
+    )
+    .bind(&center_id)
+    .bind(&email)
+    .bind(&password_hash)
+    .bind(&full_name)
+    .bind(PENDING_VERIFICATION_STATUS)
+    .fetch_one(&mut *tx)
+    .await
+    {
+        Ok(user_id) => user_id,
+        Err(sqlx::Error::Database(db)) if db.code().as_deref() == Some("23505") => {
+            // Lost a race against a parallel registration of the same
+            // email in this center: same generic answer, no second
+            // account and no second code from this request.
+            return Ok(StatusCode::NO_CONTENT);
+        }
+        Err(error) => return Err(ApiError::from(error)),
+    };
+    sqlx::query("INSERT INTO user_roles (user_id, role_id) VALUES ($1::uuid, $2::uuid)")
+        .bind(&user_id)
+        .bind(&role_id)
+        .execute(&mut *tx)
+        .await?;
+    let code_hash = registration_otp_hash(&state, &user_id, &code);
+    sqlx::query(
+        "INSERT INTO registration_otp_codes (user_id, code_hash, expires_at) \
+         VALUES ($1::uuid, $2, now() + make_interval(mins => $3))",
+    )
+    .bind(&user_id)
+    .bind(&code_hash)
+    .bind(REGISTRATION_OTP_TTL_MINUTES)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_logs \
+             (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, 'auth.registered', 'user', $3)",
+    )
+    .bind(&center_id)
+    .bind(&user_id)
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    deliver_registration_otp(&email, &code, REGISTRATION_OTP_TTL_MINUTES);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn otp_invalid() -> ApiError {
+    // One answer for a wrong, expired, revoked or already-used code,
+    // for an unknown/ambiguous email and for an account that is not
+    // pending verification, so the endpoint cannot probe account state
+    // (API error codes: OTP_INVALID). The attempt limit is enforced by
+    // revoking the code, not by a distinct response that would confirm
+    // a pending account exists.
+    ApiError::new(
+        StatusCode::BAD_REQUEST,
+        "OTP_INVALID",
+        "Verification code is invalid or has expired.",
+    )
+}
+
+/// `POST /api/v1/auth/verify-otp` — proves control of the registering
+/// email and activates the pending account. The code is consumed
+/// atomically in the same transaction that flips the status to
+/// `active`, clears any forced-change flag, revokes every other
+/// pending one-time code and clears the login-failure counter, so a
+/// replayed or raced code can never verify twice. A wrong guess is
+/// counted atomically against the live code and revokes it at the
+/// attempt limit. Changing the contact email of an already active
+/// account through this endpoint lands with the profile slice; for
+/// now only registration verification is served.
+pub async fn verify_otp(
+    State(state): State<AppState>,
+    Json(request): Json<VerifyOtpRequest>,
+) -> Result<StatusCode, ApiError> {
+    let email = request.email.trim().to_lowercase();
+    let code = request.code.trim();
+    if !service::is_valid_otp_format(code) {
+        return Err(otp_invalid());
+    }
+    let center_slug = service::normalize_center_slug(request.center_slug.as_deref());
+
+    // user id, center id, status, email
+    let users = sqlx::query_as::<_, (String, Option<String>, String, String)>(
+        "SELECT u.id::text, u.center_id::text, u.status, u.email \
+         FROM users u LEFT JOIN centers c ON c.id = u.center_id \
+         WHERE lower(u.email) = $1 AND ($2 = '' OR c.slug = $2) \
+         LIMIT 2",
+    )
+    .bind(&email)
+    .bind(&center_slug)
+    .fetch_all(&state.pool)
+    .await?;
+    if users.len() != 1 || users[0].2 != PENDING_VERIFICATION_STATUS {
+        return Err(otp_invalid());
+    }
+    let (user_id, center_id, _, account_email) = &users[0];
+
+    // otp id, stored code hash
+    let otp = sqlx::query_as::<_, (String, String)>(
+        "SELECT id::text, code_hash FROM registration_otp_codes \
+         WHERE user_id = $1::uuid AND used_at IS NULL \
+           AND revoked_at IS NULL AND expires_at > now() \
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((otp_id, stored_hash)) = otp else {
+        return Err(otp_invalid());
+    };
+
+    let candidate_hash = registration_otp_hash(&state, user_id, code);
+    if !token::constant_time_eq(&candidate_hash, &stored_hash) {
+        // Count the guess atomically and revoke at the limit, so
+        // parallel guesses cannot slip past it (database rules:
+        // one-time code attempts are counted atomically).
+        sqlx::query(
+            "UPDATE registration_otp_codes \
+             SET attempt_count = attempt_count + 1, \
+                 revoked_at = CASE \
+                     WHEN attempt_count + 1 >= $2 THEN now() \
+                     ELSE revoked_at END \
+             WHERE id = $1::uuid AND used_at IS NULL \
+               AND revoked_at IS NULL AND expires_at > now()",
+        )
+        .bind(&otp_id)
+        .bind(REGISTRATION_OTP_MAX_ATTEMPTS)
+        .execute(&state.pool)
+        .await?;
+        return Err(otp_invalid());
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let consumed = sqlx::query(
+        "UPDATE registration_otp_codes SET used_at = now() \
+         WHERE id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL \
+           AND expires_at > now()",
+    )
+    .bind(&otp_id)
+    .execute(&mut *tx)
+    .await?;
+    if consumed.rows_affected() == 0 {
+        // Lost a race against a parallel verification or a re-issue.
+        return Err(otp_invalid());
+    }
+    let activated = sqlx::query(
+        "UPDATE users SET status = 'active', must_change_password = false \
+         WHERE id = $1::uuid AND status = $2",
+    )
+    .bind(user_id)
+    .bind(PENDING_VERIFICATION_STATUS)
+    .execute(&mut *tx)
+    .await?;
+    if activated.rows_affected() == 0 {
+        return Err(otp_invalid());
+    }
+    // Any other pending one-time code is a parallel path into the
+    // account; verification supersedes them all.
+    sqlx::query(
+        "UPDATE registration_otp_codes SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE password_reset_codes SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE account_invites SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM login_throttles \
+         WHERE email = lower($1) \
+           AND (center_slug = '' \
+                OR center_slug = COALESCE( \
+                    (SELECT c.slug FROM centers c \
+                     JOIN users u ON u.center_id = c.id \
+                     WHERE u.id = $2::uuid), ''))",
+    )
+    .bind(account_email)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_logs \
+             (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, 'auth.otp_verified', 'user', $3)",
+    )
+    .bind(center_id.as_deref())
+    .bind(user_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1312,6 +1826,47 @@ mod tests {
         assert_eq!(session_status(true, false), "revoked");
         // Revocation wins over expiry: the owner cut the session off.
         assert_eq!(session_status(true, true), "revoked");
+    }
+
+    #[test]
+    fn email_is_normalized_and_validated() {
+        assert_eq!(
+            normalize_email("  Student@Example.COM ").unwrap(),
+            "student@example.com"
+        );
+        for invalid in [
+            "",
+            "no-at-sign",
+            "a@localhost",
+            "@example.com",
+            "a b@example.com",
+            "a@b@example.com",
+            "a@.example.com",
+            "a@example.com.",
+        ] {
+            assert!(normalize_email(invalid).is_err(), "{invalid}");
+        }
+        assert!(normalize_email(&format!("{}@example.com", "a".repeat(250))).is_err());
+    }
+
+    #[test]
+    fn register_request_ignores_status_and_center_id() {
+        // The DTO allowlist is email/fullName/password/role/centerSlug:
+        // a client-supplied status or center id must never reach the
+        // handler, so registration cannot self-activate or pick a
+        // center by id.
+        let request: RegisterRequest = serde_json::from_value(serde_json::json!({
+            "email": "student@example.com",
+            "fullName": "Nguyen Van A",
+            "password": "correct horse 9",
+            "status": "active",
+            "centerId": "11111111-1111-4111-8111-111111111111",
+            "roles": ["SUPER_ADMIN"],
+        }))
+        .unwrap();
+        assert_eq!(request.email, "student@example.com");
+        assert!(request.role.is_none());
+        assert!(request.center_slug.is_none());
     }
 
     #[test]

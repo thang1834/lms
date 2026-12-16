@@ -95,6 +95,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0009_website_settings.sql")),
             false,
         ),
+        Migration::new(
+            10,
+            Cow::Borrowed("registration_otp_codes"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0010_registration_otp_codes.sql"
+            )),
+            false,
+        ),
     ])
 }
 
