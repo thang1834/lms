@@ -63,6 +63,22 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            6,
+            Cow::Borrowed("parent_student_links"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0006_parent_student_links.sql"
+            )),
+            false,
+        ),
+        Migration::new(
+            7,
+            Cow::Borrowed("account_invites"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0007_account_invites.sql")),
+            false,
+        ),
     ])
 }
 
@@ -103,5 +119,26 @@ mod tests {
             .migrations
             .windows(2)
             .all(|pair| pair[0].version < pair[1].version));
+    }
+
+    #[test]
+    fn every_migration_file_is_registered() {
+        // The explicit list above once missed 0006/0007 while their files
+        // and endpoints shipped, so a fresh database never got those
+        // tables. Compare against the files on disk to keep that from
+        // recurring silently.
+        let migrations_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+        let mut file_versions: Vec<i64> = std::fs::read_dir(&migrations_dir)
+            .expect("migrations directory must exist")
+            .map(|entry| entry.expect("migration entry must be readable").file_name())
+            .filter_map(|name| {
+                let name = name.to_string_lossy();
+                name.split('_').next()?.parse::<i64>().ok()
+            })
+            .collect();
+        file_versions.sort_unstable();
+        let registered_versions: Vec<i64> =
+            migrator().migrations.iter().map(|m| m.version).collect();
+        assert_eq!(registered_versions, file_versions);
     }
 }
