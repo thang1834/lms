@@ -51,6 +51,12 @@ pub struct UpdateStatusRequest {
     pub status: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetPasswordRequest {
+    pub new_password: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminUser {
@@ -60,10 +66,14 @@ pub struct AdminUser {
     pub center_id: Option<String>,
     pub status: String,
     pub roles: Vec<String>,
+    /// True while an admin-set temporary password awaits replacement by
+    /// the account owner at the next sign-in.
+    pub must_change_password: bool,
     pub created_at: String,
 }
 
-/// id, email, full_name, center_id, status, created_at, roles (comma list)
+/// id, email, full_name, center_id, status, created_at, roles (comma
+/// list), must_change_password
 type AdminUserRow = (
     String,
     String,
@@ -72,13 +82,15 @@ type AdminUserRow = (
     String,
     String,
     String,
+    bool,
 );
 
 const ADMIN_USER_SELECT: &str = "SELECT u.id::text, u.email, u.full_name, \
     u.center_id::text, u.status, u.created_at::text, \
     COALESCE((SELECT string_agg(r.code, ',' ORDER BY r.code) \
               FROM roles r JOIN user_roles ur ON ur.role_id = r.id \
-              WHERE ur.user_id = u.id), '') \
+              WHERE ur.user_id = u.id), ''), \
+    u.must_change_password \
     FROM users u";
 
 fn to_admin_user(row: AdminUserRow) -> AdminUser {
@@ -93,6 +105,7 @@ fn to_admin_user(row: AdminUserRow) -> AdminUser {
         } else {
             row.6.split(',').map(str::to_string).collect()
         },
+        must_change_password: row.7,
         created_at: row.5,
     }
 }
@@ -462,6 +475,116 @@ pub async fn update_user_status(
     Ok(Envelope::ok(updated))
 }
 
+/// An admin resetting their own password here would bypass the
+/// current-password proof, so self-service stays on change-password.
+fn ensure_not_self_reset(caller_id: &str, target_id: &str) -> Result<(), ApiError> {
+    if caller_id == target_id {
+        return Err(ApiError::validation(
+            "Use change-password to change your own password.",
+        ));
+    }
+    Ok(())
+}
+
+/// `POST /api/v1/admin/users/{id}/reset-password` — sets a temporary
+/// password the owner must replace at the next sign-in
+/// (`must_change_password`), revokes every session immediately and clears
+/// the login-failure counter for the account so the temporary password is
+/// not blocked by an earlier lockout. The temporary password follows the
+/// shared policy and must differ from the current one; it is never
+/// returned or audit-logged, only the reset event is.
+pub async fn reset_user_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(user_id): Path<String>,
+    Json(request): Json<ResetPasswordRequest>,
+) -> Result<Json<Envelope<AdminUser>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "users:reset-password").await?;
+    let target = load_scoped_user(&state.pool, caller.center_id(), &user_id).await?;
+    ensure_not_self_reset(caller.user_id(), &user_id)?;
+    password::validate_new_password(&request.new_password, &target.email, &target.full_name)
+        .map_err(|reason| {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "PASSWORD_TOO_WEAK",
+                reason,
+            )
+        })?;
+
+    let current_hash =
+        sqlx::query_scalar::<_, String>("SELECT password_hash FROM users WHERE id = $1::uuid")
+            .bind(&user_id)
+            .fetch_one(&state.pool)
+            .await?;
+    let candidate = request.new_password.clone();
+    let same_as_current =
+        tokio::task::spawn_blocking(move || password::verify_password(&candidate, &current_hash))
+            .await
+            .unwrap_or(false);
+    if same_as_current {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "PASSWORD_TOO_WEAK",
+            "New password must differ from the current password.",
+        ));
+    }
+
+    let plain_password = request.new_password.clone();
+    let password_hash =
+        tokio::task::spawn_blocking(move || password::hash_password(&plain_password))
+            .await
+            .map_err(|_| ApiError::internal())?
+            .map_err(|error| {
+                tracing::error!(%error, "cannot hash reset password");
+                ApiError::internal()
+            })?;
+
+    let mut tx = state.pool.begin().await?;
+    sqlx::query(
+        "UPDATE users SET password_hash = $2, must_change_password = true \
+         WHERE id = $1::uuid",
+    )
+    .bind(&user_id)
+    .bind(&password_hash)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    // Clear only this account's throttle rows (no slug, or its own center
+    // slug), never another center's counter for the same email.
+    sqlx::query(
+        "DELETE FROM login_throttles \
+         WHERE email = lower($1) \
+           AND (center_slug = '' \
+                OR center_slug = COALESCE( \
+                    (SELECT c.slug FROM centers c \
+                     JOIN users u ON u.center_id = c.id \
+                     WHERE u.id = $2::uuid), ''))",
+    )
+    .bind(&target.email)
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    audit(
+        &state.pool,
+        caller.center_id(),
+        caller.user_id(),
+        "admin.user_password_reset",
+        "user",
+        &user_id,
+    )
+    .await?;
+    let updated = load_scoped_user(&state.pool, caller.center_id(), &user_id).await?;
+    Ok(Envelope::ok(updated))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListAuditLogsQuery {
@@ -677,6 +800,12 @@ mod tests {
             clean_filter(Some(" admin.user_locked ")),
             Some("admin.user_locked")
         );
+    }
+
+    #[test]
+    fn admin_cannot_reset_own_password_here() {
+        assert!(ensure_not_self_reset("user-1", "user-1").is_err());
+        assert!(ensure_not_self_reset("user-1", "user-2").is_ok());
     }
 
     #[test]

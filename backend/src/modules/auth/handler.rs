@@ -62,6 +62,10 @@ pub struct UserProfile {
     pub full_name: String,
     pub center_id: Option<String>,
     pub roles: Vec<String>,
+    /// True after an admin password reset: the client must send the user
+    /// to change-password before anything else, and permission-gated
+    /// endpoints refuse with `PASSWORD_CHANGE_REQUIRED` until then.
+    pub must_change_password: bool,
 }
 
 #[derive(Serialize)]
@@ -76,8 +80,23 @@ pub struct TokenResponse {
 }
 
 /// Row shape shared by the user lookups: id, center_id, email, full_name,
-/// status, password_hash.
-pub(crate) type UserRow = (String, Option<String>, String, String, String, String);
+/// status, password_hash, must_change_password.
+pub(crate) type UserRow = (String, Option<String>, String, String, String, String, bool);
+
+/// Refuses work other than signing in, viewing the profile, changing the
+/// password and signing out while an admin-set temporary password is still
+/// in place, so a leaked temporary password cannot be used as a full
+/// credential.
+pub(crate) fn ensure_password_changed(user: &UserRow) -> Result<(), ApiError> {
+    if user.6 {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "PASSWORD_CHANGE_REQUIRED",
+            "Password must be changed before continuing.",
+        ));
+    }
+    Ok(())
+}
 
 fn invalid_credentials() -> ApiError {
     ApiError::new(
@@ -198,6 +217,7 @@ fn profile(user: &UserRow, roles: Vec<String>) -> UserProfile {
         full_name: user.3.clone(),
         center_id: user.1.clone(),
         roles,
+        must_change_password: user.6,
     }
 }
 
@@ -254,7 +274,8 @@ pub async fn login(
     }
 
     let users = sqlx::query_as::<_, UserRow>(
-        "SELECT u.id::text, u.center_id::text, u.email, u.full_name, u.status, u.password_hash \
+        "SELECT u.id::text, u.center_id::text, u.email, u.full_name, u.status, u.password_hash, \
+                u.must_change_password \
          FROM users u LEFT JOIN centers c ON c.id = u.center_id \
          WHERE lower(u.email) = $1 AND ($2 = '' OR c.slug = $2) \
          LIMIT 2",
@@ -436,7 +457,8 @@ pub async fn refresh(
     }
 
     let user = sqlx::query_as::<_, UserRow>(
-        "SELECT id::text, center_id::text, email, full_name, status, password_hash \
+        "SELECT id::text, center_id::text, email, full_name, status, password_hash, \
+                must_change_password \
          FROM users WHERE id = $1::uuid",
     )
     .bind(&user_id)
@@ -555,7 +577,8 @@ pub(crate) async fn load_current_user(
     claims: &AccessClaims,
 ) -> Result<UserRow, ApiError> {
     let user = sqlx::query_as::<_, UserRow>(
-        "SELECT id::text, center_id::text, email, full_name, status, password_hash \
+        "SELECT id::text, center_id::text, email, full_name, status, password_hash, \
+                must_change_password \
          FROM users WHERE id = $1::uuid",
     )
     .bind(&claims.sub)
@@ -618,6 +641,7 @@ pub async fn update_me(
 ) -> Result<Json<Envelope<UserProfile>>, ApiError> {
     let claims = authenticate(&state, &headers)?;
     let mut user = load_current_user(&state, &claims).await?;
+    ensure_password_changed(&user)?;
     let full_name = validate_full_name(&request.full_name)?;
     sqlx::query("UPDATE users SET full_name = $2 WHERE id = $1::uuid")
         .bind(&user.0)
@@ -687,11 +711,14 @@ pub async fn change_password(
             tracing::error!(%error, "cannot hash new password");
             ApiError::internal()
         })?;
-    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1::uuid")
-        .bind(&user.0)
-        .bind(&new_hash)
-        .execute(&state.pool)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET password_hash = $2, must_change_password = false \
+         WHERE id = $1::uuid",
+    )
+    .bind(&user.0)
+    .bind(&new_hash)
+    .execute(&state.pool)
+    .await?;
     sqlx::query(
         "UPDATE sessions SET revoked_at = now() \
          WHERE user_id = $1::uuid AND revoked_at IS NULL",

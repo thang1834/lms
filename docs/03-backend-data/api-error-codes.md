@@ -64,6 +64,7 @@ Quy tắc thử lại (retry) phía client:
 | `ACTIVATION_CODE_INVALID` | 400 | Mã kích hoạt không đúng hoặc đã hết hạn. Vui lòng liên hệ trung tâm để được cấp lại. | Không phân biệt mã sai/hết hạn/đã dùng. |
 | `PASSWORD_RESET_CODE_INVALID` | 400 | Mã đặt lại mật khẩu không đúng hoặc đã hết hạn. Vui lòng yêu cầu mã mới. | Quay về bước yêu cầu mã; không lộ tài khoản tồn tại. |
 | `CURRENT_PASSWORD_INCORRECT` | 400 | Mật khẩu hiện tại không đúng. | Giữ biểu mẫu, yêu cầu nhập lại mật khẩu hiện tại. |
+| `PASSWORD_CHANGE_REQUIRED` | 403 | Mật khẩu tạm do quản trị viên đặt phải được đổi trước khi tiếp tục. | Chuyển thẳng tới màn hình đổi mật khẩu, không thử lại thao tác cũ. |
 | `PASSWORD_TOO_WEAK` | 422 | Mật khẩu chưa đáp ứng yêu cầu bảo mật. | Hiển thị yêu cầu mật khẩu từ `details` (độ dài/loại ký tự), không gửi lại tự động. |
 | `TWO_FACTOR_REQUIRED` | 401 | Vui lòng nhập mã xác thực hai lớp để tiếp tục. | Hiện bước nhập mã 2FA, giữ ngữ cảnh đăng nhập tạm thời ngắn hạn. |
 | `TWO_FACTOR_INVALID` | 400 | Mã xác thực hai lớp không đúng hoặc đã hết hạn. | Cho nhập lại trong giới hạn tần suất. |
