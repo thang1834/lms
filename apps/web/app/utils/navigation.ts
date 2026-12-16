@@ -38,6 +38,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['PLATFORM_ADMIN'],
   },
   { label: 'Vận hành trung tâm', icon: 'i-lucide-school', to: '/dashboard', roles: STAFF },
+  {
+    label: 'Quản trị tài khoản',
+    icon: 'i-lucide-users-round',
+    to: '/dashboard/admin/users',
+    roles: ['SUPER_ADMIN'],
+  },
   { label: 'Hồ sơ của tôi', icon: 'i-lucide-user-round', to: '/dashboard/me', roles: [] },
   { label: 'Phiên đăng nhập', icon: 'i-lucide-monitor-smartphone', to: '/dashboard/sessions', roles: [] },
   { label: 'Đổi mật khẩu', icon: 'i-lucide-key-round', to: '/dashboard/change-password', roles: [] },
