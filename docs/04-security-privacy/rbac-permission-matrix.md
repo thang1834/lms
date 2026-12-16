@@ -129,6 +129,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `incidents:create/read` | ◐ | ● | ● | ● | ◐\* | — | — | — | SESSION/CLASS; TA\* báo cáo sự cố buổi mình hỗ trợ |
 | `broadcasts:send` | — | ◐ | ● | ◐ | — | — | — | — | CLASS/SESSION; thông báo khẩn ghi kiểm toán |
 
+Đã triển khai điểm danh học viên + đánh giá buổi học tối thiểu (GĐ3, issue #7, migration `0018_attendance_feedback`): `attendance:read`/`attendance:update` (gộp create/update của ma trận thành một quyền ghi hàng loạt) cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER/TA với TEACHER/TA chỉ buổi của lớp mình dạy/trợ giảng; `session-feedback:create` chỉ STUDENT đang ghi danh lớp của buổi, `session-feedback:read` cấp nhân viên trên (TEACHER/TA chỉ buổi mình phụ trách, nhận xét ẩn danh) + STUDENT chỉ xem đánh giá của chính mình. Cùng migration cấp TA đọc `classes:read`/`sessions:read`/`enrollments:read` theo lớp trợ giảng (ADR-0011) và STUDENT đọc `classes:read`/`sessions:read` theo lớp đang ghi danh. Chưa cấp: STUDENT tự điểm danh QR, PARENT xem điểm danh của con, `attendance:teacher-checkin`/`timesheets:read` (chấm công giáo viên/TA — phần còn lại của issue #7). `PLATFORM_ADMIN` không có quyền dữ liệu điểm danh/đánh giá của tenant.
+
 ### 3.6 Bài tập, điểm, khảo thí và chứng chỉ
 
 | Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |

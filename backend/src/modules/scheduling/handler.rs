@@ -1118,7 +1118,9 @@ fn class_from_row(row: &sqlx::postgres::PgRow) -> Result<Class, ApiError> {
 }
 
 /// Loads one live class the caller may see. `own_only` narrows a
-/// TEACHER to classes they teach or assist.
+/// TEACHER/TA to classes they teach or assist and a STUDENT to
+/// classes they are actively enrolled in (attendance slice,
+/// migration `0018_attendance_feedback`).
 async fn load_class(
     pool: &sqlx::PgPool,
     center_id: &str,
@@ -1132,7 +1134,11 @@ async fn load_class(
         "{CLASS_SELECT} WHERE c.id = $1::uuid AND c.center_id = $2::uuid \
          AND c.deleted_at IS NULL \
          AND ($3::uuid IS NULL OR c.teacher_id = $3::uuid \
-              OR c.assistant_id = $3::uuid)"
+              OR c.assistant_id = $3::uuid \
+              OR EXISTS( \
+                  SELECT 1 FROM enrollments e \
+                  WHERE e.class_id = c.id AND e.student_id = $3::uuid \
+                    AND e.status = 'active' AND e.deleted_at IS NULL))"
     )))
     .bind(class_id)
     .bind(center_id)
@@ -1344,7 +1350,11 @@ pub async fn list_classes(
          AND ($5::uuid IS NULL OR c.campus_id = $5::uuid) \
          AND ($6::uuid IS NULL OR c.teacher_id = $6::uuid) \
          AND ($7::uuid IS NULL OR c.teacher_id = $7::uuid \
-              OR c.assistant_id = $7::uuid)";
+              OR c.assistant_id = $7::uuid \
+              OR EXISTS( \
+                  SELECT 1 FROM enrollments e \
+                  WHERE e.class_id = c.id AND e.student_id = $7::uuid \
+                    AND e.status = 'active' AND e.deleted_at IS NULL))";
     let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM classes c {filter}"
     )))
