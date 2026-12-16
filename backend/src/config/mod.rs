@@ -23,9 +23,6 @@ impl AppConfig {
             .unwrap_or_else(|_| "8080".to_string())
             .parse::<u16>()
             .map_err(|_| "PORT must be a valid port number".to_string())?;
-        Ok(Self {
-            database_url,
-            port,
-        })
+        Ok(Self { database_url, port })
     }
 }
