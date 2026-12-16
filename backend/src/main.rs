@@ -7,7 +7,7 @@
 use std::net::SocketAddr;
 use std::process::ExitCode;
 
-use lms_backend::{app, config::AppConfig, db};
+use lms_backend::{app, config::AppConfig, db, shutdown};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -42,8 +42,25 @@ async fn main() -> ExitCode {
     // auth rate limiter; without it every request would share the
     // limiter's `unknown` bucket.
     let service = app::router(pool, config).into_make_service_with_connect_info::<SocketAddr>();
-    match axum::serve(listener, service).await {
-        Ok(()) => ExitCode::SUCCESS,
+    // Graceful shutdown: on SIGINT (Ctrl+C) or SIGTERM (Docker/systemd
+    // stop) Axum stops accepting new connections and waits for in-flight
+    // requests to finish before this future resolves, so a deploy or
+    // restart does not drop requests mid-flight.
+    let shutdown_future = async {
+        let signal = shutdown::shutdown_signal().await;
+        tracing::info!(
+            %signal,
+            "shutdown signal received; draining in-flight requests"
+        );
+    };
+    match axum::serve(listener, service)
+        .with_graceful_shutdown(shutdown_future)
+        .await
+    {
+        Ok(()) => {
+            tracing::info!("lms-backend shut down gracefully");
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             tracing::error!(%error, "http server failed");
             ExitCode::FAILURE

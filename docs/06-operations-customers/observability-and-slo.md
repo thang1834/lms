@@ -179,6 +179,30 @@ Theo [ADR-0004](../adr/0004-opentelemetry-observability.md):
   báo) và thông báo bảo trì/sự cố đã được duyệt nội dung; không hiển thị
   metric nội bộ, không tự động đăng chi tiết sự cố chưa kiểm chứng.
 
+### 5.1. Tắt máy êm (graceful shutdown)
+
+**Đã triển khai GĐ1** cho backend HTTP, theo yêu cầu ở
+[backend-rules.md](../03-backend-data/backend-rules.md) mục 16 (ngừng nhận
+request mới, hoàn tất request đang chạy, rồi mới tắt):
+
+- Backend nghe `SIGINT` (Ctrl+C khi chạy trực tiếp) và `SIGTERM` trên Unix —
+  tín hiệu Docker/systemd gửi khi dừng container/dịch vụ. Ngoài Unix chỉ áp
+  dụng Ctrl+C.
+- Khi nhận một trong hai tín hiệu, backend ghi log cấu trúc kèm tên tín hiệu
+  (`signal`), ngừng nhận kết nối mới và chờ các request đang xử lý hoàn tất
+  (Axum `with_graceful_shutdown`), sau đó ghi log xác nhận đã tắt xong và kết
+  thúc với mã thoát thành công nếu máy chủ HTTP không lỗi. Nhờ vậy
+  deploy/khởi động lại không cắt request đang chạy giữa chừng.
+- **Chưa có timeout cứng trong backend:** một request treo lâu có thể kéo dài
+  quá trình tắt. Giới hạn cuối vẫn do tầng giám sát tiến trình đặt — thời
+  gian chờ dừng của Docker (`stop_grace_period`/`--stop-timeout`) hoặc
+  systemd (`TimeoutStopSec`), hết hạn thì tiến trình bị `SIGKILL`. Vận hành
+  cần đặt thời gian chờ dừng đủ dài cho request thông thường hoàn tất, và
+  không dựa vào backend tự ngắt sau một mốc cố định.
+- Phạm vi hiện tại là request HTTP đang xử lý; backend chưa có worker/job nền
+  riêng. Khi bổ sung job nền, cơ chế chờ job đang chạy hoàn tất phải được
+  thiết kế riêng và cập nhật vào mục này.
+
 ## 6. SLO và SLI
 
 SLO là mục tiêu chất lượng đo bằng SLI trong cửa sổ thời gian; dưới đây là
