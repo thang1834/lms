@@ -26,6 +26,10 @@ const MESSAGES: Record<string, string> = {
   ACCESS_TOKEN_EXPIRED: 'Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.',
   PLAN_LIMIT_EXCEEDED: 'Đã chạm giới hạn của gói dịch vụ.',
   USER_NOT_FOUND: 'Không tìm thấy tài khoản trong trung tâm của bạn.',
+  CENTER_NOT_FOUND: 'Không tìm thấy trung tâm.',
+  CENTER_SLUG_ALREADY_EXISTS: 'Mã trung tâm (slug) này đã được dùng. Chọn slug khác.',
+  SERVICE_PLAN_NOT_FOUND: 'Không tìm thấy gói dịch vụ.',
+  SERVICE_PLAN_CODE_ALREADY_EXISTS: 'Mã gói dịch vụ này đã được dùng. Chọn mã khác.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };

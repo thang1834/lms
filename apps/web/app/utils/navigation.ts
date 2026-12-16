@@ -34,7 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: 'Quản trị nền tảng',
     icon: 'i-lucide-building-2',
-    to: '/dashboard',
+    to: '/dashboard/platform',
     roles: ['PLATFORM_ADMIN'],
   },
   { label: 'Vận hành trung tâm', icon: 'i-lucide-school', to: '/dashboard', roles: STAFF },

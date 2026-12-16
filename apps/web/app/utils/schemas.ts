@@ -95,3 +95,91 @@ export const resetUserPasswordSchema = z
     message: 'Mật khẩu nhập lại chưa khớp.',
     path: ['confirmPassword'],
   });
+
+// Platform administration forms. Numeric fields stay strings in the
+// form (empty means null: "contact sales" for the price, unlimited for
+// a limit) and the page converts them before sending; the ranges mirror
+// the backend validation in the platform handler.
+const slugSchema = (maxLength: number, message: string) =>
+  z
+    .string({ message })
+    .trim()
+    .toLowerCase()
+    .min(2, message)
+    .max(maxLength, message)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, message);
+
+const optionalIntegerSchema = (min: number, max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .refine(
+      (value) =>
+        value === '' ||
+        (/^\d+$/.test(value) && Number(value) >= min && Number(value) <= max),
+      message,
+    );
+
+const requiredIntegerSchema = (min: number, max: number, message: string) =>
+  z
+    .string({ message })
+    .trim()
+    .refine(
+      (value) => /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max,
+      message,
+    );
+
+export const createCenterSchema = z.object({
+  name: z.string().trim().min(2, 'Nhập tên trung tâm.').max(150, 'Tên trung tâm tối đa 150 ký tự.'),
+  slug: slugSchema(63, 'Slug gồm chữ thường, số và dấu gạch nối đơn, dài 2–63 ký tự.'),
+  servicePlanId: z.string().min(1, 'Chọn gói dịch vụ.'),
+  adminFullName: z.string().trim().min(2, 'Nhập họ tên quản trị đầu tiên.'),
+  adminEmail: emailSchema,
+  status: z.enum(['trial', 'active']),
+});
+
+export const editCenterSchema = z.object({
+  name: z.string().trim().min(2, 'Nhập tên trung tâm.').max(150, 'Tên trung tâm tối đa 150 ký tự.'),
+  // `none` is the select sentinel for detaching the plan (sent as null).
+  servicePlanId: z.string().min(1, 'Chọn gói dịch vụ.'),
+  renewDays: optionalIntegerSchema(1, 3660, 'Số ngày gia hạn từ 1 đến 3660, hoặc để trống.'),
+});
+
+const servicePlanFields = {
+  name: z.string().trim().min(2, 'Nhập tên gói.').max(100, 'Tên gói tối đa 100 ký tự.'),
+  monthlyPriceVnd: optionalIntegerSchema(
+    0,
+    1_000_000_000,
+    'Giá tháng từ 0 đến 1.000.000.000 ₫, hoặc để trống nếu liên hệ.',
+  ),
+  maxActiveStudents: optionalIntegerSchema(
+    1,
+    1_000_000,
+    'Giới hạn học viên là số nguyên dương, hoặc để trống nếu không giới hạn.',
+  ),
+  maxCampuses: optionalIntegerSchema(
+    1,
+    10_000,
+    'Giới hạn cơ sở là số nguyên dương, hoặc để trống nếu không giới hạn.',
+  ),
+  storageLimitGb: optionalIntegerSchema(
+    1,
+    1_000_000,
+    'Dung lượng là số nguyên dương (GB), hoặc để trống nếu không giới hạn.',
+  ),
+  trialDays: requiredIntegerSchema(0, 365, 'Ngày dùng thử từ 0 đến 365.'),
+  sortOrder: z
+    .string()
+    .trim()
+    .regex(/^-?\d+$/, 'Thứ tự hiển thị là số nguyên.'),
+};
+
+export const createServicePlanSchema = z.object({
+  code: slugSchema(50, 'Mã gói gồm chữ thường, số và dấu gạch nối đơn, dài 2–50 ký tự.'),
+  ...servicePlanFields,
+});
+
+export const editServicePlanSchema = z.object({
+  ...servicePlanFields,
+  isActive: z.boolean(),
+});
