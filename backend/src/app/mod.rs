@@ -12,6 +12,7 @@ use sqlx::PgPool;
 
 use crate::config::AppConfig;
 use crate::db;
+use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
@@ -67,6 +68,10 @@ async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthRespons
 /// Builds the application router with the shared state.
 pub fn router(pool: PgPool, config: AppConfig) -> Router {
     let cors_allowed_origins = Arc::new(config.cors_allowed_origins.clone());
+    let auth_rate_limiter = Arc::new(AuthRateLimiter::new(
+        config.auth_rate_limit_max_requests,
+        config.auth_rate_limit_window_seconds,
+    ));
     let state = AppState {
         pool,
         config: Arc::new(config),
@@ -150,6 +155,15 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         // error envelope too, never the framework default body.
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
+        // The auth rate limiter sits innermost of the three shared
+        // layers: CORS answers preflights before it (preflights are
+        // never counted) and stamps readable CORS headers on its 429s,
+        // while the request-context layer still covers those 429s with
+        // the trace id, security headers and a log line.
+        .layer(axum::middleware::from_fn_with_state(
+            auth_rate_limiter,
+            auth_rate_limit,
+        ))
         // CORS sits inside the request-context layer so preflight answers
         // still carry the trace id, security headers and a log line.
         .layer(axum::middleware::from_fn_with_state(
@@ -172,6 +186,10 @@ mod tests {
     /// Router over a lazy pool: `/health` and the fallbacks never touch
     /// the database, so no PostgreSQL is needed for these tests.
     fn test_router() -> Router {
+        test_router_with_rate_limit(30, 60)
+    }
+
+    fn test_router_with_rate_limit(max_requests: u32, window_seconds: u64) -> Router {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://lms:lms@localhost:5432/lms")
             .unwrap();
@@ -189,6 +207,8 @@ mod tests {
                 "http://localhost:3000".to_string(),
                 "https://app.example.com".to_string(),
             ],
+            auth_rate_limit_max_requests: max_requests,
+            auth_rate_limit_window_seconds: window_seconds,
         };
         router(pool, config)
     }
@@ -411,5 +431,194 @@ mod tests {
                 "origin {origin} method {method} headers {request_headers}"
             );
         }
+    }
+
+    /// POSTs to an auth endpoint from a peer address. The body is
+    /// deliberately incomplete, so the handler answers a validation
+    /// error without touching the database; only the rate limiter can
+    /// turn these into a 429.
+    async fn post_auth(
+        router: &Router,
+        uri: &str,
+        peer: [u8; 4],
+        forwarded_for: Option<&str>,
+    ) -> axum::response::Response {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("content-type", "application/json")
+            .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+                peer, 12345,
+            ))));
+        if let Some(forwarded_for) = forwarded_for {
+            builder = builder.header("x-forwarded-for", forwarded_for);
+        }
+        router
+            .clone()
+            .oneshot(builder.body(Body::from("{}")).unwrap())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn sensitive_auth_endpoint_returns_429_over_the_limit() {
+        let router = test_router_with_rate_limit(3, 60);
+        for _ in 0..3 {
+            let response = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 1], None).await;
+            assert_ne!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        }
+        let response = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 1], None).await;
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        let headers = response.headers();
+        let retry_after: u64 = headers["retry-after"].to_str().unwrap().parse().unwrap();
+        assert!((1..=60).contains(&retry_after), "retry-after {retry_after}");
+        // The outer request-context layer still covers the 429.
+        assert!(headers["x-request-id"]
+            .to_str()
+            .unwrap()
+            .starts_with("req_"));
+        assert_eq!(headers["x-content-type-options"], "nosniff");
+        let json = body_json(response).await;
+        assert!(json["data"].is_null());
+        assert_eq!(json["error"]["code"], "RATE_LIMIT_EXCEEDED");
+        assert_eq!(
+            json["error"]["details"]["retryAfterSeconds"],
+            serde_json::json!(retry_after)
+        );
+        // The message must not hand the configured threshold back.
+        assert!(!json["error"]["message"].as_str().unwrap().contains('3'));
+    }
+
+    #[tokio::test]
+    async fn another_peer_ip_is_not_affected_by_the_limit() {
+        let router = test_router_with_rate_limit(1, 60);
+        let first = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 1], None).await;
+        assert_ne!(first.status(), StatusCode::TOO_MANY_REQUESTS);
+        let blocked = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 1], None).await;
+        assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+        let other_peer = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 2], None).await;
+        assert_ne!(other_peer.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn forged_forwarded_for_does_not_change_the_bucket() {
+        let router = test_router_with_rate_limit(1, 60);
+        let first = post_auth(
+            &router,
+            "/api/v1/auth/login",
+            [203, 0, 113, 1],
+            Some("198.51.100.9"),
+        )
+        .await;
+        assert_ne!(first.status(), StatusCode::TOO_MANY_REQUESTS);
+        // Same real peer, fresh forged header: still the same bucket.
+        let forged = post_auth(
+            &router,
+            "/api/v1/auth/login",
+            [203, 0, 113, 1],
+            Some("198.51.100.10"),
+        )
+        .await;
+        assert_eq!(forged.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn non_sensitive_endpoints_are_not_rate_limited() {
+        let router = test_router_with_rate_limit(1, 60);
+        let first = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 1], None).await;
+        assert_ne!(first.status(), StatusCode::TOO_MANY_REQUESTS);
+        let blocked = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 1], None).await;
+        assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+        for _ in 0..3 {
+            let health = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/health")
+                        .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+                            [203, 0, 113, 1],
+                            12345,
+                        ))))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(health.status(), StatusCode::OK);
+        }
+        // Public website settings reads are outside the sensitive group
+        // (the lazy pool may fail the read itself, but never with a 429).
+        // Checked once: without a database the read waits out the pool
+        // acquire timeout, so looping it would slow every test run.
+        let settings = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/settings/website")
+                    .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+                        [203, 0, 113, 1],
+                        12345,
+                    ))))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_ne!(settings.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn cors_preflight_is_not_counted() {
+        let router = test_router_with_rate_limit(1, 60);
+        let preflight = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("OPTIONS")
+                    .uri("/api/v1/auth/login")
+                    .header("origin", "https://app.example.com")
+                    .header("access-control-request-method", "POST")
+                    .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+                        [203, 0, 113, 1],
+                        12345,
+                    ))))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(preflight.status(), StatusCode::NO_CONTENT);
+        // The single allowed POST is still available after the preflight.
+        let first = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 1], None).await;
+        assert_ne!(first.status(), StatusCode::TOO_MANY_REQUESTS);
+        let blocked = post_auth(&router, "/api/v1/auth/login", [203, 0, 113, 1], None).await;
+        assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn forgot_password_limit_is_generic_for_every_email() {
+        // The bucket is keyed by peer IP and endpoint only, so the 429
+        // cannot distinguish an existing account from an unknown one.
+        let router = test_router_with_rate_limit(2, 60);
+        for _ in 0..2 {
+            let response = post_auth(
+                &router,
+                "/api/v1/auth/forgot-password",
+                [203, 0, 113, 1],
+                None,
+            )
+            .await;
+            assert_ne!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        }
+        let response = post_auth(
+            &router,
+            "/api/v1/auth/forgot-password",
+            [203, 0, 113, 1],
+            None,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        let json = body_json(response).await;
+        assert_eq!(json["error"]["code"], "RATE_LIMIT_EXCEEDED");
     }
 }

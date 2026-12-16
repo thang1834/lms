@@ -232,6 +232,28 @@ giới hạn, không đặt con số bịa.
   ghi nhật ký thay đổi.
 - Kiểm thử: vượt ngưỡng trả đúng `429`/`Retry-After`, người dùng khác không
   bị ảnh hưởng, giờ cao điểm điểm danh không chạm ngưỡng với tải mẫu.
+- **Đã triển khai GĐ1 (nhóm auth nhạy cảm):** middleware dùng chung đếm theo
+  IP peer thật của kết nối TCP + từng endpoint, cửa sổ cố định, cho
+  `POST /api/v1/auth/login`, `/forgot-password`, `/reset-password`,
+  `/activate`, `/refresh` (khi `register`/`verify-otp` triển khai sẽ vào
+  cùng nhóm). Mặc định 30 yêu cầu/60 giây, cấu hình qua
+  `AUTH_RATE_LIMIT_MAX_REQUESTS`/`AUTH_RATE_LIMIT_WINDOW_SECONDS` (sai khoảng
+  giá trị backend không khởi động); nhiều người dùng chung một IP NAT của
+  trung tâm có thể chạm ngưỡng sớm hơn nên ngưỡng là cấu hình vận hành, chỉnh
+  theo số đo thật. Vượt ngưỡng trả `429 RATE_LIMIT_EXCEEDED` kèm
+  `Retry-After` và `error.details.retryAfterSeconds`, thông điệp không lộ
+  ngưỡng nội bộ; preflight CORS không bị đếm và phản hồi `429` vẫn mang mã
+  truy vết/header bảo mật. Không tin `X-Forwarded-For` khi chưa có cấu hình
+  trusted proxy — header giả không đổi được bucket; hệ quả là sau reverse
+  proxy mọi client tạm chung bucket của proxy cho tới khi thiết kế trusted
+  proxy. Yêu cầu không có thông tin kết nối dùng chung một bucket `unknown`
+  thay vì bỏ qua giới hạn. Bộ đếm hiện nằm trong bộ nhớ tiến trình (có dọn
+  bucket hết hạn) nên **chỉ đúng khi chạy một bản sao backend**; chạy nhiều
+  bản sao phải chuyển bộ đếm sang PostgreSQL/Redis dùng chung trước. Vì khóa
+  đếm là IP + endpoint, không phải email đích, `429` ở `forgot-password`
+  giống nhau cho mọi email từ IP đó và không lộ tài khoản tồn tại (handler
+  vẫn trả `204` chung dưới ngưỡng); khóa tạm đăng nhập theo email +
+  `centerSlug` giữ nguyên như lớp bổ sung theo tài khoản.
 
 ## 7. Checklist khi thêm cơ chế dùng chung mới
 
