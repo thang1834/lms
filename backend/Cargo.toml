@@ -16,3 +16,7 @@ jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 sha2 = "0.11.3"
 rand = "0.10.5"
 uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+# `ServiceExt::oneshot` for router tests without binding a socket.
+tower = { version = "0.5", features = ["util"] }
