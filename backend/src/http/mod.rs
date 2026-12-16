@@ -17,6 +17,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
+pub mod rate_limit;
+
 /// Header carrying the per-request trace id in both directions. A client
 /// (web/desktop/mobile) may send its own id so a user report, the client
 /// log and the server log all name the same request; the server echoes

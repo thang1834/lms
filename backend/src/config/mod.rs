@@ -45,6 +45,15 @@ pub struct AppConfig {
     /// section 5: explicit allowlist per environment, never `*` for an
     /// authenticated API).
     pub cors_allowed_origins: Vec<String>,
+    /// Requests allowed per peer IP and sensitive auth endpoint within
+    /// one window (`AUTH_RATE_LIMIT_MAX_REQUESTS`, platform rules,
+    /// section 6). Operational configuration like the login lockout
+    /// threshold: a center behind one NAT address may need a higher
+    /// value, tuned from measurements rather than guessed in code.
+    pub auth_rate_limit_max_requests: u32,
+    /// Fixed-window length in seconds for the auth rate limit
+    /// (`AUTH_RATE_LIMIT_WINDOW_SECONDS`).
+    pub auth_rate_limit_window_seconds: u64,
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -64,6 +73,14 @@ impl std::fmt::Debug for AppConfig {
             .field("login_max_failed_attempts", &self.login_max_failed_attempts)
             .field("login_lockout_minutes", &self.login_lockout_minutes)
             .field("cors_allowed_origins", &self.cors_allowed_origins)
+            .field(
+                "auth_rate_limit_max_requests",
+                &self.auth_rate_limit_max_requests,
+            )
+            .field(
+                "auth_rate_limit_window_seconds",
+                &self.auth_rate_limit_window_seconds,
+            )
             .finish()
     }
 }
@@ -128,6 +145,22 @@ impl AppConfig {
             })?;
         let cors_allowed_origins =
             parse_cors_allowed_origins(lookup("CORS_ALLOWED_ORIGINS").as_deref())?;
+        let auth_rate_limit_max_requests = lookup("AUTH_RATE_LIMIT_MAX_REQUESTS")
+            .unwrap_or_else(|| "30".to_string())
+            .parse::<u32>()
+            .ok()
+            .filter(|value| (1..=10_000).contains(value))
+            .ok_or_else(|| {
+                "AUTH_RATE_LIMIT_MAX_REQUESTS must be a number between 1 and 10000".to_string()
+            })?;
+        let auth_rate_limit_window_seconds = lookup("AUTH_RATE_LIMIT_WINDOW_SECONDS")
+            .unwrap_or_else(|| "60".to_string())
+            .parse::<u64>()
+            .ok()
+            .filter(|value| (1..=3600).contains(value))
+            .ok_or_else(|| {
+                "AUTH_RATE_LIMIT_WINDOW_SECONDS must be a number between 1 and 3600".to_string()
+            })?;
         Ok(Self {
             database_url,
             port,
@@ -139,6 +172,8 @@ impl AppConfig {
             login_max_failed_attempts,
             login_lockout_minutes,
             cors_allowed_origins,
+            auth_rate_limit_max_requests,
+            auth_rate_limit_window_seconds,
         })
     }
 }
@@ -307,6 +342,32 @@ mod tests {
         assert_eq!(config.refresh_token_ttl_days, 30);
         assert_eq!(config.login_max_failed_attempts, 5);
         assert_eq!(config.login_lockout_minutes, 15);
+        assert_eq!(config.auth_rate_limit_max_requests, 30);
+        assert_eq!(config.auth_rate_limit_window_seconds, 60);
+    }
+
+    #[test]
+    fn parses_auth_rate_limit_and_rejects_out_of_range_values() {
+        let mut pairs = base_pairs();
+        pairs.push(("AUTH_RATE_LIMIT_MAX_REQUESTS", "120"));
+        pairs.push(("AUTH_RATE_LIMIT_WINDOW_SECONDS", "300"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert_eq!(config.auth_rate_limit_max_requests, 120);
+        assert_eq!(config.auth_rate_limit_window_seconds, 300);
+
+        for (name, value) in [
+            ("AUTH_RATE_LIMIT_MAX_REQUESTS", "0"),
+            ("AUTH_RATE_LIMIT_MAX_REQUESTS", "10001"),
+            ("AUTH_RATE_LIMIT_MAX_REQUESTS", "many"),
+            ("AUTH_RATE_LIMIT_WINDOW_SECONDS", "0"),
+            ("AUTH_RATE_LIMIT_WINDOW_SECONDS", "3601"),
+            ("AUTH_RATE_LIMIT_WINDOW_SECONDS", "minute"),
+        ] {
+            let mut pairs = base_pairs();
+            pairs.push((name, value));
+            let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(error.contains(name), "{name}={value} gave {error:?}");
+        }
     }
 
     #[test]
