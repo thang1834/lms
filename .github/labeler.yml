@@ -1,0 +1,8 @@
+backend:
+  - changed-files: [{ any-glob-to-any-file: 'backend/**' }]
+frontend:
+  - changed-files: [{ any-glob-to-any-file: ['apps/**', 'packages/**'] }]
+docs:
+  - changed-files: [{ any-glob-to-any-file: ['docs/**', '*.md'] }]
+ci:
+  - changed-files: [{ any-glob-to-any-file: '.github/**' }]

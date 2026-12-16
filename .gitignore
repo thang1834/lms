@@ -1,51 +1,6 @@
-# Rust
-/target/
-**/target/
-Cargo.lock.orig
-*.rs.bk
-
-# Node / Nuxt / Vue
-node_modules/
-.nuxt/
-.output/
-.nitro/
-.cache/
-dist/
-coverage/
-*.tsbuildinfo
-.eslintcache
-npm-debug.log*
-pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Tauri
-src-tauri/target/
-src-tauri/gen/
-apps/desktop/src-tauri/target/
-apps/mobile/src-tauri/target/
-
-# Environment and secrets
+/target
+backend/target
+node_modules
+.nuxt
+.output
 .env
-.env.*
-!.env.example
-*.pem
-*.key
-
-# Logs and local data
-*.log
-*.sqlite
-*.sqlite3
-
-# Operating system
-.DS_Store
-Thumbs.db
-Desktop.ini
-
-# Editors and IDEs
-.idea/
-.vscode/*
-!.vscode/extensions.json
-*.swp
-*.swo
-*~

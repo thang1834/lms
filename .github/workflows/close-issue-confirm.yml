@@ -1,0 +1,19 @@
+name: Confirm closed issues
+on:
+  pull_request:
+    types: [closed]
+permissions:
+  issues: write
+jobs:
+  confirm:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment resolution on linked issues
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          echo "$BODY" | grep -oiE '(closes|fixes|resolves) #[0-9]+' | grep -oE '[0-9]+' | while read ISSUE; do
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "Đã giải quyết trong PR #${{ github.event.pull_request.number }} đã gộp vào main." || true
+          done

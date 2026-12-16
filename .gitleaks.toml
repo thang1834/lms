@@ -1,0 +1,3 @@
+[allowlist]
+description = "Local development placeholders"
+regexes = ['''lms_dev_password''']
