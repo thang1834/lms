@@ -62,6 +62,12 @@ pub struct AppConfig {
     /// volumes and must never be public by default (observability rules,
     /// section 3: internal endpoint, protected by network or auth).
     pub metrics_token: Option<String>,
+    /// Hard per-request timeout in seconds (`REQUEST_TIMEOUT_SECONDS`).
+    /// A handler that has not answered within this budget is cancelled
+    /// and the client gets `504 REQUEST_TIMEOUT` instead of hanging
+    /// until a proxy or the process supervisor gives up; it also bounds
+    /// how long graceful shutdown can wait for in-flight requests.
+    pub request_timeout_seconds: u64,
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -93,6 +99,7 @@ impl std::fmt::Debug for AppConfig {
                 "metrics_token",
                 &self.metrics_token.as_ref().map(|_| "<redacted>"),
             )
+            .field("request_timeout_seconds", &self.request_timeout_seconds)
             .finish()
     }
 }
@@ -182,6 +189,14 @@ impl AppConfig {
             }
             None => None,
         };
+        let request_timeout_seconds = lookup("REQUEST_TIMEOUT_SECONDS")
+            .unwrap_or_else(|| "30".to_string())
+            .parse::<u64>()
+            .ok()
+            .filter(|value| (1..=300).contains(value))
+            .ok_or_else(|| {
+                "REQUEST_TIMEOUT_SECONDS must be a number between 1 and 300".to_string()
+            })?;
         Ok(Self {
             database_url,
             port,
@@ -196,6 +211,7 @@ impl AppConfig {
             auth_rate_limit_max_requests,
             auth_rate_limit_window_seconds,
             metrics_token,
+            request_timeout_seconds,
         })
     }
 }
@@ -367,6 +383,7 @@ mod tests {
         assert_eq!(config.auth_rate_limit_max_requests, 30);
         assert_eq!(config.auth_rate_limit_window_seconds, 60);
         assert_eq!(config.metrics_token, None);
+        assert_eq!(config.request_timeout_seconds, 30);
     }
 
     #[test]
@@ -415,6 +432,24 @@ mod tests {
             pairs.push((name, value));
             let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
             assert!(error.contains(name), "{name}={value} gave {error:?}");
+        }
+    }
+
+    #[test]
+    fn parses_request_timeout_and_rejects_out_of_range_values() {
+        let mut pairs = base_pairs();
+        pairs.push(("REQUEST_TIMEOUT_SECONDS", "45"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert_eq!(config.request_timeout_seconds, 45);
+
+        for value in ["0", "301", "soon"] {
+            let mut pairs = base_pairs();
+            pairs.push(("REQUEST_TIMEOUT_SECONDS", value));
+            let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(
+                error.contains("REQUEST_TIMEOUT_SECONDS"),
+                "{value}: {error}"
+            );
         }
     }
 

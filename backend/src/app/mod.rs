@@ -15,7 +15,7 @@ use crate::config::AppConfig;
 use crate::db;
 use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
-use crate::http::{cors, request_context, ApiError};
+use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::settings::handler as settings_handler;
@@ -112,6 +112,7 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         config.auth_rate_limit_window_seconds,
     ));
     let metrics_registry = Arc::new(HttpMetrics::new());
+    let request_timeout_budget = std::time::Duration::from_secs(config.request_timeout_seconds);
     let state = AppState {
         pool,
         config: Arc::new(config),
@@ -200,6 +201,15 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         // error envelope too, never the framework default body.
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
+        // The hard request timeout sits innermost, directly around the
+        // handlers: its 504 still passes out through the rate limiter,
+        // CORS and request-context layers, so it carries the trace id,
+        // security headers and readable CORS headers, and the metrics
+        // layer records it as a 504 sample.
+        .layer(axum::middleware::from_fn_with_state(
+            request_timeout_budget,
+            request_timeout,
+        ))
         // The auth rate limiter sits innermost of the three shared
         // layers: CORS answers preflights before it (preflights are
         // never counted) and stamps readable CORS headers on its 429s,
@@ -274,6 +284,7 @@ mod tests {
             auth_rate_limit_max_requests: max_requests,
             auth_rate_limit_window_seconds: window_seconds,
             metrics_token,
+            request_timeout_seconds: 30,
         };
         router(pool, config)
     }

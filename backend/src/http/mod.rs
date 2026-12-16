@@ -8,7 +8,7 @@
 //! never carries SQL, secrets or another user's data.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
@@ -108,6 +108,34 @@ pub async fn request_context(request: Request, next: Next) -> Response {
         "request completed"
     );
     response
+}
+
+/// Hard per-request timeout middleware (backend rules, section 16:
+/// timeouts are explicit, a hung handler must not hang the client or
+/// stretch graceful shutdown without bound). The budget covers the
+/// handler and everything inside it; layers outside (request context,
+/// CORS, metrics) still stamp the `504` with the trace id, security
+/// headers and a metrics sample. Cancelling drops the handler future:
+/// an uncommitted database transaction rolls back, but a write that
+/// already committed before the deadline stays committed — the client
+/// must check state before retrying a write (error-code catalog,
+/// `REQUEST_TIMEOUT`). Synchronous CPU work (for example Argon2) is
+/// not preempted until the handler next awaits.
+pub async fn request_timeout(
+    State(timeout): State<Duration>,
+    request: Request,
+    next: Next,
+) -> Response {
+    match tokio::time::timeout(timeout, next.run(request)).await {
+        Ok(response) => response,
+        Err(_elapsed) => {
+            tracing::error!(
+                timeout_ms = timeout.as_millis() as u64,
+                "request exceeded the hard timeout and was cancelled"
+            );
+            ApiError::request_timeout().into_response()
+        }
+    }
 }
 
 /// Methods a browser client may use cross-origin: exactly the verbs the
@@ -373,6 +401,16 @@ impl ApiError {
         )
     }
 
+    /// The handler did not answer within the configured budget
+    /// (`REQUEST_TIMEOUT_SECONDS`); see [`request_timeout`].
+    pub fn request_timeout() -> Self {
+        Self::new(
+            StatusCode::GATEWAY_TIMEOUT,
+            "REQUEST_TIMEOUT",
+            "The request took too long. Check the current state before retrying.",
+        )
+    }
+
     pub fn internal() -> Self {
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -471,6 +509,48 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["error"]["code"], "RESOURCE_NOT_FOUND");
         assert_eq!(json["error"]["requestId"], "req_scoped-1");
+    }
+
+    #[tokio::test]
+    async fn request_timeout_cancels_a_slow_handler_with_504_envelope() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use axum::routing::get;
+        use axum::Router;
+        use tower::ServiceExt;
+
+        let app = Router::new()
+            .route(
+                "/slow",
+                get(|| async {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    "too late"
+                }),
+            )
+            .route("/fast", get(|| async { "ok" }))
+            .layer(axum::middleware::from_fn_with_state(
+                Duration::from_millis(10),
+                request_timeout,
+            ));
+
+        let response = app
+            .clone()
+            .oneshot(Request::builder().uri("/slow").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["error"]["code"], "REQUEST_TIMEOUT");
+        assert!(json["data"].is_null());
+
+        let response = app
+            .oneshot(Request::builder().uri("/fast").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[test]
