@@ -11,7 +11,9 @@ use axum::http::{HeaderMap, StatusCode};
 
 use crate::app::AppState;
 use crate::http::ApiError;
-use crate::modules::auth::handler::{authenticate, load_current_user, UserRow};
+use crate::modules::auth::handler::{
+    authenticate, ensure_password_changed, load_current_user, UserRow,
+};
 use crate::modules::auth::token::AccessClaims;
 
 /// An authenticated caller who passed a permission check, with the fresh
@@ -42,6 +44,9 @@ pub async fn require_permission(
 ) -> Result<Authorized, ApiError> {
     let claims = authenticate(state, headers)?;
     let user = load_current_user(state, &claims).await?;
+    // A temporary admin-set password signs in only to be replaced; it
+    // must not reach any permission-gated endpoint.
+    ensure_password_changed(&user)?;
     let granted = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS( \
              SELECT 1 FROM user_roles ur \

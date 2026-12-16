@@ -99,6 +99,10 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             put(admin_handler::update_user_status),
         )
         .route(
+            "/api/v1/admin/users/{id}/reset-password",
+            post(admin_handler::reset_user_password),
+        )
+        .route(
             "/api/v1/admin/users/{id}/sessions",
             get(admin_handler::list_user_sessions),
         )

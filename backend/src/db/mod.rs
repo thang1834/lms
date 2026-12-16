@@ -54,6 +54,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0004_login_lockout.sql")),
             false,
         ),
+        Migration::new(
+            5,
+            Cow::Borrowed("must_change_password"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0005_must_change_password.sql"
+            )),
+            false,
+        ),
     ])
 }
 
