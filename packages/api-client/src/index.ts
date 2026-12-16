@@ -495,6 +495,78 @@ export interface QrCheckinResult {
   lateMinutes: number;
 }
 
+/** Attendance counts of one student; alertCount = absent + late. */
+export interface StudentAttendanceSummary {
+  totalMarked: number;
+  present: number;
+  absent: number;
+  excused: number;
+  late: number;
+  alertCount: number;
+}
+
+/** One student actively linked to the calling parent account. */
+export interface LinkedChild {
+  studentUserId: string;
+  studentName: string;
+  studentEmail: string;
+  /** `father`, `mother`, `guardian` or `other`. */
+  relationship: string;
+  summary: StudentAttendanceSummary;
+}
+
+/** One marked attendance row of a linked child (no coordinator note). */
+export interface ChildAttendanceEntry {
+  id: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  sessionStatus: string;
+  topic: string | null;
+  /** `present`, `absent`, `excused` or `late`. */
+  status: string;
+  checkinSource: string | null;
+  teacherNote: string | null;
+  markedAt: string;
+  updatedAt: string;
+}
+
+/** Attendance history page of one linked child with its summary. */
+export interface ChildAttendance {
+  studentUserId: string;
+  studentName: string;
+  studentEmail: string;
+  relationship: string;
+  summary: StudentAttendanceSummary;
+  entries: ChildAttendanceEntry[];
+}
+
+/**
+ * One computed absence/late alert. Derived on read from marked
+ * attendance; no email/Zalo message is sent until a notification
+ * channel exists.
+ */
+export interface AttendanceAlert {
+  id: string;
+  /** `absent` or `late`. */
+  kind: string;
+  studentUserId: string;
+  studentName: string;
+  studentEmail: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  topic: string | null;
+  teacherNote: string | null;
+  markedAt: string;
+}
+
 /** The caller's own submission; score/feedback null until published. */
 export interface MySubmission {
   id: string;

@@ -381,6 +381,18 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             post(attendance_handler::qr_checkin),
         )
         .route(
+            "/api/v1/attendance/my-children",
+            get(attendance_handler::list_my_children),
+        )
+        .route(
+            "/api/v1/attendance/children/{studentId}",
+            get(attendance_handler::get_child_attendance),
+        )
+        .route(
+            "/api/v1/attendance/alerts",
+            get(attendance_handler::list_attendance_alerts),
+        )
+        .route(
             "/api/v1/classes/{id}/assignments",
             get(assignments_handler::list_assignments).post(assignments_handler::create_assignment),
         )

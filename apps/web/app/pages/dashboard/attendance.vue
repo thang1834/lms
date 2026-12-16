@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type {
+  AttendanceAlert,
   AttendanceQrCode,
+  ChildAttendance,
+  LinkedChild,
   Class,
   ClassSession,
   MarkAttendanceEntry,
@@ -21,8 +24,11 @@ import type {
 // anonymized session feedback; a student checks in with the QR
 // code and rates a session they attended once. The backend
 // scopes TEACHER/TA to assigned sessions and STUDENT to enrolled
-// classes. No QR image library is bundled yet, so the code is
-// shown as text plus a check-in link students open or type.
+// classes. A parent sees only linked children and their
+// absence/late alerts; staff see alerts for their scope. Alerts
+// are in-app only until a notification channel exists. No QR
+// image library is bundled yet, so the code is shown as text
+// plus a check-in link students open or type.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -30,6 +36,10 @@ const toast = useToast();
 const STAFF_ROLES = ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'TEACHER', 'TA'];
 const isStaff = computed(() => STAFF_ROLES.some((role) => auth.roles.includes(role)));
 const isStudent = computed(() => !isStaff.value && auth.roles.includes('STUDENT'));
+const isParent = computed(() => auth.roles.includes('PARENT'));
+// A parent without a staff/student role has no class list to load;
+// their page is the linked-children and alert panels below.
+const isParentOnly = computed(() => isParent.value && !isStaff.value && !isStudent.value);
 
 const STATUS_OPTIONS = [
   { label: 'Có mặt', value: 'present' },
@@ -512,6 +522,114 @@ async function submitFeedback() {
   }
 }
 
+
+// --- Parent linked children and absence/late alerts ------------------
+// A parent only ever sees students actively linked to their account
+// (backend CHILD scope); staff see alerts for the whole center or
+// their assigned classes. Alerts are computed by the backend from
+// marked attendance and shown in-app only: no email/Zalo message is
+// sent until a notification channel exists.
+const RELATIONSHIP_LABELS: Record<string, string> = {
+  father: 'Cha',
+  mother: 'Mẹ',
+  guardian: 'Người giám hộ',
+  other: 'Quan hệ khác',
+};
+const ALERT_FILTER_OPTIONS = [
+  { label: 'Tất cả cảnh báo', value: 'all' },
+  { label: 'Vắng', value: 'absent' },
+  { label: 'Đi muộn', value: 'late' },
+];
+
+const children = ref<LinkedChild[]>([]);
+const selectedChildId = ref('');
+const childrenLoading = ref(false);
+const childrenError = ref<string | null>(null);
+const childAttendance = ref<ChildAttendance | null>(null);
+const childPage = ref(1);
+const childTotal = ref(0);
+const childLoading = ref(false);
+
+const childOptions = computed(() =>
+  children.value.map((child) => ({
+    label: `${child.studentName} (${RELATIONSHIP_LABELS[child.relationship] ?? child.relationship})`,
+    value: child.studentUserId,
+  })),
+);
+const selectedChild = computed(
+  () => children.value.find((child) => child.studentUserId === selectedChildId.value) ?? null,
+);
+
+async function loadChildren() {
+  if (!isParent.value) return;
+  childrenLoading.value = true;
+  childrenError.value = null;
+  try {
+    const result = await api.getPage<LinkedChild>('/api/v1/attendance/my-children?page=1&perPage=20');
+    children.value = result.items;
+    if (children.value.length > 0 && !selectedChildId.value) {
+      selectedChildId.value = children.value[0]!.studentUserId;
+    }
+  } catch (error) {
+    childrenError.value = errorMessage(error);
+  } finally {
+    childrenLoading.value = false;
+  }
+}
+
+async function loadChildAttendance() {
+  childAttendance.value = null;
+  if (!selectedChildId.value) return;
+  childLoading.value = true;
+  try {
+    const result = await api.getWithMeta<ChildAttendance>(
+      `/api/v1/attendance/children/${selectedChildId.value}?page=${childPage.value}&perPage=20`,
+    );
+    childAttendance.value = result.data;
+    childTotal.value = result.meta?.total ?? result.data.entries.length;
+  } catch (error) {
+    childrenError.value = errorMessage(error);
+  } finally {
+    childLoading.value = false;
+  }
+}
+
+const alerts = ref<AttendanceAlert[]>([]);
+const alertPage = ref(1);
+const alertTotal = ref(0);
+const alertStatusFilter = ref('all');
+const alertsLoading = ref(false);
+const alertsError = ref<string | null>(null);
+
+async function loadAlerts() {
+  if (!isStaff.value && !isParent.value) return;
+  alertsLoading.value = true;
+  alertsError.value = null;
+  try {
+    const status = alertStatusFilter.value === 'all' ? '' : `&status=${alertStatusFilter.value}`;
+    const result = await api.getPage<AttendanceAlert>(
+      `/api/v1/attendance/alerts?page=${alertPage.value}&perPage=20${status}`,
+    );
+    alerts.value = result.items;
+    alertTotal.value = result.meta?.total ?? result.items.length;
+  } catch (error) {
+    alertsError.value = errorMessage(error);
+  } finally {
+    alertsLoading.value = false;
+  }
+}
+
+watch(selectedChildId, async () => {
+  childPage.value = 1;
+  await loadChildAttendance();
+});
+watch(childPage, loadChildAttendance);
+watch(alertPage, loadAlerts);
+watch(alertStatusFilter, async () => {
+  alertPage.value = 1;
+  await loadAlerts();
+});
+
 watch(selectedClassId, loadSessions);
 watch(selectedSessionId, async () => {
   qrCode.value = null;
@@ -523,8 +641,15 @@ watch(entryPerPage, () => {
   entryPage.value = 1;
 });
 onMounted(async () => {
+  if (isParentOnly.value) {
+    loading.value = false;
+    await Promise.all([loadChildren(), loadAlerts()]);
+    return;
+  }
   await loadClasses();
   await loadMyTimesheet();
+  if (isParent.value) await loadChildren();
+  await loadAlerts();
   // Landing from a scanned QR link: check in once, then strip the
   // token from the address bar so a refresh cannot resubmit it.
   const scanned = route.query.qrToken;
@@ -545,6 +670,9 @@ onUnmounted(stopQrCountdown);
         <template v-if="isStaff">
           Chọn lớp và buổi học để điểm danh cả lớp một lần; đánh giá của học viên hiển thị ẩn danh.
         </template>
+        <template v-else-if="isParentOnly">
+          Xem điểm danh và cảnh báo vắng/đi muộn của học viên đã liên kết với tài khoản của bạn.
+        </template>
         <template v-else>
           Quét mã QR giáo viên hiển thị để tự điểm danh, chọn lớp và buổi học đã tham dự để đánh
           giá buổi học (mỗi buổi một lần).
@@ -552,6 +680,7 @@ onUnmounted(stopQrCountdown);
       </p>
     </div>
 
+    <template v-if="!isParentOnly">
     <div v-if="loading" class="space-y-2" aria-busy="true">
       <USkeleton v-for="index in 3" :key="index" class="h-16" />
     </div>
@@ -1181,5 +1310,201 @@ onUnmounted(stopQrCountdown);
         </template>
       </section>
     </template>
+    </template>
+
+    <!-- Parent: linked children attendance -->
+    <section v-if="isParent" class="space-y-4">
+      <div>
+        <h2 class="text-lg font-semibold">Điểm danh của con</h2>
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">
+          Chỉ hiển thị học viên đã được trung tâm liên kết với tài khoản phụ huynh của bạn.
+        </p>
+      </div>
+      <div v-if="childrenLoading" class="space-y-2" aria-busy="true">
+        <USkeleton v-for="index in 2" :key="index" class="h-16" />
+      </div>
+      <UAlert
+        v-else-if="childrenError"
+        color="error"
+        variant="soft"
+        icon="i-lucide-circle-alert"
+        :title="childrenError"
+      >
+        <template #actions>
+          <UButton size="sm" variant="soft" @click="loadChildren">Thử lại</UButton>
+        </template>
+      </UAlert>
+      <UCard v-else-if="children.length === 0">
+        <div class="py-8 text-center">
+          <UIcon name="i-lucide-users" class="mx-auto size-8 text-neutral-400" />
+          <p class="mt-2 font-medium">Chưa có học viên nào được liên kết với tài khoản của bạn</p>
+          <p class="text-sm text-neutral-500 dark:text-neutral-400">
+            Vui lòng liên hệ trung tâm để xác thực quan hệ và liên kết tài khoản học viên.
+          </p>
+        </div>
+      </UCard>
+      <template v-else>
+        <UFormField label="Học viên" class="max-w-md">
+          <USelect v-model="selectedChildId" :items="childOptions" class="w-full" />
+        </UFormField>
+        <p v-if="selectedChild" class="text-sm text-neutral-500 dark:text-neutral-400">
+          Đã điểm danh {{ selectedChild.summary.totalMarked }} buổi · Có mặt
+          {{ selectedChild.summary.present }} · Vắng {{ selectedChild.summary.absent }} · Vắng có
+          phép {{ selectedChild.summary.excused }} · Đi muộn {{ selectedChild.summary.late }} ·
+          Cảnh báo vắng/muộn {{ selectedChild.summary.alertCount }}
+        </p>
+        <div v-if="childLoading" class="space-y-2" aria-busy="true">
+          <USkeleton v-for="index in 3" :key="index" class="h-16" />
+        </div>
+        <UCard v-else-if="childAttendance && childAttendance.entries.length === 0">
+          <div class="py-8 text-center">
+            <p class="font-medium">Chưa có buổi học nào được điểm danh</p>
+          </div>
+        </UCard>
+        <template v-else-if="childAttendance">
+          <UCard :ui="{ body: 'p-0 sm:p-0' }">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                  <tr>
+                    <th class="px-4 py-3 font-medium">Buổi học</th>
+                    <th class="px-4 py-3 font-medium">Lớp</th>
+                    <th class="px-4 py-3 font-medium">Trạng thái</th>
+                    <th class="px-4 py-3 font-medium">Nhận xét giáo viên</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="entry in childAttendance.entries"
+                    :key="entry.id"
+                    class="border-b border-neutral-100 last:border-0 dark:border-neutral-800/60"
+                  >
+                    <td class="px-4 py-3">
+                      {{ formatDateTime(entry.startsAt) }}
+                      <span v-if="entry.topic" class="text-neutral-500 dark:text-neutral-400">
+                        · {{ entry.topic }}
+                      </span>
+                    </td>
+                    <td class="px-4 py-3">{{ entry.classCode }} — {{ entry.className }}</td>
+                    <td class="px-4 py-3">
+                      <UBadge
+                        :color="
+                          entry.status === 'absent'
+                            ? 'error'
+                            : entry.status === 'late'
+                              ? 'warning'
+                              : 'success'
+                        "
+                        variant="soft"
+                      >
+                        {{ STATUS_LABELS[entry.status] ?? entry.status }}
+                      </UBadge>
+                      <UBadge
+                        v-if="entry.checkinSource === 'qr'"
+                        color="neutral"
+                        variant="soft"
+                        class="ml-1"
+                      >
+                        Tự điểm danh QR
+                      </UBadge>
+                    </td>
+                    <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400">
+                      {{ entry.teacherNote ?? '—' }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </UCard>
+          <div class="flex justify-end">
+            <UPagination v-model:page="childPage" :total="childTotal" :items-per-page="20" />
+          </div>
+        </template>
+      </template>
+    </section>
+
+    <!-- Computed absence/late alerts (in-app only) -->
+    <section v-if="isStaff || isParent" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Cảnh báo vắng / đi muộn</h2>
+          <p class="text-sm text-neutral-500 dark:text-neutral-400">
+            {{
+              isParent && !isStaff
+                ? 'Các buổi con bạn bị ghi vắng hoặc đi muộn.'
+                : 'Các buổi học viên bị ghi vắng hoặc đi muộn trong phạm vi của bạn.'
+            }}
+            Cảnh báo hiển thị trong ứng dụng; trung tâm chưa gửi qua email/Zalo.
+          </p>
+        </div>
+        <UFormField label="Loại cảnh báo">
+          <USelect v-model="alertStatusFilter" :items="ALERT_FILTER_OPTIONS" class="w-44" />
+        </UFormField>
+      </div>
+      <div v-if="alertsLoading" class="space-y-2" aria-busy="true">
+        <USkeleton v-for="index in 2" :key="index" class="h-16" />
+      </div>
+      <UAlert
+        v-else-if="alertsError"
+        color="error"
+        variant="soft"
+        icon="i-lucide-circle-alert"
+        :title="alertsError"
+      >
+        <template #actions>
+          <UButton size="sm" variant="soft" @click="loadAlerts">Thử lại</UButton>
+        </template>
+      </UAlert>
+      <UCard v-else-if="alerts.length === 0">
+        <div class="py-8 text-center">
+          <UIcon name="i-lucide-bell-off" class="mx-auto size-8 text-neutral-400" />
+          <p class="mt-2 font-medium">Chưa có cảnh báo vắng hoặc đi muộn</p>
+        </div>
+      </UCard>
+      <template v-else>
+        <UCard :ui="{ body: 'p-0 sm:p-0' }">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                <tr>
+                  <th class="px-4 py-3 font-medium">Buổi học</th>
+                  <th class="px-4 py-3 font-medium">Học viên</th>
+                  <th class="px-4 py-3 font-medium">Lớp</th>
+                  <th class="px-4 py-3 font-medium">Cảnh báo</th>
+                  <th class="px-4 py-3 font-medium">Nhận xét giáo viên</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="alert in alerts"
+                  :key="alert.id"
+                  class="border-b border-neutral-100 last:border-0 dark:border-neutral-800/60"
+                >
+                  <td class="px-4 py-3">
+                    {{ formatDateTime(alert.startsAt) }}
+                    <span v-if="alert.topic" class="text-neutral-500 dark:text-neutral-400">
+                      · {{ alert.topic }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3">{{ alert.studentName }}</td>
+                  <td class="px-4 py-3">{{ alert.classCode }} — {{ alert.className }}</td>
+                  <td class="px-4 py-3">
+                    <UBadge :color="alert.kind === 'absent' ? 'error' : 'warning'" variant="soft">
+                      {{ STATUS_LABELS[alert.kind] ?? alert.kind }}
+                    </UBadge>
+                  </td>
+                  <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400">
+                    {{ alert.teacherNote ?? '—' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </UCard>
+        <div class="flex justify-end">
+          <UPagination v-model:page="alertPage" :total="alertTotal" :items-per-page="20" />
+        </div>
+      </template>
+    </section>
   </div>
 </template>

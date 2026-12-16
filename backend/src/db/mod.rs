@@ -191,6 +191,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            22,
+            Cow::Borrowed("parent_attendance_read"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0022_parent_attendance_read.sql"
+            )),
+            false,
+        ),
     ])
 }
 

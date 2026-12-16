@@ -10,8 +10,8 @@
 //! `CLASS_COORDINATOR` read and mark the whole center,
 //! `TEACHER`/`TA` only sessions of classes they teach or assist
 //! (TA marking for the assigned class is settled in ADR-0011);
-//! `PARENT` child read waits for its own slice and is not granted
-//! yet.
+//! `PARENT` reads only actively linked children (CHILD scope) and
+//! never the whole session sheet, which stays staff-only.
 //!
 //! Teacher/TA check-in and check-out (same issue, staff side) keep
 //! one live `teacher_attendance` row per (session, staff member):
@@ -43,6 +43,17 @@
 //! and rotated codes answer distinct errors so the student knows
 //! whether to retype the code or ask for a fresh one; the plain
 //! token is never logged or audited.
+//!
+//! Parent child attendance and the absence/late alert list are
+//! computed on read from the same attendance rows: a parent sees
+//! only students with an active `parent_student_links` row in
+//! their center (an unlinked, cross-center or missing student
+//! answers `STUDENT_NOT_FOUND`), center managers see alerts for
+//! the whole center and TEACHER/TA only for assigned classes.
+//! Excused absence is history, not an alert. There is no stored
+//! alert state and nothing is sent by email or Zalo yet, because
+//! no notification channel exists; the in-app list is the alert
+//! surface until one does.
 //!
 //! Marking is one bulk upsert for the whole sheet: every entry must
 //! name a student actively enrolled in the session's class (or one
@@ -345,6 +356,131 @@ pub struct QrCheckinResult {
     pub late_minutes: i64,
 }
 
+/// Attendance counts of one student over every marked, non-cancelled
+/// session. `alertCount` is the computed absent + late subset; it is
+/// derived on read, never stored, so correcting a record corrects
+/// the alert list with it.
+#[derive(Serialize, ToSchema, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StudentAttendanceSummary {
+    pub total_marked: i64,
+    pub present: i64,
+    pub absent: i64,
+    pub excused: i64,
+    pub late: i64,
+    pub alert_count: i64,
+}
+
+/// One student linked to the calling parent account, with the
+/// child's attendance summary. Only active `parent_student_links`
+/// rows of the caller's own center are listed; the link row is the
+/// authorization record (CHILD scope, RBAC matrix 3.5).
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedChild {
+    pub student_user_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    /// `father`, `mother`, `guardian` or `other`.
+    pub relationship: String,
+    pub summary: StudentAttendanceSummary,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ListMyChildrenQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+}
+
+/// One marked attendance row of a linked child. The internal
+/// coordinator care note is deliberately not exposed to parents;
+/// the teacher note is the shared one.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ChildAttendanceEntry {
+    pub id: String,
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub starts_at: String,
+    pub ends_at: String,
+    /// `scheduled` or `completed`; cancelled sessions are excluded.
+    pub session_status: String,
+    pub topic: Option<String>,
+    /// `present`, `absent`, `excused` or `late`.
+    pub status: String,
+    /// `staff` or `qr`.
+    pub checkin_source: Option<String>,
+    pub teacher_note: Option<String>,
+    pub marked_at: String,
+    pub updated_at: String,
+}
+
+/// Attendance history of one linked child: identity, the unfiltered
+/// summary and one page of marked rows, newest session first.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ChildAttendance {
+    pub student_user_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    pub relationship: String,
+    pub summary: StudentAttendanceSummary,
+    pub entries: Vec<ChildAttendanceEntry>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ChildAttendanceQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional `present`, `absent`, `excused` or `late` filter.
+    pub status: Option<String>,
+}
+
+/// One computed absence/late alert: a marked `absent` or `late`
+/// row of a non-cancelled session, newest first. Alerts are
+/// derived on read from `student_attendance`; there is no stored
+/// alert state and no acknowledgement yet, and nothing is sent by
+/// email or Zalo until a notification channel exists.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AttendanceAlert {
+    /// Id of the underlying attendance record.
+    pub id: String,
+    /// `absent` or `late`.
+    pub kind: String,
+    pub student_user_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub starts_at: String,
+    pub ends_at: String,
+    pub topic: Option<String>,
+    pub teacher_note: Option<String>,
+    pub marked_at: String,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ListAttendanceAlertsQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional `absent` or `late` filter.
+    pub status: Option<String>,
+    /// Optional student filter; a student outside the caller's
+    /// scope simply yields an empty page, revealing nothing.
+    pub student_user_id: Option<String>,
+}
+
 // ---------------------------------------------------------------------
 // Pure validation and scope decisions
 // ---------------------------------------------------------------------
@@ -370,6 +506,79 @@ fn staff_scope(roles: &[String]) -> Option<StaffScope> {
         Some(StaffScope::Assigned)
     } else {
         None
+    }
+}
+
+/// How far an attendance-alert caller reaches: center managers see
+/// the whole center, TEACHER/TA only sessions of classes they teach
+/// or assist, and a PARENT only their linked children. Staff scope
+/// wins when one account holds both a staff and a parent role, the
+/// same precedence as `staff_scope`. Anyone else (for example a
+/// custom role granted `attendance:read` without a matrix role)
+/// reaches nothing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum AlertScope {
+    Center,
+    Assigned,
+    Children,
+}
+
+fn alert_scope(roles: &[String]) -> Option<AlertScope> {
+    match staff_scope(roles) {
+        Some(StaffScope::Center) => Some(AlertScope::Center),
+        Some(StaffScope::Assigned) => Some(AlertScope::Assigned),
+        None if roles.iter().any(|role| role == "PARENT") => Some(AlertScope::Children),
+        None => None,
+    }
+}
+
+/// Whether the caller may use the linked-child endpoints at all.
+/// The link row alone is not enough: the account must still hold
+/// the PARENT role, so revoking the role revokes child access even
+/// while a historical link row remains.
+fn is_parent(roles: &[String]) -> bool {
+    roles.iter().any(|role| role == "PARENT")
+}
+
+/// The alert kind of one attendance status, if it alerts at all.
+/// Excused absence is recorded history, not an alert: the center
+/// already knows about it.
+fn alert_kind(status: &str) -> Option<&'static str> {
+    match status {
+        "absent" => Some("absent"),
+        "late" => Some("late"),
+        _ => None,
+    }
+}
+
+/// Validates the optional alert status filter. Only `absent` and
+/// `late` can alert, so any other value is a plain validation
+/// error instead of a silently empty page.
+fn validate_alert_status_filter(raw: Option<&str>) -> Result<Option<&'static str>, ApiError> {
+    match raw {
+        None => Ok(None),
+        Some(value) => alert_kind(value.trim().to_lowercase().as_str())
+            .map(Some)
+            .ok_or_else(|| ApiError::validation("status must be absent or late.")),
+    }
+}
+
+/// Validates the optional child-history status filter against the
+/// attendance status allowlist.
+fn validate_attendance_status_filter(raw: Option<&str>) -> Result<Option<&'static str>, ApiError> {
+    match raw {
+        None => Ok(None),
+        Some(value) => {
+            let value = value.trim().to_lowercase();
+            ATTENDANCE_STATUSES
+                .iter()
+                .find(|status| **status == value)
+                .copied()
+                .map(Some)
+                .ok_or_else(|| {
+                    ApiError::validation("status must be present, absent, excused or late.")
+                })
+        }
     }
 }
 
@@ -1219,6 +1428,367 @@ pub async fn mark_session_attendance(
     Ok(Envelope::ok(
         load_attendance_sheet(&state.pool, &center_id, &session).await?,
     ))
+}
+
+// ---------------------------------------------------------------------
+// Parent child attendance and computed absence/late alerts
+// ---------------------------------------------------------------------
+
+fn student_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "STUDENT_NOT_FOUND",
+        "Student was not found.",
+    )
+}
+
+fn permission_denied() -> ApiError {
+    ApiError::new(
+        StatusCode::FORBIDDEN,
+        "PERMISSION_DENIED",
+        "You do not have permission to perform this action.",
+    )
+}
+
+/// Summary columns over the attendance alias `a` joined to its
+/// session alias `s`, shared by the linked-children list and the
+/// child history. Cancelled sessions never count.
+const STUDENT_SUMMARY_COLUMNS: &str = "count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL) \
+     AS total_marked, \
+     count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL AND a.status = 'present') \
+     AS present_count, \
+     count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL AND a.status = 'absent') \
+     AS absent_count, \
+     count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL AND a.status = 'excused') \
+     AS excused_count, \
+     count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL AND a.status = 'late') \
+     AS late_count";
+
+fn student_summary_from_row(
+    row: &sqlx::postgres::PgRow,
+) -> Result<StudentAttendanceSummary, ApiError> {
+    let absent: i64 = row.try_get("absent_count")?;
+    let late: i64 = row.try_get("late_count")?;
+    Ok(StudentAttendanceSummary {
+        total_marked: row.try_get("total_marked")?,
+        present: row.try_get("present_count")?,
+        absent,
+        excused: row.try_get("excused_count")?,
+        late,
+        alert_count: absent + late,
+    })
+}
+
+/// `GET /api/v1/attendance/my-children` — students actively linked
+/// to the calling parent, each with an attendance summary. An
+/// account without the PARENT role receives an empty page.
+#[utoipa::path(
+    get,
+    path = "/api/v1/attendance/my-children",
+    tag = "attendance",
+    description = "Students actively linked to the calling parent account (CHILD scope), each with present/absent/excused/late counts and the computed absent+late alert count over non-cancelled sessions; page/perPage default 20 max 100 with meta. Accounts without the PARENT role receive an empty page. Requires permission attendance:read.",
+    params(ListMyChildrenQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Linked children page", body = Envelope<Vec<LinkedChild>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_my_children(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ListMyChildrenQuery>,
+) -> Result<Json<Envelope<Vec<LinkedChild>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "attendance:read").await?;
+    let center_id = require_center(&caller)?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    if !is_parent(&caller_roles(&state, &caller).await?) {
+        return Ok(Envelope::paged(Vec::new(), page_meta(page, per_page, 0)));
+    }
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM parent_student_links l \
+         JOIN users u ON u.id = l.student_user_id \
+         WHERE l.parent_user_id = $1::uuid AND l.center_id = $2::uuid \
+           AND l.deleted_at IS NULL AND u.center_id = $2::uuid",
+    )
+    .bind(caller.user_id())
+    .bind(&center_id)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT u.id::text AS student_user_id, u.full_name AS student_name, \
+             u.email AS student_email, l.relationship, {STUDENT_SUMMARY_COLUMNS} \
+         FROM parent_student_links l \
+         JOIN users u ON u.id = l.student_user_id \
+         LEFT JOIN student_attendance a \
+             ON a.student_id = u.id AND a.center_id = $2::uuid \
+            AND a.deleted_at IS NULL \
+         LEFT JOIN class_sessions s \
+             ON s.id = a.session_id AND s.deleted_at IS NULL \
+         LEFT JOIN classes cl ON cl.id = a.class_id \
+         WHERE l.parent_user_id = $1::uuid AND l.center_id = $2::uuid \
+           AND l.deleted_at IS NULL AND u.center_id = $2::uuid \
+         GROUP BY u.id, u.full_name, u.email, l.relationship \
+         ORDER BY u.full_name, u.email \
+         LIMIT $3 OFFSET $4"
+    )))
+    .bind(caller.user_id())
+    .bind(&center_id)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut children = Vec::with_capacity(rows.len());
+    for row in &rows {
+        children.push(LinkedChild {
+            student_user_id: row.try_get("student_user_id")?,
+            student_name: row.try_get("student_name")?,
+            student_email: row.try_get("student_email")?,
+            relationship: row.try_get("relationship")?,
+            summary: student_summary_from_row(row)?,
+        });
+    }
+    Ok(Envelope::paged(children, page_meta(page, per_page, total)))
+}
+
+/// `GET /api/v1/attendance/children/{studentId}` — marked
+/// attendance history of one linked child, newest session first.
+/// A student who is not actively linked to the caller, belongs to
+/// another center, or does not exist answers the same
+/// `STUDENT_NOT_FOUND`, so probing ids reveals nothing.
+#[utoipa::path(
+    get,
+    path = "/api/v1/attendance/children/{studentId}",
+    tag = "attendance",
+    description = "Attendance history of one student actively linked to the calling parent (CHILD scope): identity, unfiltered present/absent/excused/late summary with computed alert count, and one page of marked rows (newest session first, page/perPage default 20 max 100 with meta, optional status filter; cancelled sessions excluded, coordinator care note not exposed). A student not linked to the caller, of another center, or missing answers STUDENT_NOT_FOUND. Requires permission attendance:read.",
+    params(("studentId" = String, Path, description = "Linked student id (UUID)"), ChildAttendanceQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Child attendance history page", body = Envelope<ChildAttendance>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn get_child_attendance(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(student_id): Path<String>,
+    Query(query): Query<ChildAttendanceQuery>,
+) -> Result<Json<Envelope<ChildAttendance>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "attendance:read").await?;
+    let center_id = require_center(&caller)?;
+    let status_filter = validate_attendance_status_filter(query.status.as_deref())?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    if !is_parent(&caller_roles(&state, &caller).await?)
+        || uuid::Uuid::parse_str(&student_id).is_err()
+    {
+        return Err(student_not_found());
+    }
+    // The link row is the authorization record: identity and
+    // summary load through it, so an unlinked or cross-center
+    // student never produces a row.
+    let child = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT u.id::text AS student_user_id, u.full_name AS student_name, \
+             u.email AS student_email, l.relationship, {STUDENT_SUMMARY_COLUMNS} \
+         FROM parent_student_links l \
+         JOIN users u ON u.id = l.student_user_id \
+         LEFT JOIN student_attendance a \
+             ON a.student_id = u.id AND a.center_id = $3::uuid \
+            AND a.deleted_at IS NULL \
+         LEFT JOIN class_sessions s \
+             ON s.id = a.session_id AND s.deleted_at IS NULL \
+         LEFT JOIN classes cl ON cl.id = a.class_id \
+         WHERE l.parent_user_id = $1::uuid AND l.student_user_id = $2::uuid \
+           AND l.center_id = $3::uuid AND l.deleted_at IS NULL \
+           AND u.center_id = $3::uuid \
+         GROUP BY u.id, u.full_name, u.email, l.relationship"
+    )))
+    .bind(caller.user_id())
+    .bind(&student_id)
+    .bind(&center_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(child) = child else {
+        return Err(student_not_found());
+    };
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM student_attendance a \
+         JOIN class_sessions s ON s.id = a.session_id \
+         JOIN classes c ON c.id = a.class_id \
+         WHERE a.center_id = $1::uuid AND a.student_id = $2::uuid \
+           AND a.deleted_at IS NULL AND s.deleted_at IS NULL \
+           AND c.deleted_at IS NULL AND s.status <> 'cancelled' \
+           AND ($3::text IS NULL OR a.status = $3)",
+    )
+    .bind(&center_id)
+    .bind(&student_id)
+    .bind(status_filter)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(
+        "SELECT a.id::text AS id, a.session_id::text AS session_id, \
+             a.class_id::text AS class_id, c.code AS class_code, \
+             c.name AS class_name, s.starts_at::text AS starts_at, \
+             s.ends_at::text AS ends_at, s.status AS session_status, \
+             s.topic, a.status, a.checkin_source, a.teacher_note, \
+             a.marked_at::text AS marked_at, \
+             a.updated_at::text AS updated_at \
+         FROM student_attendance a \
+         JOIN class_sessions s ON s.id = a.session_id \
+         JOIN classes c ON c.id = a.class_id \
+         WHERE a.center_id = $1::uuid AND a.student_id = $2::uuid \
+           AND a.deleted_at IS NULL AND s.deleted_at IS NULL \
+           AND c.deleted_at IS NULL AND s.status <> 'cancelled' \
+           AND ($3::text IS NULL OR a.status = $3) \
+         ORDER BY s.starts_at DESC, a.marked_at DESC \
+         LIMIT $4 OFFSET $5",
+    )
+    .bind(&center_id)
+    .bind(&student_id)
+    .bind(status_filter)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut entries = Vec::with_capacity(rows.len());
+    for row in &rows {
+        entries.push(ChildAttendanceEntry {
+            id: row.try_get("id")?,
+            session_id: row.try_get("session_id")?,
+            class_id: row.try_get("class_id")?,
+            class_code: row.try_get("class_code")?,
+            class_name: row.try_get("class_name")?,
+            starts_at: row.try_get("starts_at")?,
+            ends_at: row.try_get("ends_at")?,
+            session_status: row.try_get("session_status")?,
+            topic: row.try_get("topic")?,
+            status: row.try_get("status")?,
+            checkin_source: row.try_get("checkin_source")?,
+            teacher_note: row.try_get("teacher_note")?,
+            marked_at: row.try_get("marked_at")?,
+            updated_at: row.try_get("updated_at")?,
+        });
+    }
+    Ok(Envelope::paged(
+        ChildAttendance {
+            student_user_id: child.try_get("student_user_id")?,
+            student_name: child.try_get("student_name")?,
+            student_email: child.try_get("student_email")?,
+            relationship: child.try_get("relationship")?,
+            summary: student_summary_from_row(&child)?,
+            entries,
+        },
+        page_meta(page, per_page, total),
+    ))
+}
+
+/// `GET /api/v1/attendance/alerts` — computed absence/late alert
+/// list, newest session first. Center managers see the whole
+/// center, TEACHER/TA only assigned classes, a PARENT only linked
+/// children. Nothing is sent anywhere: email/Zalo delivery waits
+/// for a notification channel.
+#[utoipa::path(
+    get,
+    path = "/api/v1/attendance/alerts",
+    tag = "attendance",
+    description = "Computed absence/late alerts from marked attendance (absent or late rows of non-cancelled sessions, newest session first, page/perPage default 20 max 100 with meta, optional status absent/late and studentUserId filters). SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR see the whole center, TEACHER/TA only assigned classes, PARENT only linked children; a student outside the caller's scope yields an empty page. Alerts are derived on read with no stored state, and no email/Zalo message is sent until a notification channel exists. Requires permission attendance:read.",
+    params(ListAttendanceAlertsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Attendance alert page", body = Envelope<Vec<AttendanceAlert>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_attendance_alerts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ListAttendanceAlertsQuery>,
+) -> Result<Json<Envelope<Vec<AttendanceAlert>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "attendance:read").await?;
+    let center_id = require_center(&caller)?;
+    let status_filter = validate_alert_status_filter(query.status.as_deref())?;
+    let student_filter = match query.student_user_id.as_deref() {
+        None => None,
+        Some(value) if uuid::Uuid::parse_str(value.trim()).is_ok() => {
+            Some(value.trim().to_string())
+        }
+        // A malformed student filter matches nobody instead of
+        // revealing the expected id shape.
+        Some(_) => {
+            let (page, per_page) = normalize_pagination(query.page, query.per_page);
+            return Ok(Envelope::paged(Vec::new(), page_meta(page, per_page, 0)));
+        }
+    };
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let scope = alert_scope(&caller_roles(&state, &caller).await?).ok_or_else(permission_denied)?;
+    // Scope condition over aliases a (attendance), s (session) and
+    // c (class); $2 is always the caller id.
+    let scope_condition = match scope {
+        AlertScope::Center => "true",
+        AlertScope::Assigned => {
+            "(s.teacher_id = $2::uuid OR s.assistant_id = $2::uuid \
+              OR c.teacher_id = $2::uuid OR c.assistant_id = $2::uuid)"
+        }
+        AlertScope::Children => {
+            "EXISTS( \
+                 SELECT 1 FROM parent_student_links l \
+                 WHERE l.parent_user_id = $2::uuid \
+                   AND l.student_user_id = a.student_id \
+                   AND l.center_id = $1::uuid AND l.deleted_at IS NULL)"
+        }
+    };
+    let from_where = format!(
+        "FROM student_attendance a \
+         JOIN class_sessions s ON s.id = a.session_id \
+         JOIN classes c ON c.id = a.class_id \
+         JOIN users u ON u.id = a.student_id \
+         WHERE a.center_id = $1::uuid AND a.deleted_at IS NULL \
+           AND s.deleted_at IS NULL AND c.deleted_at IS NULL \
+           AND s.status <> 'cancelled' \
+           AND a.status IN ('absent', 'late') \
+           AND ($3::text IS NULL OR a.status = $3) \
+           AND ($4::uuid IS NULL OR a.student_id = $4::uuid) \
+           AND {scope_condition}"
+    );
+    let total =
+        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!("SELECT count(*) {from_where}")))
+            .bind(&center_id)
+            .bind(caller.user_id())
+            .bind(status_filter)
+            .bind(&student_filter)
+            .fetch_one(&state.pool)
+            .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT a.id::text AS id, a.status AS kind, \
+             a.student_id::text AS student_user_id, \
+             u.full_name AS student_name, u.email AS student_email, \
+             a.session_id::text AS session_id, \
+             a.class_id::text AS class_id, c.code AS class_code, \
+             c.name AS class_name, s.starts_at::text AS starts_at, \
+             s.ends_at::text AS ends_at, s.topic, a.teacher_note, \
+             a.marked_at::text AS marked_at \
+         {from_where} \
+         ORDER BY s.starts_at DESC, a.marked_at DESC \
+         LIMIT $5 OFFSET $6"
+    )))
+    .bind(&center_id)
+    .bind(caller.user_id())
+    .bind(status_filter)
+    .bind(&student_filter)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut alerts = Vec::with_capacity(rows.len());
+    for row in &rows {
+        alerts.push(AttendanceAlert {
+            id: row.try_get("id")?,
+            kind: row.try_get("kind")?,
+            student_user_id: row.try_get("student_user_id")?,
+            student_name: row.try_get("student_name")?,
+            student_email: row.try_get("student_email")?,
+            session_id: row.try_get("session_id")?,
+            class_id: row.try_get("class_id")?,
+            class_code: row.try_get("class_code")?,
+            class_name: row.try_get("class_name")?,
+            starts_at: row.try_get("starts_at")?,
+            ends_at: row.try_get("ends_at")?,
+            topic: row.try_get("topic")?,
+            teacher_note: row.try_get("teacher_note")?,
+            marked_at: row.try_get("marked_at")?,
+        });
+    }
+    Ok(Envelope::paged(alerts, page_meta(page, per_page, total)))
 }
 
 // ---------------------------------------------------------------------
@@ -2509,5 +3079,73 @@ mod tests {
                 "SESSION_NOT_FOUND"
             );
         }
+    }
+
+    #[test]
+    fn alert_scope_covers_center_assigned_and_children() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert_eq!(
+            alert_scope(&roles(&["SUPER_ADMIN"])),
+            Some(AlertScope::Center)
+        );
+        assert_eq!(
+            alert_scope(&roles(&["CLASS_COORDINATOR"])),
+            Some(AlertScope::Center)
+        );
+        assert_eq!(
+            alert_scope(&roles(&["TEACHER"])),
+            Some(AlertScope::Assigned)
+        );
+        assert_eq!(alert_scope(&roles(&["TA"])), Some(AlertScope::Assigned));
+        assert_eq!(alert_scope(&roles(&["PARENT"])), Some(AlertScope::Children));
+        // Staff scope wins over parent scope on a dual-role account,
+        // and roles outside the matrix reach nothing even if a
+        // custom grant gave them attendance:read.
+        assert_eq!(
+            alert_scope(&roles(&["PARENT", "TEACHER"])),
+            Some(AlertScope::Assigned)
+        );
+        assert_eq!(alert_scope(&roles(&["STUDENT"])), None);
+        assert_eq!(alert_scope(&roles(&["EXAMINER"])), None);
+        assert_eq!(alert_scope(&[]), None);
+    }
+
+    #[test]
+    fn child_endpoints_require_the_parent_role() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert!(is_parent(&roles(&["PARENT"])));
+        assert!(is_parent(&roles(&["TEACHER", "PARENT"])));
+        // A link row without the role, and staff roles alone, do
+        // not open the linked-child endpoints.
+        assert!(!is_parent(&roles(&["TEACHER"])));
+        assert!(!is_parent(&roles(&["SUPER_ADMIN"])));
+        assert!(!is_parent(&[]));
+    }
+
+    #[test]
+    fn only_absent_and_late_alert() {
+        assert_eq!(alert_kind("absent"), Some("absent"));
+        assert_eq!(alert_kind("late"), Some("late"));
+        // Present and excused absence are history, not alerts.
+        assert_eq!(alert_kind("present"), None);
+        assert_eq!(alert_kind("excused"), None);
+        assert_eq!(alert_kind("sick"), None);
+    }
+
+    #[test]
+    fn alert_and_history_status_filters_are_allowlisted() {
+        assert_eq!(validate_alert_status_filter(None).unwrap(), None);
+        assert_eq!(
+            validate_alert_status_filter(Some(" Late ")).unwrap(),
+            Some("late")
+        );
+        assert!(validate_alert_status_filter(Some("excused")).is_err());
+        assert!(validate_alert_status_filter(Some("present")).is_err());
+        assert_eq!(validate_attendance_status_filter(None).unwrap(), None);
+        assert_eq!(
+            validate_attendance_status_filter(Some("EXCUSED")).unwrap(),
+            Some("excused")
+        );
+        assert!(validate_attendance_status_filter(Some("sick")).is_err());
     }
 }
