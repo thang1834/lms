@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading and the minimal gradebook, and class Q&A discussions with accepted answers. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading and the minimal gradebook, class Q&A discussions with accepted answers, and course video lessons with anti-skip watch progress. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -26,6 +26,7 @@ use crate::modules::auth::handler as auth;
 use crate::modules::campus::handler as campus;
 use crate::modules::catalog::handler as catalog;
 use crate::modules::discussions::handler as discussions;
+use crate::modules::lessons::handler as lessons;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::settings::handler as settings;
@@ -172,6 +173,12 @@ impl Modify for SecurityAddon {
         discussions::accept_answer,
         discussions::update_answer,
         discussions::delete_answer,
+        lessons::list_course_lessons,
+        lessons::create_lesson,
+        lessons::update_lesson,
+        lessons::delete_lesson,
+        lessons::get_course_progress,
+        lessons::lesson_heartbeat,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -229,6 +236,9 @@ impl Modify for SecurityAddon {
         Envelope<Vec<discussions::ClassQuestion>>,
         Envelope<discussions::ClassQuestion>,
         Envelope<discussions::QuestionDetail>,
+        Envelope<lessons::CourseLessons>,
+        Envelope<lessons::CourseLesson>,
+        Envelope<lessons::HeartbeatResult>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -348,6 +358,12 @@ impl Modify for SecurityAddon {
         discussions::CreateAnswerRequest,
         discussions::UpdateAnswerRequest,
         discussions::AcceptAnswerRequest,
+        lessons::CourseLesson,
+        lessons::CourseLessons,
+        lessons::CreateLessonRequest,
+        lessons::UpdateLessonRequest,
+        lessons::HeartbeatRequest,
+        lessons::HeartbeatResult,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -360,7 +376,8 @@ impl Modify for SecurityAddon {
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
         (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
         (name = "assignments", description = "Class assignments, student submissions, grading and the minimal gradebook"),
-        (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution and moderation")
+        (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution and moderation"),
+        (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -442,6 +459,10 @@ mod tests {
             "/api/v1/questions/{id}/answers",
             "/api/v1/questions/{id}/accept-answer",
             "/api/v1/answers/{id}",
+            "/api/v1/courses/{id}/lessons",
+            "/api/v1/courses/{id}/progress",
+            "/api/v1/lessons/{id}",
+            "/api/v1/lessons/{id}/heartbeat",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -449,7 +470,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 105, "health/ready + 103 API operations");
+        assert_eq!(operations, 111, "health/ready + 109 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

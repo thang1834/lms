@@ -765,6 +765,81 @@ export interface AcceptAnswerRequest {
   answerId: string | null;
 }
 
+/** One course video lesson with the subject student's progress. */
+export interface CourseLesson {
+  id: string;
+  courseId: string;
+  title: string;
+  /** Null while locked for the subject, and in parent views. */
+  videoUrl: string | null;
+  durationSeconds: number;
+  sortOrder: number;
+  /** `draft`, `published` or `archived`. */
+  status: string;
+  unlocked: boolean;
+  completed: boolean;
+  lastPositionSeconds: number;
+  maxWatchedSeconds: number;
+  /** Watched percent of this lesson, 0-100. */
+  progressPercent: number;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Ordered lessons of a course with course-level progress. */
+export interface CourseLessons {
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  courseStatus: string;
+  /** Null in staff preview without a subject student. */
+  studentUserId: string | null;
+  studentName: string | null;
+  totalLessons: number;
+  completedLessons: number;
+  /** Completed lessons over total lessons, 0-100. */
+  progressPercent: number;
+  lessons: CourseLesson[];
+}
+
+export interface CreateLessonRequest {
+  title: string;
+  videoUrl: string;
+  durationSeconds: number;
+  sortOrder?: number;
+  status?: string;
+}
+
+export interface UpdateLessonRequest {
+  title?: string;
+  videoUrl?: string;
+  durationSeconds?: number;
+  sortOrder?: number;
+  status?: string;
+}
+
+export interface HeartbeatRequest {
+  positionSeconds: number;
+}
+
+/** Server-computed progress after one anti-skip heartbeat. */
+export interface HeartbeatResult {
+  lessonId: string;
+  lastPositionSeconds: number;
+  maxWatchedSeconds: number;
+  allowedPositionSeconds: number;
+  /** True when the report jumped past the frontier and was clamped. */
+  clamped: boolean;
+  completed: boolean;
+  completedAt: string | null;
+  progressPercent: number;
+  totalLessons: number;
+  completedLessons: number;
+  courseProgressPercent: number;
+  nextLessonUnlocked: boolean;
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;

@@ -73,6 +73,10 @@ const MESSAGES: Record<string, string> = {
   QUESTION_NOT_FOUND: 'Không tìm thấy câu hỏi trong lớp của bạn.',
   ANSWER_NOT_FOUND: 'Không tìm thấy câu trả lời này.',
   QUESTION_CLOSED: 'Câu hỏi đã đóng, không trả lời hay sửa được nữa. Liên hệ giáo viên nếu cần mở lại.',
+  LESSON_NOT_FOUND: 'Không tìm thấy bài giảng trong khoá học của bạn.',
+  LESSON_LOCKED: 'Bài giảng chưa được mở. Hoàn thành bài trước để mở bài này.',
+  VIDEO_SEEK_NOT_ALLOWED:
+    'Bạn cần xem hết phần đã học trước khi tua tới đoạn này. Trình phát đã đưa về mốc xem xa nhất.',
   SESSION_CONFLICT:
     'Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ này. Xem danh sách buổi xung đột bên dưới.',
   PASSWORD_TOO_WEAK:

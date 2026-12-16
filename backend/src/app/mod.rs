@@ -24,6 +24,7 @@ use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::discussions::handler as discussions_handler;
+use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::settings::handler as settings_handler;
@@ -438,6 +439,22 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/answers/{id}",
             put(discussions_handler::update_answer).delete(discussions_handler::delete_answer),
+        )
+        .route(
+            "/api/v1/courses/{id}/lessons",
+            get(lessons_handler::list_course_lessons).post(lessons_handler::create_lesson),
+        )
+        .route(
+            "/api/v1/courses/{id}/progress",
+            get(lessons_handler::get_course_progress),
+        )
+        .route(
+            "/api/v1/lessons/{id}",
+            put(lessons_handler::update_lesson).delete(lessons_handler::delete_lesson),
+        )
+        .route(
+            "/api/v1/lessons/{id}/heartbeat",
+            post(lessons_handler::lesson_heartbeat),
         )
         .route(
             "/api/v1/settings/website",
