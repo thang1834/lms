@@ -39,6 +39,18 @@ pub struct CreateUserRequest {
     pub roles: Vec<String>,
 }
 
+/// Student creation takes no password and no roles: the account always
+/// gets exactly the STUDENT role and the owner sets the first password
+/// through the activation code. Extra fields a client sends (a password,
+/// roles, a center id) are outside this DTO allowlist and ignored, never
+/// mass-assigned (RBAC matrix, section 5).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateStudentRequest {
+    pub email: String,
+    pub full_name: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateRolesRequest {
@@ -66,8 +78,9 @@ pub struct AdminUser {
     pub center_id: Option<String>,
     pub status: String,
     pub roles: Vec<String>,
-    /// True while an admin-set temporary password awaits replacement by
-    /// the account owner at the next sign-in.
+    /// True while the account owner has yet to choose their own password:
+    /// an admin-set temporary password awaits replacement at the next
+    /// sign-in, or a student account awaits activation.
     pub must_change_password: bool,
     pub created_at: String,
 }
@@ -137,6 +150,23 @@ fn page_meta(page: i64, per_page: i64, total: i64) -> PageMeta {
             (total + per_page - 1) / per_page
         },
     }
+}
+
+/// Normalizes and validates an account email the same way for staff and
+/// student creation, so both answer `INVALID_EMAIL_FORMAT` identically.
+fn normalize_email(raw: &str) -> Result<String, ApiError> {
+    let email = raw.trim().to_lowercase();
+    let valid = email.split_once('@').is_some_and(|(local, domain)| {
+        !local.is_empty() && domain.contains('.') && !email.contains(char::is_whitespace)
+    });
+    if !valid {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "INVALID_EMAIL_FORMAT",
+            "Email address is not valid.",
+        ));
+    }
+    Ok(email)
 }
 
 /// Trims an optional filter value; blank means "no filter".
@@ -287,17 +317,7 @@ pub async fn create_user(
     Json(request): Json<CreateUserRequest>,
 ) -> Result<(StatusCode, Json<Envelope<AdminUser>>), ApiError> {
     let caller = rbac::require_permission(&state, &headers, "users:create").await?;
-    let email = request.email.trim().to_lowercase();
-    let email_valid = email.split_once('@').is_some_and(|(local, domain)| {
-        !local.is_empty() && domain.contains('.') && !email.contains(char::is_whitespace)
-    });
-    if !email_valid {
-        return Err(ApiError::new(
-            StatusCode::BAD_REQUEST,
-            "INVALID_EMAIL_FORMAT",
-            "Email address is not valid.",
-        ));
-    }
+    let email = normalize_email(&request.email)?;
     let full_name = validate_full_name(&request.full_name)?;
     password::validate_new_password(&request.password, &email, &full_name).map_err(|reason| {
         ApiError::new(
@@ -660,6 +680,136 @@ pub async fn invite_user(
         activation_code: code,
         expires_at,
     }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateStudentResponse {
+    #[serde(flatten)]
+    pub user: AdminUser,
+    /// Plain activation code, returned exactly once (same contract as the
+    /// invite endpoint); only its peppered hash is stored and it is never
+    /// logged or audit-logged.
+    pub activation_code: String,
+    pub expires_at: String,
+}
+
+/// `POST /api/v1/admin/students` — creates a student account in the
+/// caller's center and issues its activation invite code in one
+/// transaction. The RBAC matrix covers student creation with
+/// `users:create` (ACADEMIC_MANAGER/CLASS_COORDINATOR conditional grants
+/// for students/parents only land with campus/class scope enforcement,
+/// so SUPER_ADMIN is the only holder in practice). The account always
+/// receives exactly the STUDENT role; the admin never chooses its
+/// password — an unusable random one is hashed in and
+/// `must_change_password` stays set until the owner activates with the
+/// one-time code (48 hours, same invite infrastructure as
+/// `POST /admin/users/{id}/invite`) and sets their own first password.
+/// Duplicate email in the center answers `EMAIL_ALREADY_EXISTS`, like
+/// staff creation.
+pub async fn create_student(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<CreateStudentRequest>,
+) -> Result<(StatusCode, Json<Envelope<CreateStudentResponse>>), ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "users:create").await?;
+    let email = normalize_email(&request.email)?;
+    let full_name = validate_full_name(&request.full_name)?;
+    let role_ids =
+        resolve_role_ids(&state.pool, caller.center_id(), &["STUDENT".to_string()]).await?;
+
+    let duplicate = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM users \
+         WHERE lower(email) = $1 \
+           AND center_id IS NOT DISTINCT FROM $2::uuid)",
+    )
+    .bind(&email)
+    .bind(caller.center_id())
+    .fetch_one(&state.pool)
+    .await?;
+    if duplicate {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "EMAIL_ALREADY_EXISTS",
+            "Email is already in use.",
+        ));
+    }
+
+    // Nobody knows this password: it only fills the NOT NULL hash column
+    // until activation replaces it, so the account cannot be signed into
+    // before the owner sets their own password.
+    let unusable_password = token::generate_one_time_code();
+    let password_hash =
+        tokio::task::spawn_blocking(move || password::hash_password(&unusable_password))
+            .await
+            .map_err(|_| ApiError::internal())?
+            .map_err(|error| {
+                tracing::error!(%error, "cannot hash placeholder student password");
+                ApiError::internal()
+            })?;
+
+    let code = token::generate_one_time_code();
+    let code_hash = token::hash_one_time_code(&state.config.refresh_token_pepper, "invite", &code);
+
+    let mut tx = state.pool.begin().await?;
+    let user_id = sqlx::query_scalar::<_, String>(
+        "INSERT INTO users (center_id, email, password_hash, full_name, must_change_password) \
+         VALUES ($1::uuid, $2, $3, $4, true) RETURNING id::text",
+    )
+    .bind(caller.center_id())
+    .bind(&email)
+    .bind(&password_hash)
+    .bind(&full_name)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| match &error {
+        // Lost a race against the (center_id, email) unique constraint.
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => ApiError::new(
+            StatusCode::CONFLICT,
+            "EMAIL_ALREADY_EXISTS",
+            "Email is already in use.",
+        ),
+        _ => ApiError::from(error),
+    })?;
+    for role_id in &role_ids {
+        sqlx::query("INSERT INTO user_roles (user_id, role_id) VALUES ($1::uuid, $2::uuid)")
+            .bind(&user_id)
+            .bind(role_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let expires_at = sqlx::query_scalar::<_, String>(
+        "INSERT INTO account_invites (user_id, code_hash, expires_at, created_by) \
+         VALUES ($1::uuid, $2, now() + make_interval(hours => $3), $4::uuid) \
+         RETURNING expires_at::text",
+    )
+    .bind(&user_id)
+    .bind(&code_hash)
+    .bind(INVITE_TTL_HOURS)
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_logs \
+             (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, 'admin.student_created', 'user', $3)",
+    )
+    .bind(caller.center_id())
+    .bind(caller.user_id())
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let created = load_scoped_user(&state.pool, caller.center_id(), &user_id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Envelope::ok(CreateStudentResponse {
+            user: created,
+            activation_code: code,
+            expires_at,
+        }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -1074,6 +1224,64 @@ mod tests {
             clean_filter(Some(" admin.user_locked ")),
             Some("admin.user_locked")
         );
+    }
+
+    #[test]
+    fn email_is_normalized_and_validated() {
+        assert_eq!(
+            normalize_email("  Student@Example.COM ").unwrap(),
+            "student@example.com"
+        );
+        for invalid in [
+            "",
+            "no-at-sign",
+            "a@localhost",
+            "@example.com",
+            "a b@example.com",
+        ] {
+            assert!(normalize_email(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn create_student_request_ignores_password_and_roles() {
+        // The DTO allowlist is email + fullName only: a client-supplied
+        // password, role list or center id must never reach the handler.
+        let request: CreateStudentRequest = serde_json::from_value(serde_json::json!({
+            "email": "student@example.com",
+            "fullName": "Nguyen Van A",
+            "password": "AdminChosen123",
+            "roles": ["SUPER_ADMIN"],
+            "centerId": "11111111-1111-4111-8111-111111111111",
+        }))
+        .unwrap();
+        assert_eq!(request.email, "student@example.com");
+        assert_eq!(request.full_name, "Nguyen Van A");
+    }
+
+    #[test]
+    fn create_student_response_flattens_user_with_invite_fields() {
+        let response = CreateStudentResponse {
+            user: AdminUser {
+                id: "user-1".to_string(),
+                email: "student@example.com".to_string(),
+                full_name: "Nguyen Van A".to_string(),
+                center_id: Some("center-1".to_string()),
+                status: "active".to_string(),
+                roles: vec!["STUDENT".to_string()],
+                must_change_password: true,
+                created_at: "2026-12-16 16:00:00+07".to_string(),
+            },
+            activation_code: "plain-code".to_string(),
+            expires_at: "2026-12-18 16:00:00+07".to_string(),
+        };
+        let value = serde_json::to_value(response).unwrap();
+        assert_eq!(value["id"], "user-1");
+        assert_eq!(value["roles"][0], "STUDENT");
+        assert_eq!(value["mustChangePassword"], true);
+        assert_eq!(value["activationCode"], "plain-code");
+        assert_eq!(value["expiresAt"], "2026-12-18 16:00:00+07");
+        assert!(value.get("user").is_none());
     }
 
     #[test]
