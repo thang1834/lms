@@ -16,8 +16,18 @@
 //! `ACADEMIC_MANAGER`/`TEACHER`/`TA` (TA grading the assisted class
 //! is settled in ADR-0011), publishing grades stays
 //! `ACADEMIC_MANAGER`/`TEACHER`, so a TA grades but never
-//! publishes. `PARENT` child scope and `EXAMINER` assigned scope
-//! wait for their own slices and are not granted yet.
+//! publishes. `EXAMINER` assigned scope waits for its own slice.
+//!
+//! The rubric slice (migration 0025) adds one live rubric per
+//! assignment: criteria whose max scores sum exactly to the
+//! assignment scale, replaced as a whole by whoever may update the
+//! assignment (TA reads only), and per-criterion grading that
+//! writes the summed total back to the submission score, so the
+//! gradebook needs no second source of truth. Plain grading and
+//! resubmitting clear the criterion breakdown. `PARENT` reads the
+//! rubric and the published criterion breakdown of a linked child
+//! (CHILD scope, RBAC matrix 3.6); the assignment list and the
+//! submission sheet still answer not-found to a parent.
 //!
 //! A student submits text and/or a link (file upload and the code
 //! editor are later slices). One live submission per
@@ -53,6 +63,8 @@ const MAX_URL_CHARS: usize = 2048;
 const MAX_FEEDBACK_CHARS: usize = 2000;
 const DEFAULT_MAX_SCORE: f64 = 10.0;
 const MAX_MAX_SCORE: f64 = 1000.0;
+const MAX_RUBRIC_CRITERIA: usize = 20;
+const MAX_CRITERION_COMMENT_CHARS: usize = 1000;
 
 #[expect(
     clippy::option_option,
@@ -462,6 +474,19 @@ fn is_iso_timestamp(value: &str) -> bool {
 
 fn round_two_decimals(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
+}
+
+/// Exact equality at the stored two-decimal precision, compared in
+/// cents so rubric totals never depend on float representation.
+fn same_two_decimals(left: f64, right: f64) -> bool {
+    // Scores are bounded by the 1000-point scale, far inside i64.
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "score cents are bounded by the 1000-point scale"
+    )]
+    let cents = |value: f64| (value * 100.0).round() as i64;
+    cents(left) == cents(right)
 }
 
 /// One validated assignment payload, ready to store.
@@ -1213,6 +1238,23 @@ pub async fn update_assignment(
             ));
         }
     }
+    // A live rubric's criteria sum to the assignment scale, so the
+    // scale cannot move away from that total; edit the rubric
+    // first (its own total check then applies to the new scale).
+    let rubric_total: Option<f64> = sqlx::query_scalar(
+        "SELECT sum(c.max_score)::float8 FROM rubric_criteria c \
+         JOIN assignment_rubrics r ON r.id = c.rubric_id \
+         WHERE r.assignment_id = $1::uuid AND r.deleted_at IS NULL \
+           AND c.deleted_at IS NULL",
+    )
+    .bind(&scope.assignment_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if let Some(total) = rubric_total {
+        if !same_two_decimals(total, max_score) {
+            return Err(rubric_total_mismatch());
+        }
+    }
     sqlx::query(
         "UPDATE assignments SET title = $3, description = $4, status = $5, \
              max_score = $6::numeric, due_at = $7::timestamptz, \
@@ -1337,6 +1379,16 @@ pub async fn submit_assignment(
     .bind(validated.content_url.as_deref())
     .bind(is_late)
     .fetch_one(&mut *tx)
+    .await?;
+    // New content clears the grade above; the rubric breakdown of
+    // the old content goes with it.
+    sqlx::query(
+        "UPDATE submission_criterion_scores \
+         SET deleted_at = now(), updated_at = now() \
+         WHERE submission_id = $1::uuid AND deleted_at IS NULL",
+    )
+    .bind(&submission_id)
+    .execute(&mut *tx)
     .await?;
     audit_tx(
         &mut tx,
@@ -1529,6 +1581,16 @@ pub async fn grade_submission(
     if updated.is_none() {
         return Err(submission_not_found());
     }
+    // A plain grade replaces any rubric breakdown, so the stored
+    // total never disagrees with a stale per-criterion split.
+    sqlx::query(
+        "UPDATE submission_criterion_scores \
+         SET deleted_at = now(), updated_at = now() \
+         WHERE submission_id = $1::uuid AND deleted_at IS NULL",
+    )
+    .bind(&submission_id)
+    .execute(&mut *tx)
+    .await?;
     let row = sqlx::query(
         "SELECT s.id::text AS submission_id, \
              u.id::text AS student_user_id, u.full_name AS student_name, \
@@ -1795,6 +1857,1053 @@ pub async fn get_gradebook(
     }))
 }
 
+// ---------------------------------------------------------------------
+// Rubric endpoints
+// ---------------------------------------------------------------------
+
+/// One grading criterion of an assignment rubric.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RubricCriterion {
+    pub id: String,
+    pub title: String,
+    pub description: Option<String>,
+    /// Highest score this criterion can award, two decimals.
+    pub max_score: f64,
+    /// Display order, starting at 0.
+    pub sort_order: i32,
+}
+
+/// The live rubric of one assignment. `rubricId` is null and
+/// `criteria` empty when no rubric exists yet; `criteriaTotal`
+/// always equals the assignment `maxScore` when a rubric exists.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AssignmentRubric {
+    pub assignment_id: String,
+    pub class_id: String,
+    pub title: String,
+    /// Score scale of the assignment the criteria sum to.
+    pub max_score: f64,
+    pub grades_published: bool,
+    pub rubric_id: Option<String>,
+    pub criteria_total: f64,
+    pub criteria: Vec<RubricCriterion>,
+}
+
+/// One criterion of a rubric replacement. Send the existing `id`
+/// to keep a criterion (and its awarded scores) across a rename or
+/// reorder; omit it for a new criterion. Criteria left out are
+/// removed, unless they already carry awarded scores.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RubricCriterionInput {
+    pub id: Option<String>,
+    pub title: String,
+    pub description: Option<String>,
+    /// Highest score this criterion can award, greater than 0.
+    pub max_score: f64,
+}
+
+/// Replace the whole rubric of an assignment: 1 to 20 criteria
+/// whose max scores sum exactly to the assignment `maxScore`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertRubricRequest {
+    pub criteria: Vec<RubricCriterionInput>,
+}
+
+/// One awarded criterion score of a rubric grading.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CriterionScoreInput {
+    pub criterion_id: String,
+    /// Awarded score between 0 and the criterion max score.
+    pub score: f64,
+    /// Optional per-criterion comment shown with the breakdown.
+    pub comment: Option<String>,
+}
+
+/// Grade one submission by rubric: exactly one score per live
+/// criterion; the summed total becomes the submission score.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GradeRubricRequest {
+    pub criterion_scores: Vec<CriterionScoreInput>,
+    /// Overall grader feedback; omit or empty clears the previous.
+    pub feedback: Option<String>,
+}
+
+/// One criterion with the score awarded to a submission. For a
+/// student or parent the score/comment stay null until the grades
+/// are published, exactly like the total.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CriterionScoreEntry {
+    pub criterion_id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub max_score: f64,
+    pub sort_order: i32,
+    pub score: Option<f64>,
+    pub comment: Option<String>,
+}
+
+/// The rubric breakdown of one submission. `criteria` is empty
+/// when the assignment has no rubric (plain grading); the total
+/// then is the plain score under the same publish masking.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmissionRubricGrade {
+    pub submission_id: String,
+    pub assignment_id: String,
+    pub student_user_id: String,
+    pub student_name: String,
+    pub max_score: f64,
+    pub grades_published: bool,
+    pub total_score: Option<f64>,
+    pub feedback: Option<String>,
+    pub graded_by_name: Option<String>,
+    pub graded_at: Option<String>,
+    pub criteria: Vec<CriterionScoreEntry>,
+}
+
+fn rubric_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "RUBRIC_NOT_FOUND",
+        "Assignment rubric was not found.",
+    )
+}
+
+fn rubric_total_mismatch() -> ApiError {
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "RUBRIC_TOTAL_MISMATCH",
+        "Rubric criteria max scores must sum to the assignment max score.",
+    )
+}
+
+fn rubric_criterion_in_use() -> ApiError {
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "RUBRIC_CRITERION_IN_USE",
+        "Rubric already has awarded criterion scores; re-grade instead of removing it.",
+    )
+}
+
+/// One validated rubric criterion, ready to store.
+#[derive(Debug)]
+struct ValidatedCriterion {
+    id: Option<String>,
+    title: String,
+    description: Option<String>,
+    max_score: f64,
+}
+
+/// Shape validation of a rubric replacement (count, titles,
+/// per-criterion scale, duplicate kept ids). The sum against the
+/// assignment scale is checked separately under the advisory lock
+/// so it cannot race a maxScore update.
+fn validate_rubric_criteria(
+    inputs: Vec<RubricCriterionInput>,
+) -> Result<Vec<ValidatedCriterion>, ApiError> {
+    if inputs.is_empty() || inputs.len() > MAX_RUBRIC_CRITERIA {
+        return Err(ApiError::validation(
+            "criteria must contain between 1 and 20 items.",
+        ));
+    }
+    let mut seen_ids: Vec<String> = Vec::new();
+    let mut criteria = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let id = match input.id {
+            None => None,
+            Some(raw) => {
+                let raw = raw.trim().to_string();
+                if uuid::Uuid::parse_str(&raw).is_err() || seen_ids.contains(&raw) {
+                    return Err(ApiError::validation(
+                        "criterion id must be a unique UUID of this rubric.",
+                    ));
+                }
+                seen_ids.push(raw.clone());
+                Some(raw)
+            }
+        };
+        if !input.max_score.is_finite() || input.max_score <= 0.0 || input.max_score > MAX_MAX_SCORE
+        {
+            return Err(ApiError::validation(
+                "criterion maxScore must be greater than 0 and at most 1000.",
+            ));
+        }
+        criteria.push(ValidatedCriterion {
+            id,
+            title: validate_title(&input.title)?,
+            description: clean_text(
+                input.description,
+                MAX_DESCRIPTION_CHARS,
+                "description must be at most 5000 characters.",
+            )?,
+            max_score: round_two_decimals(input.max_score),
+        });
+    }
+    Ok(criteria)
+}
+
+/// The criteria max scores must sum exactly to the assignment
+/// scale (two decimals), so a rubric total needs no normalization
+/// before it lands in the gradebook.
+fn check_rubric_total(
+    criteria: &[ValidatedCriterion],
+    assignment_max_score: f64,
+) -> Result<(), ApiError> {
+    let total: f64 = criteria.iter().map(|criterion| criterion.max_score).sum();
+    if !same_two_decimals(total, assignment_max_score) {
+        return Err(rubric_total_mismatch());
+    }
+    Ok(())
+}
+
+/// One validated awarded criterion score.
+#[derive(Debug)]
+struct ValidatedCriterionScore {
+    criterion_id: String,
+    score: f64,
+    comment: Option<String>,
+}
+
+/// A rubric grading must score every live criterion exactly once,
+/// each within its own scale; the returned total is the sum.
+fn validate_criterion_scores(
+    inputs: Vec<CriterionScoreInput>,
+    criteria: &[(String, f64)],
+) -> Result<(Vec<ValidatedCriterionScore>, f64), ApiError> {
+    if inputs.len() != criteria.len() {
+        return Err(ApiError::validation(
+            "criterionScores must score every rubric criterion exactly once.",
+        ));
+    }
+    let mut scores = Vec::with_capacity(inputs.len());
+    let mut total = 0.0;
+    for input in inputs {
+        let Some((_, criterion_max)) = criteria
+            .iter()
+            .find(|(criterion_id, _)| *criterion_id == input.criterion_id)
+        else {
+            return Err(ApiError::validation(
+                "criterionScores must score every rubric criterion exactly once.",
+            ));
+        };
+        if scores
+            .iter()
+            .any(|score: &ValidatedCriterionScore| score.criterion_id == input.criterion_id)
+        {
+            return Err(ApiError::validation(
+                "criterionScores must score every rubric criterion exactly once.",
+            ));
+        }
+        let score = validate_score(input.score, *criterion_max)?;
+        total += score;
+        scores.push(ValidatedCriterionScore {
+            criterion_id: input.criterion_id,
+            score,
+            comment: clean_text(
+                input.comment,
+                MAX_CRITERION_COMMENT_CHARS,
+                "comment must be at most 1000 characters.",
+            )?,
+        });
+    }
+    Ok((scores, round_two_decimals(total)))
+}
+
+/// Whether the caller is a parent with an active link relevant to
+/// the read, as a two-variant enum instead of a bool flag.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ParentLink {
+    Linked,
+    NotLinked,
+}
+
+/// Who is reading a rubric or a criterion breakdown; the masking
+/// of unpublished scores depends on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RubricViewer {
+    Staff,
+    Student,
+    Parent,
+}
+
+/// Rubric read scope: staff reach (center or assigned class,
+/// including TA and `CLASS_COORDINATOR`) always; a student only an
+/// enrolled class and a published assignment; a parent only a
+/// linked child in the class and a published assignment. Everyone
+/// else reads the same not-found as a missing assignment.
+fn rubric_viewer(
+    roles: &[String],
+    assignment: CallerAssignment,
+    enrollment: CallerEnrollment,
+    parent_link: ParentLink,
+    assignment_status: &str,
+) -> Option<RubricViewer> {
+    if staff_reach(class_reach(roles, assignment, enrollment)).is_some() {
+        return Some(RubricViewer::Staff);
+    }
+    if assignment_status != "published" {
+        return None;
+    }
+    if enrollment == CallerEnrollment::Enrolled && roles.iter().any(|role| role == "STUDENT") {
+        return Some(RubricViewer::Student);
+    }
+    if parent_link == ParentLink::Linked && roles.iter().any(|role| role == "PARENT") {
+        return Some(RubricViewer::Parent);
+    }
+    None
+}
+
+/// Whether the caller has an actively linked child actively
+/// enrolled in the class (the parent rubric-read scope).
+async fn parent_has_linked_child_in_class(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    class_id: &str,
+    caller_user_id: &str,
+) -> Result<ParentLink, ApiError> {
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS( \
+             SELECT 1 FROM parent_student_links l \
+             JOIN enrollments e ON e.student_id = l.student_user_id \
+                 AND e.class_id = $2::uuid AND e.status = 'active' \
+                 AND e.deleted_at IS NULL \
+             WHERE l.parent_user_id = $1::uuid \
+               AND l.center_id = $3::uuid AND l.deleted_at IS NULL)",
+    )
+    .bind(caller_user_id)
+    .bind(class_id)
+    .bind(center_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(if linked {
+        ParentLink::Linked
+    } else {
+        ParentLink::NotLinked
+    })
+}
+
+/// Whether the caller is actively linked to one student (the
+/// parent criterion-breakdown scope).
+async fn parent_linked_to_student(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    student_user_id: &str,
+    caller_user_id: &str,
+) -> Result<ParentLink, ApiError> {
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS( \
+             SELECT 1 FROM parent_student_links \
+             WHERE parent_user_id = $1::uuid \
+               AND student_user_id = $2::uuid \
+               AND center_id = $3::uuid AND deleted_at IS NULL)",
+    )
+    .bind(caller_user_id)
+    .bind(student_user_id)
+    .bind(center_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(if linked {
+        ParentLink::Linked
+    } else {
+        ParentLink::NotLinked
+    })
+}
+
+/// Reads the live rubric of one assignment in response shape.
+async fn load_rubric(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    scope: &AssignmentScope,
+) -> Result<AssignmentRubric, ApiError> {
+    let rubric_id: Option<String> = sqlx::query_scalar(
+        "SELECT id::text FROM assignment_rubrics \
+         WHERE assignment_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(&scope.assignment_id)
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?;
+    let mut criteria = Vec::new();
+    if let Some(rubric_id) = &rubric_id {
+        let rows = sqlx::query(
+            "SELECT id::text AS id, title, description, \
+                 max_score::float8 AS max_score, sort_order \
+             FROM rubric_criteria \
+             WHERE rubric_id = $1::uuid AND center_id = $2::uuid \
+               AND deleted_at IS NULL \
+             ORDER BY sort_order, created_at",
+        )
+        .bind(rubric_id)
+        .bind(center_id)
+        .fetch_all(pool)
+        .await?;
+        for row in &rows {
+            criteria.push(RubricCriterion {
+                id: row.try_get("id")?,
+                title: row.try_get("title")?,
+                description: row.try_get("description")?,
+                max_score: row.try_get("max_score")?,
+                sort_order: row.try_get("sort_order")?,
+            });
+        }
+    }
+    let criteria_total = round_two_decimals(
+        criteria
+            .iter()
+            .map(|criterion| criterion.max_score)
+            .sum::<f64>(),
+    );
+    Ok(AssignmentRubric {
+        assignment_id: scope.assignment_id.clone(),
+        class_id: scope.class_id.clone(),
+        title: scope.title.clone(),
+        max_score: scope.max_score,
+        grades_published: scope.grades_published,
+        rubric_id,
+        criteria_total,
+        criteria,
+    })
+}
+
+/// `GET /api/v1/assignments/{id}/rubric` — the live rubric of one
+/// assignment; staff, enrolled students (published only) and
+/// parents of a linked enrolled child (published only).
+#[utoipa::path(
+    get,
+    path = "/api/v1/assignments/{id}/rubric",
+    tag = "assignments",
+    description = "Live grading rubric of one assignment (criteria in order, max scores summing to the assignment maxScore; rubricId null and no criteria when none exists). TEACHER/TA only assigned classes, STUDENT only enrolled classes and published assignments, PARENT only a linked enrolled child and published assignments. Requires permission assignments:read.",
+    params(("id" = String, Path, description = "Assignment id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Assignment rubric", body = Envelope<AssignmentRubric>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn get_rubric(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(assignment_id): Path<String>,
+) -> Result<Json<Envelope<AssignmentRubric>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "assignments:read").await?;
+    let center_id = require_center(&caller)?;
+    let scope =
+        load_assignment_scope(&state.pool, &center_id, &assignment_id, caller.user_id()).await?;
+    let roles = caller_roles(&state, &caller).await?;
+    let parent_link = if roles.iter().any(|role| role == "PARENT") {
+        parent_has_linked_child_in_class(&state.pool, &center_id, &scope.class_id, caller.user_id())
+            .await?
+    } else {
+        ParentLink::NotLinked
+    };
+    if rubric_viewer(
+        &roles,
+        scope.assignment,
+        scope.enrollment,
+        parent_link,
+        &scope.status,
+    )
+    .is_none()
+    {
+        return Err(assignment_not_found());
+    }
+    Ok(Envelope::ok(
+        load_rubric(&state.pool, &center_id, &scope).await?,
+    ))
+}
+
+/// `PUT /api/v1/assignments/{id}/rubric` — create or replace the
+/// whole rubric; TEACHER only own classes, TA reads only. A
+/// criterion carrying awarded scores cannot be removed or shrunk
+/// below an awarded score.
+#[utoipa::path(
+    put,
+    path = "/api/v1/assignments/{id}/rubric",
+    tag = "assignments",
+    description = "Create or replace the whole rubric of one assignment with 1-20 criteria whose max scores sum exactly to the assignment maxScore (422 RUBRIC_TOTAL_MISMATCH otherwise). Send an existing criterion id to keep it and its awarded scores; removing a criterion with awarded scores or shrinking it below one is refused (422 RUBRIC_CRITERION_IN_USE / GRADE_OUT_OF_RANGE). TEACHER only own classes. Requires permission assignments:update.",
+    params(("id" = String, Path, description = "Assignment id (UUID)")),
+    request_body = UpsertRubricRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Stored assignment rubric", body = Envelope<AssignmentRubric>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn upsert_rubric(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(assignment_id): Path<String>,
+    Json(request): Json<UpsertRubricRequest>,
+) -> Result<Json<Envelope<AssignmentRubric>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "assignments:update").await?;
+    let center_id = require_center(&caller)?;
+    let criteria = validate_rubric_criteria(request.criteria)?;
+    let scope =
+        load_assignment_scope(&state.pool, &center_id, &assignment_id, caller.user_id()).await?;
+    let roles = caller_roles(&state, &caller).await?;
+    if staff_reach(scope.reach(&roles)).is_none() {
+        return Err(assignment_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Same advisory lock as grading and assignment update, so the
+    // total check, the scale and awarded scores cannot interleave.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("assignment:{}", scope.assignment_id))
+        .execute(&mut *tx)
+        .await?;
+    let fresh_max_score: Option<f64> = sqlx::query_scalar(
+        "SELECT max_score::float8 FROM assignments \
+         WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL",
+    )
+    .bind(&scope.assignment_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(fresh_max_score) = fresh_max_score else {
+        return Err(assignment_not_found());
+    };
+    check_rubric_total(&criteria, fresh_max_score)?;
+    let existing_rubric_id: Option<String> = sqlx::query_scalar(
+        "SELECT id::text FROM assignment_rubrics \
+         WHERE assignment_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(&scope.assignment_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    // Existing live criteria with their highest awarded score.
+    let existing_rows = match &existing_rubric_id {
+        None => Vec::new(),
+        Some(rubric_id) => {
+            sqlx::query(
+                "SELECT c.id::text AS id, \
+                     (SELECT max(s.score)::float8 \
+                      FROM submission_criterion_scores s \
+                      WHERE s.criterion_id = c.id AND s.deleted_at IS NULL) \
+                         AS highest_awarded \
+                 FROM rubric_criteria c \
+                 WHERE c.rubric_id = $1::uuid AND c.deleted_at IS NULL",
+            )
+            .bind(rubric_id)
+            .fetch_all(&mut *tx)
+            .await?
+        }
+    };
+    let mut existing: Vec<(String, Option<f64>)> = Vec::with_capacity(existing_rows.len());
+    for row in &existing_rows {
+        existing.push((row.try_get("id")?, row.try_get("highest_awarded")?));
+    }
+    for criterion in &criteria {
+        if let Some(id) = &criterion.id {
+            let Some((_, highest_awarded)) =
+                existing.iter().find(|(existing_id, _)| existing_id == id)
+            else {
+                return Err(ApiError::validation(
+                    "criterion id must be a unique UUID of this rubric.",
+                ));
+            };
+            if let Some(highest) = highest_awarded {
+                if criterion.max_score < *highest {
+                    return Err(ApiError::new(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "GRADE_OUT_OF_RANGE",
+                        "Criterion maxScore must not be lower than an awarded score.",
+                    ));
+                }
+            }
+        }
+    }
+    for (existing_id, highest_awarded) in &existing {
+        let kept = criteria
+            .iter()
+            .any(|criterion| criterion.id.as_deref() == Some(existing_id.as_str()));
+        if !kept && highest_awarded.is_some() {
+            return Err(rubric_criterion_in_use());
+        }
+    }
+    let rubric_id = match &existing_rubric_id {
+        Some(rubric_id) => {
+            sqlx::query(
+                "UPDATE assignment_rubrics SET updated_at = now() \
+                 WHERE id = $1::uuid AND deleted_at IS NULL",
+            )
+            .bind(rubric_id)
+            .execute(&mut *tx)
+            .await?;
+            rubric_id.clone()
+        }
+        None => {
+            sqlx::query_scalar(
+                "INSERT INTO assignment_rubrics \
+                     (center_id, class_id, assignment_id, created_by) \
+                 VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid) \
+                 RETURNING id::text",
+            )
+            .bind(&center_id)
+            .bind(&scope.class_id)
+            .bind(&scope.assignment_id)
+            .bind(caller.user_id())
+            .fetch_one(&mut *tx)
+            .await?
+        }
+    };
+    // Remove criteria the replacement left out (guarded above).
+    sqlx::query(
+        "UPDATE rubric_criteria SET deleted_at = now(), updated_at = now() \
+         WHERE rubric_id = $1::uuid AND deleted_at IS NULL \
+           AND NOT (id::text = ANY($2))",
+    )
+    .bind(&rubric_id)
+    .bind(
+        criteria
+            .iter()
+            .filter_map(|criterion| criterion.id.clone())
+            .collect::<Vec<String>>(),
+    )
+    .execute(&mut *tx)
+    .await?;
+    for (index, criterion) in criteria.iter().enumerate() {
+        let sort_order = i32::try_from(index).unwrap_or(i32::MAX);
+        match &criterion.id {
+            Some(id) => {
+                sqlx::query(
+                    "UPDATE rubric_criteria \
+                     SET title = $3, description = $4, \
+                         max_score = $5::numeric, sort_order = $6, \
+                         updated_at = now() \
+                     WHERE id = $1::uuid AND rubric_id = $2::uuid \
+                       AND deleted_at IS NULL",
+                )
+                .bind(id)
+                .bind(&rubric_id)
+                .bind(&criterion.title)
+                .bind(criterion.description.as_deref())
+                .bind(criterion.max_score)
+                .bind(sort_order)
+                .execute(&mut *tx)
+                .await?;
+            }
+            None => {
+                sqlx::query(
+                    "INSERT INTO rubric_criteria \
+                         (center_id, class_id, assignment_id, rubric_id, \
+                          title, description, max_score, sort_order) \
+                     VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, \
+                             $5, $6, $7::numeric, $8)",
+                )
+                .bind(&center_id)
+                .bind(&scope.class_id)
+                .bind(&scope.assignment_id)
+                .bind(&rubric_id)
+                .bind(&criterion.title)
+                .bind(criterion.description.as_deref())
+                .bind(criterion.max_score)
+                .bind(sort_order)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+    }
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        if existing_rubric_id.is_some() {
+            "assignment_rubric.updated"
+        } else {
+            "assignment_rubric.created"
+        },
+        "assignment_rubric",
+        &rubric_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(
+        load_rubric(&state.pool, &center_id, &scope).await?,
+    ))
+}
+
+/// `DELETE /api/v1/assignments/{id}/rubric` — soft-delete the
+/// rubric and its criteria; refused once criterion scores exist.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/assignments/{id}/rubric",
+    tag = "assignments",
+    description = "Soft-delete the rubric and its criteria of one assignment; refused with 422 RUBRIC_CRITERION_IN_USE once any criterion score was awarded, and 404 RUBRIC_NOT_FOUND when no rubric exists. TEACHER only own classes. Requires permission assignments:update.",
+    params(("id" = String, Path, description = "Assignment id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Assignment without a rubric", body = Envelope<AssignmentRubric>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn delete_rubric(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(assignment_id): Path<String>,
+) -> Result<Json<Envelope<AssignmentRubric>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "assignments:update").await?;
+    let center_id = require_center(&caller)?;
+    let scope =
+        load_assignment_scope(&state.pool, &center_id, &assignment_id, caller.user_id()).await?;
+    let roles = caller_roles(&state, &caller).await?;
+    if staff_reach(scope.reach(&roles)).is_none() {
+        return Err(assignment_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("assignment:{}", scope.assignment_id))
+        .execute(&mut *tx)
+        .await?;
+    let rubric_id: Option<String> = sqlx::query_scalar(
+        "SELECT id::text FROM assignment_rubrics \
+         WHERE assignment_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(&scope.assignment_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(rubric_id) = rubric_id else {
+        return Err(rubric_not_found());
+    };
+    let awarded: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM submission_criterion_scores \
+         WHERE rubric_id = $1::uuid AND deleted_at IS NULL",
+    )
+    .bind(&rubric_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if awarded > 0 {
+        return Err(rubric_criterion_in_use());
+    }
+    sqlx::query(
+        "UPDATE rubric_criteria SET deleted_at = now(), updated_at = now() \
+         WHERE rubric_id = $1::uuid AND deleted_at IS NULL",
+    )
+    .bind(&rubric_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE assignment_rubrics SET deleted_at = now(), updated_at = now() \
+         WHERE id = $1::uuid AND deleted_at IS NULL",
+    )
+    .bind(&rubric_id)
+    .execute(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "assignment_rubric.deleted",
+        "assignment_rubric",
+        &rubric_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(
+        load_rubric(&state.pool, &center_id, &scope).await?,
+    ))
+}
+
+/// Reads the rubric breakdown of one submission, masking scores
+/// for a student/parent viewer while grades are unpublished.
+async fn load_submission_rubric_grade(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    scope: &AssignmentScope,
+    submission_id: &str,
+    viewer: RubricViewer,
+) -> Result<SubmissionRubricGrade, ApiError> {
+    let row = sqlx::query(
+        "SELECT s.student_id::text AS student_user_id, \
+             u.full_name AS student_name, s.score::float8 AS score, \
+             s.feedback, g.full_name AS graded_by_name, \
+             s.graded_at::text AS graded_at \
+         FROM assignment_submissions s \
+         JOIN users u ON u.id = s.student_id \
+         LEFT JOIN users g ON g.id = s.graded_by \
+         WHERE s.id = $1::uuid AND s.center_id = $2::uuid \
+           AND s.deleted_at IS NULL",
+    )
+    .bind(submission_id)
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(row) = row else {
+        return Err(submission_not_found());
+    };
+    let visible = viewer == RubricViewer::Staff || scope.grades_published;
+    let criteria_rows = sqlx::query(
+        "SELECT c.id::text AS criterion_id, c.title, c.description, \
+             c.max_score::float8 AS max_score, c.sort_order, \
+             s.score::float8 AS score, s.comment \
+         FROM rubric_criteria c \
+         JOIN assignment_rubrics r ON r.id = c.rubric_id \
+         LEFT JOIN submission_criterion_scores s \
+             ON s.criterion_id = c.id AND s.submission_id = $2::uuid \
+            AND s.deleted_at IS NULL \
+         WHERE r.assignment_id = $1::uuid AND r.center_id = $3::uuid \
+           AND r.deleted_at IS NULL AND c.deleted_at IS NULL \
+         ORDER BY c.sort_order, c.created_at",
+    )
+    .bind(&scope.assignment_id)
+    .bind(submission_id)
+    .bind(center_id)
+    .fetch_all(pool)
+    .await?;
+    let mut criteria = Vec::with_capacity(criteria_rows.len());
+    for criterion in &criteria_rows {
+        criteria.push(CriterionScoreEntry {
+            criterion_id: criterion.try_get("criterion_id")?,
+            title: criterion.try_get("title")?,
+            description: criterion.try_get("description")?,
+            max_score: criterion.try_get("max_score")?,
+            sort_order: criterion.try_get("sort_order")?,
+            score: if visible {
+                criterion.try_get("score")?
+            } else {
+                None
+            },
+            comment: if visible {
+                criterion.try_get("comment")?
+            } else {
+                None
+            },
+        });
+    }
+    Ok(SubmissionRubricGrade {
+        submission_id: submission_id.to_string(),
+        assignment_id: scope.assignment_id.clone(),
+        student_user_id: row.try_get("student_user_id")?,
+        student_name: row.try_get("student_name")?,
+        max_score: scope.max_score,
+        grades_published: scope.grades_published,
+        total_score: if visible { row.try_get("score")? } else { None },
+        feedback: if visible {
+            row.try_get("feedback")?
+        } else {
+            None
+        },
+        graded_by_name: if visible {
+            row.try_get("graded_by_name")?
+        } else {
+            None
+        },
+        graded_at: if visible {
+            row.try_get("graded_at")?
+        } else {
+            None
+        },
+        criteria,
+    })
+}
+
+/// Resolves a submission to its assignment scope and student, the
+/// shared first step of the rubric-grade endpoints. Out-of-scope
+/// and missing submissions answer the same not-found.
+async fn load_submission_scope(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    submission_id: &str,
+    caller_user_id: &str,
+) -> Result<(AssignmentScope, String), ApiError> {
+    if uuid::Uuid::parse_str(submission_id).is_err() {
+        return Err(submission_not_found());
+    }
+    let row = sqlx::query(
+        "SELECT assignment_id::text AS assignment_id, \
+             student_id::text AS student_user_id \
+         FROM assignment_submissions \
+         WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL",
+    )
+    .bind(submission_id)
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(row) = row else {
+        return Err(submission_not_found());
+    };
+    let assignment_id: String = row.try_get("assignment_id")?;
+    let student_user_id: String = row.try_get("student_user_id")?;
+    let scope = load_assignment_scope(pool, center_id, &assignment_id, caller_user_id).await?;
+    Ok((scope, student_user_id))
+}
+
+/// `GET /api/v1/submissions/{id}/rubric-grade` — criterion
+/// breakdown of one submission; staff always, the student and a
+/// linked parent only with published scores visible.
+#[utoipa::path(
+    get,
+    path = "/api/v1/submissions/{id}/rubric-grade",
+    tag = "assignments",
+    description = "Rubric breakdown of one submission: criteria with awarded score/comment and the total. Staff (TEACHER/TA assigned classes) always see scores; the student and a parent linked to the student see criteria with scores masked until grades are published. Requires permission submissions:read.",
+    params(("id" = String, Path, description = "Submission id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Submission rubric breakdown", body = Envelope<SubmissionRubricGrade>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn get_submission_rubric_grade(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(submission_id): Path<String>,
+) -> Result<Json<Envelope<SubmissionRubricGrade>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "submissions:read").await?;
+    let center_id = require_center(&caller)?;
+    let (scope, student_user_id) =
+        load_submission_scope(&state.pool, &center_id, &submission_id, caller.user_id()).await?;
+    let roles = caller_roles(&state, &caller).await?;
+    let viewer = if staff_reach(scope.reach(&roles)).is_some() {
+        RubricViewer::Staff
+    } else if scope.status == "published"
+        && student_user_id == caller.user_id()
+        && roles.iter().any(|role| role == "STUDENT")
+    {
+        RubricViewer::Student
+    } else if scope.status == "published"
+        && roles.iter().any(|role| role == "PARENT")
+        && parent_linked_to_student(&state.pool, &center_id, &student_user_id, caller.user_id())
+            .await?
+            == ParentLink::Linked
+    {
+        RubricViewer::Parent
+    } else {
+        return Err(submission_not_found());
+    };
+    Ok(Envelope::ok(
+        load_submission_rubric_grade(&state.pool, &center_id, &scope, &submission_id, viewer)
+            .await?,
+    ))
+}
+
+/// `PUT /api/v1/submissions/{id}/rubric-grade` — grade one
+/// submission by rubric; the summed total becomes the submission
+/// score the gradebook reads. TEACHER/TA only assigned classes.
+#[utoipa::path(
+    put,
+    path = "/api/v1/submissions/{id}/rubric-grade",
+    tag = "assignments",
+    description = "Grade one submission by rubric: exactly one score per live criterion, each between 0 and the criterion maxScore (422 GRADE_OUT_OF_RANGE otherwise), optional per-criterion comment and overall feedback. The summed total becomes the submission score; the student sees it only after grades are published. 404 RUBRIC_NOT_FOUND when the assignment has no rubric. TEACHER/TA only assigned classes. Requires permission grades:update.",
+    params(("id" = String, Path, description = "Submission id (UUID)")),
+    request_body = GradeRubricRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Rubric breakdown with the new total", body = Envelope<SubmissionRubricGrade>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn grade_submission_rubric(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(submission_id): Path<String>,
+    Json(request): Json<GradeRubricRequest>,
+) -> Result<Json<Envelope<SubmissionRubricGrade>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "grades:update").await?;
+    let center_id = require_center(&caller)?;
+    let feedback = clean_text(
+        request.feedback,
+        MAX_FEEDBACK_CHARS,
+        "feedback must be at most 2000 characters.",
+    )?;
+    let (scope, _student_user_id) =
+        load_submission_scope(&state.pool, &center_id, &submission_id, caller.user_id()).await?;
+    let roles = caller_roles(&state, &caller).await?;
+    if staff_reach(scope.reach(&roles)).is_none() {
+        return Err(submission_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Same advisory lock as rubric replacement and plain grading,
+    // so criteria cannot change under a grading in flight.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("assignment:{}", scope.assignment_id))
+        .execute(&mut *tx)
+        .await?;
+    let rubric_id: Option<String> = sqlx::query_scalar(
+        "SELECT id::text FROM assignment_rubrics \
+         WHERE assignment_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(&scope.assignment_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(rubric_id) = rubric_id else {
+        return Err(rubric_not_found());
+    };
+    let criteria_rows = sqlx::query(
+        "SELECT id::text AS id, max_score::float8 AS max_score \
+         FROM rubric_criteria \
+         WHERE rubric_id = $1::uuid AND deleted_at IS NULL \
+         ORDER BY sort_order, created_at",
+    )
+    .bind(&rubric_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut criteria: Vec<(String, f64)> = Vec::with_capacity(criteria_rows.len());
+    for row in &criteria_rows {
+        criteria.push((row.try_get("id")?, row.try_get("max_score")?));
+    }
+    let (scores, total) = validate_criterion_scores(request.criterion_scores, &criteria)?;
+    for score in &scores {
+        sqlx::query(
+            "INSERT INTO submission_criterion_scores \
+                 (center_id, class_id, assignment_id, rubric_id, \
+                  criterion_id, submission_id, score, comment, graded_by) \
+             VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, \
+                     $5::uuid, $6::uuid, $7::numeric, $8, $9::uuid) \
+             ON CONFLICT (submission_id, criterion_id) \
+                 WHERE deleted_at IS NULL \
+             DO UPDATE SET score = EXCLUDED.score, \
+                 comment = EXCLUDED.comment, \
+                 graded_by = EXCLUDED.graded_by, updated_at = now()",
+        )
+        .bind(&center_id)
+        .bind(&scope.class_id)
+        .bind(&scope.assignment_id)
+        .bind(&rubric_id)
+        .bind(&score.criterion_id)
+        .bind(&submission_id)
+        .bind(score.score)
+        .bind(score.comment.as_deref())
+        .bind(caller.user_id())
+        .execute(&mut *tx)
+        .await?;
+    }
+    let updated: Option<String> = sqlx::query_scalar(
+        "UPDATE assignment_submissions \
+         SET score = $3::numeric, feedback = $4, \
+             graded_by = $5::uuid, graded_at = now(), updated_at = now() \
+         WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL \
+         RETURNING id::text",
+    )
+    .bind(&submission_id)
+    .bind(&center_id)
+    .bind(total)
+    .bind(feedback.as_deref())
+    .bind(caller.user_id())
+    .fetch_optional(&mut *tx)
+    .await?;
+    if updated.is_none() {
+        return Err(submission_not_found());
+    }
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "submission.rubric_graded",
+        "assignment_submission",
+        &submission_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(
+        load_submission_rubric_grade(
+            &state.pool,
+            &center_id,
+            &scope,
+            &submission_id,
+            RubricViewer::Staff,
+        )
+        .await?,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1993,6 +3102,205 @@ mod tests {
             content_url: Some("https://example.com/a b".to_string()),
         })
         .is_err());
+    }
+
+    #[test]
+    fn rubric_criteria_must_sum_to_the_assignment_scale() {
+        let input = |title: &str, max_score: f64| RubricCriterionInput {
+            id: None,
+            title: title.to_string(),
+            description: None,
+            max_score,
+        };
+        let criteria = validate_rubric_criteria(vec![
+            input("Nội dung", 4.0),
+            input("Trình bày", 3.5),
+            input("Đúng hạn", 2.5),
+        ])
+        .unwrap();
+        assert!(check_rubric_total(&criteria, 10.0).is_ok());
+        assert_eq!(
+            check_rubric_total(&criteria, 9.0).unwrap_err().code,
+            "RUBRIC_TOTAL_MISMATCH"
+        );
+        assert_eq!(
+            check_rubric_total(&criteria, 11.0).unwrap_err().code,
+            "RUBRIC_TOTAL_MISMATCH"
+        );
+        // Empty, oversized, blank-title and non-positive criteria.
+        assert!(validate_rubric_criteria(Vec::new()).is_err());
+        assert!(validate_rubric_criteria(
+            (0..=MAX_RUBRIC_CRITERIA)
+                .map(|index| input(&format!("Tiêu chí {index}"), 1.0))
+                .collect()
+        )
+        .is_err());
+        assert!(validate_rubric_criteria(vec![input("  ", 10.0)]).is_err());
+        assert!(validate_rubric_criteria(vec![input("Nội dung", 0.0)]).is_err());
+        assert!(validate_rubric_criteria(vec![input("Nội dung", f64::NAN)]).is_err());
+        // A kept id must be a UUID and unique within the replacement.
+        let kept = "550e8400-e29b-41d4-a716-446655440000".to_string();
+        let mut duplicate = input("Trình bày", 5.0);
+        duplicate.id = Some(kept.clone());
+        let mut first = input("Nội dung", 5.0);
+        first.id = Some(kept);
+        assert!(validate_rubric_criteria(vec![first, duplicate]).is_err());
+        let mut invalid = input("Nội dung", 10.0);
+        invalid.id = Some("not-a-uuid".to_string());
+        assert!(validate_rubric_criteria(vec![invalid]).is_err());
+    }
+
+    #[test]
+    fn criterion_scores_must_cover_every_criterion_once_in_scale() {
+        let criteria = vec![
+            ("criterion-a".to_string(), 4.0),
+            ("criterion-b".to_string(), 6.0),
+        ];
+        let score = |criterion_id: &str, value: f64| CriterionScoreInput {
+            criterion_id: criterion_id.to_string(),
+            score: value,
+            comment: None,
+        };
+        let (scores, total) = validate_criterion_scores(
+            vec![score("criterion-b", 5.5), score("criterion-a", 3.25)],
+            &criteria,
+        )
+        .unwrap();
+        assert_eq!(scores.len(), 2);
+        assert_eq!(total, 8.75);
+        // Missing, duplicated and unknown criteria are refused.
+        assert!(validate_criterion_scores(vec![score("criterion-a", 1.0)], &criteria).is_err());
+        assert!(validate_criterion_scores(
+            vec![score("criterion-a", 1.0), score("criterion-a", 2.0)],
+            &criteria
+        )
+        .is_err());
+        assert!(validate_criterion_scores(
+            vec![score("criterion-a", 1.0), score("criterion-x", 2.0)],
+            &criteria
+        )
+        .is_err());
+        // Above the criterion scale is out of range, like plain grading.
+        assert_eq!(
+            validate_criterion_scores(
+                vec![score("criterion-a", 4.01), score("criterion-b", 1.0)],
+                &criteria
+            )
+            .unwrap_err()
+            .code,
+            "GRADE_OUT_OF_RANGE"
+        );
+        assert!(validate_criterion_scores(
+            vec![score("criterion-a", -1.0), score("criterion-b", 1.0)],
+            &criteria
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn rubric_viewer_scopes_staff_student_and_parent() {
+        use CallerAssignment::{Assigned, NotAssigned};
+        use CallerEnrollment::{Enrolled, NotEnrolled};
+        use ParentLink::{Linked, NotLinked};
+        // Staff reach includes TA/CC assigned or center scope, even
+        // for a draft assignment.
+        assert_eq!(
+            rubric_viewer(&roles(&["TA"]), Assigned, NotEnrolled, NotLinked, "draft"),
+            Some(RubricViewer::Staff)
+        );
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["ACADEMIC_MANAGER"]),
+                NotAssigned,
+                NotEnrolled,
+                NotLinked,
+                "draft"
+            ),
+            Some(RubricViewer::Staff)
+        );
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["TA"]),
+                NotAssigned,
+                NotEnrolled,
+                NotLinked,
+                "published"
+            ),
+            None
+        );
+        // Student: enrolled and published only.
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["STUDENT"]),
+                NotAssigned,
+                Enrolled,
+                NotLinked,
+                "published"
+            ),
+            Some(RubricViewer::Student)
+        );
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["STUDENT"]),
+                NotAssigned,
+                Enrolled,
+                NotLinked,
+                "draft"
+            ),
+            None
+        );
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["STUDENT"]),
+                NotAssigned,
+                NotEnrolled,
+                NotLinked,
+                "published"
+            ),
+            None
+        );
+        // Parent: linked child and published only; an unlinked
+        // parent and a platform account see not-found.
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["PARENT"]),
+                NotAssigned,
+                NotEnrolled,
+                Linked,
+                "published"
+            ),
+            Some(RubricViewer::Parent)
+        );
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["PARENT"]),
+                NotAssigned,
+                NotEnrolled,
+                Linked,
+                "draft"
+            ),
+            None
+        );
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["PARENT"]),
+                NotAssigned,
+                NotEnrolled,
+                NotLinked,
+                "published"
+            ),
+            None
+        );
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["PLATFORM_ADMIN"]),
+                Assigned,
+                Enrolled,
+                Linked,
+                "published"
+            ),
+            None
+        );
     }
 
     #[test]

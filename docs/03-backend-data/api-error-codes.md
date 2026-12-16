@@ -89,6 +89,7 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `INVOICE_NOT_FOUND` | 404 | Không tìm thấy hóa đơn học phí. | Tải lại danh sách hóa đơn của mình/con mình. |
 | `ASSIGNMENT_NOT_FOUND` | 404 | Không tìm thấy bài tập. | Tải lại danh sách bài tập của lớp; bài tập trung tâm khác/lớp không phụ trách/bài nháp với học viên cũng trả mã này. |
 | `SUBMISSION_NOT_FOUND` | 404 | Không tìm thấy bài nộp. | Tải lại danh sách bài tập/bài nộp; bài nộp trung tâm khác/lớp không phụ trách cũng trả mã này. |
+| `RUBRIC_NOT_FOUND` | 404 | Bài tập chưa có tiêu chí chấm (rubric). | Tạo rubric cho bài tập trước khi chấm theo tiêu chí; không suy luận rubric của bài tập khác. |
 | `QUESTION_NOT_FOUND` | 404 | Không tìm thấy câu hỏi. | Tải lại danh sách câu hỏi của lớp; câu hỏi trung tâm khác/lớp không phụ trách/chưa ghi danh cũng trả mã này. |
 | `ANSWER_NOT_FOUND` | 404 | Không tìm thấy câu trả lời. | Tải lại thảo luận; câu trả lời của câu hỏi khác/trung tâm khác cũng trả mã này. |
 | `LESSON_NOT_FOUND` | 404 | Không tìm thấy bài giảng. | Tải lại danh sách bài giảng của khoá; bài giảng trung tâm khác/chưa xuất bản với học viên cũng trả mã này. |
@@ -207,6 +208,8 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `RESUBMISSION_NOT_ALLOWED` | 422 | Bài tập này không cho phép nộp lại. | Giữ bài hiện tại, xem nhận xét. |
 | `GRADE_NOT_PUBLISHED` | 404 | Điểm chưa được công bố. | Hiện trạng thái chờ công bố, không suy luận điểm. |
 | `GRADE_OUT_OF_RANGE` | 422 | Điểm chưa nằm trong thang điểm cho phép. | Đánh dấu trường điểm, hiện thang điểm. |
+| `RUBRIC_TOTAL_MISMATCH` | 422 | Tổng điểm tối đa các tiêu chí phải bằng thang điểm của bài tập. | Hiện tổng hiện tại so thang điểm, sửa điểm tối đa từng tiêu chí. |
+| `RUBRIC_CRITERION_IN_USE` | 422 | Tiêu chí đã có điểm chấm nên không xoá được. | Giữ tiêu chí đó, hoặc chấm lại bài để thay đổi điểm theo tiêu chí. |
 | `QUIZ_NOT_OPEN` | 422 | Bài kiểm tra chưa mở hoặc đã đóng. | Hiện thời gian mở/đóng thuộc phạm vi. |
 | `QUIZ_ATTEMPT_LIMIT_REACHED` | 409 | Bạn đã hết lượt làm bài kiểm tra này. | Xem kết quả lượt đã làm nếu đã công bố. |
 | `QUIZ_ATTEMPT_ALREADY_SUBMITTED` | 409 | Lượt làm bài đã được nộp. | Tải lại kết quả/trạng thái lượt làm. |

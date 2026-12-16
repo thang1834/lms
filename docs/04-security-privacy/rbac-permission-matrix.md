@@ -160,6 +160,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `certificates:issue/revoke` | ◐ | ● | — | — | — | — | — | — | ALL; thu hồi ghi lý do và kiểm toán |
 | `certificates:read/verify` | ● | ● | ● | ◐ | — | ◐ | ◐ | ◐ | Verify PUBLIC theo mã chứng chỉ, chỉ trường xác thực tối thiểu |
 
+> Rubric tiêu chí chấm bài tập (GĐ4, migration `0025`) dùng lại các quyền trên, không thêm quyền mới: tạo/thay/xoá rubric theo `assignments:update` (TA chỉ xem rubric lớp trợ giảng), chấm theo tiêu chí theo `grades:update`, đọc rubric theo `assignments:read` và đọc điểm theo tiêu chí theo `submissions:read`. PARENT được cấp hai quyền đọc này theo phạm vi CHILD của bảng trên (chỉ rubric/breakdown đã công bố của con đã liên kết; danh sách bài tập và bảng bài nộp vẫn không mở cho phụ huynh).
+
 ### 3.7 Học phí, khuyến mãi, lương và hợp đồng
 
 | Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |

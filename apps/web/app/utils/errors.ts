@@ -70,6 +70,11 @@ const MESSAGES: Record<string, string> = {
   SUBMISSION_NOT_FOUND: 'Không tìm thấy bài nộp này.',
   ASSIGNMENT_DEADLINE_PASSED: 'Đã qua hạn nộp và bài tập này không nhận nộp muộn.',
   GRADE_OUT_OF_RANGE: 'Điểm vượt quá thang điểm của bài tập. Kiểm tra lại điểm nhập.',
+  RUBRIC_NOT_FOUND: 'Bài tập này chưa có tiêu chí chấm (rubric).',
+  RUBRIC_TOTAL_MISMATCH:
+    'Tổng điểm tối đa các tiêu chí phải bằng thang điểm của bài tập. Kiểm tra lại từng tiêu chí.',
+  RUBRIC_CRITERION_IN_USE:
+    'Tiêu chí đã có điểm chấm nên không xoá được. Chấm lại bài để thay đổi điểm theo tiêu chí.',
   QUESTION_NOT_FOUND: 'Không tìm thấy câu hỏi trong lớp của bạn.',
   ANSWER_NOT_FOUND: 'Không tìm thấy câu trả lời này.',
   QUESTION_CLOSED: 'Câu hỏi đã đóng, không trả lời hay sửa được nữa. Liên hệ giáo viên nếu cần mở lại.',

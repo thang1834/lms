@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import type {
   Assignment,
+  AssignmentRubric,
   AssignmentSubmissions,
   Class,
   ClassGradebook,
+  SubmissionEntry,
+  SubmissionRubricGrade,
 } from '@lms/api-client';
 
 // Class assignments, submissions, grading and the minimal gradebook
 // (phase 4, issue #8). Staff create assignments for a class, read
-// the submission sheet, grade with score + feedback and publish
-// grades; a student submits text and/or a link and sees scores only
-// after publishing. The backend scopes TEACHER/TA to assigned
-// classes and STUDENT to enrolled classes. File upload, the code
-// editor and video/Q&A are later slices of the same issue.
+// the submission sheet, grade with score + feedback (or by rubric
+// criteria summing to the assignment scale) and publish grades; a
+// student submits text and/or a link and sees scores, including the
+// per-criterion breakdown, only after publishing. The backend
+// scopes TEACHER/TA to assigned classes and STUDENT to enrolled
+// classes. File upload and the code editor are later slices.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -96,6 +100,7 @@ async function loadAssignments() {
     }
     prefillSubmission();
     if (isStaff.value) await loadSheet();
+    await loadRubric();
   } catch (error) {
     loadError.value = errorMessage(error);
   } finally {
@@ -293,6 +298,164 @@ async function togglePublish() {
   }
 }
 
+// --- Rubric criteria + per-criterion grading -------------------------
+const rubric = ref<AssignmentRubric | null>(null);
+const rubricLoading = ref(false);
+const criteriaDraft = ref<
+  { id: string | null; title: string; description: string; maxScore: string }[]
+>([]);
+const savingRubric = ref(false);
+const deletingRubric = ref(false);
+const myRubricGrade = ref<SubmissionRubricGrade | null>(null);
+const rubricGradeTarget = ref<{ submissionId: string; studentName: string } | null>(null);
+const criterionDraft = ref<Record<string, { score: string; comment: string }>>({});
+const rubricFeedback = ref('');
+const gradingRubric = ref(false);
+
+const criteriaDraftTotal = computed(() =>
+  criteriaDraft.value.reduce((sum, criterion) => sum + (Number(criterion.maxScore) || 0), 0),
+);
+const rubricGradeDraftTotal = computed(() =>
+  Object.values(criterionDraft.value).reduce(
+    (sum, draft) => sum + (Number(draft.score) || 0),
+    0,
+  ),
+);
+
+async function loadRubric() {
+  rubric.value = null;
+  myRubricGrade.value = null;
+  if (!selectedAssignmentId.value) return;
+  rubricLoading.value = true;
+  try {
+    rubric.value = await api.get<AssignmentRubric>(
+      `/api/v1/assignments/${selectedAssignmentId.value}/rubric`,
+    );
+    criteriaDraft.value =
+      rubric.value.criteria.length > 0
+        ? rubric.value.criteria.map((criterion) => ({
+            id: criterion.id,
+            title: criterion.title,
+            description: criterion.description ?? '',
+            maxScore: String(criterion.maxScore),
+          }))
+        : [{ id: null, title: '', description: '', maxScore: '' }];
+    const mySubmission = selectedAssignment.value?.mySubmission;
+    if (isStudent.value && mySubmission && rubric.value.rubricId) {
+      myRubricGrade.value = await api.get<SubmissionRubricGrade>(
+        `/api/v1/submissions/${mySubmission.id}/rubric-grade`,
+      );
+    }
+  } catch (error) {
+    loadError.value = errorMessage(error);
+  } finally {
+    rubricLoading.value = false;
+  }
+}
+
+function addCriterion() {
+  criteriaDraft.value.push({ id: null, title: '', description: '', maxScore: '' });
+}
+function removeCriterion(index: number) {
+  criteriaDraft.value.splice(index, 1);
+}
+
+async function saveRubric() {
+  if (!selectedAssignment.value) return;
+  savingRubric.value = true;
+  try {
+    await api.put<AssignmentRubric>(
+      `/api/v1/assignments/${selectedAssignment.value.id}/rubric`,
+      {
+        criteria: criteriaDraft.value.map((criterion) => ({
+          id: criterion.id,
+          title: criterion.title,
+          description: criterion.description.trim() || null,
+          maxScore: Number(criterion.maxScore),
+        })),
+      },
+    );
+    toast.add({ title: 'Đã lưu tiêu chí chấm.', color: 'success' });
+    await loadRubric();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    savingRubric.value = false;
+  }
+}
+
+async function deleteRubric() {
+  if (!selectedAssignment.value) return;
+  deletingRubric.value = true;
+  try {
+    await api.delete<AssignmentRubric>(
+      `/api/v1/assignments/${selectedAssignment.value.id}/rubric`,
+    );
+    rubricGradeTarget.value = null;
+    toast.add({ title: 'Đã xoá tiêu chí chấm.', color: 'success' });
+    await loadRubric();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    deletingRubric.value = false;
+  }
+}
+
+async function openRubricGrading(entry: SubmissionEntry) {
+  if (!entry.submissionId || !rubric.value?.rubricId) return;
+  rubricGradeTarget.value = {
+    submissionId: entry.submissionId,
+    studentName: entry.studentName,
+  };
+  try {
+    const breakdown = await api.get<SubmissionRubricGrade>(
+      `/api/v1/submissions/${entry.submissionId}/rubric-grade`,
+    );
+    criterionDraft.value = Object.fromEntries(
+      breakdown.criteria.map((criterion) => [
+        criterion.criterionId,
+        {
+          score: criterion.score === null ? '' : String(criterion.score),
+          comment: criterion.comment ?? '',
+        },
+      ]),
+    );
+    rubricFeedback.value = breakdown.feedback ?? '';
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+    rubricGradeTarget.value = null;
+  }
+}
+
+async function saveRubricGrade() {
+  if (!rubricGradeTarget.value || !rubric.value) return;
+  gradingRubric.value = true;
+  try {
+    const breakdown = await api.put<SubmissionRubricGrade>(
+      `/api/v1/submissions/${rubricGradeTarget.value.submissionId}/rubric-grade`,
+      {
+        criterionScores: rubric.value.criteria.map((criterion) => ({
+          criterionId: criterion.id,
+          score: Number(criterionDraft.value[criterion.id]?.score),
+          comment: criterionDraft.value[criterion.id]?.comment.trim() || null,
+        })),
+        feedback: rubricFeedback.value.trim() || null,
+      },
+    );
+    toast.add({
+      title: `Đã chấm theo tiêu chí: ${formatScore(breakdown.totalScore)} / ${formatScore(breakdown.maxScore)}.`,
+      color: 'success',
+    });
+    await loadSheet();
+    await loadAssignments();
+    await loadGradebook();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    gradingRubric.value = false;
+  }
+}
+
 // --- Gradebook --------------------------------------------------------
 const gradebook = ref<ClassGradebook | null>(null);
 const gradebookLoading = ref(false);
@@ -321,7 +484,9 @@ watch(selectedClassId, async () => {
 watch([assignmentPage, assignmentPerPage], loadAssignments);
 watch(selectedAssignmentId, async () => {
   prefillSubmission();
+  rubricGradeTarget.value = null;
   if (isStaff.value) await loadSheet();
+  await loadRubric();
 });
 onMounted(loadClasses);
 </script>
@@ -534,6 +699,169 @@ onMounted(loadClasses);
         </template>
       </section>
 
+      <!-- Rubric criteria -->
+      <section v-if="selectedAssignment" class="space-y-3">
+        <div>
+          <h2 class="text-lg font-semibold">
+            Tiêu chí chấm (rubric): {{ selectedAssignment.title }}
+          </h2>
+          <p class="text-sm text-neutral-500 dark:text-neutral-400">
+            Tổng điểm tối đa các tiêu chí bằng thang điểm
+            {{ formatScore(selectedAssignment.maxScore) }} của bài tập. Chấm theo tiêu chí sẽ
+            cộng thành điểm tổng trong sổ điểm.
+          </p>
+        </div>
+        <div v-if="rubricLoading" class="space-y-2" aria-busy="true">
+          <USkeleton class="h-16" />
+        </div>
+        <template v-else-if="rubric">
+          <UCard v-if="rubric.criteria.length === 0 && !canWriteAssignments">
+            <div class="py-6 text-center">
+              <p class="font-medium">Bài tập chưa có tiêu chí chấm</p>
+            </div>
+          </UCard>
+          <UCard
+            v-else-if="rubric.criteria.length > 0 && !canWriteAssignments"
+            :ui="{ body: 'p-0 sm:p-0' }"
+          >
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                  <tr>
+                    <th class="px-4 py-3 font-medium">Tiêu chí</th>
+                    <th class="px-4 py-3 font-medium">Mô tả</th>
+                    <th class="px-4 py-3 font-medium">Điểm tối đa</th>
+                    <th v-if="isStudent && myRubricGrade" class="px-4 py-3 font-medium">
+                      Điểm của tôi
+                    </th>
+                    <th v-if="isStudent && myRubricGrade" class="px-4 py-3 font-medium">
+                      Nhận xét
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="criterion in rubric.criteria"
+                    :key="criterion.id"
+                    class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+                  >
+                    <td class="px-4 py-3 font-medium">{{ criterion.title }}</td>
+                    <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400">
+                      {{ criterion.description ?? '—' }}
+                    </td>
+                    <td class="px-4 py-3">{{ formatScore(criterion.maxScore) }}</td>
+                    <td v-if="isStudent && myRubricGrade" class="px-4 py-3">
+                      {{
+                        formatScore(
+                          myRubricGrade.criteria.find(
+                            (entry) => entry.criterionId === criterion.id,
+                          )?.score ?? null,
+                        )
+                      }}
+                    </td>
+                    <td
+                      v-if="isStudent && myRubricGrade"
+                      class="px-4 py-3 text-neutral-500 dark:text-neutral-400"
+                    >
+                      {{
+                        myRubricGrade.criteria.find(
+                          (entry) => entry.criterionId === criterion.id,
+                        )?.comment ?? '—'
+                      }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </UCard>
+          <p
+            v-if="isStudent && myRubricGrade && !myRubricGrade.gradesPublished"
+            class="text-sm text-neutral-500 dark:text-neutral-400"
+          >
+            Điểm theo tiêu chí hiện sau khi giáo viên công bố điểm.
+          </p>
+
+          <!-- Rubric editor (assignment writers) -->
+          <form v-if="canWriteAssignments" class="space-y-3" @submit.prevent="saveRubric">
+            <div
+              v-for="(criterion, index) in criteriaDraft"
+              :key="criterion.id ?? `new-${index}`"
+              class="grid gap-3 sm:grid-cols-[1fr_1fr_10rem_auto]"
+            >
+              <UFormField :label="`Tiêu chí ${index + 1}`">
+                <UInput
+                  v-model="criterion.title"
+                  required
+                  class="w-full"
+                  placeholder="Ví dụ: Nội dung"
+                />
+              </UFormField>
+              <UFormField label="Mô tả">
+                <UInput v-model="criterion.description" class="w-full" />
+              </UFormField>
+              <UFormField label="Điểm tối đa">
+                <UInput
+                  v-model="criterion.maxScore"
+                  type="number"
+                  min="0.25"
+                  step="0.25"
+                  required
+                  class="w-full"
+                />
+              </UFormField>
+              <div class="flex items-end">
+                <UButton
+                  variant="ghost"
+                  color="error"
+                  icon="i-lucide-trash-2"
+                  aria-label="Bỏ tiêu chí"
+                  :disabled="criteriaDraft.length <= 1"
+                  @click="removeCriterion(index)"
+                />
+              </div>
+            </div>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+              Tổng điểm tối đa:
+              <span
+                :class="
+                  criteriaDraftTotal === selectedAssignment.maxScore
+                    ? 'font-medium text-success-600 dark:text-success-400'
+                    : 'font-medium text-error-600 dark:text-error-400'
+                "
+              >
+                {{ formatScore(criteriaDraftTotal) }} /
+                {{ formatScore(selectedAssignment.maxScore) }}
+              </span>
+              (phải bằng thang điểm bài tập; tiêu chí đã có điểm chấm không bỏ được)
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <UButton type="submit" icon="i-lucide-save" :loading="savingRubric">
+                Lưu tiêu chí
+              </UButton>
+              <UButton
+                variant="soft"
+                color="neutral"
+                icon="i-lucide-plus"
+                :disabled="criteriaDraft.length >= 20"
+                @click="addCriterion"
+              >
+                Thêm tiêu chí
+              </UButton>
+              <UButton
+                v-if="rubric.rubricId"
+                variant="soft"
+                color="error"
+                icon="i-lucide-trash-2"
+                :loading="deletingRubric"
+                @click="deleteRubric"
+              >
+                Xoá rubric
+              </UButton>
+            </div>
+          </form>
+        </template>
+      </section>
+
       <!-- Student submission -->
       <section v-if="isStudent && selectedAssignment" class="space-y-3">
         <h2 class="text-lg font-semibold">Nộp bài: {{ selectedAssignment.title }}</h2>
@@ -693,15 +1021,25 @@ onMounted(loadClasses);
                       {{ entry.gradedByName ?? '—' }}
                     </td>
                     <td v-if="canGrade" class="px-4 py-3">
-                      <UButton
-                        v-if="entry.submissionId"
-                        size="sm"
-                        variant="soft"
-                        :loading="gradingId === entry.submissionId"
-                        @click="gradeEntry(entry.submissionId)"
-                      >
-                        Chấm
-                      </UButton>
+                      <div v-if="entry.submissionId" class="flex flex-wrap gap-1">
+                        <UButton
+                          size="sm"
+                          variant="soft"
+                          :loading="gradingId === entry.submissionId"
+                          @click="gradeEntry(entry.submissionId)"
+                        >
+                          Chấm
+                        </UButton>
+                        <UButton
+                          v-if="rubric?.rubricId"
+                          size="sm"
+                          variant="soft"
+                          color="neutral"
+                          @click="openRubricGrading(entry)"
+                        >
+                          Chấm rubric
+                        </UButton>
+                      </div>
                     </td>
                   </tr>
                 </tbody>
@@ -716,6 +1054,65 @@ onMounted(loadClasses);
             />
           </div>
         </template>
+      </section>
+
+      <!-- Rubric grading panel (staff) -->
+      <section v-if="isStaff && canGrade && rubricGradeTarget && rubric?.rubricId" class="space-y-3">
+        <h2 class="text-lg font-semibold">
+          Chấm theo tiêu chí: {{ rubricGradeTarget.studentName }}
+        </h2>
+        <form class="space-y-3" @submit.prevent="saveRubricGrade">
+          <div
+            v-for="criterion in rubric.criteria"
+            :key="criterion.id"
+            class="grid gap-3 sm:grid-cols-[1fr_10rem_1fr]"
+          >
+            <div>
+              <div class="font-medium">{{ criterion.title }}</div>
+              <div v-if="criterion.description" class="text-sm text-neutral-500 dark:text-neutral-400">
+                {{ criterion.description }}
+              </div>
+            </div>
+            <UFormField :label="`Điểm (0–${formatScore(criterion.maxScore)})`">
+              <UInput
+                v-if="criterionDraft[criterion.id]"
+                v-model="criterionDraft[criterion.id]!.score"
+                type="number"
+                min="0"
+                :max="criterion.maxScore"
+                step="0.25"
+                required
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Nhận xét tiêu chí">
+              <UInput
+                v-if="criterionDraft[criterion.id]"
+                v-model="criterionDraft[criterion.id]!.comment"
+                class="w-full"
+                placeholder="Nhận xét cho tiêu chí này…"
+              />
+            </UFormField>
+          </div>
+          <UFormField label="Nhận xét chung">
+            <UInput v-model="rubricFeedback" class="w-full" placeholder="Nhận xét cho học viên…" />
+          </UFormField>
+          <p class="text-sm text-neutral-500 dark:text-neutral-400">
+            Điểm tổng:
+            <span class="font-medium">
+              {{ formatScore(rubricGradeDraftTotal) }} /
+              {{ formatScore(selectedAssignment?.maxScore ?? null) }}
+            </span>
+          </p>
+          <div class="flex gap-2">
+            <UButton type="submit" icon="i-lucide-save" :loading="gradingRubric">
+              Lưu điểm theo tiêu chí
+            </UButton>
+            <UButton variant="soft" color="neutral" @click="rubricGradeTarget = null">
+              Đóng
+            </UButton>
+          </div>
+        </form>
       </section>
 
       <!-- Gradebook -->
