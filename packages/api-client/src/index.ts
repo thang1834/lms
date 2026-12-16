@@ -1,0 +1,195 @@
+/**
+ * Shared API client for the LMS backend (web, desktop and mobile).
+ *
+ * The backend answers every JSON request with the envelope
+ * `{ data, error }`: `data` on success, `error: { code, message,
+ * requestId, details? }` on failure. This client unwraps the envelope,
+ * attaches the bearer access token, and retries exactly once after a
+ * token refresh when the backend reports an expired access token.
+ * Error codes are stable English identifiers; each app maps them to
+ * localized user-facing text.
+ */
+
+export interface ApiErrorBody {
+  code: string;
+  message: string;
+  requestId?: string;
+  details?: Record<string, unknown>;
+}
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId?: string;
+  readonly details?: Record<string, unknown>;
+
+  constructor(status: number, body: ApiErrorBody) {
+    super(body.message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = body.code;
+    this.requestId = body.requestId;
+    this.details = body.details;
+  }
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+  centerId: string | null;
+  roles: string[];
+  mustChangePassword: boolean;
+  twoFactorEnabled: boolean;
+}
+
+export interface TokenResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+  user: UserProfile;
+}
+
+export interface WebsiteSettings {
+  centerSlug: string | null;
+  siteTitle: string;
+  siteTagline: string | null;
+  logoUrl: string | null;
+  primaryColor: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  hotline: string | null;
+  address: string | null;
+}
+
+export interface DeviceSession {
+  id: string;
+  deviceType: string;
+  status: string;
+  current: boolean;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+}
+
+export interface PageMeta {
+  page: number;
+  perPage: number;
+  total: number;
+}
+
+export interface ApiClientOptions {
+  baseUrl: string;
+  /** Current access token, or null when signed out. */
+  getAccessToken: () => string | null;
+  /**
+   * Refresh the session after an expired access token. Resolves true
+   * when a fresh access token is available for one retry.
+   */
+  refreshSession: () => Promise<boolean>;
+  /** Injectable fetch for tests and non-browser runtimes. */
+  fetchFn?: typeof fetch;
+}
+
+interface Envelope<T> {
+  data: T | null;
+  error: ApiErrorBody | null;
+  meta?: PageMeta;
+}
+
+export class ApiClient {
+  private readonly baseUrl: string;
+  private readonly getAccessToken: () => string | null;
+  private readonly refreshSession: () => Promise<boolean>;
+  private readonly fetchFn: typeof fetch;
+  private refreshInFlight: Promise<boolean> | null = null;
+
+  constructor(options: ApiClientOptions) {
+    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.getAccessToken = options.getAccessToken;
+    this.refreshSession = options.refreshSession;
+    this.fetchFn = options.fetchFn ?? ((...args) => fetch(...args));
+  }
+
+  async get<T>(path: string): Promise<T> {
+    return (await this.request<T>('GET', path)).data;
+  }
+
+  async getPage<T>(path: string): Promise<{ items: T[]; meta: PageMeta | null }> {
+    const envelope = await this.request<T[]>('GET', path);
+    return { items: envelope.data, meta: envelope.meta ?? null };
+  }
+
+  async post<T>(path: string, body?: unknown): Promise<T> {
+    return (await this.request<T>('POST', path, body)).data;
+  }
+
+  async put<T>(path: string, body?: unknown): Promise<T> {
+    return (await this.request<T>('PUT', path, body)).data;
+  }
+
+  async delete<T>(path: string): Promise<T> {
+    return (await this.request<T>('DELETE', path)).data;
+  }
+
+  private async request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    retried = false,
+  ): Promise<{ data: T; meta?: PageMeta }> {
+    const headers: Record<string, string> = { accept: 'application/json' };
+    const accessToken = this.getAccessToken();
+    if (accessToken) headers.authorization = `Bearer ${accessToken}`;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.baseUrl}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new ApiClientError(0, {
+        code: 'NETWORK_ERROR',
+        message: 'Network request failed.',
+      });
+    }
+
+    if (response.status === 204) return { data: null as T };
+
+    const envelope = (await response.json().catch(() => null)) as Envelope<T> | null;
+    if (!envelope) {
+      throw new ApiClientError(response.status, {
+        code: 'INTERNAL_ERROR',
+        message: 'Unexpected response from the server.',
+      });
+    }
+
+    if (envelope.error) {
+      const expired =
+        response.status === 401 &&
+        (envelope.error.code === 'ACCESS_TOKEN_EXPIRED' ||
+          envelope.error.code === 'AUTHENTICATION_REQUIRED');
+      // One refresh + one retry, and never for the refresh call itself.
+      if (expired && accessToken && !retried && !path.includes('/auth/refresh')) {
+        if (await this.refreshOnce()) {
+          return this.request<T>(method, path, body, true);
+        }
+      }
+      throw new ApiClientError(response.status, envelope.error);
+    }
+
+    return { data: envelope.data as T, meta: envelope.meta };
+  }
+
+  /** Concurrent 401s share a single refresh round-trip. */
+  private refreshOnce(): Promise<boolean> {
+    this.refreshInFlight ??= this.refreshSession().finally(() => {
+      this.refreshInFlight = null;
+    });
+    return this.refreshInFlight;
+  }
+}

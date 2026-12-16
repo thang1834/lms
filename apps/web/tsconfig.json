@@ -1,0 +1,4 @@
+{
+  // Nuxt generates the real compiler options into .nuxt on prepare/dev.
+  "extends": "./.nuxt/tsconfig.json"
+}

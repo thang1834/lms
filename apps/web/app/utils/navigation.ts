@@ -1,0 +1,50 @@
+/**
+ * Role labels and permission-aware navigation (ui-design-rules.md:
+ * hide menu entries the account cannot use; the backend remains the
+ * final authorization gate).
+ */
+export const ROLE_LABELS: Record<string, string> = {
+  PLATFORM_ADMIN: 'Quản trị nền tảng',
+  SUPER_ADMIN: 'Quản trị trung tâm',
+  ACADEMIC_MANAGER: 'Quản lý đào tạo',
+  CLASS_COORDINATOR: 'Chuyên viên vận hành lớp',
+  TEACHER: 'Giáo viên',
+  TA: 'Trợ giảng',
+  EXAMINER: 'Giám khảo',
+  STUDENT: 'Học viên',
+  PARENT: 'Phụ huynh',
+};
+
+export function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role;
+}
+
+export interface NavItem {
+  label: string;
+  icon: string;
+  to: string;
+  /** Empty means every signed-in account. */
+  roles: string[];
+}
+
+const STAFF = ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'TEACHER', 'TA', 'EXAMINER'];
+
+export const NAV_ITEMS: NavItem[] = [
+  { label: 'Tổng quan', icon: 'i-lucide-layout-dashboard', to: '/dashboard', roles: [] },
+  {
+    label: 'Quản trị nền tảng',
+    icon: 'i-lucide-building-2',
+    to: '/dashboard',
+    roles: ['PLATFORM_ADMIN'],
+  },
+  { label: 'Vận hành trung tâm', icon: 'i-lucide-school', to: '/dashboard', roles: STAFF },
+  { label: 'Hồ sơ của tôi', icon: 'i-lucide-user-round', to: '/dashboard/me', roles: [] },
+  { label: 'Phiên đăng nhập', icon: 'i-lucide-monitor-smartphone', to: '/dashboard/sessions', roles: [] },
+  { label: 'Đổi mật khẩu', icon: 'i-lucide-key-round', to: '/dashboard/change-password', roles: [] },
+];
+
+export function visibleNavItems(roles: string[]): NavItem[] {
+  return NAV_ITEMS.filter(
+    (item) => item.roles.length === 0 || item.roles.some((role) => roles.includes(role)),
+  );
+}

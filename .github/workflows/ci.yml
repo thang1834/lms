@@ -26,6 +26,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package.json }
-      - name: Validate web package manifest
-        run: node -e "JSON.parse(require('fs').readFileSync('apps/web/package.json','utf8'))"
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck web app
+        working-directory: apps/web
+        run: npx nuxt prepare && npm run typecheck
+      - name: Build web app
+        working-directory: apps/web
+        run: npm run build
