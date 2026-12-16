@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Serialize;
 use sqlx::PgPool;
@@ -73,6 +73,17 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route("/api/v1/auth/login", post(auth_handler::login))
         .route("/api/v1/auth/refresh", post(auth_handler::refresh))
         .route("/api/v1/auth/logout", post(auth_handler::logout))
-        .route("/api/v1/auth/me", get(auth_handler::me))
+        .route(
+            "/api/v1/auth/change-password",
+            post(auth_handler::change_password),
+        )
+        .route(
+            "/api/v1/auth/me",
+            get(auth_handler::me).put(auth_handler::update_me),
+        )
+        .route(
+            "/api/v1/auth/sessions/{id}",
+            delete(auth_handler::revoke_session),
+        )
         .with_state(state)
 }
