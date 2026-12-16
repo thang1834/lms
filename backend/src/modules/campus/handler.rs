@@ -37,6 +37,10 @@ const ROOM_TYPES: [&str; 7] = [
 /// Deserializes a field that may be absent, explicitly `null`, or a
 /// value, so partial updates can clear a nullable column (address,
 /// phone) instead of only overwriting it.
+#[expect(
+    clippy::option_option,
+    reason = "tri-state PATCH field: absent vs explicit null vs value"
+)]
 fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
@@ -275,7 +279,7 @@ fn validate_code(raw: &str, field: &'static str) -> Result<String, ApiError> {
 
 fn validate_name(raw: &str, field: &'static str) -> Result<String, ApiError> {
     let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if !(2..=120).contains(&name.chars().count()) || name.chars().any(|ch| ch.is_control()) {
+    if !(2..=120).contains(&name.chars().count()) || name.chars().any(char::is_control) {
         return Err(ApiError::validation(field));
     }
     Ok(name)
@@ -293,7 +297,7 @@ fn validate_optional_text(
     if value.is_empty() {
         return Ok(None);
     }
-    if value.chars().count() > max_len || value.chars().any(|ch| ch.is_control()) {
+    if value.chars().count() > max_len || value.chars().any(char::is_control) {
         return Err(ApiError::validation(field));
     }
     Ok(Some(value))
