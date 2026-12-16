@@ -5,6 +5,9 @@ on:
     branches: [main]
   schedule:
     - cron: '0 3 * * 1'
+permissions:
+  contents: read
+  pull-requests: read
 jobs:
   audit:
     runs-on: ubuntu-latest

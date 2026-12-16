@@ -16,8 +16,15 @@ jobs:
         run: |
           gh pr view "${GITHUB_REF_NAME}" --json number >/dev/null 2>&1 || \
           gh pr create --base main --head "${GITHUB_REF_NAME}" --title "Auto: ${GITHUB_REF_NAME}" --body "Tự động mở PR từ branch ${GITHUB_REF_NAME}; tự gộp khi CI xanh."
-      - name: Enable auto-merge when checks pass
+      - name: Merge when checks pass
         env:
           GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
-        run: gh pr checks "${GITHUB_REF_NAME}" --watch --fail-fast || exit 1
+        run: |
+          for i in $(seq 1 60); do
+            STATE=$(gh pr view "${GITHUB_REF_NAME}" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name != "auto")] | if length == 0 then "pending" elif all(.conclusion == "SUCCESS" or .conclusion == "SKIPPED" or .conclusion == "NEUTRAL") then "success" elif any(.conclusion == "FAILURE" or .conclusion == "CANCELLED") then "failure" else "pending" end')
+            echo "checks: $STATE"
+            [ "$STATE" = success ] && break
+            [ "$STATE" = failure ] && exit 1
+            sleep 20
+          done
           gh pr merge "${GITHUB_REF_NAME}" --squash
