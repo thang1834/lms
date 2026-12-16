@@ -7,10 +7,11 @@
 //! user-facing text, so `message` stays a short technical description and
 //! never carries SQL, secrets or another user's data.
 
+use std::sync::Arc;
 use std::time::Instant;
 
-use axum::extract::Request;
-use axum::http::{header, HeaderName, HeaderValue, StatusCode};
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -103,6 +104,123 @@ pub async fn request_context(request: Request, next: Next) -> Response {
         latency_ms = started.elapsed().as_millis() as u64,
         "request completed"
     );
+    response
+}
+
+/// Methods a browser client may use cross-origin: exactly the verbs the
+/// API serves (plus `OPTIONS` itself for the preflight).
+const CORS_ALLOWED_METHODS: &str = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
+/// Request headers a browser client may send cross-origin: bearer auth,
+/// JSON bodies, the trace id and idempotency keys. Anything else fails
+/// the preflight instead of being reflected back.
+const CORS_ALLOWED_HEADERS: &[&str] = &[
+    "authorization",
+    "content-type",
+    "x-request-id",
+    "idempotency-key",
+];
+/// Response headers browser JavaScript may read beyond the CORS-safelisted
+/// set: the trace id for support reports and the 429 retry hint.
+const CORS_EXPOSED_HEADERS: &str = "x-request-id, retry-after";
+/// How long a browser may cache a successful preflight, in seconds.
+const CORS_PREFLIGHT_MAX_AGE_SECONDS: &str = "600";
+
+/// CORS middleware (security rules, section 5): only origins on the
+/// configured allowlist (`CORS_ALLOWED_ORIGINS`) may read responses
+/// cross-origin, echoed back exactly — never `*`, never an arbitrary
+/// reflected origin, and never `Access-Control-Allow-Credentials` (the
+/// API authenticates with bearer tokens, not cookies). A preflight from
+/// an allowed origin asking for an allowed method/headers is answered
+/// here with `204`; anything else falls through to the router without
+/// CORS headers, so the browser blocks it. Requests without an `Origin`
+/// header (same-origin, native apps, probes) pass through untouched.
+pub async fn cors(
+    State(allowed_origins): State<Arc<Vec<String>>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let origin = request
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let Some(origin) = origin else {
+        return next.run(request).await;
+    };
+    let origin_allowed = allowed_origins.iter().any(|allowed| allowed == &origin);
+
+    let is_preflight = request.method() == Method::OPTIONS
+        && request
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_REQUEST_METHOD);
+    // A preflight that is not fully allowed must not fall through to the
+    // actual-request branch below and pick up an allow-origin header
+    // there: it gets no CORS headers at all, so the browser blocks it.
+    let mut preflight_rejected = false;
+    if is_preflight {
+        let requested_method = request
+            .headers()
+            .get(header::ACCESS_CONTROL_REQUEST_METHOD)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        let requested_headers = request
+            .headers()
+            .get(header::ACCESS_CONTROL_REQUEST_HEADERS)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        let method_allowed = CORS_ALLOWED_METHODS
+            .split(", ")
+            .any(|method| method == requested_method);
+        let headers_allowed = requested_headers.split(',').all(|name| {
+            let name = name.trim().to_ascii_lowercase();
+            name.is_empty() || CORS_ALLOWED_HEADERS.contains(&name.as_str())
+        });
+        if origin_allowed && method_allowed && headers_allowed {
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            let headers = response.headers_mut();
+            if let Ok(value) = HeaderValue::from_str(&origin) {
+                headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, value);
+            }
+            headers.insert(
+                header::ACCESS_CONTROL_ALLOW_METHODS,
+                HeaderValue::from_static(CORS_ALLOWED_METHODS),
+            );
+            headers.insert(
+                header::ACCESS_CONTROL_ALLOW_HEADERS,
+                HeaderValue::from_static(
+                    "authorization, content-type, x-request-id, idempotency-key",
+                ),
+            );
+            headers.insert(
+                header::ACCESS_CONTROL_MAX_AGE,
+                HeaderValue::from_static(CORS_PREFLIGHT_MAX_AGE_SECONDS),
+            );
+            headers.insert(
+                header::VARY,
+                HeaderValue::from_static(
+                    "Origin, Access-Control-Request-Method, \
+                     Access-Control-Request-Headers",
+                ),
+            );
+            return response;
+        }
+        preflight_rejected = true;
+    }
+
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    // The response differs by origin, so caches must key on it even when
+    // this particular origin is not allowed to read the body.
+    headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+    if origin_allowed && !preflight_rejected {
+        if let Ok(value) = HeaderValue::from_str(&origin) {
+            headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, value);
+        }
+        headers.insert(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static(CORS_EXPOSED_HEADERS),
+        );
+    }
     response
 }
 
