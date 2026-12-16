@@ -16,13 +16,19 @@ struct HealthResponse {
 
 /// Liveness probe: the process is up and able to answer HTTP requests.
 async fn health() -> Json<HealthResponse> {
-    Json(HealthResponse { status: "ok", service: "lms-backend" })
+    Json(HealthResponse {
+        status: "ok",
+        service: "lms-backend",
+    })
 }
 
 /// Readiness probe: dependencies are reachable. Database checks join here
 /// once the first migration lands.
 async fn ready() -> Json<HealthResponse> {
-    Json(HealthResponse { status: "ready", service: "lms-backend" })
+    Json(HealthResponse {
+        status: "ready",
+        service: "lms-backend",
+    })
 }
 
 #[tokio::main]
@@ -33,6 +39,8 @@ async fn main() {
         .route("/ready", get(ready));
     let addr = SocketAddr::from(([0, 0, 0, 0], 8080));
     tracing::info!(%addr, "starting lms-backend");
-    let listener = tokio::net::TcpListener::bind(addr).await.expect("bind listener");
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("bind listener");
     axum::serve(listener, app).await.expect("serve http");
 }
