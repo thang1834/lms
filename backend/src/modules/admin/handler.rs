@@ -774,6 +774,203 @@ pub async fn list_user_sessions(
     ))
 }
 
+/// Relationships a parent-student link may record (architecture,
+/// `parent_students`): father, mother, guardian, or another verified
+/// relationship. Stored as stable English codes; clients localize them.
+const LINK_RELATIONSHIPS: [&str; 4] = ["father", "mother", "guardian", "other"];
+
+/// One request links one parent to a bounded batch of students (siblings),
+/// so a single call can never fan out into an unbounded write.
+const MAX_STUDENTS_PER_LINK_REQUEST: usize = 20;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkStudentRequest {
+    pub parent_user_id: String,
+    pub student_user_ids: Vec<String>,
+    pub relationship: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParentStudentLink {
+    pub id: String,
+    pub student_user_id: String,
+    pub relationship: String,
+    /// False when the active link already existed: re-linking the same
+    /// pair is idempotent and returns the existing row unchanged.
+    pub created: bool,
+    pub created_at: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkStudentResponse {
+    pub parent_user_id: String,
+    pub links: Vec<ParentStudentLink>,
+}
+
+/// Validates and normalizes a link request before any database work:
+/// well-formed ids (malformed answers `USER_NOT_FOUND`, like an unknown
+/// or out-of-scope account), a non-empty de-duplicated student batch
+/// within the cap, the parent never among the students, and a known
+/// relationship code.
+fn normalize_link_request(
+    request: &LinkStudentRequest,
+) -> Result<(String, Vec<String>, &'static str), ApiError> {
+    let parent_user_id = request.parent_user_id.trim().to_string();
+    if uuid::Uuid::parse_str(&parent_user_id).is_err() {
+        return Err(user_not_found());
+    }
+    let relationship = LINK_RELATIONSHIPS
+        .iter()
+        .find(|code| **code == request.relationship.trim().to_lowercase())
+        .copied()
+        .ok_or_else(|| {
+            ApiError::validation("Relationship must be one of father, mother, guardian or other.")
+        })?;
+    let mut student_user_ids: Vec<String> = Vec::new();
+    for value in &request.student_user_ids {
+        let student_user_id = value.trim().to_string();
+        if uuid::Uuid::parse_str(&student_user_id).is_err() {
+            return Err(user_not_found());
+        }
+        if !student_user_ids.contains(&student_user_id) {
+            student_user_ids.push(student_user_id);
+        }
+    }
+    if student_user_ids.is_empty() {
+        return Err(ApiError::validation(
+            "At least one student account is required.",
+        ));
+    }
+    if student_user_ids.len() > MAX_STUDENTS_PER_LINK_REQUEST {
+        return Err(ApiError::validation(
+            "Too many student accounts in one request.",
+        ));
+    }
+    if student_user_ids.contains(&parent_user_id) {
+        return Err(ApiError::validation(
+            "A parent account cannot be linked to itself.",
+        ));
+    }
+    Ok((parent_user_id, student_user_ids, relationship))
+}
+
+/// `POST /api/v1/admin/parents/link-student` — staff link one PARENT
+/// account to one or more STUDENT accounts after verifying the
+/// relationship (security rules: staff confirmation is one approved
+/// verification path). Parent and students must belong to the caller's
+/// center scope and to the same center as each other; accounts outside
+/// the scope answer `USER_NOT_FOUND`. Linking an already-linked pair is
+/// idempotent (`created: false`, existing row returned, relationship
+/// unchanged). New links and their audit rows commit in one transaction.
+pub async fn link_parent_student(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<LinkStudentRequest>,
+) -> Result<Json<Envelope<LinkStudentResponse>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "parents:link-student").await?;
+    let (parent_user_id, student_user_ids, relationship) = normalize_link_request(&request)?;
+
+    let parent = load_scoped_user(&state.pool, caller.center_id(), &parent_user_id).await?;
+    if !parent.roles.iter().any(|role| role == "PARENT") {
+        return Err(ApiError::validation(
+            "The parent account must hold the PARENT role.",
+        ));
+    }
+    let mut students = Vec::with_capacity(student_user_ids.len());
+    for student_user_id in &student_user_ids {
+        let student = load_scoped_user(&state.pool, caller.center_id(), student_user_id).await?;
+        // A platform-level caller (no center) still may not link accounts
+        // across centers: the link is center-scoped data.
+        if student.center_id != parent.center_id {
+            return Err(user_not_found());
+        }
+        if !student.roles.iter().any(|role| role == "STUDENT") {
+            return Err(ApiError::validation(
+                "Each linked account must hold the STUDENT role.",
+            ));
+        }
+        students.push(student);
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let mut links = Vec::with_capacity(students.len());
+    for student in &students {
+        let inserted = sqlx::query_as::<_, (String, String)>(
+            "INSERT INTO parent_student_links \
+                 (center_id, parent_user_id, student_user_id, relationship, created_by, updated_by) \
+             VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $5::uuid) \
+             ON CONFLICT (parent_user_id, student_user_id) WHERE deleted_at IS NULL \
+             DO NOTHING \
+             RETURNING id::text, created_at::text",
+        )
+        .bind(parent.center_id.as_deref())
+        .bind(&parent_user_id)
+        .bind(&student.id)
+        .bind(relationship)
+        .bind(caller.user_id())
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (id, created_at, created) = match inserted {
+            Some((id, created_at)) => (id, created_at, true),
+            None => {
+                let (id, existing_relationship, created_at) =
+                    sqlx::query_as::<_, (String, String, String)>(
+                        "SELECT id::text, relationship, created_at::text \
+                         FROM parent_student_links \
+                         WHERE parent_user_id = $1::uuid \
+                           AND student_user_id = $2::uuid AND deleted_at IS NULL",
+                    )
+                    .bind(&parent_user_id)
+                    .bind(&student.id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+                links.push(ParentStudentLink {
+                    id,
+                    student_user_id: student.id.clone(),
+                    relationship: existing_relationship,
+                    created: false,
+                    created_at,
+                });
+                continue;
+            }
+        };
+        let metadata = serde_json::json!({
+            "parentUserId": parent_user_id,
+            "studentUserId": student.id,
+            "relationship": relationship,
+        })
+        .to_string();
+        sqlx::query(
+            "INSERT INTO audit_logs \
+                 (center_id, actor_user_id, action, entity, entity_id, metadata) \
+             VALUES ($1::uuid, $2::uuid, 'admin.parent_student_linked', \
+                     'parent_student_link', $3, $4::jsonb)",
+        )
+        .bind(parent.center_id.as_deref())
+        .bind(caller.user_id())
+        .bind(&id)
+        .bind(&metadata)
+        .execute(&mut *tx)
+        .await?;
+        links.push(ParentStudentLink {
+            id,
+            student_user_id: student.id.clone(),
+            relationship: relationship.to_string(),
+            created,
+            created_at,
+        });
+    }
+    tx.commit().await?;
+
+    Ok(Envelope::ok(LinkStudentResponse {
+        parent_user_id,
+        links,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -817,5 +1014,37 @@ mod tests {
             "ta".to_string(),
         ];
         assert_eq!(normalize_role_codes(&raw), vec!["TEACHER", "TA"]);
+    }
+
+    fn link_request(students: Vec<String>, relationship: &str) -> LinkStudentRequest {
+        LinkStudentRequest {
+            parent_user_id: "11111111-1111-4111-8111-111111111111".to_string(),
+            student_user_ids: students,
+            relationship: relationship.to_string(),
+        }
+    }
+
+    #[test]
+    fn link_request_deduplicates_students_and_normalizes_relationship() {
+        let student = "22222222-2222-4222-8222-222222222222".to_string();
+        let (parent, students, relationship) =
+            normalize_link_request(&link_request(vec![student.clone(), student], " Mother "))
+                .unwrap();
+        assert_eq!(parent, "11111111-1111-4111-8111-111111111111");
+        assert_eq!(students.len(), 1);
+        assert_eq!(relationship, "mother");
+    }
+
+    #[test]
+    fn link_request_rejects_empty_self_and_unknown_relationship() {
+        assert!(normalize_link_request(&link_request(Vec::new(), "father")).is_err());
+        let parent = "11111111-1111-4111-8111-111111111111".to_string();
+        assert!(normalize_link_request(&link_request(vec![parent], "father")).is_err());
+        let student = "22222222-2222-4222-8222-222222222222".to_string();
+        assert!(normalize_link_request(&link_request(vec![student], "uncle")).is_err());
+        assert!(
+            normalize_link_request(&link_request(vec!["not-a-uuid".to_string()], "father"))
+                .is_err()
+        );
     }
 }
