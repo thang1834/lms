@@ -95,3 +95,36 @@ export const resetUserPasswordSchema = z
     message: 'Mật khẩu nhập lại chưa khớp.',
     path: ['confirmPassword'],
   });
+
+const codeSchema = z
+  .string({ message: 'Nhập mã.' })
+  .trim()
+  .regex(/^[A-Za-z0-9_-]{1,20}$/, 'Mã gồm 1-20 ký tự chữ, số, dấu gạch ngang hoặc gạch dưới.');
+
+export const campusSchema = z.object({
+  code: codeSchema,
+  name: z.string().trim().min(2, 'Nhập tên cơ sở.').max(120, 'Tên tối đa 120 ký tự.'),
+  address: z.string().trim().max(300, 'Địa chỉ tối đa 300 ký tự.').optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(
+      /^(\+84|0)[0-9 .()-]{8,14}$|^$/,
+      'Số điện thoại Việt Nam chưa đúng định dạng.',
+    )
+    .optional(),
+  status: z.enum(['active', 'inactive']),
+});
+
+export const roomSchema = z.object({
+  campusId: z.string().min(1, 'Chọn cơ sở.'),
+  code: codeSchema,
+  name: z.string().trim().min(2, 'Nhập tên phòng.').max(120, 'Tên tối đa 120 ký tự.'),
+  capacity: z.coerce
+    .number({ message: 'Nhập sức chứa.' })
+    .int('Sức chứa là số nguyên.')
+    .min(1, 'Sức chứa tối thiểu 1 chỗ.')
+    .max(1000, 'Sức chứa tối đa 1000 chỗ.'),
+  roomType: z.enum(['classroom', 'computer_lab', 'lab', 'music', 'art', 'meeting', 'other']),
+  status: z.enum(['active', 'inactive', 'maintenance']),
+});

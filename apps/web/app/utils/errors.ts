@@ -26,6 +26,11 @@ const MESSAGES: Record<string, string> = {
   ACCESS_TOKEN_EXPIRED: 'Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.',
   PLAN_LIMIT_EXCEEDED: 'Đã chạm giới hạn của gói dịch vụ.',
   USER_NOT_FOUND: 'Không tìm thấy tài khoản trong trung tâm của bạn.',
+  CAMPUS_NOT_FOUND: 'Không tìm thấy cơ sở trong trung tâm của bạn.',
+  ROOM_NOT_FOUND: 'Không tìm thấy phòng học trong trung tâm của bạn.',
+  CAMPUS_CODE_ALREADY_EXISTS: 'Mã cơ sở này đã được sử dụng.',
+  ROOM_CODE_ALREADY_EXISTS: 'Mã phòng này đã được sử dụng trong cơ sở.',
+  CAMPUS_HAS_ROOMS: 'Cơ sở vẫn còn phòng học. Xoá hoặc chuyển các phòng trước.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };

@@ -5,7 +5,8 @@
 //! api-specification.md` keeps the conventions and the planned catalog.
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
-//! endpoints, and platform service plans/tenant lifecycle. Endpoints of later phases join the document in the same
+//! endpoints, platform service plans/tenant lifecycle, and campus/room
+//! master data. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -20,6 +21,7 @@ use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
 use crate::modules::auth::handler as auth;
+use crate::modules::campus::handler as campus;
 use crate::modules::platform::handler as platform;
 use crate::modules::settings::handler as settings;
 
@@ -99,6 +101,16 @@ impl Modify for SecurityAddon {
         platform::list_centers,
         platform::create_center,
         platform::update_center,
+        campus::list_campuses,
+        campus::create_campus,
+        campus::get_campus,
+        campus::update_campus,
+        campus::delete_campus,
+        campus::list_rooms,
+        campus::create_room,
+        campus::get_room,
+        campus::update_room,
+        campus::delete_room,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -120,6 +132,10 @@ impl Modify for SecurityAddon {
         Envelope<Vec<platform::PlatformCenter>>,
         Envelope<platform::PlatformCenter>,
         Envelope<platform::CreateCenterResponse>,
+        Envelope<Vec<campus::Campus>>,
+        Envelope<campus::Campus>,
+        Envelope<Vec<campus::Room>>,
+        Envelope<campus::Room>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -171,13 +187,20 @@ impl Modify for SecurityAddon {
         platform::UpdateCenterRequest,
         platform::PlatformCenter,
         platform::CreateCenterResponse,
+        campus::CreateCampusRequest,
+        campus::UpdateCampusRequest,
+        campus::Campus,
+        campus::CreateRoomRequest,
+        campus::UpdateRoomRequest,
+        campus::Room,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
         (name = "auth", description = "Registration, sign-in, sessions and two-factor authentication"),
         (name = "admin", description = "Account administration; every operation names its RBAC permission"),
         (name = "settings", description = "Public website branding and its admin update"),
-        (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data")
+        (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data"),
+        (name = "campus", description = "Campus and room master data, scoped to the caller's center")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -219,6 +242,10 @@ mod tests {
             "/api/v1/platform/service-plans/{id}",
             "/api/v1/platform/centers",
             "/api/v1/platform/centers/{id}",
+            "/api/v1/campuses",
+            "/api/v1/campuses/{id}",
+            "/api/v1/rooms",
+            "/api/v1/rooms/{id}",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -226,7 +253,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, |methods| methods.len()))
             .sum();
-        assert_eq!(operations, 39, "health/ready + 37 API operations");
+        assert_eq!(operations, 49, "health/ready + 47 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

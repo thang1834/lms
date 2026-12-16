@@ -94,6 +94,8 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `USER_NOT_FOUND` | 404 | Không tìm thấy người dùng. | Tải lại danh sách người dùng thuộc phạm vi quản trị. |
 | `CENTER_NOT_FOUND` | 404 | Không tìm thấy trung tâm. | Chỉ quản trị nền tảng dùng; tải lại danh sách trung tâm. |
 | `SERVICE_PLAN_NOT_FOUND` | 404 | Không tìm thấy gói dịch vụ. | Chỉ quản trị nền tảng dùng; tải lại danh sách gói. |
+| `CAMPUS_NOT_FOUND` | 404 | Không tìm thấy cơ sở. | Tải lại danh sách cơ sở thuộc trung tâm của mình; cơ sở trung tâm khác cũng trả mã này. |
+| `ROOM_NOT_FOUND` | 404 | Không tìm thấy phòng học. | Tải lại danh sách phòng thuộc trung tâm của mình; phòng trung tâm khác cũng trả mã này. |
 
 Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con không liên kết, đồ án không được phân công) trả cùng mã `*_NOT_FOUND` như bản ghi không tồn tại, kể cả với thao tác sửa/xóa/tải file/xuất dữ liệu. Chỉ khi chức năng tự nó không thuộc vai trò mới trả `PERMISSION_DENIED`.
 
@@ -115,6 +117,9 @@ Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con kh
 | `DUPLICATE_RESOURCE` | 409 | Dữ liệu này đã tồn tại. | Tải lại danh sách, mở bản ghi hiện có nếu thuộc phạm vi. |
 | `CENTER_SLUG_ALREADY_EXISTS` | 409 | Mã trung tâm (slug) đã được sử dụng. | Chọn slug khác; slug xuất hiện trong địa chỉ đăng nhập nên không trùng. |
 | `SERVICE_PLAN_CODE_ALREADY_EXISTS` | 409 | Mã gói dịch vụ đã tồn tại. | Chọn mã gói khác hoặc sửa gói hiện có. |
+| `CAMPUS_CODE_ALREADY_EXISTS` | 409 | Mã cơ sở đã tồn tại trong trung tâm. | Chọn mã khác hoặc sửa cơ sở hiện có; mã của cơ sở đã xoá mềm dùng lại được. |
+| `ROOM_CODE_ALREADY_EXISTS` | 409 | Mã phòng đã tồn tại trong cơ sở. | Chọn mã khác, sửa phòng hiện có hoặc chuyển phòng sang cơ sở khác. |
+| `CAMPUS_HAS_ROOMS` | 409 | Cơ sở vẫn còn phòng học. | Xoá hoặc chuyển các phòng sang cơ sở khác trước (`details.roomCount`). |
 | `BULK_IMPORT_PARTIAL_FAILURE` | 422 | Một số dòng chưa được nhập. Vui lòng xem chi tiết lỗi từng dòng. | Hiển thị bảng lỗi từng dòng từ `details.rows`; dòng thành công không nhập lại. |
 | `UNSUPPORTED_FIELD` | 400 | Dữ liệu gửi lên chứa trường không được hỗ trợ. | Client sửa payload theo OpenAPI; không hiển thị tên trường nhạy cảm cho người dùng cuối. |
 
