@@ -66,6 +66,10 @@ const MESSAGES: Record<string, string> = {
   TEACHER_ALREADY_CHECKED_IN: 'Ca dạy này đã được check-in rồi. Tải lại bảng chấm công để xem giờ vào.',
   TEACHER_NOT_CHECKED_IN: 'Ca dạy này chưa check-in nên chưa check-out được.',
   TEACHER_ALREADY_CHECKED_OUT: 'Ca dạy này đã check-out rồi.',
+  ASSIGNMENT_NOT_FOUND: 'Không tìm thấy bài tập trong lớp của bạn.',
+  SUBMISSION_NOT_FOUND: 'Không tìm thấy bài nộp này.',
+  ASSIGNMENT_DEADLINE_PASSED: 'Đã qua hạn nộp và bài tập này không nhận nộp muộn.',
+  GRADE_OUT_OF_RANGE: 'Điểm vượt quá thang điểm của bài tập. Kiểm tra lại điểm nhập.',
   SESSION_CONFLICT:
     'Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ này. Xem danh sách buổi xung đột bên dưới.',
   PASSWORD_TOO_WEAK:

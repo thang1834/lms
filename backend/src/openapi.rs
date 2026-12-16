@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, and class assignments with submissions, grading and the minimal gradebook. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -20,6 +20,7 @@ use utoipa::{Modify, OpenApi};
 use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
+use crate::modules::assignments::handler as assignments;
 use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
 use crate::modules::campus::handler as campus;
@@ -150,6 +151,14 @@ impl Modify for SecurityAddon {
         attendance::list_my_timesheet,
         attendance::create_attendance_qr_code,
         attendance::qr_checkin,
+        assignments::list_assignments,
+        assignments::create_assignment,
+        assignments::update_assignment,
+        assignments::submit_assignment,
+        assignments::list_submissions,
+        assignments::grade_submission,
+        assignments::publish_grades,
+        assignments::get_gradebook,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -196,6 +205,11 @@ impl Modify for SecurityAddon {
         Envelope<Vec<attendance::TeacherTimesheetEntry>>,
         Envelope<attendance::AttendanceQrCode>,
         Envelope<attendance::QrCheckinResult>,
+        Envelope<Vec<assignments::Assignment>>,
+        Envelope<assignments::Assignment>,
+        Envelope<assignments::AssignmentSubmissions>,
+        Envelope<assignments::SubmissionEntry>,
+        Envelope<assignments::ClassGradebook>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -289,6 +303,19 @@ impl Modify for SecurityAddon {
         attendance::AttendanceQrCode,
         attendance::QrCheckinRequest,
         attendance::QrCheckinResult,
+        assignments::MySubmission,
+        assignments::Assignment,
+        assignments::CreateAssignmentRequest,
+        assignments::UpdateAssignmentRequest,
+        assignments::SubmitAssignmentRequest,
+        assignments::SubmissionEntry,
+        assignments::AssignmentSubmissions,
+        assignments::GradeSubmissionRequest,
+        assignments::PublishGradesRequest,
+        assignments::GradebookAssignment,
+        assignments::GradebookCell,
+        assignments::GradebookRow,
+        assignments::ClassGradebook,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -299,7 +326,8 @@ impl Modify for SecurityAddon {
         (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
-        (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets and QR self check-in")
+        (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets and QR self check-in"),
+        (name = "assignments", description = "Class assignments, student submissions, grading and the minimal gradebook")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -367,6 +395,12 @@ mod tests {
             "/api/v1/sessions/{id}/timesheet",
             "/api/v1/sessions/{id}/attendance/qr-code",
             "/api/v1/attendance/qr-checkin",
+            "/api/v1/classes/{id}/assignments",
+            "/api/v1/assignments/{id}",
+            "/api/v1/assignments/{id}/submissions",
+            "/api/v1/submissions/{id}/grade",
+            "/api/v1/assignments/{id}/publish-grades",
+            "/api/v1/classes/{id}/gradebook",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -374,7 +408,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 85, "health/ready + 83 API operations");
+        assert_eq!(operations, 93, "health/ready + 91 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

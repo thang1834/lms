@@ -87,7 +87,8 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `SESSION_NOT_FOUND` | 404 | Không tìm thấy buổi học. | Tải lại lịch học thuộc phạm vi. |
 | `ENROLLMENT_NOT_FOUND` | 404 | Không tìm thấy ghi danh. | Tải lại danh sách ghi danh. |
 | `INVOICE_NOT_FOUND` | 404 | Không tìm thấy hóa đơn học phí. | Tải lại danh sách hóa đơn của mình/con mình. |
-| `SUBMISSION_NOT_FOUND` | 404 | Không tìm thấy bài nộp. | Tải lại danh sách bài tập/bài nộp. |
+| `ASSIGNMENT_NOT_FOUND` | 404 | Không tìm thấy bài tập. | Tải lại danh sách bài tập của lớp; bài tập trung tâm khác/lớp không phụ trách/bài nháp với học viên cũng trả mã này. |
+| `SUBMISSION_NOT_FOUND` | 404 | Không tìm thấy bài nộp. | Tải lại danh sách bài tập/bài nộp; bài nộp trung tâm khác/lớp không phụ trách cũng trả mã này. |
 | `FILE_NOT_FOUND` | 404 | Không tìm thấy tệp. | Tải lại danh sách tài liệu; không thử đoán đường dẫn file. |
 | `CERTIFICATE_NOT_FOUND` | 404 | Không tìm thấy chứng chỉ với mã này. | Kiểm tra lại mã chứng chỉ đã nhập. |
 | `ROLE_NOT_FOUND` | 404 | Không tìm thấy vai trò. | Tải lại danh mục vai trò. |
