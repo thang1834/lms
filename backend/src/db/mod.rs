@@ -23,13 +23,24 @@ use crate::config::AppConfig;
 /// transitive dependencies) into the lockfile even though this service only
 /// uses PostgreSQL; the security audit scans the whole lockfile.
 fn migrator() -> Migrator {
-    Migrator::with_migrations(vec![Migration::new(
-        1,
-        Cow::Borrowed("init"),
-        MigrationType::Simple,
-        sqlx::SqlStr::from_static(include_str!("../../migrations/0001_init.sql")),
-        false,
-    )])
+    Migrator::with_migrations(vec![
+        Migration::new(
+            1,
+            Cow::Borrowed("init"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0001_init.sql")),
+            false,
+        ),
+        Migration::new(
+            2,
+            Cow::Borrowed("refresh_token_rotation"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0002_refresh_token_rotation.sql"
+            )),
+            false,
+        ),
+    ])
 }
 
 /// Creates the connection pool and applies pending migrations.

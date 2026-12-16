@@ -18,6 +18,15 @@ impl DeviceType {
             _ => None,
         }
     }
+
+    /// The value stored in `sessions.device_type` (matches its CHECK).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mobile => "mobile",
+            Self::Tablet => "tablet",
+            Self::Pc => "pc",
+        }
+    }
 }
 
 #[cfg(test)]
