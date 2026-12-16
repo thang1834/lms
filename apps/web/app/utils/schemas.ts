@@ -73,3 +73,25 @@ export const registerSchema = z.object({
 export const verifyOtpSchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'Mã xác thực gồm 6 chữ số.'),
 });
+
+export const createStaffSchema = z.object({
+  fullName: z.string().trim().min(2, 'Nhập họ tên.'),
+  email: emailSchema,
+  password: passwordSchema,
+  roles: z.array(z.string()).min(1, 'Chọn ít nhất một vai trò.'),
+});
+
+export const createStudentSchema = z.object({
+  fullName: z.string().trim().min(2, 'Nhập họ tên.'),
+  email: emailSchema,
+});
+
+export const resetUserPasswordSchema = z
+  .object({
+    newPassword: passwordSchema,
+    confirmPassword: z.string().min(1, 'Nhập lại mật khẩu tạm.'),
+  })
+  .refine((value) => value.newPassword === value.confirmPassword, {
+    message: 'Mật khẩu nhập lại chưa khớp.',
+    path: ['confirmPassword'],
+  });

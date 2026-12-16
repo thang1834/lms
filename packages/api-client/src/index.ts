@@ -73,6 +73,39 @@ export interface DeviceSession {
   revokedAt: string | null;
 }
 
+export interface AdminUser {
+  id: string;
+  email: string;
+  fullName: string;
+  centerId: string | null;
+  status: string;
+  roles: string[];
+  mustChangePassword: boolean;
+  createdAt: string;
+}
+
+export interface InviteResponse {
+  userId: string;
+  /** Plain activation code, returned exactly once; never persist it. */
+  activationCode: string;
+  expiresAt: string;
+}
+
+export interface CreateStudentResponse extends AdminUser {
+  /** Plain activation code, returned exactly once; never persist it. */
+  activationCode: string;
+  expiresAt: string;
+}
+
+export interface AdminUserSession {
+  id: string;
+  deviceType: string;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;
