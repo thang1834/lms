@@ -116,6 +116,10 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(admin_handler::list_audit_logs),
         )
         .route(
+            "/api/v1/admin/students",
+            post(admin_handler::create_student),
+        )
+        .route(
             "/api/v1/admin/parents/link-student",
             post(admin_handler::link_parent_student),
         )
