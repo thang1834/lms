@@ -5,12 +5,32 @@
 //! serving traffic; a database that cannot be reached fails startup fast
 //! instead of surfacing as request errors later.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
+use sqlx::migrate::{Migration, MigrationType, Migrator};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 
 use crate::config::AppConfig;
+
+/// Embedded migrations, in version order. Each entry mirrors one file in
+/// `backend/migrations/` (version and description match the file name) and
+/// embeds its SQL with `include_str!` so the binary is self-contained.
+///
+/// The list is explicit instead of using the `sqlx::migrate!` macro because
+/// that macro's crate pulls the MySQL/SQLite drivers (and their vulnerable
+/// transitive dependencies) into the lockfile even though this service only
+/// uses PostgreSQL; the security audit scans the whole lockfile.
+fn migrator() -> Migrator {
+    Migrator::with_migrations(vec![Migration::new(
+        1,
+        Cow::Borrowed("init"),
+        MigrationType::Simple,
+        sqlx::SqlStr::from_static(include_str!("../../migrations/0001_init.sql")),
+        false,
+    )])
+}
 
 /// Creates the connection pool and applies pending migrations.
 ///
@@ -24,10 +44,7 @@ pub async fn connect(config: &AppConfig) -> Result<PgPool, sqlx::Error> {
         .acquire_timeout(Duration::from_secs(5))
         .connect(&config.database_url)
         .await?;
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .map_err(sqlx::Error::from)?;
+    migrator().run(&pool).await.map_err(sqlx::Error::from)?;
     Ok(pool)
 }
 
@@ -38,4 +55,19 @@ pub async fn ping(pool: &PgPool) -> Result<(), sqlx::Error> {
         .fetch_one(pool)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrations_are_version_ordered_and_nonempty() {
+        let migrator = migrator();
+        assert!(!migrator.migrations.is_empty());
+        assert!(migrator
+            .migrations
+            .windows(2)
+            .all(|pair| pair[0].version < pair[1].version));
+    }
 }
