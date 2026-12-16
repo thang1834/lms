@@ -359,6 +359,9 @@ mod tests {
             metrics_token,
             request_timeout_seconds: 30,
             openapi_enabled,
+            bootstrap_platform_admin: None,
+            seed_demo_data: false,
+            seed_demo_password: None,
         };
         router(pool, config)
     }

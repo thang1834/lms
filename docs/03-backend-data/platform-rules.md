@@ -286,3 +286,22 @@ giới hạn, không đặt con số bịa.
   hồi phiên và từ chối đăng nhập (`CENTER_LOCKED`) nhưng không xoá dữ
   liệu; mở khóa/gia hạn/đổi gói đều ghi audit `platform.center_*`. Chi
   tiết endpoint ở [đặc tả API](../03-backend-data/api-specification.md) mục 2.24.
+- Bootstrap tài khoản `PLATFORM_ADMIN` đầu tiên qua biến môi trường
+  `BOOTSTRAP_PLATFORM_ADMIN_EMAIL` + `BOOTSTRAP_PLATFORM_ADMIN_PASSWORD`
+  (tuỳ chọn `_FULL_NAME`): chỉ tạo khi chưa có quản trị nền tảng nào,
+  mật khẩu tạm tối thiểu 12 ký tự, buộc đổi ở lần đăng nhập đầu, ghi
+  audit `platform_admin.bootstrapped`, mật khẩu không vào log/audit.
+  Đã có quản trị nền tảng thì biến bị bỏ qua (nên xoá khỏi môi trường
+  sau lần khởi động đầu); thiếu cả hai biến thì bỏ qua kèm cảnh báo
+  khởi động, đặt thiếu một trong hai hoặc mật khẩu yếu thì backend
+  không khởi động. Không có tài khoản mặc định/mật khẩu đoán được.
+  Vai trò, quyền và 4 gói mẫu đã seed bằng migration, không seed lại.
+- Seed demo hư cấu qua `SEED_DEMO_DATA=true` + `SEED_DEMO_PASSWORD`
+  (tắt mặc định, không dùng ở production): trung tâm hư cấu "Trung tâm
+  Ánh Dương" (`anh-duong`, gắn gói Tăng trưởng nếu còn) và một tài
+  khoản mẫu cho mỗi vai trò trong trung tâm trên miền
+  `anh-duong.example.com`, mật khẩu tạm buộc đổi lần đầu, chạy lại
+  không trùng và không ghi đè sửa đổi của người vận hành, audit
+  `demo_data.seeded`. Domain cơ sở chưa triển khai nên chưa seed 2 cơ
+  sở của kịch bản demo; bổ sung khi domain cơ sở có mặt. Lệnh tiện ích:
+  `just seed-demo`.

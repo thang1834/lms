@@ -7,7 +7,7 @@
 use std::net::SocketAddr;
 use std::process::ExitCode;
 
-use lms_backend::{app, config::AppConfig, db, shutdown};
+use lms_backend::{app, bootstrap, config::AppConfig, db, shutdown};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -28,6 +28,24 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    // First-run bootstrap (first platform admin) and opt-in demo seed,
+    // after migrations and before serving traffic. A configured step
+    // that fails stops startup; unconfigured bootstrap only warns.
+    match bootstrap::run_startup_seeds(&pool, &config).await {
+        Ok(report) => {
+            if report.platform_admin_created
+                || report.demo_center_created
+                || report.demo_accounts_created > 0
+            {
+                tracing::info!(?report, "startup seed steps completed");
+            }
+        }
+        Err(error) => {
+            tracing::error!(%error, "startup bootstrap/seed failed");
+            return ExitCode::FAILURE;
+        }
+    }
 
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
     tracing::info!(%addr, "starting lms-backend");
