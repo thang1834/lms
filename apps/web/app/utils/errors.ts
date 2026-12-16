@@ -49,7 +49,7 @@ const MESSAGES: Record<string, string> = {
   ENROLLMENT_NOT_FOUND: 'Không tìm thấy ghi danh trong lớp này.',
   STUDENT_NOT_FOUND: 'Không tìm thấy học viên trong trung tâm của bạn.',
   CLASS_HAS_ENROLLMENTS: 'Lớp vẫn còn học viên đang ghi danh. Rút ghi danh trước khi xoá lớp.',
-  INVALID_STATE_TRANSITION: 'Thao tác không phù hợp với trạng thái hiện tại của lớp.',
+  INVALID_STATE_TRANSITION: 'Thao tác không phù hợp với trạng thái hiện tại.',
   BULK_IMPORT_PARTIAL_FAILURE: 'Một số dòng chưa được xử lý. Xem kết quả từng dòng bên dưới.',
   SESSION_CANCELLED: 'Buổi học đã bị huỷ, không thể điểm danh hay đánh giá.',
   SESSION_NOT_STARTED: 'Buổi học chưa bắt đầu, chưa thể đánh giá.',
@@ -70,6 +70,9 @@ const MESSAGES: Record<string, string> = {
   SUBMISSION_NOT_FOUND: 'Không tìm thấy bài nộp này.',
   ASSIGNMENT_DEADLINE_PASSED: 'Đã qua hạn nộp và bài tập này không nhận nộp muộn.',
   GRADE_OUT_OF_RANGE: 'Điểm vượt quá thang điểm của bài tập. Kiểm tra lại điểm nhập.',
+  QUESTION_NOT_FOUND: 'Không tìm thấy câu hỏi trong lớp của bạn.',
+  ANSWER_NOT_FOUND: 'Không tìm thấy câu trả lời này.',
+  QUESTION_CLOSED: 'Câu hỏi đã đóng, không trả lời hay sửa được nữa. Liên hệ giáo viên nếu cần mở lại.',
   SESSION_CONFLICT:
     'Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ này. Xem danh sách buổi xung đột bên dưới.',
   PASSWORD_TOO_WEAK:

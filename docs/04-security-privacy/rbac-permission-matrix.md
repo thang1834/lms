@@ -194,6 +194,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `files:download` | ● | ● | ● | ● | ◐\* | ◐ | ◐ | ◐ | Kiểm tra quyền đối tượng gốc trước khi cấp URL ký ngắn hạn |
 | `exports:create/download` | ◐ | ● | ◐ | ◐ | — | — | ◐ | ◐ | Xuất dữ liệu áp dụng đúng phạm vi như xem danh sách; ghi kiểm toán, file hết hạn |
 
+Đã triển khai hỏi đáp lớp học (GĐ4, issue #8, migration `0023_class_discussions`): `discussions:read`/`discussions:create` cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR (toàn trung tâm), TEACHER/TA (chỉ lớp dạy/trợ giảng) và STUDENT (chỉ lớp đang ghi danh) đúng hàng `discussions:read/create` ở trên; `discussions:moderate` cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR (toàn trung tâm) và TEACHER (chỉ lớp mình dạy) cho ghim/đóng/mở lại/xoá bài người khác/chấp nhận thay người hỏi. TA **không** được cấp `discussions:moderate`: quyền TA xác thực câu trả lời vẫn là câu hỏi mở mục 7 chờ chủ dự án chốt, nên TA chỉ trả lời trong lớp trợ giảng; người hỏi tự chấp nhận câu trả lời cho câu hỏi của mình bằng `discussions:create`. PARENT/EXAMINER không cấp; `PLATFORM_ADMIN` không có quyền dữ liệu hỏi đáp của tenant. Thông báo/realtime và tiến độ học chưa triển khai.
+
 ## 4. Quy tắc chống truy cập chéo phạm vi (IDOR) và leo thang quyền
 
 1. **Kiểm tra ở từng đối tượng, từng thao tác.** Có quyền `resource:action` chưa đủ; service phải kiểm tra bản ghi đích thuộc phạm vi của người gọi trong cùng truy vấn/transaction. Áp dụng cho mọi phương thức (đọc, tạo, sửa, xóa mềm, phê duyệt, tải file, xuất dữ liệu, thao tác hàng loạt) và mọi đường vào (web, desktop, mobile, job nền, webhook nội bộ). Endpoint "anh em" (export/download/bulk/reset) không được lỏng hơn endpoint chính.

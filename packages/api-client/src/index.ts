@@ -701,6 +701,70 @@ export interface ClassGradebook {
   rows: GradebookRow[];
 }
 
+/** One class question; status open, answered or closed. */
+export interface ClassQuestion {
+  id: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  authorId: string;
+  authorName: string;
+  title: string;
+  body: string;
+  /** `open`, `answered` (an answer is accepted) or `closed`. */
+  status: string;
+  isPinned: boolean;
+  acceptedAnswerId: string | null;
+  answerCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One answer in a question thread. */
+export interface ClassAnswer {
+  id: string;
+  questionId: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  isAccepted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One question with answers, accepted first then chronological. */
+export interface QuestionDetail {
+  question: ClassQuestion;
+  answers: ClassAnswer[];
+}
+
+export interface CreateQuestionRequest {
+  title: string;
+  body: string;
+}
+
+/** Author edits title/body while open; moderator pins/closes. */
+export interface UpdateQuestionRequest {
+  title?: string;
+  body?: string;
+  isPinned?: boolean;
+  /** `closed` or `open` (reopen). */
+  status?: string;
+}
+
+export interface CreateAnswerRequest {
+  body: string;
+}
+
+export interface UpdateAnswerRequest {
+  body: string;
+}
+
+/** Explicit null unaccepts; omitting the field is rejected. */
+export interface AcceptAnswerRequest {
+  answerId: string | null;
+}
+
 export interface PageMeta {
   page: number;
   perPage: number;

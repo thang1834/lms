@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, and class assignments with submissions, grading and the minimal gradebook. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading and the minimal gradebook, and class Q&A discussions with accepted answers. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -25,6 +25,7 @@ use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
 use crate::modules::campus::handler as campus;
 use crate::modules::catalog::handler as catalog;
+use crate::modules::discussions::handler as discussions;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::settings::handler as settings;
@@ -162,6 +163,15 @@ impl Modify for SecurityAddon {
         assignments::grade_submission,
         assignments::publish_grades,
         assignments::get_gradebook,
+        discussions::list_questions,
+        discussions::create_question,
+        discussions::get_question,
+        discussions::update_question,
+        discussions::delete_question,
+        discussions::create_answer,
+        discussions::accept_answer,
+        discussions::update_answer,
+        discussions::delete_answer,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -216,6 +226,9 @@ impl Modify for SecurityAddon {
         Envelope<assignments::AssignmentSubmissions>,
         Envelope<assignments::SubmissionEntry>,
         Envelope<assignments::ClassGradebook>,
+        Envelope<Vec<discussions::ClassQuestion>>,
+        Envelope<discussions::ClassQuestion>,
+        Envelope<discussions::QuestionDetail>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -327,6 +340,14 @@ impl Modify for SecurityAddon {
         assignments::GradebookCell,
         assignments::GradebookRow,
         assignments::ClassGradebook,
+        discussions::ClassQuestion,
+        discussions::ClassAnswer,
+        discussions::QuestionDetail,
+        discussions::CreateQuestionRequest,
+        discussions::UpdateQuestionRequest,
+        discussions::CreateAnswerRequest,
+        discussions::UpdateAnswerRequest,
+        discussions::AcceptAnswerRequest,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -338,7 +359,8 @@ impl Modify for SecurityAddon {
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
         (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
-        (name = "assignments", description = "Class assignments, student submissions, grading and the minimal gradebook")
+        (name = "assignments", description = "Class assignments, student submissions, grading and the minimal gradebook"),
+        (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution and moderation")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -415,6 +437,11 @@ mod tests {
             "/api/v1/submissions/{id}/grade",
             "/api/v1/assignments/{id}/publish-grades",
             "/api/v1/classes/{id}/gradebook",
+            "/api/v1/classes/{id}/questions",
+            "/api/v1/questions/{id}",
+            "/api/v1/questions/{id}/answers",
+            "/api/v1/questions/{id}/accept-answer",
+            "/api/v1/answers/{id}",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -422,7 +449,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 96, "health/ready + 94 API operations");
+        assert_eq!(operations, 105, "health/ready + 103 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

@@ -200,6 +200,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            23,
+            Cow::Borrowed("class_discussions"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0023_class_discussions.sql")),
+            false,
+        ),
     ])
 }
 
