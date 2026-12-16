@@ -40,6 +40,14 @@ pub struct RefreshRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ActivateRequest {
+    /// One-time activation code from the admin invite.
+    pub code: String,
+    pub new_password: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChangePasswordRequest {
     pub current_password: String,
     pub new_password: String,
@@ -733,6 +741,135 @@ pub async fn change_password(
         "auth.password_changed",
         "user",
         &user.0,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn activation_code_invalid() -> ApiError {
+    // One answer for a wrong, expired, revoked or already-used code, and
+    // for a locked account, so the endpoint cannot probe account state
+    // (API error codes: ACTIVATION_CODE_INVALID).
+    ApiError::new(
+        StatusCode::BAD_REQUEST,
+        "ACTIVATION_CODE_INVALID",
+        "Activation code is invalid or has expired.",
+    )
+}
+
+/// `POST /api/v1/auth/activate` — the account owner trades a one-time
+/// invite code for their own first password. The code is consumed
+/// atomically in the same transaction that sets the password, clears any
+/// forced-change flag, revokes every existing session and clears the
+/// login-failure counter, so a replayed or raced code can never set a
+/// second password. A weak new password is refused before consumption,
+/// leaving the code usable for a corrected retry.
+pub async fn activate(
+    State(state): State<AppState>,
+    Json(request): Json<ActivateRequest>,
+) -> Result<StatusCode, ApiError> {
+    let code = request.code.trim();
+    if code.is_empty() {
+        return Err(activation_code_invalid());
+    }
+    let code_hash = token::hash_one_time_code(&state.config.refresh_token_pepper, "invite", code);
+    // invite id, user id, center id, email, full name, current password hash
+    let invite = sqlx::query_as::<_, (String, String, Option<String>, String, String, String)>(
+        "SELECT i.id::text, u.id::text, u.center_id::text, u.email, \
+                u.full_name, u.password_hash \
+         FROM account_invites i JOIN users u ON u.id = i.user_id \
+         WHERE i.code_hash = $1 AND i.used_at IS NULL \
+           AND i.revoked_at IS NULL AND i.expires_at > now() \
+           AND u.status = 'active'",
+    )
+    .bind(&code_hash)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((invite_id, user_id, center_id, email, full_name, current_hash)) = invite else {
+        return Err(activation_code_invalid());
+    };
+
+    password::validate_new_password(&request.new_password, &email, &full_name).map_err(
+        |reason| {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "PASSWORD_TOO_WEAK",
+                reason,
+            )
+        },
+    )?;
+    let candidate = request.new_password.clone();
+    let same_as_current =
+        tokio::task::spawn_blocking(move || password::verify_password(&candidate, &current_hash))
+            .await
+            .unwrap_or(false);
+    if same_as_current {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "PASSWORD_TOO_WEAK",
+            "New password must differ from the current password.",
+        ));
+    }
+    let plain_password = request.new_password.clone();
+    let password_hash =
+        tokio::task::spawn_blocking(move || password::hash_password(&plain_password))
+            .await
+            .map_err(|_| ApiError::internal())?
+            .map_err(|error| {
+                tracing::error!(%error, "cannot hash activation password");
+                ApiError::internal()
+            })?;
+
+    let mut tx = state.pool.begin().await?;
+    let consumed = sqlx::query(
+        "UPDATE account_invites SET used_at = now() \
+         WHERE id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL \
+           AND expires_at > now()",
+    )
+    .bind(&invite_id)
+    .execute(&mut *tx)
+    .await?;
+    if consumed.rows_affected() == 0 {
+        // Lost a race against a parallel activation or a re-invite.
+        return Err(activation_code_invalid());
+    }
+    sqlx::query(
+        "UPDATE users SET password_hash = $2, must_change_password = false \
+         WHERE id = $1::uuid",
+    )
+    .bind(&user_id)
+    .bind(&password_hash)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM login_throttles \
+         WHERE email = lower($1) \
+           AND (center_slug = '' \
+                OR center_slug = COALESCE( \
+                    (SELECT c.slug FROM centers c \
+                     JOIN users u ON u.center_id = c.id \
+                     WHERE u.id = $2::uuid), ''))",
+    )
+    .bind(&email)
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    audit(
+        &state.pool,
+        center_id.as_deref(),
+        &user_id,
+        "auth.account_activated",
+        "user",
+        &user_id,
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
