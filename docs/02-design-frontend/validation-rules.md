@@ -42,6 +42,7 @@
 | File tải lên | Kiểm tra loại/dung lượng trước khi tải, tiến độ, lỗi từng file | Kiểm tra nội dung thật không chỉ đuôi file, giới hạn dung lượng, quét an toàn, URL ký hết hạn | `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` |
 | Ảnh đại diện/chứng chỉ | Xem trước, cắt ảnh, giới hạn dung lượng | Chỉ định dạng ảnh cho phép, tạo bản thu nhỏ, xoá metadata nhạy cảm | `FILE_TYPE_NOT_ALLOWED` |
 | URL/liên kết họp | Định dạng URL, gợi ý Meet/Zoom | Chỉ `https`, chặn URL nội bộ/SSRF khi máy chủ phải gọi tới | `VALIDATION_FAILED` |
+| Cấu hình thương hiệu website | Color picker cho mã màu, xem trước logo/favicon | Màu `#rgb`/`#rrggbb` chuẩn hoá về `#rrggbb` chữ thường; URL logo/favicon/banner/OG chỉ `https` hoặc đường dẫn gốc `/...`, liên kết mạng xã hội chỉ `https`; `siteTitle` 1–120 ký tự; điện thoại/hotline liên hệ chuẩn hoá `+84` về `0`, nhận máy bàn `02x` và hotline `1900`/`1800`; `seoMeta.keywords` tối đa 20 | `VALIDATION_FAILED` |
 | Trạng thái nghiệp vụ | Chỉ hiện hành động hợp lệ theo trạng thái hiện tại | Máy trạng thái ở service, chuyển trạng thái nhảy cóc bị chặn | `INVALID_STATE_TRANSITION` |
 | Phân trang/lọc/sắp xếp | Mặc định 20 dòng/trang, chọn 20/50/100, bộ lọc hiển thị chip | `perPage` tối đa 100, trường sắp xếp/lọc theo allowlist | `VALIDATION_FAILED` |
 | Tạo hàng loạt Excel | Xem trước, báo lỗi từng dòng/cột, xác nhận mới ghi | Kiểm tra toàn bộ file trước khi ghi, chống trùng trong file và với dữ liệu hiện có, ghi theo transaction | `BULK_IMPORT_VALIDATION_FAILED` |

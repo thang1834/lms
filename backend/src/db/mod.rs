@@ -88,6 +88,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            9,
+            Cow::Borrowed("website_settings"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0009_website_settings.sql")),
+            false,
+        ),
     ])
 }
 
