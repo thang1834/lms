@@ -356,6 +356,22 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
                 .post(attendance_handler::create_session_feedback),
         )
         .route(
+            "/api/v1/attendance/teacher-checkin",
+            post(attendance_handler::teacher_checkin),
+        )
+        .route(
+            "/api/v1/attendance/teacher-checkout",
+            post(attendance_handler::teacher_checkout),
+        )
+        .route(
+            "/api/v1/attendance/my-timesheet",
+            get(attendance_handler::list_my_timesheet),
+        )
+        .route(
+            "/api/v1/sessions/{id}/timesheet",
+            get(attendance_handler::get_session_timesheet),
+        )
+        .route(
             "/api/v1/settings/website",
             get(settings_handler::get_website_settings),
         )

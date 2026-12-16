@@ -5,14 +5,18 @@ import type {
   MarkAttendanceEntry,
   SessionAttendance,
   SessionFeedbackSummary,
+  SessionTimesheet,
+  TeacherTimesheetEntry,
 } from '@lms/api-client';
 
-// Student attendance and session feedback (phase 3, issue #7).
-// Staff pick a class and a session, mark the whole sheet in bulk
-// (present/absent/excused/late with teacher/coordinator notes) and
-// read anonymized session feedback; a student rates a session they
-// attended once. The backend scopes TEACHER/TA to assigned
-// sessions and STUDENT to enrolled classes.
+// Student attendance, session feedback and teacher/TA timesheet
+// check-in (phase 3, issue #7). Staff pick a class and a session,
+// mark the whole sheet in bulk (present/absent/excused/late with
+// teacher/coordinator notes), check themselves in/out of the
+// teaching shift (a coordinator may record on behalf with a
+// reason) and read anonymized session feedback; a student rates a
+// session they attended once. The backend scopes TEACHER/TA to
+// assigned sessions and STUDENT to enrolled classes.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -105,6 +109,7 @@ async function loadSessions() {
   selectedSessionId.value = '';
   sheet.value = null;
   feedback.value = null;
+  timesheet.value = null;
   if (!selectedClassId.value) return;
   try {
     const result = await api.getPage<ClassSession>(
@@ -230,6 +235,110 @@ async function saveSheet() {
   }
 }
 
+// --- Teacher/TA timesheet -------------------------------------------
+const timesheet = ref<SessionTimesheet | null>(null);
+const timesheetLoading = ref(false);
+const timesheetError = ref<string | null>(null);
+const recordingTimesheet = ref(false);
+const isCoordinator = computed(() => auth.roles.includes('CLASS_COORDINATOR'));
+const isTeacherOrAssistant = computed(
+  () => auth.roles.includes('TEACHER') || auth.roles.includes('TA'),
+);
+const myTimesheetEntry = computed(
+  () =>
+    timesheet.value?.entries.find((entry) => entry.staffUserId === auth.user?.id) ?? null,
+);
+// The caller has a shift in this session when assigned directly or
+// through the class, mirroring the backend scope.
+const assignedToSession = computed(() => {
+  const myId = auth.user?.id;
+  if (!myId || !selectedSession.value) return false;
+  return (
+    selectedSession.value.teacherId === myId ||
+    selectedSession.value.assistantId === myId ||
+    selectedClass.value?.teacherId === myId ||
+    selectedClass.value?.assistantId === myId
+  );
+});
+
+function timesheetStatusLabel(entry: TeacherTimesheetEntry): string {
+  if (!entry.status) return 'Chưa check-in';
+  const base = entry.status === 'late' ? `Đi muộn ${entry.lateMinutes ?? 0} phút` : 'Đúng giờ';
+  return entry.checkOutAt ? `${base} · Đã kết thúc ca` : `${base} · Đang dạy`;
+}
+
+async function loadTimesheet() {
+  timesheet.value = null;
+  proxyTarget.value = null;
+  proxyReason.value = '';
+  if (!selectedSessionId.value || !isStaff.value) return;
+  timesheetLoading.value = true;
+  timesheetError.value = null;
+  try {
+    timesheet.value = await api.get<SessionTimesheet>(
+      `/api/v1/sessions/${selectedSessionId.value}/timesheet`,
+    );
+  } catch (error) {
+    timesheetError.value = errorMessage(error);
+  } finally {
+    timesheetLoading.value = false;
+  }
+}
+
+async function recordTimesheet(action: 'checkin' | 'checkout', staffUserId?: string) {
+  if (!selectedSessionId.value) return;
+  recordingTimesheet.value = true;
+  try {
+    await api.post(`/api/v1/attendance/teacher-${action}`, {
+      sessionId: selectedSessionId.value,
+      staffUserId: staffUserId ?? null,
+      note: staffUserId ? proxyReason.value.trim() : null,
+    });
+    toast.add({
+      title: action === 'checkin' ? 'Đã check-in ca dạy.' : 'Đã check-out ca dạy.',
+      color: 'success',
+    });
+    proxyTarget.value = null;
+    proxyReason.value = '';
+    await Promise.all([loadTimesheet(), loadMyTimesheet()]);
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    recordingTimesheet.value = false;
+  }
+}
+
+// Coordinator recording on behalf: pick the row, give the reason.
+const proxyTarget = ref<{ staffUserId: string; staffName: string; action: 'checkin' | 'checkout' } | null>(
+  null,
+);
+const proxyReason = ref('');
+
+// Own shifts, server-paginated at the admin-table default of 20.
+const myShifts = ref<TeacherTimesheetEntry[]>([]);
+const myShiftPage = ref(1);
+const myShiftTotal = ref(0);
+const myShiftsLoading = ref(false);
+
+async function loadMyTimesheet() {
+  if (!isTeacherOrAssistant.value) return;
+  myShiftsLoading.value = true;
+  try {
+    const result = await api.getPage<TeacherTimesheetEntry>(
+      `/api/v1/attendance/my-timesheet?page=${myShiftPage.value}&perPage=20`,
+    );
+    myShifts.value = result.items;
+    myShiftTotal.value = result.meta?.total ?? result.items.length;
+  } catch {
+    // The session timesheet above already surfaces load errors;
+    // the own-shifts list simply stays as it was.
+  } finally {
+    myShiftsLoading.value = false;
+  }
+}
+
+watch(myShiftPage, loadMyTimesheet);
+
 // --- Session feedback ------------------------------------------------
 const feedback = ref<SessionFeedbackSummary | null>(null);
 const feedbackLoading = ref(false);
@@ -290,12 +399,15 @@ async function submitFeedback() {
 
 watch(selectedClassId, loadSessions);
 watch(selectedSessionId, async () => {
-  await Promise.all([loadSheet(), loadFeedback()]);
+  await Promise.all([loadSheet(), loadFeedback(), loadTimesheet()]);
 });
 watch(entryPerPage, () => {
   entryPage.value = 1;
 });
-onMounted(loadClasses);
+onMounted(async () => {
+  await loadClasses();
+  await loadMyTimesheet();
+});
 </script>
 
 <template>
@@ -508,6 +620,222 @@ onMounted(loadClasses);
             />
           </div>
         </template>
+      </section>
+
+      <!-- Teacher/TA timesheet -->
+      <section v-if="isStaff && selectedSession" class="space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">Chấm công ca dạy</h2>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+              Giáo viên/trợ giảng tự check-in, check-out; đi muộn tính từ giờ bắt đầu buổi học.
+            </p>
+          </div>
+          <div v-if="isTeacherOrAssistant && assignedToSession" class="flex flex-wrap gap-2">
+            <UButton
+              v-if="!myTimesheetEntry?.status"
+              icon="i-lucide-log-in"
+              :loading="recordingTimesheet"
+              :disabled="sessionCancelled"
+              @click="recordTimesheet('checkin')"
+            >
+              Check-in ca dạy
+            </UButton>
+            <UButton
+              v-else-if="!myTimesheetEntry.checkOutAt"
+              icon="i-lucide-log-out"
+              :loading="recordingTimesheet"
+              :disabled="sessionCancelled"
+              @click="recordTimesheet('checkout')"
+            >
+              Check-out ca dạy
+            </UButton>
+            <UBadge v-else color="success" variant="soft" class="self-center">
+              Đã kết thúc ca · dạy thực tế {{ myTimesheetEntry.actualDurationMinutes ?? 0 }} phút
+            </UBadge>
+          </div>
+        </div>
+        <div v-if="timesheetLoading" class="space-y-2" aria-busy="true">
+          <USkeleton class="h-24" />
+        </div>
+        <UAlert
+          v-else-if="timesheetError"
+          color="error"
+          variant="soft"
+          icon="i-lucide-circle-alert"
+          :title="timesheetError"
+        >
+          <template #actions>
+            <UButton size="sm" variant="soft" @click="loadTimesheet">Thử lại</UButton>
+          </template>
+        </UAlert>
+        <UCard v-else-if="timesheet && timesheet.entries.length === 0">
+          <div class="py-8 text-center">
+            <UIcon name="i-lucide-clock" class="mx-auto size-8 text-neutral-400" />
+            <p class="mt-2 font-medium">Buổi học chưa phân công giáo viên/trợ giảng</p>
+          </div>
+        </UCard>
+        <template v-else-if="timesheet">
+          <UCard :ui="{ body: 'p-0 sm:p-0' }">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                  <tr>
+                    <th class="px-4 py-3 font-medium">Nhân sự</th>
+                    <th class="px-4 py-3 font-medium">Trạng thái</th>
+                    <th class="px-4 py-3 font-medium">Giờ vào</th>
+                    <th class="px-4 py-3 font-medium">Giờ ra</th>
+                    <th class="px-4 py-3 font-medium">Phút dạy thực tế</th>
+                    <th class="px-4 py-3 font-medium">Ghi nhận bởi</th>
+                    <th v-if="isCoordinator" class="px-4 py-3 font-medium">Ghi hộ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="entry in timesheet.entries"
+                    :key="entry.staffUserId"
+                    class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+                  >
+                    <td class="px-4 py-3">
+                      <div class="font-medium">{{ entry.staffName }}</div>
+                      <div class="text-neutral-500 dark:text-neutral-400">
+                        {{ entry.staffRole === 'teacher' ? 'Giáo viên' : 'Trợ giảng' }} ·
+                        {{ entry.staffEmail }}
+                      </div>
+                      <div v-if="entry.note || entry.checkOutNote" class="text-neutral-500 dark:text-neutral-400">
+                        {{ [entry.note, entry.checkOutNote].filter(Boolean).join(' · ') }}
+                      </div>
+                    </td>
+                    <td class="px-4 py-3">
+                      <UBadge
+                        :color="!entry.status ? 'neutral' : entry.status === 'late' ? 'warning' : 'success'"
+                        variant="soft"
+                      >
+                        {{ timesheetStatusLabel(entry) }}
+                      </UBadge>
+                    </td>
+                    <td class="px-4 py-3">
+                      {{ entry.checkInAt ? formatTime(entry.checkInAt) : '—' }}
+                    </td>
+                    <td class="px-4 py-3">
+                      {{ entry.checkOutAt ? formatTime(entry.checkOutAt) : '—' }}
+                    </td>
+                    <td class="px-4 py-3">{{ entry.actualDurationMinutes ?? '—' }}</td>
+                    <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400">
+                      {{ entry.checkOutRecordedByName ?? entry.recordedByName ?? '—' }}
+                    </td>
+                    <td v-if="isCoordinator" class="px-4 py-3">
+                      <UButton
+                        v-if="!entry.status"
+                        size="sm"
+                        variant="soft"
+                        :disabled="sessionCancelled"
+                        @click="
+                          proxyTarget = {
+                            staffUserId: entry.staffUserId,
+                            staffName: entry.staffName,
+                            action: 'checkin',
+                          }
+                        "
+                      >
+                        Ghi hộ check-in
+                      </UButton>
+                      <UButton
+                        v-else-if="!entry.checkOutAt"
+                        size="sm"
+                        variant="soft"
+                        :disabled="sessionCancelled"
+                        @click="
+                          proxyTarget = {
+                            staffUserId: entry.staffUserId,
+                            staffName: entry.staffName,
+                            action: 'checkout',
+                          }
+                        "
+                      >
+                        Ghi hộ check-out
+                      </UButton>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </UCard>
+          <form
+            v-if="isCoordinator && proxyTarget"
+            class="flex flex-wrap items-end gap-3"
+            @submit.prevent="recordTimesheet(proxyTarget.action, proxyTarget.staffUserId)"
+          >
+            <UFormField
+              :label="`Lý do ghi hộ ${proxyTarget.action === 'checkin' ? 'check-in' : 'check-out'} cho ${proxyTarget.staffName}`"
+              class="min-w-72 flex-1"
+            >
+              <UInput
+                v-model="proxyReason"
+                placeholder="Ví dụ: giáo viên quên điện thoại"
+                class="w-full"
+              />
+            </UFormField>
+            <UButton
+              type="submit"
+              icon="i-lucide-save"
+              :loading="recordingTimesheet"
+              :disabled="!proxyReason.trim()"
+            >
+              Ghi nhận hộ
+            </UButton>
+            <UButton variant="soft" @click="proxyTarget = null">Huỷ</UButton>
+          </form>
+        </template>
+
+        <div v-if="isTeacherOrAssistant" class="space-y-3">
+          <h3 class="font-semibold">Ca dạy của tôi</h3>
+          <div v-if="myShiftsLoading" class="space-y-2" aria-busy="true">
+            <USkeleton class="h-16" />
+          </div>
+          <p v-else-if="myShifts.length === 0" class="text-sm text-neutral-500 dark:text-neutral-400">
+            Bạn chưa có ca dạy nào được ghi nhận.
+          </p>
+          <template v-else>
+            <UCard :ui="{ body: 'p-0 sm:p-0' }">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                    <tr>
+                      <th class="px-4 py-3 font-medium">Buổi học</th>
+                      <th class="px-4 py-3 font-medium">Trạng thái</th>
+                      <th class="px-4 py-3 font-medium">Giờ vào – ra</th>
+                      <th class="px-4 py-3 font-medium">Phút dạy thực tế</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="entry in myShifts"
+                      :key="entry.id ?? entry.sessionId"
+                      class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+                    >
+                      <td class="px-4 py-3">
+                        <div class="font-medium">{{ entry.classCode }} — {{ entry.className }}</div>
+                        <div class="text-neutral-500 dark:text-neutral-400">
+                          {{ formatDateTime(entry.startsAt) }}
+                        </div>
+                      </td>
+                      <td class="px-4 py-3">{{ timesheetStatusLabel(entry) }}</td>
+                      <td class="px-4 py-3">
+                        {{ entry.checkInAt ? formatTime(entry.checkInAt) : '—' }} –
+                        {{ entry.checkOutAt ? formatTime(entry.checkOutAt) : 'chưa ra' }}
+                      </td>
+                      <td class="px-4 py-3">{{ entry.actualDurationMinutes ?? '—' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </UCard>
+            <div class="flex justify-end">
+              <UPagination v-model:page="myShiftPage" :total="myShiftTotal" :items-per-page="20" />
+            </div>
+          </template>
+        </div>
       </section>
 
       <!-- Session feedback -->

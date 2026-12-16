@@ -152,6 +152,9 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `SESSION_CANCELLED` | 409 | Buổi học đã bị hủy. | Tải lại lịch, không điểm danh/nộp bài cho buổi này. |
 | `ATTENDANCE_ALREADY_RECORDED` | 409 | Điểm danh cho buổi này đã được ghi nhận. | Tải lại bảng điểm danh; sửa qua luồng sửa có lý do nếu đủ quyền. |
 | `ATTENDANCE_LOCKED` | 422 | Điểm danh đã khóa sổ. Vui lòng liên hệ quản lý đào tạo nếu cần điều chỉnh. | Chỉ xem; gửi yêu cầu điều chỉnh nếu có luồng. |
+| `TEACHER_ALREADY_CHECKED_IN` | 409 | Ca dạy này đã được check-in. | Tải lại bảng chấm công để xem giờ vào đã ghi; không ghi đè giờ vào. |
+| `TEACHER_NOT_CHECKED_IN` | 409 | Ca dạy này chưa check-in nên chưa check-out được. | Check-in trước, hoặc liên hệ điều phối lớp ghi hộ kèm lý do. |
+| `TEACHER_ALREADY_CHECKED_OUT` | 409 | Ca dạy này đã check-out. | Tải lại bảng chấm công; một buổi là một ca dạy. |
 | `ATTENDANCE_STUDENT_NOT_ENROLLED` | 422 | Có học viên không còn ghi danh lớp này. | Tải lại bảng điểm danh; `details.studentUserIds` liệt kê học viên ngoài danh sách ghi danh đang hoạt động. |
 | `SESSION_NOT_STARTED` | 422 | Buổi học chưa bắt đầu. | Chỉ đánh giá/nộp bài sau khi buổi học diễn ra. |
 | `MAKEUP_SESSION_CONFLICT` | 409 | Lịch học bù bị trùng với lịch hiện có. | Chọn buổi bù khác sau khi tải lại lịch. |
