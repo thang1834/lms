@@ -7,10 +7,104 @@
 //! user-facing text, so `message` stays a short technical description and
 //! never carries SQL, secrets or another user's data.
 
-use axum::http::{header, HeaderValue, StatusCode};
+use std::time::Instant;
+
+use axum::extract::Request;
+use axum::http::{header, HeaderName, HeaderValue, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
+
+/// Header carrying the per-request trace id in both directions. A client
+/// (web/desktop/mobile) may send its own id so a user report, the client
+/// log and the server log all name the same request; the server echoes
+/// the accepted id on every response, including errors.
+pub const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
+
+tokio::task_local! {
+    /// Trace id of the request currently being handled on this task, set
+    /// by [`request_context`] so error envelopes and logs agree with the
+    /// response header without threading the id through every handler.
+    static REQUEST_ID: String;
+}
+
+/// The current request's trace id, or a fresh one outside a request
+/// (unit tests, background work) so an error envelope always carries one.
+pub fn current_request_id() -> String {
+    REQUEST_ID
+        .try_with(|request_id| request_id.clone())
+        .unwrap_or_else(|_| generate_request_id())
+}
+
+fn generate_request_id() -> String {
+    format!("req_{}", uuid::Uuid::new_v4().simple())
+}
+
+/// A client-supplied id is accepted only in a tight shape (1–64 chars of
+/// `[A-Za-z0-9_-]`): anything else is replaced, never echoed, so the
+/// header cannot smuggle log forging or oversized values into logs.
+fn is_valid_request_id(value: &str) -> bool {
+    (1..=64).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
+/// Per-request context middleware (platform rules, observability):
+/// resolves the trace id, makes it available to handlers/errors/logs,
+/// stamps it plus the baseline security headers on every response, and
+/// logs one structured line per request. Only the method and path are
+/// logged — never the query string, headers or body, which can carry
+/// tokens and personal data.
+pub async fn request_context(request: Request, next: Next) -> Response {
+    let request_id = request
+        .headers()
+        .get(&REQUEST_ID_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| is_valid_request_id(value))
+        .map(str::to_string)
+        .unwrap_or_else(generate_request_id);
+    let method = request.method().clone();
+    let path = request.uri().path().to_string();
+    let started = Instant::now();
+
+    let mut response = REQUEST_ID
+        .scope(request_id.clone(), next.run(request))
+        .await;
+
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(&request_id) {
+        headers.insert(REQUEST_ID_HEADER.clone(), value);
+    }
+    // Baseline hardening for a JSON API: no MIME sniffing, no framing,
+    // no referrer leakage, and no caching — responses carry tokens and
+    // personal data, so shared/browser caches must not store them.
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("frame-ancestors 'none'"),
+    );
+
+    tracing::info!(
+        request_id = %request_id,
+        method = %method,
+        path = %path,
+        status = response.status().as_u16(),
+        latency_ms = started.elapsed().as_millis() as u64,
+        "request completed"
+    );
+    response
+}
 
 /// Pagination metadata for list responses (API specification, 1.2/1.3):
 /// page from 1, perPage defaults to 20 and is capped at 100.
@@ -115,6 +209,26 @@ impl ApiError {
         Self::new(StatusCode::BAD_REQUEST, "VALIDATION_FAILED", message)
     }
 
+    /// Unknown route. Deliberately the generic `RESOURCE_NOT_FOUND`, the
+    /// same code a record outside the caller's scope returns, so probing
+    /// paths reveals nothing about what exists.
+    pub fn not_found() -> Self {
+        Self::new(
+            StatusCode::NOT_FOUND,
+            "RESOURCE_NOT_FOUND",
+            "The requested resource was not found.",
+        )
+    }
+
+    /// Known path with an unsupported method.
+    pub fn method_not_allowed() -> Self {
+        Self::new(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "METHOD_NOT_ALLOWED",
+            "The method is not allowed for this resource.",
+        )
+    }
+
     pub fn internal() -> Self {
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -131,7 +245,7 @@ impl IntoResponse for ApiError {
             error: ErrorBody {
                 code: self.code,
                 message: self.message,
-                request_id: format!("req_{}", uuid::Uuid::new_v4().simple()),
+                request_id: current_request_id(),
                 details: self.details,
             },
         };
@@ -186,6 +300,33 @@ mod tests {
         assert_eq!(json["error"]["code"], "INVALID_CREDENTIALS");
         assert_eq!(json["error"]["requestId"], "req_test");
         assert!(json["error"].get("details").is_none());
+    }
+
+    #[test]
+    fn request_id_shape_is_tight() {
+        assert!(is_valid_request_id("req_abc-123_XYZ"));
+        assert!(is_valid_request_id("a"));
+        assert!(!is_valid_request_id(""));
+        assert!(!is_valid_request_id(&"a".repeat(65)));
+        assert!(!is_valid_request_id("has space"));
+        assert!(!is_valid_request_id("line\nbreak"));
+        assert!(!is_valid_request_id("semi;colon"));
+    }
+
+    #[tokio::test]
+    async fn error_envelope_uses_the_scoped_request_id() {
+        let response = REQUEST_ID
+            .scope("req_scoped-1".to_string(), async {
+                ApiError::not_found().into_response()
+            })
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["error"]["code"], "RESOURCE_NOT_FOUND");
+        assert_eq!(json["error"]["requestId"], "req_scoped-1");
     }
 
     #[test]

@@ -12,6 +12,7 @@ use sqlx::PgPool;
 
 use crate::config::AppConfig;
 use crate::db;
+use crate::http::{request_context, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
 
@@ -135,5 +136,126 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             "/api/v1/admin/parents/link-student",
             post(admin_handler::link_parent_student),
         )
+        // Unknown paths and unsupported methods answer with the standard
+        // error envelope too, never the framework default body.
+        .fallback(|| async { ApiError::not_found() })
+        .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
+        // Outermost layer: trace id, security headers and one structured
+        // log line cover every response, including the fallbacks above.
+        .layer(axum::middleware::from_fn(request_context))
         .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    /// Router over a lazy pool: `/health` and the fallbacks never touch
+    /// the database, so no PostgreSQL is needed for these tests.
+    fn test_router() -> Router {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://lms:lms@localhost:5432/lms")
+            .unwrap();
+        let config = AppConfig {
+            database_url: "postgres://lms:lms@localhost:5432/lms".to_string(),
+            port: 8080,
+            database_pool_max_connections: 1,
+            jwt_signing_key: "test-jwt-signing-key-0123456789abcdef".to_string(),
+            refresh_token_pepper: "test-refresh-pepper-0123".to_string(),
+            access_token_ttl_minutes: 15,
+            refresh_token_ttl_days: 30,
+            login_max_failed_attempts: 5,
+            login_lockout_minutes: 15,
+        };
+        router(pool, config)
+    }
+
+    async fn body_json(response: axum::response::Response) -> serde_json::Value {
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn health_echoes_client_request_id_and_security_headers() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .header("x-request-id", "req_client-42")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let headers = response.headers();
+        assert_eq!(headers["x-request-id"], "req_client-42");
+        assert_eq!(headers["x-content-type-options"], "nosniff");
+        assert_eq!(headers["x-frame-options"], "DENY");
+        assert_eq!(headers["referrer-policy"], "no-referrer");
+        assert_eq!(headers["cache-control"], "no-store");
+    }
+
+    #[tokio::test]
+    async fn invalid_client_request_id_is_replaced_not_echoed() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .header("x-request-id", "bad id with spaces")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let request_id = response.headers()["x-request-id"].to_str().unwrap();
+        assert!(request_id.starts_with("req_"), "got {request_id}");
+        assert_ne!(request_id, "bad id with spaces");
+    }
+
+    #[tokio::test]
+    async fn unknown_route_returns_envelope_with_matching_request_id() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/does-not-exist")
+                    .header("x-request-id", "req_probe-1")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(response.headers()["x-request-id"], "req_probe-1");
+        let json = body_json(response).await;
+        assert!(json["data"].is_null());
+        assert_eq!(json["error"]["code"], "RESOURCE_NOT_FOUND");
+        assert_eq!(json["error"]["requestId"], "req_probe-1");
+    }
+
+    #[tokio::test]
+    async fn unsupported_method_returns_envelope() {
+        let response = test_router()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        let json = body_json(response).await;
+        assert_eq!(json["error"]["code"], "METHOD_NOT_ALLOWED");
+        assert!(json["error"]["requestId"]
+            .as_str()
+            .unwrap()
+            .starts_with("req_"));
+    }
 }
