@@ -155,7 +155,10 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `TEACHER_ALREADY_CHECKED_IN` | 409 | Ca dạy này đã được check-in. | Tải lại bảng chấm công để xem giờ vào đã ghi; không ghi đè giờ vào. |
 | `TEACHER_NOT_CHECKED_IN` | 409 | Ca dạy này chưa check-in nên chưa check-out được. | Check-in trước, hoặc liên hệ điều phối lớp ghi hộ kèm lý do. |
 | `TEACHER_ALREADY_CHECKED_OUT` | 409 | Ca dạy này đã check-out. | Tải lại bảng chấm công; một buổi là một ca dạy. |
-| `ATTENDANCE_STUDENT_NOT_ENROLLED` | 422 | Có học viên không còn ghi danh lớp này. | Tải lại bảng điểm danh; `details.studentUserIds` liệt kê học viên ngoài danh sách ghi danh đang hoạt động. |
+| `ATTENDANCE_STUDENT_NOT_ENROLLED` | 422 | Không còn ghi danh lớp của buổi học này. | Tải lại bảng điểm danh; điểm danh hàng loạt kèm `details.studentUserIds` liệt kê học viên ngoài danh sách ghi danh đang hoạt động, tự điểm danh QR không kèm chi tiết. |
+| `ATTENDANCE_QR_INVALID` | 422 | Mã điểm danh không đúng. | Kiểm tra lại mã đã quét/nhập; mã của trung tâm khác cũng trả mã này, không lộ mã đúng. |
+| `ATTENDANCE_QR_EXPIRED` | 410 | Mã điểm danh đã hết hạn. | Nhờ giáo viên mở mã mới rồi quét lại; mã chỉ có hiệu lực 5 phút. |
+| `ATTENDANCE_QR_REVOKED` | 410 | Mã điểm danh này đã bị thay bằng mã mới. | Quét mã mới nhất giáo viên đang hiển thị; mở mã mới thu hồi mã cũ ngay. |
 | `SESSION_NOT_STARTED` | 422 | Buổi học chưa bắt đầu. | Chỉ đánh giá/nộp bài sau khi buổi học diễn ra. |
 | `MAKEUP_SESSION_CONFLICT` | 409 | Lịch học bù bị trùng với lịch hiện có. | Chọn buổi bù khác sau khi tải lại lịch. |
 | `VERSION_CONFLICT` | 409 | Dữ liệu đã được người khác cập nhật. Vui lòng tải lại trước khi lưu. | Tải bản mới, cho người dùng so sánh/gộp thay đổi; không ghi đè mù. |

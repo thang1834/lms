@@ -372,6 +372,14 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(attendance_handler::get_session_timesheet),
         )
         .route(
+            "/api/v1/sessions/{id}/attendance/qr-code",
+            post(attendance_handler::create_attendance_qr_code),
+        )
+        .route(
+            "/api/v1/attendance/qr-checkin",
+            post(attendance_handler::qr_checkin),
+        )
+        .route(
             "/api/v1/settings/website",
             get(settings_handler::get_website_settings),
         )

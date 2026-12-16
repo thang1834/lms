@@ -330,6 +330,8 @@ export interface AttendanceEntry {
   enrollmentStatus: string;
   /** `present`, `absent`, `excused` or `late`; null when unmarked. */
   status: string | null;
+  /** `staff` (marked on the sheet) or `qr` (self check-in); null when unmarked. */
+  checkinSource: string | null;
   teacherNote: string | null;
   coordinatorNote: string | null;
   markedByName: string | null;
@@ -455,6 +457,42 @@ export interface SessionTimesheet {
   sessionStatus: string;
   topic: string | null;
   entries: TeacherTimesheetEntry[];
+}
+
+/**
+ * A freshly opened QR check-in code for one session. `token` is the
+ * plain code returned exactly once for display; only its hash is
+ * stored server-side, and opening a new code revokes this one.
+ */
+export interface AttendanceQrCode {
+  sessionId: string;
+  classId: string;
+  token: string;
+  expiresAt: string;
+  /** Code lifetime in seconds from creation (300). */
+  expiresInSeconds: number;
+}
+
+/** Student QR self check-in request: the code from the QR scan. */
+export interface QrCheckinRequest {
+  token: string;
+}
+
+/**
+ * The recorded QR self check-in; `status` is `present` at or before
+ * the scheduled start, `late` afterwards with `lateMinutes` counted
+ * from that start.
+ */
+export interface QrCheckinResult {
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  checkedInAt: string;
+  lateMinutes: number;
 }
 
 export interface PageMeta {

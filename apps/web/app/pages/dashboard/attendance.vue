@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import type {
+  AttendanceQrCode,
   Class,
   ClassSession,
   MarkAttendanceEntry,
+  QrCheckinResult,
   SessionAttendance,
   SessionFeedbackSummary,
   SessionTimesheet,
   TeacherTimesheetEntry,
 } from '@lms/api-client';
 
-// Student attendance, session feedback and teacher/TA timesheet
-// check-in (phase 3, issue #7). Staff pick a class and a session,
-// mark the whole sheet in bulk (present/absent/excused/late with
-// teacher/coordinator notes), check themselves in/out of the
-// teaching shift (a coordinator may record on behalf with a
-// reason) and read anonymized session feedback; a student rates a
-// session they attended once. The backend scopes TEACHER/TA to
-// assigned sessions and STUDENT to enrolled classes.
+// Student attendance, session feedback, teacher/TA timesheet
+// check-in and student QR self check-in (phase 3, issue #7).
+// Staff pick a class and a session, mark the whole sheet in bulk
+// (present/absent/excused/late with teacher/coordinator notes),
+// open a short-lived rotating QR code for students to check
+// themselves in, check themselves in/out of the teaching shift
+// (a coordinator may record on behalf with a reason) and read
+// anonymized session feedback; a student checks in with the QR
+// code and rates a session they attended once. The backend
+// scopes TEACHER/TA to assigned sessions and STUDENT to enrolled
+// classes. No QR image library is bundled yet, so the code is
+// shown as text plus a check-in link students open or type.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -339,6 +345,115 @@ async function loadMyTimesheet() {
 
 watch(myShiftPage, loadMyTimesheet);
 
+// --- Student QR self check-in ----------------------------------------
+// Staff side: the assigned teacher/TA or a coordinator opens a code
+// for the selected session. The plain token is shown once, expires
+// in five minutes, and opening a new code revokes the old one, so
+// a forwarded screenshot stops working (anti-proxy).
+const qrCode = ref<AttendanceQrCode | null>(null);
+const qrCreating = ref(false);
+const qrSecondsLeft = ref(0);
+let qrTimer: ReturnType<typeof setInterval> | null = null;
+
+const canCreateQrCode = computed(
+  () => isCoordinator.value || (isTeacherOrAssistant.value && assignedToSession.value),
+);
+const qrCheckinLink = computed(() =>
+  qrCode.value && import.meta.client
+    ? `${window.location.origin}/dashboard/attendance?qrToken=${qrCode.value.token}`
+    : '',
+);
+const qrCountdown = computed(() => {
+  const minutes = Math.floor(qrSecondsLeft.value / 60);
+  const seconds = qrSecondsLeft.value % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+});
+
+function stopQrCountdown() {
+  if (qrTimer) clearInterval(qrTimer);
+  qrTimer = null;
+}
+function startQrCountdown() {
+  stopQrCountdown();
+  const tick = () => {
+    qrSecondsLeft.value = qrCode.value
+      ? Math.max(0, Math.ceil((new Date(qrCode.value.expiresAt).getTime() - Date.now()) / 1000))
+      : 0;
+    if (qrSecondsLeft.value <= 0) stopQrCountdown();
+  };
+  tick();
+  qrTimer = setInterval(tick, 1000);
+}
+
+async function createQrCode() {
+  if (!selectedSessionId.value) return;
+  qrCreating.value = true;
+  try {
+    qrCode.value = await api.post<AttendanceQrCode>(
+      `/api/v1/sessions/${selectedSessionId.value}/attendance/qr-code`,
+    );
+    startQrCountdown();
+    toast.add({
+      title: 'Đã mở mã điểm danh QR, mã có hiệu lực 5 phút. Mã cũ (nếu có) đã hết hiệu lực.',
+      color: 'success',
+    });
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    qrCreating.value = false;
+  }
+}
+
+async function copyQrLink() {
+  if (!qrCheckinLink.value) return;
+  try {
+    await navigator.clipboard.writeText(qrCheckinLink.value);
+    toast.add({ title: 'Đã sao chép link điểm danh.', color: 'success' });
+  } catch {
+    toast.add({ title: 'Không sao chép được, hãy chọn và sao chép link thủ công.', color: 'warning' });
+  }
+}
+
+// Student side: paste/scan the code (a pasted check-in link is
+// unwrapped), or land here from the QR link with ?qrToken=... and
+// check in right away. The student only ever checks in themselves.
+const route = useRoute();
+const router = useRouter();
+const qrTokenInput = ref('');
+const qrCheckingIn = ref(false);
+const qrResult = ref<QrCheckinResult | null>(null);
+
+function extractQrToken(raw: string): string {
+  const value = raw.trim();
+  const match = value.match(/[?&]qrToken=([^&#\s]+)/);
+  return match ? decodeURIComponent(match[1]!) : value;
+}
+
+async function submitQrCheckin() {
+  const token = extractQrToken(qrTokenInput.value);
+  if (!token) {
+    toast.add({ title: 'Nhập hoặc quét mã điểm danh trước đã.', color: 'warning' });
+    return;
+  }
+  qrCheckingIn.value = true;
+  try {
+    qrResult.value = await api.post<QrCheckinResult>('/api/v1/attendance/qr-checkin', { token });
+    qrTokenInput.value = '';
+    toast.add({
+      title:
+        qrResult.value.status === 'late'
+          ? `Đã điểm danh: đi muộn ${qrResult.value.lateMinutes} phút.`
+          : 'Đã điểm danh: có mặt đúng giờ.',
+      color: 'success',
+    });
+    await loadFeedback();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    qrCheckingIn.value = false;
+  }
+}
+
 // --- Session feedback ------------------------------------------------
 const feedback = ref<SessionFeedbackSummary | null>(null);
 const feedbackLoading = ref(false);
@@ -399,6 +514,9 @@ async function submitFeedback() {
 
 watch(selectedClassId, loadSessions);
 watch(selectedSessionId, async () => {
+  qrCode.value = null;
+  qrSecondsLeft.value = 0;
+  stopQrCountdown();
   await Promise.all([loadSheet(), loadFeedback(), loadTimesheet()]);
 });
 watch(entryPerPage, () => {
@@ -407,7 +525,16 @@ watch(entryPerPage, () => {
 onMounted(async () => {
   await loadClasses();
   await loadMyTimesheet();
+  // Landing from a scanned QR link: check in once, then strip the
+  // token from the address bar so a refresh cannot resubmit it.
+  const scanned = route.query.qrToken;
+  if (isStudent.value && typeof scanned === 'string' && scanned) {
+    qrTokenInput.value = scanned;
+    await router.replace({ query: {} });
+    await submitQrCheckin();
+  }
 });
+onUnmounted(stopQrCountdown);
 </script>
 
 <template>
@@ -419,7 +546,8 @@ onMounted(async () => {
           Chọn lớp và buổi học để điểm danh cả lớp một lần; đánh giá của học viên hiển thị ẩn danh.
         </template>
         <template v-else>
-          Chọn lớp và buổi học đã tham dự để đánh giá buổi học (mỗi buổi một lần).
+          Quét mã QR giáo viên hiển thị để tự điểm danh, chọn lớp và buổi học đã tham dự để đánh
+          giá buổi học (mỗi buổi một lần).
         </template>
       </p>
     </div>
@@ -606,6 +734,14 @@ onMounted(async () => {
                     </td>
                     <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400">
                       {{ entry.markedByName ?? '—' }}
+                      <UBadge
+                        v-if="entry.checkinSource === 'qr'"
+                        color="success"
+                        variant="soft"
+                        class="ml-1"
+                      >
+                        Tự điểm danh QR
+                      </UBadge>
                     </td>
                   </tr>
                 </tbody>
@@ -620,6 +756,103 @@ onMounted(async () => {
             />
           </div>
         </template>
+      </section>
+
+      <!-- Student QR self check-in (staff opens the code) -->
+      <section v-if="isStaff && selectedSession && canCreateQrCode" class="space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">Mã điểm danh QR cho học viên</h2>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+              Mở mã để học viên tự điểm danh bằng tài khoản của mình. Mã có hiệu lực 5 phút; mở mã
+              mới thì mã cũ hết hiệu lực ngay, chống điểm danh hộ bằng ảnh chụp màn hình.
+            </p>
+          </div>
+          <UButton
+            icon="i-lucide-qr-code"
+            :loading="qrCreating"
+            :disabled="sessionCancelled"
+            @click="createQrCode"
+          >
+            {{ qrCode ? 'Tạo mã mới (mã cũ hết hiệu lực)' : 'Mở mã điểm danh QR' }}
+          </UButton>
+        </div>
+        <UAlert
+          v-if="sessionCancelled"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-circle-alert"
+          title="Buổi học đã bị huỷ, không mở mã điểm danh được."
+        />
+        <UCard v-else-if="qrCode">
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <UBadge :color="qrSecondsLeft > 0 ? 'success' : 'error'" variant="soft">
+                {{
+                  qrSecondsLeft > 0
+                    ? `Còn hiệu lực ${qrCountdown}`
+                    : 'Mã đã hết hạn, hãy tạo mã mới'
+                }}
+              </UBadge>
+              <span class="text-sm text-neutral-500 dark:text-neutral-400">
+                Hết hạn lúc {{ formatTime(qrCode.expiresAt) }}
+              </span>
+            </div>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+              Bản này chưa vẽ hình QR: học viên mở link điểm danh bên dưới (hoặc nhập mã) bằng
+              điện thoại đã đăng nhập tài khoản của mình.
+            </p>
+            <div>
+              <p class="text-sm font-medium">Link điểm danh</p>
+              <div class="mt-1 flex flex-wrap items-center gap-2">
+                <code class="min-w-0 flex-1 break-all rounded bg-neutral-100 px-3 py-2 text-sm dark:bg-neutral-900">
+                  {{ qrCheckinLink }}
+                </code>
+                <UButton variant="soft" icon="i-lucide-copy" @click="copyQrLink">
+                  Sao chép link
+                </UButton>
+              </div>
+            </div>
+            <div>
+              <p class="text-sm font-medium">Mã điểm danh (nhập tay nếu không mở được link)</p>
+              <code class="mt-1 block break-all rounded bg-neutral-100 px-3 py-2 font-mono text-sm dark:bg-neutral-900">
+                {{ qrCode.token }}
+              </code>
+            </div>
+          </div>
+        </UCard>
+      </section>
+
+      <!-- Student QR self check-in (student scans/enters the code) -->
+      <section v-if="isStudent" class="space-y-4">
+        <div>
+          <h2 class="text-lg font-semibold">Tự điểm danh bằng mã QR</h2>
+          <p class="text-sm text-neutral-500 dark:text-neutral-400">
+            Quét mã QR giáo viên đang hiển thị, hoặc dán link/mã điểm danh vào đây. Bạn chỉ điểm
+            danh được cho chính mình, mã hết hạn sau 5 phút.
+          </p>
+        </div>
+        <UAlert
+          v-if="qrResult"
+          color="success"
+          variant="soft"
+          icon="i-lucide-clipboard-check"
+          :title="`Đã điểm danh ${qrResult.classCode} — ${qrResult.className}: ${
+            qrResult.status === 'late' ? `đi muộn ${qrResult.lateMinutes} phút` : 'có mặt đúng giờ'
+          } (lúc ${formatTime(qrResult.checkedInAt)}).`"
+        />
+        <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitQrCheckin">
+          <UFormField label="Link hoặc mã điểm danh" class="min-w-72 flex-1">
+            <UInput
+              v-model="qrTokenInput"
+              placeholder="Dán link điểm danh hoặc nhập mã giáo viên hiển thị…"
+              class="w-full"
+            />
+          </UFormField>
+          <UButton type="submit" icon="i-lucide-qr-code" :loading="qrCheckingIn">
+            Điểm danh ngay
+          </UButton>
+        </form>
       </section>
 
       <!-- Teacher/TA timesheet -->

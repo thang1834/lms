@@ -54,7 +54,13 @@ const MESSAGES: Record<string, string> = {
   SESSION_CANCELLED: 'Buổi học đã bị huỷ, không thể điểm danh hay đánh giá.',
   SESSION_NOT_STARTED: 'Buổi học chưa bắt đầu, chưa thể đánh giá.',
   ATTENDANCE_STUDENT_NOT_ENROLLED:
-    'Có học viên không còn ghi danh lớp này. Tải lại bảng điểm danh rồi thử lại.',
+    'Không còn ghi danh lớp của buổi học này. Tải lại rồi thử lại.',
+  ATTENDANCE_QR_INVALID: 'Mã điểm danh không đúng. Kiểm tra lại mã rồi thử lại.',
+  ATTENDANCE_QR_EXPIRED: 'Mã điểm danh đã hết hạn. Nhờ giáo viên mở mã mới rồi quét lại.',
+  ATTENDANCE_QR_REVOKED:
+    'Mã điểm danh này đã bị thay bằng mã mới. Quét mã mới nhất giáo viên đang hiển thị.',
+  ATTENDANCE_ALREADY_RECORDED:
+    'Điểm danh buổi này đã được ghi nhận rồi. Liên hệ giáo viên nếu cần sửa.',
   FEEDBACK_ALREADY_SUBMITTED: 'Bạn đã đánh giá buổi học này rồi.',
   FEEDBACK_NOT_ATTENDED: 'Chỉ học viên có mặt trong buổi học mới đánh giá được buổi này.',
   TEACHER_ALREADY_CHECKED_IN: 'Ca dạy này đã được check-in rồi. Tải lại bảng chấm công để xem giờ vào.',

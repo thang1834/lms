@@ -10,8 +10,8 @@
 //! `CLASS_COORDINATOR` read and mark the whole center,
 //! `TEACHER`/`TA` only sessions of classes they teach or assist
 //! (TA marking for the assigned class is settled in ADR-0011);
-//! `STUDENT` QR self check-in and `PARENT` child read wait for
-//! their own slices and are not granted yet.
+//! `PARENT` child read waits for its own slice and is not granted
+//! yet.
 //!
 //! Teacher/TA check-in and check-out (same issue, staff side) keep
 //! one live `teacher_attendance` row per (session, staff member):
@@ -22,8 +22,27 @@
 //! and the actual taught minutes at check-out. A second check-in,
 //! a check-out without check-in and a second check-out are explicit
 //! 409 conflicts, never silent idempotent success. The automatic
-//! late alert after 10 minutes, QR check-in and payroll are later
-//! slices; this slice only records and reports the timesheet.
+//! late alert after 10 minutes and payroll are later slices; this
+//! slice only records and reports the timesheet.
+//!
+//! Student QR self check-in (same issue) is the anti-proxy path:
+//! the assigned teacher/TA or a `CLASS_COORDINATOR` opens a code
+//! for one session, the plain token is shown exactly once (as a QR
+//! code or a code to type) and only its peppered hash is stored.
+//! A code lives five minutes and opening a new one revokes the
+//! previous live code of the session, so a photographed or
+//! forwarded code stops working quickly. The student checks in
+//! signed in as themselves, must be actively enrolled in the
+//! session's class, and the server derives `present`/`late` from
+//! the scheduled start exactly like teacher check-in (at or before
+//! the start is present, afterwards late). A QR check-in never
+//! overwrites an existing attendance row: a second scan and a
+//! staff-recorded absent/excused both answer
+//! `ATTENDANCE_ALREADY_RECORDED`, and staff correction through the
+//! sheet stays the only way to change the record. Wrong, expired
+//! and rotated codes answer distinct errors so the student knows
+//! whether to retype the code or ask for a fresh one; the plain
+//! token is never logged or audited.
 //!
 //! Marking is one bulk upsert for the whole sheet: every entry must
 //! name a student actively enrolled in the session's class (or one
@@ -47,6 +66,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
+use crate::modules::auth::token;
 
 const ATTENDANCE_STATUSES: [&str; 4] = ["present", "absent", "excused", "late"];
 /// Roles that read/mark attendance for the whole center. TEACHER
@@ -57,6 +77,13 @@ const ATTENDANCE_STAFF_ROLES: [&str; 2] = ["TEACHER", "TA"];
 /// One bulk marking covers a full class sheet (capacity cap is 500).
 const MAX_ATTENDANCE_ENTRIES: usize = 500;
 const MAX_NOTE_CHARS: usize = 500;
+/// QR check-in code lifetime: long enough for a class to scan,
+/// short enough that a forwarded screenshot is useless. Opening a
+/// new code revokes the previous one immediately (rotation).
+const QR_CODE_TTL_SECONDS: i64 = 300;
+/// Purpose label binding the stored hash to this flow, so a code
+/// from another one-time-code flow can never be replayed here.
+const QR_CODE_HASH_PURPOSE: &str = "attendance-qr-checkin";
 const MAX_COMMENT_CHARS: usize = 1000;
 
 #[expect(
@@ -88,6 +115,9 @@ pub struct AttendanceEntry {
     pub enrollment_status: String,
     /// `present`, `absent`, `excused` or `late`; null when unmarked.
     pub status: Option<String>,
+    /// `staff` (marked on the sheet) or `qr` (student self
+    /// check-in); null when unmarked.
+    pub checkin_source: Option<String>,
     pub teacher_note: Option<String>,
     pub coordinator_note: Option<String>,
     pub marked_by_name: Option<String>,
@@ -268,6 +298,51 @@ pub struct SessionTimesheet {
 pub struct ListMyTimesheetQuery {
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+}
+
+/// A freshly opened QR check-in code for one session. `token` is
+/// the plain code, returned exactly once for display as a QR code
+/// (or a code students type); only its hash is stored, so it can
+/// never be shown again. Opening a new code revokes this one.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AttendanceQrCode {
+    pub session_id: String,
+    pub class_id: String,
+    pub token: String,
+    pub expires_at: String,
+    /// Code lifetime in seconds from creation (300).
+    pub expires_in_seconds: i64,
+}
+
+/// Student QR self check-in request: the plain code from the QR
+/// scan or typed by hand. The student is the caller; there is no
+/// student id field, so checking in for a classmate is impossible
+/// by construction.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QrCheckinRequest {
+    pub token: String,
+}
+
+/// The recorded QR self check-in. `status` is derived by the
+/// server: `present` at or before the scheduled start, `late`
+/// afterwards with `lateMinutes` counted from that start, the
+/// same rule as teacher check-in.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct QrCheckinResult {
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub starts_at: String,
+    pub ends_at: String,
+    /// `present` or `late`.
+    pub status: String,
+    pub checked_in_at: String,
+    /// Minutes after the scheduled start, 0 when present on time.
+    pub late_minutes: i64,
 }
 
 // ---------------------------------------------------------------------
@@ -462,6 +537,119 @@ fn checkin_assessment(seconds_after_start: i64) -> (&'static str, i64) {
 /// minutes; a check-out in the same minute reports zero.
 fn actual_duration_minutes(seconds_between: i64) -> i64 {
     (seconds_between / 60).max(0)
+}
+
+/// Who may open a QR code for a session: a `CLASS_COORDINATOR`
+/// for any session of the center, `TEACHER`/`TA` only for a
+/// session they teach or assist. Anyone else (including a manager
+/// role without the QR permission) sees the same not-found as a
+/// missing session.
+/// Whether the caller is assigned to the session, as a two-variant
+/// enum instead of a bool flag.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum CallerAssignment {
+    Assigned,
+    NotAssigned,
+}
+
+fn qr_create_scope(roles: &[String], assignment: CallerAssignment) -> Result<(), ApiError> {
+    if roles.iter().any(|role| role == "CLASS_COORDINATOR") {
+        return Ok(());
+    }
+    if assignment == CallerAssignment::Assigned
+        && roles
+            .iter()
+            .any(|role| ATTENDANCE_STAFF_ROLES.contains(&role.as_str()))
+    {
+        return Ok(());
+    }
+    Err(session_not_found())
+}
+
+/// Normalizes a presented QR token. Anything that cannot be a
+/// code this server issued (empty, overlong, control characters)
+/// answers the same invalid-code error as a wrong code, so the
+/// response never reveals the expected shape.
+fn validate_qr_token(raw: &str) -> Result<String, ApiError> {
+    let token = raw.trim();
+    if token.is_empty() || token.len() > 128 || token.chars().any(char::is_control) {
+        return Err(qr_code_invalid());
+    }
+    Ok(token.to_string())
+}
+
+/// State of a presented QR code. Revoked (rotated away) is
+/// reported before expired: both mean "ask for a fresh code", but
+/// a rotated code tells the student the teacher already opened a
+/// new one. A code is live strictly before its expiry instant.
+/// Whether a newer code replaced this one, as a two-variant enum
+/// instead of a bool flag.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum QrCodeRotation {
+    Current,
+    RotatedAway,
+}
+
+fn qr_code_gate(rotation: QrCodeRotation, seconds_until_expiry: i64) -> Result<(), ApiError> {
+    if rotation == QrCodeRotation::RotatedAway {
+        return Err(ApiError::new(
+            StatusCode::GONE,
+            "ATTENDANCE_QR_REVOKED",
+            "This attendance code was replaced by a new one.",
+        ));
+    }
+    if seconds_until_expiry <= 0 {
+        return Err(ApiError::new(
+            StatusCode::GONE,
+            "ATTENDANCE_QR_EXPIRED",
+            "This attendance code has expired.",
+        ));
+    }
+    Ok(())
+}
+
+/// Present/late assessment at QR check-in, the student wording of
+/// the teacher rule: at or before the scheduled start is
+/// `present`, afterwards `late` with whole minutes from the
+/// start, rounded up so late never reports zero minutes.
+fn qr_attendance_status(seconds_after_start: i64) -> (&'static str, i64) {
+    let (status, late_minutes) = checkin_assessment(seconds_after_start);
+    if status == "late" {
+        ("late", late_minutes)
+    } else {
+        ("present", 0)
+    }
+}
+
+/// Pure QR check-in gate once the code itself is live: a cancelled
+/// session records nothing, and an existing attendance row (a
+/// second scan, or staff-recorded absent/excused/present) is never
+/// overwritten by self check-in. Staff correction through the
+/// sheet is the only way to change that record.
+fn qr_checkin_gate(session_status: &str, existing_status: Option<&str>) -> Result<(), ApiError> {
+    if session_status == "cancelled" {
+        return Err(session_cancelled());
+    }
+    if existing_status.is_some() {
+        return Err(attendance_already_recorded());
+    }
+    Ok(())
+}
+
+fn qr_code_invalid() -> ApiError {
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "ATTENDANCE_QR_INVALID",
+        "This attendance code is not valid.",
+    )
+}
+
+fn attendance_already_recorded() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "ATTENDANCE_ALREADY_RECORDED",
+        "Attendance for this session has already been recorded.",
+    )
 }
 
 /// Which half of the shift a timesheet write records.
@@ -821,7 +1009,8 @@ async fn load_attendance_sheet(
         "SELECT u.id::text AS student_user_id, u.full_name AS student_name, \
              u.email AS student_email, \
              COALESCE(e.status, 'withdrawn') AS enrollment_status, \
-             a.status AS attendance_status, a.teacher_note, \
+             a.status AS attendance_status, a.checkin_source, \
+             a.teacher_note, \
              a.coordinator_note, m.full_name AS marked_by_name, \
              a.marked_at::text AS marked_at, \
              a.updated_at::text AS updated_at \
@@ -853,6 +1042,7 @@ async fn load_attendance_sheet(
             student_email: row.try_get("student_email")?,
             enrollment_status: row.try_get("enrollment_status")?,
             status: row.try_get("attendance_status")?,
+            checkin_source: row.try_get("checkin_source")?,
             teacher_note: row.try_get("teacher_note")?,
             coordinator_note: row.try_get("coordinator_note")?,
             marked_by_name: row.try_get("marked_by_name")?,
@@ -1000,6 +1190,7 @@ pub async fn mark_session_attendance(
                      THEN EXCLUDED.coordinator_note \
                      ELSE student_attendance.coordinator_note END, \
                  marked_by = EXCLUDED.marked_by, \
+                 checkin_source = 'staff', \
                  marked_at = now(), updated_at = now()",
         )
         .bind(&center_id)
@@ -1466,6 +1657,274 @@ pub async fn list_my_timesheet(
 }
 
 // ---------------------------------------------------------------------
+// Student QR self check-in endpoints
+// ---------------------------------------------------------------------
+
+/// `POST /api/v1/sessions/{id}/attendance/qr-code` — opens (or
+/// rotates) the QR check-in code of one session; the plain token
+/// is returned exactly once and only its hash is stored.
+#[utoipa::path(
+    post,
+    path = "/api/v1/sessions/{id}/attendance/qr-code",
+    tag = "attendance",
+    description = "Open or rotate the student QR check-in code of one class session: the plain token is returned exactly once (only its hash is stored), expires after 300 seconds, and opening a new code revokes the previous live code of the session. The assigned TEACHER/TA or a CLASS_COORDINATOR may open it; anyone else answers SESSION_NOT_FOUND, a cancelled session SESSION_CANCELLED. Requires permission attendance:qr-code-create.",
+    params(("id" = String, Path, description = "Session id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "Opened QR check-in code", body = Envelope<AttendanceQrCode>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_attendance_qr_code(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Result<(StatusCode, Json<Envelope<AttendanceQrCode>>), ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "attendance:qr-code-create").await?;
+    let center_id = require_center(&caller)?;
+    let session =
+        load_session_scope(&state.pool, &center_id, &session_id, caller.user_id()).await?;
+    qr_create_scope(
+        &caller_roles(&state, &caller).await?,
+        if session.caller_assigned {
+            CallerAssignment::Assigned
+        } else {
+            CallerAssignment::NotAssigned
+        },
+    )?;
+
+    // The plain token leaves exactly once, in this response; the
+    // database, the audit log and the server log only ever see its
+    // peppered hash or the code row id.
+    let plain_token = token::generate_one_time_code();
+    let token_hash = token::hash_one_time_code(
+        &state.config.refresh_token_pepper,
+        QR_CODE_HASH_PURPOSE,
+        &plain_token,
+    );
+
+    let mut tx = state.pool.begin().await?;
+    // Serialize against marking and QR check-ins of the same
+    // session, so rotation and a scan of the old code cannot
+    // interleave into accepting a just-revoked code.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("lms-attendance:{}", session.session_id))
+        .execute(&mut *tx)
+        .await?;
+    let live_status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM class_sessions \
+         WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL",
+    )
+    .bind(&session.session_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    match live_status.as_deref() {
+        None => return Err(session_not_found()),
+        Some("cancelled") => return Err(session_cancelled()),
+        Some(_) => {}
+    }
+    // Rotation: the previous live code of the session stops
+    // working the moment the new one opens.
+    sqlx::query(
+        "UPDATE attendance_qr_codes \
+         SET revoked_at = now(), updated_at = now() \
+         WHERE session_id = $1::uuid AND center_id = $2::uuid \
+           AND revoked_at IS NULL AND deleted_at IS NULL",
+    )
+    .bind(&session.session_id)
+    .bind(&center_id)
+    .execute(&mut *tx)
+    .await?;
+    let row = sqlx::query(
+        "INSERT INTO attendance_qr_codes ( \
+             center_id, class_id, session_id, token_hash, created_by, \
+             expires_at) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, \
+             now() + make_interval(secs => $6::double precision)) \
+         RETURNING id::text AS id, expires_at::text AS expires_at",
+    )
+    .bind(&center_id)
+    .bind(&session.class_id)
+    .bind(&session.session_id)
+    .bind(&token_hash)
+    .bind(caller.user_id())
+    .bind(QR_CODE_TTL_SECONDS)
+    .fetch_one(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "attendance.qr_code_created",
+        "attendance_qr_code",
+        &row.try_get::<String, _>("id")?,
+    )
+    .await?;
+    let expires_at: String = row.try_get("expires_at")?;
+    tx.commit().await?;
+    Ok((
+        StatusCode::CREATED,
+        Envelope::ok(AttendanceQrCode {
+            session_id: session.session_id.clone(),
+            class_id: session.class_id.clone(),
+            token: plain_token,
+            expires_at,
+            expires_in_seconds: QR_CODE_TTL_SECONDS,
+        }),
+    ))
+}
+
+/// `POST /api/v1/attendance/qr-checkin` — the signed-in student
+/// checks themselves in with the session's live QR code.
+#[utoipa::path(
+    post,
+    path = "/api/v1/attendance/qr-checkin",
+    tag = "attendance",
+    description = "Student QR self check-in: the caller must be actively enrolled in the class of the session the code belongs to (ATTENDANCE_STUDENT_NOT_ENROLLED otherwise) and checks in only themselves. The server derives present (at or before the scheduled start) or late with lateMinutes. A wrong code answers ATTENDANCE_QR_INVALID, an expired code ATTENDANCE_QR_EXPIRED, a rotated code ATTENDANCE_QR_REVOKED, a cancelled session SESSION_CANCELLED, and an already recorded attendance (second scan or staff record) ATTENDANCE_ALREADY_RECORDED without overwriting it. Requires permission attendance:self-checkin.",
+    request_body = QrCheckinRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "Recorded self check-in", body = Envelope<QrCheckinResult>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn qr_checkin(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<QrCheckinRequest>,
+) -> Result<(StatusCode, Json<Envelope<QrCheckinResult>>), ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "attendance:self-checkin").await?;
+    let center_id = require_center(&caller)?;
+    let plain_token = validate_qr_token(&request.token)?;
+    let token_hash = token::hash_one_time_code(
+        &state.config.refresh_token_pepper,
+        QR_CODE_HASH_PURPOSE,
+        &plain_token,
+    );
+    // Resolve the code inside the caller's center only: a code of
+    // another center answers the same invalid-code error as a
+    // wrong code, so probing reveals nothing across tenants.
+    let session_id = sqlx::query_scalar::<_, String>(
+        "SELECT session_id::text FROM attendance_qr_codes \
+         WHERE token_hash = $1 AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(&token_hash)
+    .bind(&center_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(session_id) = session_id else {
+        return Err(qr_code_invalid());
+    };
+
+    let mut tx = state.pool.begin().await?;
+    // Same per-session lock as marking and code rotation: the
+    // code state, enrollment and existing-row checks and the
+    // insert are atomic against a rotation, a withdrawal, a staff
+    // marking and a double scan.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("lms-attendance:{session_id}"))
+        .execute(&mut *tx)
+        .await?;
+    let row = sqlx::query(
+        "SELECT q.class_id::text AS class_id, \
+             q.revoked_at IS NOT NULL AS revoked, \
+             floor(extract(epoch from (q.expires_at - now())))::bigint \
+                 AS seconds_until_expiry, \
+             s.status AS session_status, \
+             s.starts_at::text AS starts_at, s.ends_at::text AS ends_at, \
+             floor(extract(epoch from (now() - s.starts_at)))::bigint \
+                 AS seconds_after_start, \
+             c.code AS class_code, c.name AS class_name, \
+             EXISTS( \
+                 SELECT 1 FROM enrollments e \
+                 WHERE e.class_id = q.class_id \
+                   AND e.student_id = $3::uuid \
+                   AND e.status = 'active' AND e.deleted_at IS NULL) \
+                 AS caller_enrolled, \
+             a.status AS existing_status \
+         FROM attendance_qr_codes q \
+         JOIN class_sessions s ON s.id = q.session_id \
+         JOIN classes c ON c.id = q.class_id \
+         LEFT JOIN student_attendance a \
+             ON a.session_id = q.session_id AND a.student_id = $3::uuid \
+            AND a.deleted_at IS NULL \
+         WHERE q.token_hash = $1 AND q.center_id = $2::uuid \
+           AND q.deleted_at IS NULL AND s.deleted_at IS NULL \
+           AND c.deleted_at IS NULL",
+    )
+    .bind(&token_hash)
+    .bind(&center_id)
+    .bind(caller.user_id())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(qr_code_invalid());
+    };
+    qr_code_gate(
+        if row.try_get::<bool, _>("revoked")? {
+            QrCodeRotation::RotatedAway
+        } else {
+            QrCodeRotation::Current
+        },
+        row.try_get::<i64, _>("seconds_until_expiry")?,
+    )?;
+    let session_status: String = row.try_get("session_status")?;
+    let existing_status: Option<String> = row.try_get("existing_status")?;
+    qr_checkin_gate(&session_status, existing_status.as_deref())?;
+    if !row.try_get::<bool, _>("caller_enrolled")? {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ATTENDANCE_STUDENT_NOT_ENROLLED",
+            "You are not actively enrolled in the class of this session.",
+        ));
+    }
+    let class_id: String = row.try_get("class_id")?;
+    let (status, late_minutes) =
+        qr_attendance_status(row.try_get::<i64, _>("seconds_after_start")?);
+    let inserted = sqlx::query(
+        "INSERT INTO student_attendance ( \
+             center_id, class_id, session_id, student_id, status, \
+             checkin_source, marked_by, marked_at) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, 'qr', \
+             $4::uuid, now()) \
+         RETURNING id::text AS id, marked_at::text AS checked_in_at",
+    )
+    .bind(&center_id)
+    .bind(&class_id)
+    .bind(&session_id)
+    .bind(caller.user_id())
+    .bind(status)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| match &error {
+        // One live row per (session, student) unique index, the
+        // backstop behind the advisory lock.
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => {
+            attendance_already_recorded()
+        }
+        _ => ApiError::from(error),
+    })?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "attendance.qr_checked_in",
+        "student_attendance",
+        &inserted.try_get::<String, _>("id")?,
+    )
+    .await?;
+    let result = QrCheckinResult {
+        session_id: session_id.clone(),
+        class_id,
+        class_code: row.try_get("class_code")?,
+        class_name: row.try_get("class_name")?,
+        starts_at: row.try_get("starts_at")?,
+        ends_at: row.try_get("ends_at")?,
+        status: status.to_string(),
+        checked_in_at: inserted.try_get("checked_in_at")?,
+        late_minutes,
+    };
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Envelope::ok(result)))
+}
+
+// ---------------------------------------------------------------------
 // Session feedback endpoints
 // ---------------------------------------------------------------------
 
@@ -1781,6 +2240,7 @@ mod tests {
             student_email: "hocvien@example.com".to_string(),
             enrollment_status: "active".to_string(),
             status: status.map(str::to_string),
+            checkin_source: status.map(|_| "staff".to_string()),
             teacher_note: None,
             coordinator_note: None,
             marked_by_name: None,
@@ -1944,5 +2404,110 @@ mod tests {
             validate_checkin_request(raw(STUDENT_A, None, Some("  Đến sớm  ".to_string())))
                 .unwrap();
         assert_eq!(validated.note.as_deref(), Some("Đến sớm"));
+    }
+    #[test]
+    fn qr_code_gate_distinguishes_live_expired_and_rotated() {
+        // Live strictly before the expiry instant.
+        assert!(qr_code_gate(QrCodeRotation::Current, QR_CODE_TTL_SECONDS).is_ok());
+        assert!(qr_code_gate(QrCodeRotation::Current, 1).is_ok());
+        assert_eq!(
+            qr_code_gate(QrCodeRotation::Current, 0).unwrap_err().code,
+            "ATTENDANCE_QR_EXPIRED"
+        );
+        assert_eq!(
+            qr_code_gate(QrCodeRotation::Current, -120)
+                .unwrap_err()
+                .code,
+            "ATTENDANCE_QR_EXPIRED"
+        );
+        // A rotated code reports revoked even while its original
+        // expiry is still in the future, and after it too.
+        assert_eq!(
+            qr_code_gate(QrCodeRotation::RotatedAway, QR_CODE_TTL_SECONDS)
+                .unwrap_err()
+                .code,
+            "ATTENDANCE_QR_REVOKED"
+        );
+        assert_eq!(
+            qr_code_gate(QrCodeRotation::RotatedAway, -120)
+                .unwrap_err()
+                .code,
+            "ATTENDANCE_QR_REVOKED"
+        );
+        // Malformed tokens answer the same invalid code as wrong
+        // ones; a plausible token is trimmed and accepted for the
+        // hash lookup.
+        for raw in ["", "   ", &"x".repeat(129), "abc\ndef"] {
+            assert_eq!(
+                validate_qr_token(raw).unwrap_err().code,
+                "ATTENDANCE_QR_INVALID"
+            );
+        }
+        assert_eq!(validate_qr_token("  abc123  ").unwrap(), "abc123");
+    }
+
+    #[test]
+    fn qr_status_derives_present_and_late_like_teacher_checkin() {
+        assert_eq!(qr_attendance_status(-600), ("present", 0));
+        assert_eq!(qr_attendance_status(0), ("present", 0));
+        assert_eq!(qr_attendance_status(1), ("late", 1));
+        assert_eq!(qr_attendance_status(60), ("late", 1));
+        assert_eq!(qr_attendance_status(61), ("late", 2));
+        assert_eq!(qr_attendance_status(15 * 60), ("late", 15));
+    }
+
+    #[test]
+    fn qr_checkin_gate_never_overwrites_an_existing_record() {
+        assert!(qr_checkin_gate("scheduled", None).is_ok());
+        assert!(qr_checkin_gate("completed", None).is_ok());
+        assert_eq!(
+            qr_checkin_gate("cancelled", None).unwrap_err().code,
+            "SESSION_CANCELLED"
+        );
+        // Second scan and staff records (including absent/excused)
+        // are conflicts, never silent overwrites.
+        for existing in ["present", "late", "absent", "excused"] {
+            assert_eq!(
+                qr_checkin_gate("scheduled", Some(existing))
+                    .unwrap_err()
+                    .code,
+                "ATTENDANCE_ALREADY_RECORDED"
+            );
+        }
+    }
+
+    #[test]
+    fn qr_create_scope_is_assigned_staff_or_coordinator() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        // Coordinator opens a code for any session of the center.
+        assert!(qr_create_scope(
+            &roles(&["CLASS_COORDINATOR"]),
+            CallerAssignment::NotAssigned
+        )
+        .is_ok());
+        // Teacher/TA only their assigned session.
+        assert!(qr_create_scope(&roles(&["TEACHER"]), CallerAssignment::Assigned).is_ok());
+        assert!(qr_create_scope(&roles(&["TA"]), CallerAssignment::Assigned).is_ok());
+        assert_eq!(
+            qr_create_scope(&roles(&["TEACHER"]), CallerAssignment::NotAssigned)
+                .unwrap_err()
+                .code,
+            "SESSION_NOT_FOUND"
+        );
+        assert_eq!(
+            qr_create_scope(&roles(&["TA"]), CallerAssignment::NotAssigned)
+                .unwrap_err()
+                .code,
+            "SESSION_NOT_FOUND"
+        );
+        // Managers and students do not open codes, even assigned.
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER", "STUDENT", "PARENT"] {
+            assert_eq!(
+                qr_create_scope(&roles(&[role]), CallerAssignment::Assigned)
+                    .unwrap_err()
+                    .code,
+                "SESSION_NOT_FOUND"
+            );
+        }
     }
 }
