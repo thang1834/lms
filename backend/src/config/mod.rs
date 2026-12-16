@@ -30,6 +30,14 @@ pub struct AppConfig {
     pub access_token_ttl_minutes: u64,
     /// Refresh-token (session) lifetime in days (`REFRESH_TOKEN_TTL_DAYS`).
     pub refresh_token_ttl_days: i32,
+    /// Failed logins before the attempted identity is temporarily locked
+    /// (`LOGIN_MAX_FAILED_ATTEMPTS`). The threshold is operational
+    /// configuration, tuned from staging measurements (security rules,
+    /// section 14), not a product constant.
+    pub login_max_failed_attempts: u32,
+    /// Temporary login lockout length in minutes (`LOGIN_LOCKOUT_MINUTES`);
+    /// also the window after which old failures stop counting.
+    pub login_lockout_minutes: u32,
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -46,6 +54,8 @@ impl std::fmt::Debug for AppConfig {
             .field("refresh_token_pepper", &"<redacted>")
             .field("access_token_ttl_minutes", &self.access_token_ttl_minutes)
             .field("refresh_token_ttl_days", &self.refresh_token_ttl_days)
+            .field("login_max_failed_attempts", &self.login_max_failed_attempts)
+            .field("login_lockout_minutes", &self.login_lockout_minutes)
             .finish()
     }
 }
@@ -92,6 +102,22 @@ impl AppConfig {
             .ok()
             .filter(|value| *value > 0)
             .ok_or_else(|| "REFRESH_TOKEN_TTL_DAYS must be a positive number".to_string())?;
+        let login_max_failed_attempts = lookup("LOGIN_MAX_FAILED_ATTEMPTS")
+            .unwrap_or_else(|| "5".to_string())
+            .parse::<u32>()
+            .ok()
+            .filter(|value| (1..=100).contains(value))
+            .ok_or_else(|| {
+                "LOGIN_MAX_FAILED_ATTEMPTS must be a number between 1 and 100".to_string()
+            })?;
+        let login_lockout_minutes = lookup("LOGIN_LOCKOUT_MINUTES")
+            .unwrap_or_else(|| "15".to_string())
+            .parse::<u32>()
+            .ok()
+            .filter(|value| (1..=1440).contains(value))
+            .ok_or_else(|| {
+                "LOGIN_LOCKOUT_MINUTES must be a number between 1 and 1440".to_string()
+            })?;
         Ok(Self {
             database_url,
             port,
@@ -100,6 +126,8 @@ impl AppConfig {
             refresh_token_pepper,
             access_token_ttl_minutes,
             refresh_token_ttl_days,
+            login_max_failed_attempts,
+            login_lockout_minutes,
         })
     }
 }
@@ -173,6 +201,21 @@ mod tests {
         assert_eq!(config.database_pool_max_connections, 10);
         assert_eq!(config.access_token_ttl_minutes, 15);
         assert_eq!(config.refresh_token_ttl_days, 30);
+        assert_eq!(config.login_max_failed_attempts, 5);
+        assert_eq!(config.login_lockout_minutes, 15);
+    }
+
+    #[test]
+    fn rejects_out_of_range_login_lockout() {
+        let mut pairs = base_pairs();
+        pairs.push(("LOGIN_MAX_FAILED_ATTEMPTS", "0"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("LOGIN_MAX_FAILED_ATTEMPTS"));
+
+        let mut pairs = base_pairs();
+        pairs.push(("LOGIN_LOCKOUT_MINUTES", "1441"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("LOGIN_LOCKOUT_MINUTES"));
     }
 
     #[test]

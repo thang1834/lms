@@ -7,7 +7,7 @@
 //! user-facing text, so `message` stays a short technical description and
 //! never carries SQL, secrets or another user's data.
 
-use axum::http::StatusCode;
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
@@ -57,6 +57,11 @@ struct ErrorBody {
     message: &'static str,
     #[serde(rename = "requestId")]
     request_id: String,
+    /// Optional machine-readable context (API specification, 1.2), for
+    /// example `retryAfterSeconds` on a 429. Never carries secrets or
+    /// another user's data.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<serde_json::Value>,
 }
 
 #[derive(Serialize)]
@@ -71,6 +76,10 @@ pub struct ApiError {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: &'static str,
+    pub details: Option<serde_json::Value>,
+    /// Seconds the client should wait before retrying; sent as the
+    /// `Retry-After` header on 429 responses (platform rules, 6.1).
+    pub retry_after_seconds: Option<u64>,
 }
 
 impl ApiError {
@@ -79,6 +88,26 @@ impl ApiError {
             status,
             code,
             message,
+            details: None,
+            retry_after_seconds: None,
+        }
+    }
+
+    /// A 429 with the stable code, `details.retryAfterSeconds` for the
+    /// client countdown and the matching `Retry-After` header.
+    pub fn too_many_requests(
+        code: &'static str,
+        message: &'static str,
+        retry_after_seconds: u64,
+    ) -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            code,
+            message,
+            details: Some(serde_json::json!({
+                "retryAfterSeconds": retry_after_seconds,
+            })),
+            retry_after_seconds: Some(retry_after_seconds),
         }
     }
 
@@ -103,9 +132,16 @@ impl IntoResponse for ApiError {
                 code: self.code,
                 message: self.message,
                 request_id: format!("req_{}", uuid::Uuid::new_v4().simple()),
+                details: self.details,
             },
         };
-        (self.status, Json(body)).into_response()
+        let mut response = (self.status, Json(body)).into_response();
+        if let Some(seconds) = self.retry_after_seconds {
+            if let Ok(value) = HeaderValue::from_str(&seconds.to_string()) {
+                response.headers_mut().insert(header::RETRY_AFTER, value);
+            }
+        }
+        response
     }
 }
 
@@ -142,11 +178,26 @@ mod tests {
                 code: "INVALID_CREDENTIALS",
                 message: "Invalid credentials.",
                 request_id: "req_test".to_string(),
+                details: None,
             },
         })
         .unwrap();
         assert!(json["data"].is_null());
         assert_eq!(json["error"]["code"], "INVALID_CREDENTIALS");
         assert_eq!(json["error"]["requestId"], "req_test");
+        assert!(json["error"].get("details").is_none());
+    }
+
+    #[test]
+    fn too_many_requests_carries_retry_after() {
+        let error = ApiError::too_many_requests("ACCOUNT_LOCKED", "Locked.", 900);
+        assert_eq!(error.status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(error.retry_after_seconds, Some(900));
+        assert_eq!(
+            error.details.as_ref().unwrap()["retryAfterSeconds"],
+            serde_json::json!(900)
+        );
+        let response = error.into_response();
+        assert_eq!(response.headers()[header::RETRY_AFTER], "900");
     }
 }
