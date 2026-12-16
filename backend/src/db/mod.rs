@@ -1,0 +1,73 @@
+//! PostgreSQL connection pool and schema migrations.
+//!
+//! PostgreSQL is the source of truth (backend rules, section 1), so the
+//! process connects and applies pending sqlx migrations before it starts
+//! serving traffic; a database that cannot be reached fails startup fast
+//! instead of surfacing as request errors later.
+
+use std::borrow::Cow;
+use std::time::Duration;
+
+use sqlx::migrate::{Migration, MigrationType, Migrator};
+use sqlx::postgres::PgPoolOptions;
+use sqlx::PgPool;
+
+use crate::config::AppConfig;
+
+/// Embedded migrations, in version order. Each entry mirrors one file in
+/// `backend/migrations/` (version and description match the file name) and
+/// embeds its SQL with `include_str!` so the binary is self-contained.
+///
+/// The list is explicit instead of using the `sqlx::migrate!` macro because
+/// that macro's crate pulls the MySQL/SQLite drivers (and their vulnerable
+/// transitive dependencies) into the lockfile even though this service only
+/// uses PostgreSQL; the security audit scans the whole lockfile.
+fn migrator() -> Migrator {
+    Migrator::with_migrations(vec![Migration::new(
+        1,
+        Cow::Borrowed("init"),
+        MigrationType::Simple,
+        sqlx::SqlStr::from_static(include_str!("../../migrations/0001_init.sql")),
+        false,
+    )])
+}
+
+/// Creates the connection pool and applies pending migrations.
+///
+/// The pool size is bounded by configuration
+/// (`DATABASE_POOL_MAX_CONNECTIONS`) and acquiring a connection times out
+/// after five seconds so a saturated pool fails visibly instead of hanging
+/// requests indefinitely.
+pub async fn connect(config: &AppConfig) -> Result<PgPool, sqlx::Error> {
+    let pool = PgPoolOptions::new()
+        .max_connections(config.database_pool_max_connections)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(&config.database_url)
+        .await?;
+    migrator().run(&pool).await.map_err(sqlx::Error::from)?;
+    Ok(pool)
+}
+
+/// Checks that the database answers a trivial query; used by the readiness
+/// probe so it reflects real dependency health, not just process liveness.
+pub async fn ping(pool: &PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(pool)
+        .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrations_are_version_ordered_and_nonempty() {
+        let migrator = migrator();
+        assert!(!migrator.migrations.is_empty());
+        assert!(migrator
+            .migrations
+            .windows(2)
+            .all(|pair| pair[0].version < pair[1].version));
+    }
+}
