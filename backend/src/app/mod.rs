@@ -72,6 +72,7 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route("/health", get(health))
         .route("/ready", get(ready))
         .route("/api/v1/auth/login", post(auth_handler::login))
+        .route("/api/v1/auth/activate", post(auth_handler::activate))
         .route("/api/v1/auth/refresh", post(auth_handler::refresh))
         .route("/api/v1/auth/logout", post(auth_handler::logout))
         .route(
@@ -101,6 +102,10 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/admin/users/{id}/reset-password",
             post(admin_handler::reset_user_password),
+        )
+        .route(
+            "/api/v1/admin/users/{id}/invite",
+            post(admin_handler::invite_user),
         )
         .route(
             "/api/v1/admin/users/{id}/sessions",

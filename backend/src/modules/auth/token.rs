@@ -125,6 +125,26 @@ pub fn hash_refresh_token(pepper: &str, token: &str) -> String {
     hex_encode(&hasher.finalize())
 }
 
+/// Generates a one-time code (256 bits of randomness, hex encoded) for
+/// account activation and similar single-use flows. The plain value is
+/// shown exactly once; only its peppered hash is stored.
+pub fn generate_one_time_code() -> String {
+    generate_refresh_token()
+}
+
+/// Hashes a one-time code with the server-side pepper and a purpose label,
+/// so a code issued for one flow can never be replayed in another and a
+/// database leak alone does not expose usable codes.
+pub fn hash_one_time_code(pepper: &str, purpose: &str, code: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(pepper.as_bytes());
+    hasher.update(b":");
+    hasher.update(purpose.as_bytes());
+    hasher.update(b":");
+    hasher.update(code.as_bytes());
+    hex_encode(&hasher.finalize())
+}
+
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -201,6 +221,23 @@ mod tests {
         assert_eq!(
             hash_refresh_token("pepper-a-123456", &first),
             hash_refresh_token("pepper-a-123456", &first)
+        );
+    }
+
+    #[test]
+    fn one_time_codes_are_random_and_purpose_bound() {
+        let code = generate_one_time_code();
+        assert_ne!(code, generate_one_time_code());
+        assert_eq!(code.len(), 64);
+        // The same plain value hashes differently per purpose and never
+        // collides with a refresh-token hash, so codes cannot cross flows.
+        assert_ne!(
+            hash_one_time_code("pepper-a-123456", "invite", &code),
+            hash_one_time_code("pepper-a-123456", "password-reset", &code)
+        );
+        assert_ne!(
+            hash_one_time_code("pepper-a-123456", "invite", &code),
+            hash_refresh_token("pepper-a-123456", &code)
         );
     }
 }

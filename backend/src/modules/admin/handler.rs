@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::AppState;
 use crate::http::{ApiError, Envelope, PageMeta};
 use crate::modules::auth::handler::{audit, validate_full_name};
-use crate::modules::auth::{password, rbac};
+use crate::modules::auth::{password, rbac, token};
 
 /// Account statuses an admin may set. Locking also revokes every session
 /// (RBAC matrix: `users:update-status`); unlocking never resurrects old
@@ -583,6 +583,83 @@ pub async fn reset_user_password(
     .await?;
     let updated = load_scoped_user(&state.pool, caller.center_id(), &user_id).await?;
     Ok(Envelope::ok(updated))
+}
+
+/// Activation codes stay valid for 48 hours: long enough to hand over in
+/// person or by phone, short enough that a leaked code ages out quickly
+/// (security rules: one-time codes expire fast and are single-use).
+const INVITE_TTL_HOURS: i32 = 48;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteResponse {
+    pub user_id: String,
+    /// Plain activation code, returned exactly once. Until the email/Zalo
+    /// delivery channel lands the inviting admin hands it to the account
+    /// owner; only its peppered hash is stored and it is never logged or
+    /// audit-logged.
+    pub activation_code: String,
+    pub expires_at: String,
+}
+
+/// `POST /api/v1/admin/users/{id}/invite` — issues (or re-issues) a
+/// one-time activation code so the owner sets their own first password
+/// via `POST /api/v1/auth/activate`. Re-inviting revokes every still
+/// unused code for the account first, so at most one code is ever live.
+/// Locked accounts cannot be invited: unlocking stays an explicit admin
+/// decision, never a side effect of activation.
+pub async fn invite_user(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(user_id): Path<String>,
+) -> Result<Json<Envelope<InviteResponse>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "users:invite").await?;
+    let target = load_scoped_user(&state.pool, caller.center_id(), &user_id).await?;
+    if target.status != "active" {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "ACCOUNT_INACTIVE",
+            "Account is not active.",
+        ));
+    }
+
+    let code = token::generate_one_time_code();
+    let code_hash = token::hash_one_time_code(&state.config.refresh_token_pepper, "invite", &code);
+    let mut tx = state.pool.begin().await?;
+    sqlx::query(
+        "UPDATE account_invites SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(&user_id)
+    .execute(&mut *tx)
+    .await?;
+    let expires_at = sqlx::query_scalar::<_, String>(
+        "INSERT INTO account_invites (user_id, code_hash, expires_at, created_by) \
+         VALUES ($1::uuid, $2, now() + make_interval(hours => $3), $4::uuid) \
+         RETURNING expires_at::text",
+    )
+    .bind(&user_id)
+    .bind(&code_hash)
+    .bind(INVITE_TTL_HOURS)
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    audit(
+        &state.pool,
+        caller.center_id(),
+        caller.user_id(),
+        "admin.user_invited",
+        "user",
+        &user_id,
+    )
+    .await?;
+    Ok(Envelope::ok(InviteResponse {
+        user_id,
+        activation_code: code,
+        expires_at,
+    }))
 }
 
 #[derive(Deserialize)]
