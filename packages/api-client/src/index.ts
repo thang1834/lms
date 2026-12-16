@@ -106,6 +106,41 @@ export interface AdminUserSession {
   revokedAt: string | null;
 }
 
+export interface ServicePlan {
+  id: string;
+  code: string;
+  name: string;
+  /** Monthly price in VND; null means "contact sales". */
+  monthlyPriceVnd: number | null;
+  /** Null means unlimited for that dimension. */
+  maxActiveStudents: number | null;
+  maxCampuses: number | null;
+  storageLimitGb: number | null;
+  features: Record<string, boolean>;
+  trialDays: number;
+  isActive: boolean;
+  sortOrder: number;
+  centerCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlatformCenter {
+  id: string;
+  name: string;
+  slug: string;
+  /** Tenant lifecycle state: `trial`, `active` or `locked`. */
+  status: string;
+  servicePlanId: string | null;
+  servicePlanCode: string | null;
+  servicePlanName: string | null;
+  trialEndsAt: string | null;
+  subscriptionExpiresAt: string | null;
+  activeStudentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Campus {
   id: string;
   centerId: string;
@@ -117,6 +152,15 @@ export interface Campus {
   roomCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The created center (flattened) plus its first admin's invite. */
+export interface CreateCenterResponse extends PlatformCenter {
+  adminUserId: string;
+  adminEmail: string;
+  /** Plain activation code, returned exactly once; never persist it. */
+  activationCode: string;
+  activationExpiresAt: string;
 }
 
 export interface Room {
