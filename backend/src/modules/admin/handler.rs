@@ -694,37 +694,25 @@ pub struct CreateStudentResponse {
     pub expires_at: String,
 }
 
-/// `POST /api/v1/admin/students` — creates a student account in the
-/// caller's center and issues its activation invite code in one
-/// transaction. The RBAC matrix covers student creation with
-/// `users:create` (ACADEMIC_MANAGER/CLASS_COORDINATOR conditional grants
-/// for students/parents only land with campus/class scope enforcement,
-/// so SUPER_ADMIN is the only holder in practice). The account always
-/// receives exactly the STUDENT role; the admin never chooses its
-/// password — an unusable random one is hashed in and
-/// `must_change_password` stays set until the owner activates with the
-/// one-time code (48 hours, same invite infrastructure as
-/// `POST /admin/users/{id}/invite`) and sets their own first password.
-/// Duplicate email in the center answers `EMAIL_ALREADY_EXISTS`, like
-/// staff creation.
-pub async fn create_student(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(request): Json<CreateStudentRequest>,
-) -> Result<(StatusCode, Json<Envelope<CreateStudentResponse>>), ApiError> {
-    let caller = rbac::require_permission(&state, &headers, "users:create").await?;
-    let email = normalize_email(&request.email)?;
-    let full_name = validate_full_name(&request.full_name)?;
-    let role_ids =
-        resolve_role_ids(&state.pool, caller.center_id(), &["STUDENT".to_string()]).await?;
-
+/// Creates one student account with its activation invite and audit row
+/// in a single transaction, shared by single creation and bulk import so
+/// both enforce identical rules. Returns (user id, plain activation
+/// code, code expiry); the plain code exists only in this return value.
+async fn create_student_account(
+    state: &AppState,
+    center_id: Option<&str>,
+    actor_user_id: &str,
+    email: &str,
+    full_name: &str,
+    role_ids: &[String],
+) -> Result<(String, String, String), ApiError> {
     let duplicate = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(SELECT 1 FROM users \
          WHERE lower(email) = $1 \
            AND center_id IS NOT DISTINCT FROM $2::uuid)",
     )
-    .bind(&email)
-    .bind(caller.center_id())
+    .bind(email)
+    .bind(center_id)
     .fetch_one(&state.pool)
     .await?;
     if duplicate {
@@ -756,10 +744,10 @@ pub async fn create_student(
         "INSERT INTO users (center_id, email, password_hash, full_name, must_change_password) \
          VALUES ($1::uuid, $2, $3, $4, true) RETURNING id::text",
     )
-    .bind(caller.center_id())
-    .bind(&email)
+    .bind(center_id)
+    .bind(email)
     .bind(&password_hash)
-    .bind(&full_name)
+    .bind(full_name)
     .fetch_one(&mut *tx)
     .await
     .map_err(|error| match &error {
@@ -771,7 +759,7 @@ pub async fn create_student(
         ),
         _ => ApiError::from(error),
     })?;
-    for role_id in &role_ids {
+    for role_id in role_ids {
         sqlx::query("INSERT INTO user_roles (user_id, role_id) VALUES ($1::uuid, $2::uuid)")
             .bind(&user_id)
             .bind(role_id)
@@ -786,7 +774,7 @@ pub async fn create_student(
     .bind(&user_id)
     .bind(&code_hash)
     .bind(INVITE_TTL_HOURS)
-    .bind(caller.user_id())
+    .bind(actor_user_id)
     .fetch_one(&mut *tx)
     .await?;
     sqlx::query(
@@ -794,13 +782,49 @@ pub async fn create_student(
              (center_id, actor_user_id, action, entity, entity_id) \
          VALUES ($1::uuid, $2::uuid, 'admin.student_created', 'user', $3)",
     )
-    .bind(caller.center_id())
-    .bind(caller.user_id())
+    .bind(center_id)
+    .bind(actor_user_id)
     .bind(&user_id)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
 
+    Ok((user_id, code, expires_at))
+}
+
+/// `POST /api/v1/admin/students` — creates a student account in the
+/// caller's center and issues its activation invite code in one
+/// transaction. The RBAC matrix covers student creation with
+/// `users:create` (ACADEMIC_MANAGER/CLASS_COORDINATOR conditional grants
+/// for students/parents only land with campus/class scope enforcement,
+/// so SUPER_ADMIN is the only holder in practice). The account always
+/// receives exactly the STUDENT role; the admin never chooses its
+/// password — an unusable random one is hashed in and
+/// `must_change_password` stays set until the owner activates with the
+/// one-time code (48 hours, same invite infrastructure as
+/// `POST /admin/users/{id}/invite`) and sets their own first password.
+/// Duplicate email in the center answers `EMAIL_ALREADY_EXISTS`, like
+/// staff creation.
+pub async fn create_student(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<CreateStudentRequest>,
+) -> Result<(StatusCode, Json<Envelope<CreateStudentResponse>>), ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "users:create").await?;
+    let email = normalize_email(&request.email)?;
+    let full_name = validate_full_name(&request.full_name)?;
+    let role_ids =
+        resolve_role_ids(&state.pool, caller.center_id(), &["STUDENT".to_string()]).await?;
+
+    let (user_id, code, expires_at) = create_student_account(
+        &state,
+        caller.center_id(),
+        caller.user_id(),
+        &email,
+        &full_name,
+        &role_ids,
+    )
+    .await?;
     let created = load_scoped_user(&state.pool, caller.center_id(), &user_id).await?;
     Ok((
         StatusCode::CREATED,
@@ -810,6 +834,206 @@ pub async fn create_student(
             expires_at,
         }),
     ))
+}
+
+/// One bulk-import request creates at most this many student accounts, so
+/// a single call stays bounded (each row hashes a placeholder password);
+/// larger sheets are split by the client into several requests.
+const MAX_STUDENTS_PER_BULK_IMPORT: usize = 50;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkImportStudentsRequest {
+    /// Rows already parsed from the uploaded sheet by the client; the
+    /// server re-validates every row and never trusts client-side checks.
+    /// Each row keeps the single-create allowlist (email + fullName).
+    pub students: Vec<CreateStudentRequest>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkImportRowResult {
+    /// 1-based row position in the request, matching the sheet order the
+    /// admin uploaded so the error table points at the right line.
+    pub row: usize,
+    pub email: String,
+    /// `created` or `failed`.
+    pub status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    /// Plain activation code for a created row, returned exactly once
+    /// (same contract as single creation); never logged or audit-logged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activation_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// Stable error code for a failed row (`INVALID_EMAIL_FORMAT`,
+    /// `VALIDATION_FAILED` or `EMAIL_ALREADY_EXISTS`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkImportStudentsResponse {
+    pub created_count: usize,
+    pub failed_count: usize,
+    pub results: Vec<BulkImportRowResult>,
+}
+
+/// A bulk-import row after local validation, before any database work.
+enum BulkImportRowPlan {
+    Valid {
+        email: String,
+        full_name: String,
+    },
+    Failed {
+        email: String,
+        error_code: &'static str,
+    },
+}
+
+/// Validates every row up front and flags duplicates inside the batch
+/// itself (same normalized email twice: the first row wins, later rows
+/// fail with `EMAIL_ALREADY_EXISTS`), so per-row errors are reported
+/// without touching the database. Empty or over-cap batches fail the
+/// whole request with `VALIDATION_FAILED`.
+fn plan_bulk_import(students: &[CreateStudentRequest]) -> Result<Vec<BulkImportRowPlan>, ApiError> {
+    if students.is_empty() {
+        return Err(ApiError::validation(
+            "At least one student row is required.",
+        ));
+    }
+    if students.len() > MAX_STUDENTS_PER_BULK_IMPORT {
+        return Err(ApiError::validation(
+            "Too many student rows in one request.",
+        ));
+    }
+    let mut seen_emails: Vec<String> = Vec::new();
+    let mut plans = Vec::with_capacity(students.len());
+    for student in students {
+        let email = match normalize_email(&student.email) {
+            Ok(email) => email,
+            Err(error) => {
+                plans.push(BulkImportRowPlan::Failed {
+                    email: student.email.trim().to_lowercase(),
+                    error_code: error.code,
+                });
+                continue;
+            }
+        };
+        if seen_emails.contains(&email) {
+            plans.push(BulkImportRowPlan::Failed {
+                email,
+                error_code: "EMAIL_ALREADY_EXISTS",
+            });
+            continue;
+        }
+        match validate_full_name(&student.full_name) {
+            Ok(full_name) => {
+                seen_emails.push(email.clone());
+                plans.push(BulkImportRowPlan::Valid { email, full_name });
+            }
+            Err(error) => plans.push(BulkImportRowPlan::Failed {
+                email,
+                error_code: error.code,
+            }),
+        }
+    }
+    Ok(plans)
+}
+
+/// `POST /api/v1/admin/students/bulk-import` — creates many student
+/// accounts from parsed sheet rows (feature 90; the client parses the
+/// Excel file, the server re-validates every row). Same permission,
+/// center scope and per-account rules as `POST /admin/students`, applied
+/// row by row: a bad or duplicate row never blocks the valid rows, and
+/// each created account gets its own 48-hour activation code returned
+/// exactly once. When every row succeeds the answer is `201` with the
+/// per-row results; when any row fails it is `422`
+/// `BULK_IMPORT_PARTIAL_FAILURE` whose `error.details` carries the same
+/// results (created rows included, so their activation codes are not
+/// lost and must not be re-imported).
+pub async fn bulk_import_students(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<BulkImportStudentsRequest>,
+) -> Result<(StatusCode, Json<Envelope<BulkImportStudentsResponse>>), ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "users:create").await?;
+    let plans = plan_bulk_import(&request.students)?;
+    let role_ids =
+        resolve_role_ids(&state.pool, caller.center_id(), &["STUDENT".to_string()]).await?;
+
+    let mut results = Vec::with_capacity(plans.len());
+    for (index, plan) in plans.into_iter().enumerate() {
+        let row = index + 1;
+        let result = match plan {
+            BulkImportRowPlan::Failed { email, error_code } => BulkImportRowResult {
+                row,
+                email,
+                status: "failed",
+                user_id: None,
+                activation_code: None,
+                expires_at: None,
+                error_code: Some(error_code),
+            },
+            BulkImportRowPlan::Valid { email, full_name } => {
+                match create_student_account(
+                    &state,
+                    caller.center_id(),
+                    caller.user_id(),
+                    &email,
+                    &full_name,
+                    &role_ids,
+                )
+                .await
+                {
+                    Ok((user_id, code, expires_at)) => BulkImportRowResult {
+                        row,
+                        email,
+                        status: "created",
+                        user_id: Some(user_id),
+                        activation_code: Some(code),
+                        expires_at: Some(expires_at),
+                        error_code: None,
+                    },
+                    // A duplicate that raced past the pre-check is a row
+                    // error, not a request failure; anything else (a real
+                    // database failure) aborts so the admin can retry the
+                    // unprocessed remainder instead of guessing.
+                    Err(error) if error.code == "EMAIL_ALREADY_EXISTS" => BulkImportRowResult {
+                        row,
+                        email,
+                        status: "failed",
+                        user_id: None,
+                        activation_code: None,
+                        expires_at: None,
+                        error_code: Some("EMAIL_ALREADY_EXISTS"),
+                    },
+                    Err(error) => return Err(error),
+                }
+            }
+        };
+        results.push(result);
+    }
+
+    let created_count = results.iter().filter(|r| r.status == "created").count();
+    let failed_count = results.len() - created_count;
+    let response = BulkImportStudentsResponse {
+        created_count,
+        failed_count,
+        results,
+    };
+    if failed_count == 0 {
+        return Ok((StatusCode::CREATED, Envelope::ok(response)));
+    }
+    Err(ApiError {
+        status: StatusCode::UNPROCESSABLE_ENTITY,
+        code: "BULK_IMPORT_PARTIAL_FAILURE",
+        message: "Some rows could not be imported.",
+        details: Some(serde_json::to_value(&response).map_err(|_| ApiError::internal())?),
+        retry_after_seconds: None,
+    })
 }
 
 #[derive(Deserialize)]
@@ -1331,5 +1555,64 @@ mod tests {
             normalize_link_request(&link_request(vec!["not-a-uuid".to_string()], "father"))
                 .is_err()
         );
+    }
+
+    fn bulk_row(email: &str, full_name: &str) -> CreateStudentRequest {
+        CreateStudentRequest {
+            email: email.to_string(),
+            full_name: full_name.to_string(),
+        }
+    }
+
+    #[test]
+    fn bulk_import_plan_flags_bad_rows_and_in_batch_duplicates() {
+        let plans = plan_bulk_import(&[
+            bulk_row(" An@Example.com ", "Nguyen Van An"),
+            bulk_row("not-an-email", "Nguyen Van Be"),
+            bulk_row("an@example.com", "Nguyen Van An Hai"),
+            bulk_row("chi@example.com", "x"),
+            bulk_row("dung@example.com", "Nguyen Van Dung"),
+        ])
+        .unwrap();
+        assert!(
+            matches!(&plans[0], BulkImportRowPlan::Valid { email, .. } if email == "an@example.com")
+        );
+        assert!(
+            matches!(&plans[1], BulkImportRowPlan::Failed { error_code, .. } if *error_code == "INVALID_EMAIL_FORMAT")
+        );
+        assert!(
+            matches!(&plans[2], BulkImportRowPlan::Failed { error_code, .. } if *error_code == "EMAIL_ALREADY_EXISTS")
+        );
+        assert!(
+            matches!(&plans[3], BulkImportRowPlan::Failed { error_code, .. } if *error_code == "VALIDATION_FAILED")
+        );
+        assert!(matches!(&plans[4], BulkImportRowPlan::Valid { .. }));
+    }
+
+    #[test]
+    fn bulk_import_plan_rejects_empty_and_over_cap_batches() {
+        assert!(plan_bulk_import(&[]).is_err());
+        let rows: Vec<_> = (0..=MAX_STUDENTS_PER_BULK_IMPORT)
+            .map(|i| bulk_row(&format!("student{i}@example.com"), "Nguyen Van A"))
+            .collect();
+        assert!(plan_bulk_import(&rows).is_err());
+    }
+
+    #[test]
+    fn bulk_import_row_result_omits_empty_fields() {
+        let failed = BulkImportRowResult {
+            row: 2,
+            email: "an@example.com".to_string(),
+            status: "failed",
+            user_id: None,
+            activation_code: None,
+            expires_at: None,
+            error_code: Some("EMAIL_ALREADY_EXISTS"),
+        };
+        let value = serde_json::to_value(failed).unwrap();
+        assert_eq!(value["row"], 2);
+        assert_eq!(value["errorCode"], "EMAIL_ALREADY_EXISTS");
+        assert!(value.get("activationCode").is_none());
+        assert!(value.get("userId").is_none());
     }
 }
