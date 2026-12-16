@@ -96,6 +96,8 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `SERVICE_PLAN_NOT_FOUND` | 404 | Không tìm thấy gói dịch vụ. | Chỉ quản trị nền tảng dùng; tải lại danh sách gói. |
 | `CAMPUS_NOT_FOUND` | 404 | Không tìm thấy cơ sở. | Tải lại danh sách cơ sở thuộc trung tâm của mình; cơ sở trung tâm khác cũng trả mã này. |
 | `ROOM_NOT_FOUND` | 404 | Không tìm thấy phòng học. | Tải lại danh sách phòng thuộc trung tâm của mình; phòng trung tâm khác cũng trả mã này. |
+| `SUBJECT_NOT_FOUND` | 404 | Không tìm thấy môn học. | Tải lại danh sách môn thuộc trung tâm của mình; môn trung tâm khác/môn tạm ngưng với vai trò ngoài nhân viên cũng trả mã này. |
+| `COURSE_NOT_FOUND` | 404 | Không tìm thấy khoá học. | Tải lại danh sách khoá thuộc trung tâm của mình; khoá trung tâm khác/khoá chưa xuất bản với vai trò ngoài nhân viên cũng trả mã này. |
 
 Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con không liên kết, đồ án không được phân công) trả cùng mã `*_NOT_FOUND` như bản ghi không tồn tại, kể cả với thao tác sửa/xóa/tải file/xuất dữ liệu. Chỉ khi chức năng tự nó không thuộc vai trò mới trả `PERMISSION_DENIED`.
 
@@ -120,6 +122,9 @@ Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con kh
 | `CAMPUS_CODE_ALREADY_EXISTS` | 409 | Mã cơ sở đã tồn tại trong trung tâm. | Chọn mã khác hoặc sửa cơ sở hiện có; mã của cơ sở đã xoá mềm dùng lại được. |
 | `ROOM_CODE_ALREADY_EXISTS` | 409 | Mã phòng đã tồn tại trong cơ sở. | Chọn mã khác, sửa phòng hiện có hoặc chuyển phòng sang cơ sở khác. |
 | `CAMPUS_HAS_ROOMS` | 409 | Cơ sở vẫn còn phòng học. | Xoá hoặc chuyển các phòng sang cơ sở khác trước (`details.roomCount`). |
+| `SUBJECT_CODE_ALREADY_EXISTS` | 409 | Mã môn học đã tồn tại trong trung tâm. | Chọn mã khác hoặc sửa môn hiện có; mã của môn đã xoá mềm dùng lại được. |
+| `COURSE_CODE_ALREADY_EXISTS` | 409 | Mã khoá học đã tồn tại trong trung tâm. | Chọn mã khác hoặc sửa khoá hiện có; mã của khoá đã xoá mềm dùng lại được. |
+| `SUBJECT_HAS_COURSES` | 409 | Môn học vẫn còn khoá học. | Xoá hoặc chuyển các khoá sang môn khác trước (`details.courseCount`). |
 | `BULK_IMPORT_PARTIAL_FAILURE` | 422 | Một số dòng chưa được nhập. Vui lòng xem chi tiết lỗi từng dòng. | Hiển thị bảng lỗi từng dòng từ `details.rows`; dòng thành công không nhập lại. |
 | `UNSUPPORTED_FIELD` | 400 | Dữ liệu gửi lên chứa trường không được hỗ trợ. | Client sửa payload theo OpenAPI; không hiển thị tên trường nhạy cảm cho người dùng cuối. |
 

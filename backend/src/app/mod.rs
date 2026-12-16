@@ -20,6 +20,7 @@ use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
+use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::settings::handler as settings_handler;
 
@@ -278,6 +279,26 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(campus_handler::get_room)
                 .put(campus_handler::update_room)
                 .delete(campus_handler::delete_room),
+        )
+        .route(
+            "/api/v1/subjects",
+            get(catalog_handler::list_subjects).post(catalog_handler::create_subject),
+        )
+        .route(
+            "/api/v1/subjects/{id}",
+            get(catalog_handler::get_subject)
+                .put(catalog_handler::update_subject)
+                .delete(catalog_handler::delete_subject),
+        )
+        .route(
+            "/api/v1/courses",
+            get(catalog_handler::list_courses).post(catalog_handler::create_course),
+        )
+        .route(
+            "/api/v1/courses/{id}",
+            get(catalog_handler::get_course)
+                .put(catalog_handler::update_course)
+                .delete(catalog_handler::delete_course),
         )
         .route(
             "/api/v1/settings/website",

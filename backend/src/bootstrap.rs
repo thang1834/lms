@@ -157,6 +157,87 @@ pub const DEMO_CAMPUSES: &[DemoCampus] = &[
     },
 ];
 
+/// One sample course of the demo seed. Fees are reference tuition in
+/// integer VND matching the fictional sales-demo ranges in the docs.
+pub struct DemoCourse {
+    pub code: &'static str,
+    pub name: &'static str,
+    pub target_audience: &'static str,
+    pub min_age: Option<i32>,
+    pub max_age: Option<i32>,
+    pub total_sessions: i32,
+    pub session_duration_minutes: i32,
+    pub tuition_fee_vnd: i64,
+}
+
+/// One sample subject of the demo seed with its courses.
+pub struct DemoSubject {
+    pub code: &'static str,
+    pub name: &'static str,
+    pub courses: &'static [DemoCourse],
+}
+
+/// Fictional catalog of the demo center: robotics and block coding for
+/// children, web programming for students, data analysis for working
+/// learners (the sales-demo shape in the docs). Seeded published so
+/// student/parent demo accounts can see them.
+pub const DEMO_SUBJECTS: &[DemoSubject] = &[
+    DemoSubject {
+        code: "ROBOTICS",
+        name: "Robotics",
+        courses: &[DemoCourse {
+            code: "ROBO-101",
+            name: "Robotics nhập môn",
+            target_audience: "children",
+            min_age: Some(6),
+            max_age: Some(12),
+            total_sessions: 24,
+            session_duration_minutes: 90,
+            tuition_fee_vnd: 7_200_000,
+        }],
+    },
+    DemoSubject {
+        code: "CODING",
+        name: "Lập trình",
+        courses: &[
+            DemoCourse {
+                code: "BLOCK-101",
+                name: "Lập trình khối lệnh",
+                target_audience: "children",
+                min_age: Some(7),
+                max_age: Some(13),
+                total_sessions: 32,
+                session_duration_minutes: 90,
+                tuition_fee_vnd: 8_000_000,
+            },
+            DemoCourse {
+                code: "WEB-201",
+                name: "Lập trình Web",
+                target_audience: "students",
+                min_age: Some(14),
+                max_age: None,
+                total_sessions: 48,
+                session_duration_minutes: 120,
+                tuition_fee_vnd: 14_400_000,
+            },
+        ],
+    },
+    DemoSubject {
+        code: "DATA",
+        name: "Dữ liệu",
+        courses: &[DemoCourse {
+            code: "DATA-301",
+            name: "Phân tích dữ liệu cho người đi làm",
+            target_audience: "working_learners",
+            min_age: Some(18),
+            max_age: None,
+            total_sessions: 36,
+            session_duration_minutes: 120,
+            tuition_fee_vnd: 24_000_000,
+        }],
+    },
+];
+
 /// What the bootstrap step decided, kept pure so the rules are testable
 /// without a database.
 #[derive(Debug, PartialEq, Eq)]
@@ -190,6 +271,8 @@ pub struct SeedReport {
     pub demo_accounts_created: usize,
     pub demo_campuses_created: usize,
     pub demo_rooms_created: usize,
+    pub demo_subjects_created: usize,
+    pub demo_courses_created: usize,
 }
 
 /// Runs the configured startup seed steps after migrations. Missing
@@ -208,6 +291,8 @@ pub async fn run_startup_seeds(pool: &PgPool, config: &AppConfig) -> Result<Seed
         report.demo_accounts_created = demo.accounts_created;
         report.demo_campuses_created = demo.campuses_created;
         report.demo_rooms_created = demo.rooms_created;
+        report.demo_subjects_created = demo.subjects_created;
+        report.demo_courses_created = demo.courses_created;
     }
     Ok(report)
 }
@@ -314,6 +399,8 @@ struct DemoSeedOutcome {
     accounts_created: usize,
     campuses_created: usize,
     rooms_created: usize,
+    subjects_created: usize,
+    courses_created: usize,
 }
 
 /// Seeds the fictional demo center, its campuses/rooms and its sample
@@ -452,7 +539,73 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         }
     }
 
-    if center_created || accounts_created > 0 || campuses_created > 0 || rooms_created > 0 {
+    // Subjects and courses follow the same idempotent shape.
+    let mut subjects_created = 0usize;
+    let mut courses_created = 0usize;
+    for subject in DEMO_SUBJECTS {
+        let subject_id: Option<String> = sqlx::query_scalar(
+            "INSERT INTO subjects (center_id, code, name, status) \
+             VALUES ($1::uuid, $2, $3, 'active') \
+             ON CONFLICT (center_id, code) WHERE deleted_at IS NULL \
+             DO NOTHING RETURNING id::text",
+        )
+        .bind(&center_id)
+        .bind(subject.code)
+        .bind(subject.name)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| format!("demo subject seed failed: {error}"))?;
+        let subject_id = match subject_id {
+            Some(id) => {
+                subjects_created += 1;
+                id
+            }
+            None => sqlx::query_scalar(
+                "SELECT id::text FROM subjects \
+                 WHERE center_id = $1::uuid AND code = $2 AND deleted_at IS NULL",
+            )
+            .bind(&center_id)
+            .bind(subject.code)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| format!("demo subject lookup failed: {error}"))?,
+        };
+        for course in subject.courses {
+            let course_id: Option<String> = sqlx::query_scalar(
+                "INSERT INTO courses (center_id, subject_id, code, name, \
+                     target_audience, min_age, max_age, total_sessions, \
+                     session_duration_minutes, tuition_fee_vnd, status) \
+                 VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, \
+                         'published') \
+                 ON CONFLICT (center_id, code) WHERE deleted_at IS NULL \
+                 DO NOTHING RETURNING id::text",
+            )
+            .bind(&center_id)
+            .bind(&subject_id)
+            .bind(course.code)
+            .bind(course.name)
+            .bind(course.target_audience)
+            .bind(course.min_age)
+            .bind(course.max_age)
+            .bind(course.total_sessions)
+            .bind(course.session_duration_minutes)
+            .bind(course.tuition_fee_vnd)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|error| format!("demo course seed failed: {error}"))?;
+            if course_id.is_some() {
+                courses_created += 1;
+            }
+        }
+    }
+
+    if center_created
+        || accounts_created > 0
+        || campuses_created > 0
+        || rooms_created > 0
+        || subjects_created > 0
+        || courses_created > 0
+    {
         insert_audit(
             &mut tx,
             Some(&center_id),
@@ -470,6 +623,8 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         accounts_created,
         campuses_created,
         rooms_created,
+        subjects_created,
+        courses_created,
         "demo seed data ensured (fictional center, sample accounts must \
          change their temporary password at first sign-in)"
     );
@@ -478,6 +633,8 @@ async fn seed_demo_data(pool: &PgPool, config: &AppConfig) -> Result<DemoSeedOut
         accounts_created,
         campuses_created,
         rooms_created,
+        subjects_created,
+        courses_created,
     })
 }
 
@@ -607,5 +764,20 @@ mod tests {
                 .iter()
                 .all(|r| (1..=1000).contains(&r.capacity)));
         }
+    }
+    #[test]
+    fn demo_seed_catalog_has_unique_codes_and_valid_numbers() {
+        let subject_codes: HashSet<&str> = DEMO_SUBJECTS.iter().map(|s| s.code).collect();
+        assert_eq!(subject_codes.len(), DEMO_SUBJECTS.len());
+        let courses: Vec<&DemoCourse> = DEMO_SUBJECTS
+            .iter()
+            .flat_map(|s| s.courses.iter())
+            .collect();
+        assert_eq!(courses.len(), 4, "sales demo shape is four courses");
+        let course_codes: HashSet<&str> = courses.iter().map(|c| c.code).collect();
+        assert_eq!(course_codes.len(), courses.len());
+        assert!(courses.iter().all(|c| c.tuition_fee_vnd > 0
+            && (1..=500).contains(&c.total_sessions)
+            && (15..=480).contains(&c.session_duration_minutes)));
     }
 }

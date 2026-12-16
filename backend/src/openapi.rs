@@ -5,8 +5,8 @@
 //! api-specification.md` keeps the conventions and the planned catalog.
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
-//! endpoints, platform service plans/tenant lifecycle, and campus/room
-//! master data. Endpoints of later phases join the document in the same
+//! endpoints, platform service plans/tenant lifecycle, campus/room master data,
+//! and the subject/course catalog. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -22,6 +22,7 @@ use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
 use crate::modules::auth::handler as auth;
 use crate::modules::campus::handler as campus;
+use crate::modules::catalog::handler as catalog;
 use crate::modules::platform::handler as platform;
 use crate::modules::settings::handler as settings;
 
@@ -111,6 +112,16 @@ impl Modify for SecurityAddon {
         campus::get_room,
         campus::update_room,
         campus::delete_room,
+        catalog::list_subjects,
+        catalog::create_subject,
+        catalog::get_subject,
+        catalog::update_subject,
+        catalog::delete_subject,
+        catalog::list_courses,
+        catalog::create_course,
+        catalog::get_course,
+        catalog::update_course,
+        catalog::delete_course,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -136,6 +147,10 @@ impl Modify for SecurityAddon {
         Envelope<campus::Campus>,
         Envelope<Vec<campus::Room>>,
         Envelope<campus::Room>,
+        Envelope<Vec<catalog::Subject>>,
+        Envelope<catalog::Subject>,
+        Envelope<Vec<catalog::Course>>,
+        Envelope<catalog::Course>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -193,6 +208,12 @@ impl Modify for SecurityAddon {
         campus::CreateRoomRequest,
         campus::UpdateRoomRequest,
         campus::Room,
+        catalog::CreateSubjectRequest,
+        catalog::UpdateSubjectRequest,
+        catalog::Subject,
+        catalog::CreateCourseRequest,
+        catalog::UpdateCourseRequest,
+        catalog::Course,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -200,7 +221,8 @@ impl Modify for SecurityAddon {
         (name = "admin", description = "Account administration; every operation names its RBAC permission"),
         (name = "settings", description = "Public website branding and its admin update"),
         (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data"),
-        (name = "campus", description = "Campus and room master data, scoped to the caller's center")
+        (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
+        (name = "catalog", description = "Subject and course master data, scoped to the caller's center")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -246,6 +268,10 @@ mod tests {
             "/api/v1/campuses/{id}",
             "/api/v1/rooms",
             "/api/v1/rooms/{id}",
+            "/api/v1/subjects",
+            "/api/v1/subjects/{id}",
+            "/api/v1/courses",
+            "/api/v1/courses/{id}",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -253,7 +279,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, |methods| methods.len()))
             .sum();
-        assert_eq!(operations, 49, "health/ready + 47 API operations");
+        assert_eq!(operations, 59, "health/ready + 57 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
