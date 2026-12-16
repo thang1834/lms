@@ -2492,6 +2492,99 @@ pub async fn list_sessions(
     ))
 }
 
+/// Audit actions that count as a sign-in attempt in the owner's login
+/// history (feature 40). Anything else in `audit_logs` (profile edits,
+/// password changes, admin actions) stays out of this view.
+const LOGIN_HISTORY_ACTIONS: [&str; 4] = [
+    "auth.login",
+    "auth.login_failed",
+    "auth.login_locked",
+    "auth.two_factor_failed",
+];
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginHistoryEntry {
+    pub id: i64,
+    pub action: String,
+    /// `success`, `failed`, `locked` or `two_factor_failed`, derived
+    /// server-side from the audit action so clients never parse action
+    /// names themselves.
+    pub outcome: &'static str,
+    pub created_at: String,
+}
+
+fn login_history_outcome(action: &str) -> &'static str {
+    match action {
+        "auth.login" => "success",
+        "auth.login_locked" => "locked",
+        "auth.two_factor_failed" => "two_factor_failed",
+        // `auth.login_failed`, and any future attempt action added to
+        // the allowlist above, reads as a plain failure until it gets
+        // its own outcome.
+        _ => "failed",
+    }
+}
+
+/// `GET /api/v1/auth/login-history` — the caller's own sign-in history,
+/// newest first (feature 40, access history), read from the audit
+/// trail the login paths already write. Scoped to the access token's
+/// account only, and only to the sign-in attempt actions: audit
+/// metadata and entity ids never leave the server here. Allowed while
+/// a temporary password must still be changed, like viewing sessions:
+/// the owner may need to check for unfamiliar access first.
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/login-history",
+    tag = "auth",
+    description = "Own sign-in history (success, failed, locked, two-factor failed), newest first, paginated (default 20 per page).",
+    params(ListOwnSessionsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of login history entries with meta", body = Envelope<Vec<LoginHistoryEntry>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_login_history(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ListOwnSessionsQuery>,
+) -> Result<Json<Envelope<Vec<LoginHistoryEntry>>>, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let user = load_current_user(&state, &claims).await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let actions: Vec<&str> = LOGIN_HISTORY_ACTIONS.to_vec();
+
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM audit_logs \
+         WHERE actor_user_id = $1::uuid AND action = ANY($2)",
+    )
+    .bind(&user.0)
+    .bind(&actions)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query_as::<_, (i64, String, String)>(
+        "SELECT id, action, created_at::text FROM audit_logs \
+         WHERE actor_user_id = $1::uuid AND action = ANY($2) \
+         ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4",
+    )
+    .bind(&user.0)
+    .bind(&actions)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Envelope::paged(
+        rows.into_iter()
+            .map(|row| LoginHistoryEntry {
+                outcome: login_history_outcome(&row.1),
+                id: row.0,
+                action: row.1,
+                created_at: row.2,
+            })
+            .collect(),
+        page_meta(page, per_page, total),
+    ))
+}
+
 /// `DELETE /api/v1/auth/sessions/{id}` — revokes one of the caller's own
 /// device sessions. A session belonging to another account is reported
 /// exactly like a nonexistent one (`SESSION_NOT_FOUND`), and revoking an
@@ -2566,6 +2659,23 @@ mod tests {
         assert_eq!(session_status(true, false), "revoked");
         // Revocation wins over expiry: the owner cut the session off.
         assert_eq!(session_status(true, true), "revoked");
+    }
+
+    #[test]
+    fn derives_login_history_outcome() {
+        assert_eq!(login_history_outcome("auth.login"), "success");
+        assert_eq!(login_history_outcome("auth.login_failed"), "failed");
+        assert_eq!(login_history_outcome("auth.login_locked"), "locked");
+        assert_eq!(
+            login_history_outcome("auth.two_factor_failed"),
+            "two_factor_failed"
+        );
+        // The allowlist and the outcome mapping stay in step: every
+        // listed action is a sign-in attempt, nothing else leaks in.
+        assert_eq!(LOGIN_HISTORY_ACTIONS.len(), 4);
+        assert!(LOGIN_HISTORY_ACTIONS
+            .iter()
+            .all(|action| action.starts_with("auth.")));
     }
 
     #[test]

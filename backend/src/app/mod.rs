@@ -194,6 +194,10 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         )
         .route("/api/v1/auth/sessions", get(auth_handler::list_sessions))
         .route(
+            "/api/v1/auth/login-history",
+            get(auth_handler::list_login_history),
+        )
+        .route(
             "/api/v1/auth/sessions/{id}",
             delete(auth_handler::revoke_session),
         )
