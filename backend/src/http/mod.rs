@@ -12,16 +12,42 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
-/// Success envelope wrapping a payload.
+/// Pagination metadata for list responses (API specification, 1.2/1.3):
+/// page from 1, perPage defaults to 20 and is capped at 100.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageMeta {
+    pub page: i64,
+    pub per_page: i64,
+    pub total: i64,
+    pub total_pages: i64,
+}
+
+/// Success envelope wrapping a payload. `meta` appears only on paginated
+/// list responses.
 #[derive(Serialize)]
 pub struct Envelope<T: Serialize> {
     pub data: T,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<PageMeta>,
     pub error: Option<()>,
 }
 
 impl<T: Serialize> Envelope<T> {
     pub fn ok(data: T) -> Json<Self> {
-        Json(Self { data, error: None })
+        Json(Self {
+            data,
+            meta: None,
+            error: None,
+        })
+    }
+
+    pub fn paged(data: T, meta: PageMeta) -> Json<Self> {
+        Json(Self {
+            data,
+            meta: Some(meta),
+            error: None,
+        })
     }
 }
 
@@ -100,6 +126,7 @@ mod tests {
     fn success_envelope_has_null_error() {
         let json = serde_json::to_value(Envelope {
             data: serde_json::json!({"id": 1}),
+            meta: None,
             error: None,
         })
         .unwrap();

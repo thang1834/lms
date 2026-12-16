@@ -40,6 +40,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            3,
+            Cow::Borrowed("rbac_permissions"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0003_rbac_permissions.sql")),
+            false,
+        ),
     ])
 }
 
