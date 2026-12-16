@@ -120,6 +120,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            13,
+            Cow::Borrowed("platform_admin_service_plans"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0013_platform_admin_service_plans.sql"
+            )),
+            false,
+        ),
     ])
 }
 

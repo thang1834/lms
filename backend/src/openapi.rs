@@ -4,8 +4,8 @@
 //! contract of every implemented endpoint; `docs/03-backend-data/
 //! api-specification.md` keeps the conventions and the planned catalog.
 //! Coverage in this slice: health/readiness probes, the full auth group
-//! (including TOTP two-factor), website settings, and the admin account
-//! endpoints. Endpoints of later phases join the document in the same
+//! (including TOTP two-factor), website settings, the admin account
+//! endpoints, and platform service plans/tenant lifecycle. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -20,6 +20,7 @@ use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
 use crate::modules::auth::handler as auth;
+use crate::modules::platform::handler as platform;
 use crate::modules::settings::handler as settings;
 
 /// Registers the bearer access-token scheme referenced by protected
@@ -92,6 +93,12 @@ impl Modify for SecurityAddon {
         admin::link_parent_student,
         settings::get_website_settings,
         settings::update_website_settings,
+        platform::list_service_plans,
+        platform::create_service_plan,
+        platform::update_service_plan,
+        platform::list_centers,
+        platform::create_center,
+        platform::update_center,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -108,6 +115,11 @@ impl Modify for SecurityAddon {
         Envelope<Vec<admin::AuditLogEntry>>,
         Envelope<Vec<admin::AdminUserSession>>,
         Envelope<settings::WebsiteSettingsResponse>,
+        Envelope<Vec<platform::ServicePlan>>,
+        Envelope<platform::ServicePlan>,
+        Envelope<Vec<platform::PlatformCenter>>,
+        Envelope<platform::PlatformCenter>,
+        Envelope<platform::CreateCenterResponse>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -152,12 +164,20 @@ impl Modify for SecurityAddon {
         settings::SocialLinksRequest,
         settings::SeoMetaRequest,
         settings::UpdateWebsiteSettingsRequest,
+        platform::CreateServicePlanRequest,
+        platform::UpdateServicePlanRequest,
+        platform::ServicePlan,
+        platform::CreateCenterRequest,
+        platform::UpdateCenterRequest,
+        platform::PlatformCenter,
+        platform::CreateCenterResponse,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
         (name = "auth", description = "Registration, sign-in, sessions and two-factor authentication"),
         (name = "admin", description = "Account administration; every operation names its RBAC permission"),
-        (name = "settings", description = "Public website branding and its admin update")
+        (name = "settings", description = "Public website branding and its admin update"),
+        (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -195,6 +215,10 @@ mod tests {
             "/api/v1/admin/parents/link-student",
             "/api/v1/settings/website",
             "/api/v1/admin/settings/website",
+            "/api/v1/platform/service-plans",
+            "/api/v1/platform/service-plans/{id}",
+            "/api/v1/platform/centers",
+            "/api/v1/platform/centers/{id}",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -202,7 +226,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, |methods| methods.len()))
             .sum();
-        assert_eq!(operations, 33, "health/ready + 31 API operations");
+        assert_eq!(operations, 39, "health/ready + 37 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
