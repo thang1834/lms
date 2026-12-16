@@ -113,10 +113,19 @@ fn migrator() -> Migrator {
         ),
         Migration::new(
             12,
+            Cow::Borrowed("login_history_index"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0012_login_history_index.sql"
+            )),
+            false,
+        ),
+        Migration::new(
+            13,
             Cow::Borrowed("platform_admin_service_plans"),
             MigrationType::Simple,
             sqlx::SqlStr::from_static(include_str!(
-                "../../migrations/0012_platform_admin_service_plans.sql"
+                "../../migrations/0013_platform_admin_service_plans.sql"
             )),
             false,
         ),

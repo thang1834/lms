@@ -6,7 +6,7 @@
 > rò rỉ phân quyền hoặc khó vận hành. **Phạm vi:** backend Rust modular
 > monolith (Axum + Tokio + sqlx + PostgreSQL, Clean Architecture thực dụng
 > theo ADR-0010) phục vụ web Nuxt 4 và desktop/mobile Tauri 2 qua API
-> `/api/v1` (98 endpoint hiện tại, 91 tính năng trên kế hoạch).
+> `/api/v1` (99 endpoint hiện tại, 91 tính năng trên kế hoạch).
 > **Trạng thái:** thiết kế đích — repo hiện là docs-only, chưa có mã nguồn;
 > quy tắc áp dụng từ khi bắt đầu code, mức độ triển khai theo giai đoạn
 > (MVP GĐ0–GĐ3 cộng thông báo tối thiểu). Cập nhật: 16/12/2026.
