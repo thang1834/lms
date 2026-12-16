@@ -112,6 +112,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `pedagogical-notes:read/create` | — | ● | ◐ | ● | ◐\* | — | — | — | CLASS; TA\* đề xuất chỉ ghi chú buổi mình hỗ trợ, không sửa ghi chú của giảng viên |
 | `parent-digests:send` | — | ◐ | ● | ◐ | — | — | — | — | CLASS/SESSION; TEACHER soạn nội dung, CC gửi |
 
+Đã triển khai ghi danh (GĐ3, migration `0017_enrollments`): `enrollments:read` cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (TEACHER chỉ danh sách lớp mình dạy/trợ giảng; TA/STUDENT/PARENT đọc có điều kiện chờ phạm vi phân công/chính mình/con nên chưa cấp), `enrollments:create`/`enrollments:update-status` cấp SUPER_ADMIN + ACADEMIC_MANAGER (CLASS_COORDINATOR theo cơ sở/lớp chờ phân công cơ sở, như ghi lớp/buổi mục 3.3; STUDENT tự ghi danh và PARENT ghi danh cho con thuộc lát cắt sau). `PLATFORM_ADMIN` không có quyền dữ liệu ghi danh của tenant.
+
 ### 3.5 Điểm danh, chấm công và đánh giá buổi học
 
 | Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |

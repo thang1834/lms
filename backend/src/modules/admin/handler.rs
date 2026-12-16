@@ -170,7 +170,7 @@ fn normalize_role_codes(raw: &[String]) -> Vec<String> {
 /// Resolves role codes to role ids visible in the caller's scope: system
 /// roles plus the caller's own center roles, preferring a center role when
 /// both carry the same code. Unknown codes answer `ROLE_NOT_FOUND`.
-async fn resolve_role_ids(
+pub(crate) async fn resolve_role_ids(
     pool: &sqlx::PgPool,
     center_id: Option<&str>,
     codes: &[String],
@@ -734,17 +734,24 @@ pub struct CreateStudentResponse {
 }
 
 /// Creates one student account with its activation invite and audit row
-/// in a single transaction, shared by single creation and bulk import so
-/// both enforce identical rules. Returns (user id, plain activation
-/// code, code expiry); the plain code exists only in this return value.
-async fn create_student_account(
+/// in a single transaction, shared by single creation, bulk import and
+/// bulk class enrollment so all three enforce identical rules. When
+/// `enrollment_class_id` is set, the enrollment row (with its seat,
+/// duplicate and class-status checks under the per-class advisory lock)
+/// joins the same transaction: a full or closed class rolls the whole
+/// account creation back, so no orphan account or lost activation code
+/// is left behind. Returns (user id, plain activation code, code
+/// expiry, enrollment id); the plain code exists only in this return
+/// value.
+pub(crate) async fn create_student_account(
     state: &AppState,
     center_id: Option<&str>,
     actor_user_id: &str,
     email: &str,
     full_name: &str,
     role_ids: &[String],
-) -> Result<(String, String, String), ApiError> {
+    enrollment_class_id: Option<&str>,
+) -> Result<(String, String, String, Option<String>), ApiError> {
     // Service-plan cap (feature 91): checked here so single creation
     // and bulk import enforce the same active-student limit.
     ensure_student_capacity(&state.pool, center_id).await?;
@@ -829,9 +836,22 @@ async fn create_student_account(
     .bind(&user_id)
     .execute(&mut *tx)
     .await?;
+    let enrollment_id = match (enrollment_class_id, center_id) {
+        (Some(class_id), Some(center_id)) => Some(
+            crate::modules::scheduling::handler::insert_enrollment_tx(
+                &mut tx,
+                center_id,
+                actor_user_id,
+                class_id,
+                &user_id,
+            )
+            .await?,
+        ),
+        _ => None,
+    };
     tx.commit().await?;
 
-    Ok((user_id, code, expires_at))
+    Ok((user_id, code, expires_at, enrollment_id))
 }
 
 /// `POST /api/v1/admin/students` — creates a student account in the
@@ -867,13 +887,14 @@ pub async fn create_student(
     let role_ids =
         resolve_role_ids(&state.pool, caller.center_id(), &["STUDENT".to_string()]).await?;
 
-    let (user_id, code, expires_at) = create_student_account(
+    let (user_id, code, expires_at, _) = create_student_account(
         &state,
         caller.center_id(),
         caller.user_id(),
         &email,
         &full_name,
         &role_ids,
+        None,
     )
     .await?;
     let created = load_scoped_user(&state.pool, caller.center_id(), &user_id).await?;
@@ -933,7 +954,7 @@ pub struct BulkImportStudentsResponse {
 }
 
 /// A bulk-import row after local validation, before any database work.
-enum BulkImportRowPlan {
+pub(crate) enum BulkImportRowPlan {
     Valid {
         email: String,
         full_name: String,
@@ -949,7 +970,9 @@ enum BulkImportRowPlan {
 /// fail with `EMAIL_ALREADY_EXISTS`), so per-row errors are reported
 /// without touching the database. Empty or over-cap batches fail the
 /// whole request with `VALIDATION_FAILED`.
-fn plan_bulk_import(students: &[CreateStudentRequest]) -> Result<Vec<BulkImportRowPlan>, ApiError> {
+pub(crate) fn plan_bulk_import(
+    students: &[CreateStudentRequest],
+) -> Result<Vec<BulkImportRowPlan>, ApiError> {
     if students.is_empty() {
         return Err(ApiError::validation(
             "At least one student row is required.",
@@ -1045,10 +1068,11 @@ pub async fn bulk_import_students(
                     &email,
                     &full_name,
                     &role_ids,
+                    None,
                 )
                 .await
                 {
-                    Ok((user_id, code, expires_at)) => BulkImportRowResult {
+                    Ok((user_id, code, expires_at, _)) => BulkImportRowResult {
                         row,
                         email,
                         status: "created",

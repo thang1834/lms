@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, and class scheduling with conflict guard. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -135,6 +135,10 @@ impl Modify for SecurityAddon {
         scheduling::reschedule_session,
         scheduling::delete_session,
         scheduling::room_conflicts,
+        scheduling::list_class_students,
+        scheduling::create_enrollment,
+        scheduling::delete_enrollment,
+        scheduling::bulk_enroll_students,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -170,6 +174,9 @@ impl Modify for SecurityAddon {
         Envelope<scheduling::ClassSession>,
         Envelope<scheduling::GenerateSessionsResponse>,
         Envelope<Vec<scheduling::SessionConflict>>,
+        Envelope<scheduling::ClassStudentsResponse>,
+        Envelope<scheduling::ClassEnrollment>,
+        Envelope<scheduling::BulkEnrollStudentsResponse>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -243,6 +250,11 @@ impl Modify for SecurityAddon {
         scheduling::ClassSession,
         scheduling::GenerateSessionsResponse,
         scheduling::SessionConflict,
+        scheduling::CreateEnrollmentRequest,
+        scheduling::ClassEnrollment,
+        scheduling::ClassStudentsResponse,
+        scheduling::BulkEnrollRowResult,
+        scheduling::BulkEnrollStudentsResponse,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -252,7 +264,7 @@ impl Modify for SecurityAddon {
         (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data"),
         (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
-        (name = "scheduling", description = "Classes, weekly sessions and the room/teacher conflict guard")
+        (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -309,6 +321,9 @@ mod tests {
             "/api/v1/sessions/{id}",
             "/api/v1/sessions/{id}/reschedule",
             "/api/v1/rooms/conflicts",
+            "/api/v1/classes/{id}/students",
+            "/api/v1/classes/{id}/students/{studentId}",
+            "/api/v1/admin/classes/{id}/students/bulk",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -316,7 +331,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 71, "health/ready + 69 API operations");
+        assert_eq!(operations, 75, "health/ready + 73 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

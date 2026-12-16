@@ -332,6 +332,19 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(scheduling_handler::room_conflicts),
         )
         .route(
+            "/api/v1/classes/{id}/students",
+            get(scheduling_handler::list_class_students)
+                .post(scheduling_handler::create_enrollment),
+        )
+        .route(
+            "/api/v1/classes/{id}/students/{studentId}",
+            delete(scheduling_handler::delete_enrollment),
+        )
+        .route(
+            "/api/v1/admin/classes/{id}/students/bulk",
+            post(scheduling_handler::bulk_enroll_students),
+        )
+        .route(
             "/api/v1/settings/website",
             get(settings_handler::get_website_settings),
         )

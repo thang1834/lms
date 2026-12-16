@@ -3,9 +3,13 @@ import { useForm } from 'vee-validate';
 
 import type {
   AdminUser,
+  BulkEnrollRowResult,
+  BulkEnrollStudentsResponse,
   Campus,
   Class,
+  ClassEnrollment,
   ClassSession,
+  ClassStudentsResponse,
   Course,
   GenerateSessionsResponse,
   Room,
@@ -13,10 +17,12 @@ import type {
 } from '@lms/api-client';
 import { ApiClientError } from '@lms/api-client';
 
-// Classes and weekly scheduling (phase 3, issue #6). Staff read the
-// center schedule (backend narrows TEACHER to own classes);
-// SUPER_ADMIN and ACADEMIC_MANAGER manage classes and sessions.
-// Conflict errors list the clashing sessions from details.conflicts.
+// Classes, weekly scheduling and enrollment (phase 3, issue #6).
+// Staff read the center schedule and rosters (backend narrows
+// TEACHER to own classes); SUPER_ADMIN and ACADEMIC_MANAGER manage
+// classes, sessions and enrollments. Conflict errors list the
+// clashing sessions from details.conflicts; bulk enrollment reports
+// per-row results with one-time activation codes.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -31,6 +37,11 @@ const SESSION_STATUS_LABELS: Record<string, string> = {
   scheduled: 'Đã xếp lịch',
   completed: 'Đã học',
   cancelled: 'Đã huỷ',
+};
+const ENROLLMENT_STATUS_LABELS: Record<string, string> = {
+  active: 'Đang học',
+  withdrawn: 'Đã rút ghi danh',
+  completed: 'Đã hoàn thành',
 };
 const WEEKDAY_LABELS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
 const CONFLICT_LABELS: Record<string, string> = {
@@ -126,7 +137,47 @@ async function loadSessions() {
 async function selectClass(item: Class) {
   selectedClass.value = item;
   sessionPage.value = 1;
-  await loadSessions();
+  enrollmentPage.value = 1;
+  await Promise.all([loadSessions(), loadEnrollments()]);
+}
+
+// --- Enrollments of the selected class ------------------------------
+const enrollments = ref<ClassEnrollment[]>([]);
+const enrollmentTotal = ref(0);
+const enrollmentPage = ref(1);
+const enrollmentPerPage = ref(20);
+const enrollmentSearch = ref('');
+const enrollmentsLoading = ref(false);
+const enrollmentsError = ref<string | null>(null);
+const seatSummary = ref<{ capacity: number; enrolledCount: number; availableSeats: number } | null>(
+  null,
+);
+
+async function loadEnrollments() {
+  if (!selectedClass.value) return;
+  enrollmentsLoading.value = true;
+  enrollmentsError.value = null;
+  const params = new URLSearchParams({
+    page: String(enrollmentPage.value),
+    perPage: String(enrollmentPerPage.value),
+  });
+  if (enrollmentSearch.value.trim()) params.set('search', enrollmentSearch.value.trim());
+  try {
+    const result = await api.getWithMeta<ClassStudentsResponse>(
+      `/api/v1/classes/${selectedClass.value.id}/students?${params}`,
+    );
+    enrollments.value = result.data.students;
+    enrollmentTotal.value = result.meta?.total ?? result.data.students.length;
+    seatSummary.value = {
+      capacity: result.data.capacity,
+      enrolledCount: result.data.enrolledCount,
+      availableSeats: result.data.availableSeats,
+    };
+  } catch (error) {
+    enrollmentsError.value = errorMessage(error);
+  } finally {
+    enrollmentsLoading.value = false;
+  }
 }
 
 // --- Reference data for selects -------------------------------------
@@ -135,6 +186,7 @@ const campuses = ref<Campus[]>([]);
 const rooms = ref<Room[]>([]);
 const teachers = ref<AdminUser[]>([]);
 const assistants = ref<AdminUser[]>([]);
+const studentAccounts = ref<AdminUser[]>([]);
 
 async function loadReferences() {
   const [courseResult, campusResult, roomResult] = await Promise.allSettled([
@@ -147,12 +199,14 @@ async function loadReferences() {
   if (roomResult.status === 'fulfilled') rooms.value = roomResult.value.items;
   // Staff pickers need the admin user list (SUPER_ADMIN); other
   // managers fall back to pasting the account id.
-  const [teacherResult, assistantResult] = await Promise.allSettled([
+  const [teacherResult, assistantResult, studentResult] = await Promise.allSettled([
     api.getPage<AdminUser>('/api/v1/admin/users?page=1&perPage=100&role=TEACHER&status=active'),
     api.getPage<AdminUser>('/api/v1/admin/users?page=1&perPage=100&role=TA&status=active'),
+    api.getPage<AdminUser>('/api/v1/admin/users?page=1&perPage=100&role=STUDENT&status=active'),
   ]);
   if (teacherResult.status === 'fulfilled') teachers.value = teacherResult.value.items;
   if (assistantResult.status === 'fulfilled') assistants.value = assistantResult.value.items;
+  if (studentResult.status === 'fulfilled') studentAccounts.value = studentResult.value.items;
 }
 
 const courseOptions = computed(() =>
@@ -180,6 +234,13 @@ const assistantOptions = computed(() => [
   })),
 ]);
 
+const studentOptions = computed(() =>
+  studentAccounts.value.map((user) => ({
+    label: `${user.fullName} (${user.email})`,
+    value: user.id,
+  })),
+);
+
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 watch(classSearch, () => {
   clearTimeout(searchTimer);
@@ -194,6 +255,15 @@ watch([classStatus, classPerPage], () => {
 });
 watch(classPage, loadClasses);
 watch([sessionPage, sessionPerPage], loadSessions);
+watch([enrollmentPage, enrollmentPerPage], loadEnrollments);
+let enrollmentSearchTimer: ReturnType<typeof setTimeout> | undefined;
+watch(enrollmentSearch, () => {
+  clearTimeout(enrollmentSearchTimer);
+  enrollmentSearchTimer = setTimeout(() => {
+    enrollmentPage.value = 1;
+    void loadEnrollments();
+  }, 400);
+});
 onMounted(async () => {
   await Promise.all([loadClasses(), loadReferences()]);
 });
@@ -207,6 +277,9 @@ type Panel =
   | { kind: 'create-session'; class: Class }
   | { kind: 'reschedule'; session: ClassSession }
   | { kind: 'delete-session'; session: ClassSession }
+  | { kind: 'enroll'; class: Class }
+  | { kind: 'bulk-enroll'; class: Class }
+  | { kind: 'withdraw'; class: Class; enrollment: ClassEnrollment }
   | null;
 const panel = ref<Panel>(null);
 const panelError = ref<string | null>(null);
@@ -284,10 +357,34 @@ const [sessionStartTime, sessionStartTimeAttrs] = sessionForm.defineField('start
 const [sessionEndTime, sessionEndTimeAttrs] = sessionForm.defineField('endTime');
 const [sessionTopic, sessionTopicAttrs] = sessionForm.defineField('topic');
 
+const enrollForm = useForm({
+  validationSchema: toTypedSchema(enrollStudentSchema),
+  initialValues: { studentUserId: '' },
+});
+const [enrollStudentUserId, enrollStudentUserIdAttrs] = enrollForm.defineField('studentUserId');
+
+const bulkEnrollForm = useForm({
+  validationSchema: toTypedSchema(bulkEnrollSchema),
+  initialValues: { rowsText: '' },
+});
+const [bulkRowsText, bulkRowsTextAttrs] = bulkEnrollForm.defineField('rowsText');
+// Per-row bulk results stay only in this panel: activation codes are
+// shown once and dropped when the panel closes, never persisted.
+const bulkResults = ref<BulkEnrollRowResult[] | null>(null);
+const bulkSummary = ref<{ createdCount: number; failedCount: number } | null>(null);
+
 function openPanel(next: Panel) {
   panel.value = next;
   panelError.value = null;
   panelConflicts.value = [];
+  bulkResults.value = null;
+  bulkSummary.value = null;
+  if (next?.kind === 'enroll') {
+    enrollForm.resetForm({ values: { studentUserId: '' } });
+  }
+  if (next?.kind === 'bulk-enroll') {
+    bulkEnrollForm.resetForm({ values: { rowsText: '' } });
+  }
   if (next?.kind === 'create-class') {
     classForm.resetForm({
       values: {
@@ -356,6 +453,9 @@ function closePanel() {
   panel.value = null;
   panelError.value = null;
   panelConflicts.value = [];
+  // Activation codes live only in the open panel.
+  bulkResults.value = null;
+  bulkSummary.value = null;
 }
 
 const submitClass = classForm.handleSubmit(async (values) => {
@@ -449,6 +549,105 @@ const submitSession = sessionForm.handleSubmit(async (values) => {
   }
 });
 
+const submitEnroll = enrollForm.handleSubmit(async (values) => {
+  if (panel.value?.kind !== 'enroll') return;
+  panelError.value = null;
+  try {
+    await api.post<ClassEnrollment>(`/api/v1/classes/${panel.value.class.id}/students`, {
+      studentUserId: values.studentUserId.trim(),
+    });
+    toast.add({ title: 'Đã ghi danh học viên vào lớp.', color: 'success' });
+    closePanel();
+    await loadClasses();
+    await loadEnrollments();
+  } catch (error) {
+    showPanelError(error);
+  }
+});
+
+// One student per line: `email, Họ tên` (tab/semicolon also split).
+// The server re-validates every row; unparseable lines are reported
+// here before anything is sent.
+function parseBulkRows(text: string): { students: { email: string; fullName: string }[]; invalidLines: number[] } {
+  const students: { email: string; fullName: string }[] = [];
+  const invalidLines: number[] = [];
+  text.split(/\r?\n/).forEach((line, index) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    const parts = trimmed.split(/[,;\t]/).map((part) => part.trim());
+    if (parts.length < 2 || !parts[0] || !parts[1]) {
+      invalidLines.push(index + 1);
+      return;
+    }
+    students.push({ email: parts[0], fullName: parts.slice(1).join(' ') });
+  });
+  return { students, invalidLines };
+}
+
+const submitBulkEnroll = bulkEnrollForm.handleSubmit(async (values) => {
+  if (panel.value?.kind !== 'bulk-enroll') return;
+  panelError.value = null;
+  const { students, invalidLines } = parseBulkRows(values.rowsText);
+  if (invalidLines.length > 0 || students.length === 0) {
+    panelError.value =
+      invalidLines.length > 0
+        ? `Dòng ${invalidLines.join(', ')} chưa đúng dạng "email, Họ tên".`
+        : 'Chưa có dòng học viên nào.';
+    return;
+  }
+  if (students.length > 50) {
+    panelError.value = 'Mỗi lần gán tối đa 50 học viên. Chia danh sách thành nhiều lần.';
+    return;
+  }
+  try {
+    const result = await api.post<BulkEnrollStudentsResponse>(
+      `/api/v1/admin/classes/${panel.value.class.id}/students/bulk`,
+      { students },
+    );
+    bulkResults.value = result.results;
+    bulkSummary.value = { createdCount: result.createdCount, failedCount: result.failedCount };
+    toast.add({ title: `Đã tạo và ghi danh ${result.createdCount} học viên.`, color: 'success' });
+  } catch (error) {
+    // Partial failure still carries every row result, including the
+    // activation codes of created rows: show them, do not re-submit.
+    if (
+      error instanceof ApiClientError &&
+      error.code === 'BULK_IMPORT_PARTIAL_FAILURE' &&
+      Array.isArray(error.details?.results)
+    ) {
+      bulkResults.value = error.details.results as BulkEnrollRowResult[];
+      bulkSummary.value = {
+        createdCount: Number(error.details.createdCount ?? 0),
+        failedCount: Number(error.details.failedCount ?? 0),
+      };
+      panelError.value = errorMessage(error);
+    } else {
+      showPanelError(error);
+    }
+  }
+  await loadClasses();
+  await loadEnrollments();
+});
+
+async function confirmWithdraw() {
+  if (panel.value?.kind !== 'withdraw') return;
+  busy.value = true;
+  panelError.value = null;
+  try {
+    await api.delete(
+      `/api/v1/classes/${panel.value.class.id}/students/${panel.value.enrollment.studentUserId}`,
+    );
+    toast.add({ title: 'Đã rút ghi danh học viên.', color: 'success' });
+    closePanel();
+    await loadClasses();
+    await loadEnrollments();
+  } catch (error) {
+    showPanelError(error);
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function confirmDelete() {
   if (panel.value?.kind !== 'delete-class' && panel.value?.kind !== 'delete-session') return;
   busy.value = true;
@@ -465,6 +664,7 @@ async function confirmDelete() {
     closePanel();
     await loadClasses();
     await loadSessions();
+    await loadEnrollments();
   } catch (error) {
     showPanelError(error);
   } finally {
@@ -478,7 +678,7 @@ async function confirmDelete() {
     <div>
       <h1 class="text-2xl font-semibold tracking-tight">Lớp học &amp; lịch học</h1>
       <p class="text-sm text-neutral-500 dark:text-neutral-400">
-        Mở lớp từ khoá học, sinh lịch học theo tuần và chống trùng phòng/giáo viên.
+        Mở lớp từ khoá học, sinh lịch học theo tuần, chống trùng phòng/giáo viên và ghi danh học viên theo sĩ số.
       </p>
     </div>
 
@@ -694,6 +894,116 @@ async function confirmDelete() {
         </div>
       </form>
 
+      <form v-else-if="panel.kind === 'enroll'" class="space-y-4" @submit="submitEnroll">
+        <h2 class="font-semibold">Ghi danh học viên vào lớp {{ panel.class.code }}</h2>
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">
+          Sĩ số hiện tại {{ panel.class.enrolledCount }}/{{ panel.class.capacity }}. Học viên phải
+          là tài khoản đang hoạt động thuộc trung tâm.
+        </p>
+        <UFormField label="Học viên" :error="enrollForm.errors.value.studentUserId" required>
+          <USelect
+            v-if="studentOptions.length > 0"
+            v-model="enrollStudentUserId"
+            :items="studentOptions"
+            placeholder="Chọn học viên"
+            class="w-full"
+          />
+          <UInput
+            v-else
+            v-model="enrollStudentUserId"
+            v-bind="enrollStudentUserIdAttrs"
+            placeholder="Mã tài khoản học viên"
+            class="w-full"
+          />
+        </UFormField>
+        <div class="flex gap-2">
+          <UButton type="submit" :loading="enrollForm.isSubmitting.value">Ghi danh</UButton>
+          <UButton color="neutral" variant="ghost" @click="closePanel">Huỷ</UButton>
+        </div>
+      </form>
+
+      <form
+        v-else-if="panel.kind === 'bulk-enroll'"
+        class="space-y-4"
+        @submit="submitBulkEnroll"
+      >
+        <h2 class="font-semibold">Gán hàng loạt học viên vào lớp {{ panel.class.code }}</h2>
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">
+          Mỗi dòng một học viên theo dạng <code>email, Họ tên</code>, tối đa 50 dòng/lần. Hệ thống
+          tạo tài khoản, ghi danh vào lớp và trả mã kích hoạt từng dòng; dòng lỗi (trùng email, lớp
+          đủ sĩ số…) không chặn các dòng hợp lệ. Sĩ số hiện tại
+          {{ panel.class.enrolledCount }}/{{ panel.class.capacity }}.
+        </p>
+        <UFormField label="Danh sách học viên" :error="bulkEnrollForm.errors.value.rowsText" required>
+          <UTextarea
+            v-model="bulkRowsText"
+            v-bind="bulkRowsTextAttrs"
+            :rows="8"
+            placeholder="hocvien1@example.com, Nguyễn Văn A&#10;hocvien2@example.com, Trần Thị B"
+            class="w-full"
+          />
+        </UFormField>
+        <div v-if="bulkResults" class="space-y-2">
+          <p class="text-sm font-medium">
+            Kết quả: {{ bulkSummary?.createdCount ?? 0 }} dòng thành công,
+            {{ bulkSummary?.failedCount ?? 0 }} dòng lỗi. Mã kích hoạt chỉ hiển thị một lần tại
+            đây — sao chép lại trước khi đóng.
+          </p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                <tr>
+                  <th class="px-3 py-2 font-medium">Dòng</th>
+                  <th class="px-3 py-2 font-medium">Email</th>
+                  <th class="px-3 py-2 font-medium">Kết quả</th>
+                  <th class="px-3 py-2 font-medium">Mã kích hoạt</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="result in bulkResults"
+                  :key="result.row"
+                  class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+                >
+                  <td class="px-3 py-2">{{ result.row }}</td>
+                  <td class="px-3 py-2">{{ result.email }}</td>
+                  <td class="px-3 py-2">
+                    <UBadge :color="result.status === 'created' ? 'success' : 'error'" variant="soft">
+                      {{
+                        result.status === 'created'
+                          ? 'Đã tạo & ghi danh'
+                          : errorMessageForCode(result.errorCode)
+                      }}
+                    </UBadge>
+                  </td>
+                  <td class="px-3 py-2 font-mono">{{ result.activationCode ?? '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <UButton type="submit" :loading="bulkEnrollForm.isSubmitting.value">
+            Tạo và ghi danh
+          </UButton>
+          <UButton color="neutral" variant="ghost" @click="closePanel">Đóng</UButton>
+        </div>
+      </form>
+
+      <div v-else-if="panel.kind === 'withdraw'" class="space-y-4">
+        <h2 class="font-semibold">
+          Rút ghi danh {{ panel.enrollment.studentName }} khỏi lớp {{ panel.class.code }}?
+        </h2>
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">
+          Ghi danh sẽ bị xoá mềm và giải phóng một chỗ trong sĩ số; học viên có thể được ghi danh
+          lại sau.
+        </p>
+        <div class="flex gap-2">
+          <UButton color="error" :loading="busy" @click="confirmWithdraw">Rút ghi danh</UButton>
+          <UButton color="neutral" variant="ghost" @click="closePanel">Huỷ</UButton>
+        </div>
+      </div>
+
       <div
         v-else-if="panel.kind === 'delete-class' || panel.kind === 'delete-session'"
         class="space-y-4"
@@ -710,6 +1020,10 @@ async function confirmDelete() {
           <template v-if="panel.kind === 'delete-class' && panel.class.sessionCount > 0">
             Lớp vẫn còn {{ panel.class.sessionCount }} buổi học. Xoá các buổi học trước.
           </template>
+          <template v-else-if="panel.kind === 'delete-class' && panel.class.enrolledCount > 0">
+            Lớp vẫn còn {{ panel.class.enrolledCount }} học viên đang ghi danh. Rút ghi danh
+            trước.
+          </template>
           <template v-else>
             Bản ghi sẽ bị xoá mềm: không còn hiện trong danh sách, mã lớp có thể dùng lại sau.
           </template>
@@ -718,7 +1032,10 @@ async function confirmDelete() {
           <UButton
             color="error"
             :loading="busy"
-            :disabled="panel.kind === 'delete-class' && panel.class.sessionCount > 0"
+            :disabled="
+            panel.kind === 'delete-class' &&
+            (panel.class.sessionCount > 0 || panel.class.enrolledCount > 0)
+          "
             @click="confirmDelete"
           >
             Xoá
@@ -800,6 +1117,7 @@ async function confirmDelete() {
                   <th class="px-4 py-3 font-medium">Giáo viên</th>
                   <th class="px-4 py-3 font-medium">Khai giảng</th>
                   <th class="px-4 py-3 font-medium">Buổi học</th>
+                  <th class="px-4 py-3 font-medium">Sĩ số</th>
                   <th class="px-4 py-3 font-medium">Trạng thái</th>
                   <th class="px-4 py-3 text-right font-medium">Thao tác</th>
                 </tr>
@@ -825,6 +1143,7 @@ async function confirmDelete() {
                     <span v-if="item.endDate">– {{ formatDate(item.endDate) }}</span>
                   </td>
                   <td class="px-4 py-3">{{ item.sessionCount }}</td>
+                  <td class="px-4 py-3">{{ item.enrolledCount }}/{{ item.capacity }}</td>
                   <td class="px-4 py-3">
                     <UBadge color="neutral" variant="soft">
                       {{ CLASS_STATUS_LABELS[item.status] ?? item.status }}
@@ -995,6 +1314,139 @@ async function confirmDelete() {
             v-model:page="sessionPage"
             :total="sessionTotal"
             :items-per-page="sessionPerPage"
+          />
+        </div>
+      </template>
+    </section>
+    <!-- Enrollments -->
+    <section v-if="selectedClass" class="space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">
+            Học viên lớp {{ selectedClass.code }} — {{ selectedClass.name }}
+          </h2>
+          <p v-if="seatSummary" class="text-sm text-neutral-500 dark:text-neutral-400">
+            Sĩ số {{ seatSummary.enrolledCount }}/{{ seatSummary.capacity }} · còn
+            {{ seatSummary.availableSeats }} chỗ
+          </p>
+        </div>
+        <div v-if="canManage" class="flex gap-2">
+          <UButton
+            icon="i-lucide-user-plus"
+            :disabled="selectedClass.status === 'completed' || selectedClass.status === 'cancelled'"
+            @click="openPanel({ kind: 'enroll', class: selectedClass })"
+          >
+            Ghi danh
+          </UButton>
+          <UButton
+            variant="soft"
+            icon="i-lucide-users"
+            :disabled="selectedClass.status === 'completed' || selectedClass.status === 'cancelled'"
+            @click="openPanel({ kind: 'bulk-enroll', class: selectedClass })"
+          >
+            Gán hàng loạt
+          </UButton>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-end gap-3">
+        <UFormField label="Tìm theo tên hoặc email" class="min-w-56 flex-1">
+          <UInput
+            v-model="enrollmentSearch"
+            icon="i-lucide-search"
+            placeholder="Nhập tên hoặc email học viên…"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField label="Số dòng">
+          <USelect
+            v-model="enrollmentPerPage"
+            :items="[
+              { label: '20 / trang', value: 20 },
+              { label: '50 / trang', value: 50 },
+              { label: '100 / trang', value: 100 },
+            ]"
+            class="w-32"
+          />
+        </UFormField>
+      </div>
+      <div v-if="enrollmentsLoading" class="space-y-2" aria-busy="true">
+        <USkeleton v-for="index in 3" :key="index" class="h-16" />
+      </div>
+      <UAlert
+        v-else-if="enrollmentsError"
+        color="error"
+        variant="soft"
+        icon="i-lucide-circle-alert"
+        :title="enrollmentsError"
+      >
+        <template #actions>
+          <UButton size="sm" variant="soft" @click="loadEnrollments">Thử lại</UButton>
+        </template>
+      </UAlert>
+      <UCard v-else-if="enrollments.length === 0">
+        <div class="py-8 text-center">
+          <UIcon name="i-lucide-users" class="mx-auto size-8 text-neutral-400" />
+          <p class="mt-2 font-medium">Lớp chưa có học viên nào khớp bộ lọc</p>
+          <p class="text-sm text-neutral-500 dark:text-neutral-400">
+            Ghi danh học viên đã có tài khoản hoặc gán hàng loạt từ danh sách email.
+          </p>
+        </div>
+      </UCard>
+      <template v-else>
+        <UCard :ui="{ body: 'p-0 sm:p-0' }">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                <tr>
+                  <th class="px-4 py-3 font-medium">Học viên</th>
+                  <th class="px-4 py-3 font-medium">Email</th>
+                  <th class="px-4 py-3 font-medium">Ngày ghi danh</th>
+                  <th class="px-4 py-3 font-medium">Trạng thái</th>
+                  <th class="px-4 py-3 text-right font-medium">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="enrollment in enrollments"
+                  :key="enrollment.id"
+                  class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+                >
+                  <td class="px-4 py-3 font-medium">{{ enrollment.studentName }}</td>
+                  <td class="px-4 py-3">{{ enrollment.studentEmail }}</td>
+                  <td class="px-4 py-3">{{ formatDateTime(enrollment.enrolledAt) }}</td>
+                  <td class="px-4 py-3">
+                    <UBadge color="neutral" variant="soft">
+                      {{ ENROLLMENT_STATUS_LABELS[enrollment.status] ?? enrollment.status }}
+                    </UBadge>
+                  </td>
+                  <td class="px-4 py-3">
+                    <div v-if="canManage && enrollment.status === 'active'" class="flex justify-end">
+                      <UButton
+                        size="xs"
+                        variant="ghost"
+                        color="error"
+                        icon="i-lucide-user-minus"
+                        aria-label="Rút ghi danh"
+                        @click="
+                          openPanel({
+                            kind: 'withdraw',
+                            class: selectedClass,
+                            enrollment,
+                          })
+                        "
+                      />
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </UCard>
+        <div class="flex justify-end">
+          <UPagination
+            v-model:page="enrollmentPage"
+            :total="enrollmentTotal"
+            :items-per-page="enrollmentPerPage"
           />
         </div>
       </template>

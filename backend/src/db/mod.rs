@@ -150,6 +150,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0016_classes_sessions.sql")),
             false,
         ),
+        Migration::new(
+            17,
+            Cow::Borrowed("enrollments"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0017_enrollments.sql")),
+            false,
+        ),
     ])
 }
 

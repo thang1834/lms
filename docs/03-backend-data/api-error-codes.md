@@ -129,6 +129,7 @@ Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con kh
 | `SUBJECT_HAS_COURSES` | 409 | Môn học vẫn còn khoá học. | Xoá hoặc chuyển các khoá sang môn khác trước (`details.courseCount`). |
 | `CLASS_CODE_ALREADY_EXISTS` | 409 | Mã lớp đã tồn tại trong trung tâm. | Chọn mã khác hoặc sửa lớp hiện có; mã của lớp đã xoá mềm dùng lại được. |
 | `CLASS_HAS_SESSIONS` | 409 | Lớp vẫn còn buổi học. | Xoá các buổi học trước (`details.sessionCount`). |
+| `CLASS_HAS_ENROLLMENTS` | 409 | Lớp vẫn còn học viên đang ghi danh. | Rút ghi danh trước khi xoá lớp (`details.enrolledCount`). |
 | `SESSION_CONFLICT` | 409 | Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ. | Hiển thị danh sách buổi xung đột từ `details.conflicts` (lớp/phòng/giáo viên/loại xung đột), chọn giờ/phòng/giáo viên khác; sinh lịch lặp bị từ chối toàn bộ đợt. |
 | `BULK_IMPORT_PARTIAL_FAILURE` | 422 | Một số dòng chưa được nhập. Vui lòng xem chi tiết lỗi từng dòng. | Hiển thị bảng lỗi từng dòng từ `details.rows`; dòng thành công không nhập lại. |
 | `UNSUPPORTED_FIELD` | 400 | Dữ liệu gửi lên chứa trường không được hỗ trợ. | Client sửa payload theo OpenAPI; không hiển thị tên trường nhạy cảm cho người dùng cuối. |
@@ -145,7 +146,7 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `TEACHER_SCHEDULE_CONFLICT` | 409 | Giảng viên đã có lịch dạy trùng thời gian này. | Tải lại lịch giảng viên trong phạm vi, chọn người/giờ khác. |
 | `TA_SCHEDULE_CONFLICT` | 409 | Trợ giảng đã có lịch trùng thời gian này. | Như trên; chỉ dùng khi quyền/phân công TA đã được duyệt. |
 | `STUDENT_SCHEDULE_CONFLICT` | 409 | Học viên đã có lịch học trùng thời gian này. | Hiện buổi trùng thuộc phạm vi người gọi, chọn lớp/buổi khác. |
-| `CLASS_FULL` | 409 | Lớp đã đủ sĩ số. | Tải lại sĩ số, gợi ý lớp khác/danh sách chờ nếu có. |
+| `CLASS_FULL` | 409 | Lớp đã đủ sĩ số. | Tải lại sĩ số (`details.capacity`/`enrolledCount`), gợi ý lớp khác/danh sách chờ nếu có. |
 | `ENROLLMENT_ALREADY_EXISTS` | 409 | Học viên đã ghi danh lớp này. | Mở ghi danh hiện có nếu thuộc phạm vi. |
 | `SESSION_ALREADY_COMPLETED` | 409 | Buổi học đã hoàn thành, không thể thay đổi lịch. | Tải lại buổi học, chỉ xem lịch sử. |
 | `SESSION_CANCELLED` | 409 | Buổi học đã bị hủy. | Tải lại lịch, không điểm danh/nộp bài cho buổi này. |
