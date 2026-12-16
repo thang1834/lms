@@ -10,3 +10,7 @@ build:
     cargo build --release --manifest-path backend/Cargo.toml
 dev:
     docker compose up --build
+# Seed fictional demo data on backend start (needs SEED_DEMO_PASSWORD
+# in the environment; local development / sales demo only).
+seed-demo:
+    SEED_DEMO_DATA=true cargo run --manifest-path backend/Cargo.toml

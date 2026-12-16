@@ -78,6 +78,8 @@ giá trị thật, và `.env` thật không bao giờ commit.
 | `REFRESH_TOKEN_PEPPER` | Có | Băm refresh token lưu ở cơ sở dữ liệu |
 | `PASSWORD_RESET_TOKEN_TTL_MINUTES`, `INVITE_TOKEN_TTL_HOURS`, `OTP_TTL_MINUTES` | Không | Thời hạn mã; giá trị chốt ở cấu hình, không hard-code rải rác |
 | `CORS_ALLOWED_ORIGINS` | Có | Danh sách origin web được phép; không dùng `*` ở production |
+| `BOOTSTRAP_PLATFORM_ADMIN_EMAIL`, `BOOTSTRAP_PLATFORM_ADMIN_PASSWORD` | Lần khởi động đầu | Tạo quản trị nền tảng đầu tiên khi chưa có; mật khẩu tạm ≥12 ký tự, buộc đổi lần đầu; xoá cả hai biến sau khi bootstrap xong; thiếu cả hai chỉ cảnh báo, thiếu một biến backend không khởi động |
+| `SEED_DEMO_DATA`, `SEED_DEMO_PASSWORD` | Không | Seed demo hư cấu "Trung tâm Ánh Dương" cho demo bán hàng/dev; tắt mặc định, cấm bật ở production; bật thì bắt buộc mật khẩu tạm ≥12 ký tự |
 | `RATE_LIMIT_*` | Không | Ngưỡng giới hạn đăng nhập/OTP/quên mật khẩu theo cửa sổ thời gian |
 | `FEATURE_FLAG_*` | Không | Cờ tính năng theo môi trường; tắt cờ không mất dữ liệu |
 | `MIN_SUPPORTED_APP_VERSION` | Khi có app | Phiên bản desktop/mobile tối thiểu; app cũ hơn nhận `APP_VERSION_TOO_OLD` |

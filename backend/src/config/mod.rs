@@ -83,6 +83,39 @@ pub struct AppConfig {
     /// the owner decides otherwise). When off, the route answers the
     /// generic 404 like an unknown path.
     pub openapi_enabled: bool,
+    /// First platform admin to bootstrap at startup
+    /// (`BOOTSTRAP_PLATFORM_ADMIN_EMAIL` / `_PASSWORD` / `_FULL_NAME`).
+    /// `None` skips bootstrap with a warning; once any platform admin
+    /// exists the values are ignored, and the temporary password must
+    /// be changed at first sign-in. There is no default account.
+    pub bootstrap_platform_admin: Option<BootstrapPlatformAdmin>,
+    /// Whether the fictional demo center is seeded at startup
+    /// (`SEED_DEMO_DATA`). Off by default; production never enables it.
+    pub seed_demo_data: bool,
+    /// Temporary password for the demo sample accounts
+    /// (`SEED_DEMO_PASSWORD`), required only when demo seeding is on.
+    /// Operator-chosen, never defaulted, redacted in `Debug`.
+    pub seed_demo_password: Option<String>,
+}
+
+/// Environment-provided first platform admin. `Debug` is manual and
+/// redacts the temporary password.
+#[derive(Clone)]
+pub struct BootstrapPlatformAdmin {
+    pub email: String,
+    pub password: String,
+    pub full_name: String,
+}
+
+impl std::fmt::Debug for BootstrapPlatformAdmin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("BootstrapPlatformAdmin")
+            .field("email", &self.email)
+            .field("password", &"<redacted>")
+            .field("full_name", &self.full_name)
+            .finish()
+    }
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -117,6 +150,12 @@ impl std::fmt::Debug for AppConfig {
             )
             .field("request_timeout_seconds", &self.request_timeout_seconds)
             .field("openapi_enabled", &self.openapi_enabled)
+            .field("bootstrap_platform_admin", &self.bootstrap_platform_admin)
+            .field("seed_demo_data", &self.seed_demo_data)
+            .field(
+                "seed_demo_password",
+                &self.seed_demo_password.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }
@@ -215,6 +254,13 @@ impl AppConfig {
             .ok_or_else(|| {
                 "REQUEST_TIMEOUT_SECONDS must be a number between 1 and 300".to_string()
             })?;
+        let seed_demo_data = parse_bool_flag(&lookup, "SEED_DEMO_DATA")?;
+        let seed_demo_password = if seed_demo_data {
+            Some(required_temporary_password(&lookup, "SEED_DEMO_PASSWORD")?)
+        } else {
+            // Do not retain a demo password that will not be used.
+            None
+        };
         Ok(Self {
             database_url,
             port,
@@ -232,8 +278,99 @@ impl AppConfig {
             metrics_token,
             request_timeout_seconds,
             openapi_enabled: parse_openapi_enabled(lookup("OPENAPI_ENABLED").as_deref())?,
+            bootstrap_platform_admin: parse_bootstrap_platform_admin(&lookup)?,
+            seed_demo_data,
+            seed_demo_password,
         })
     }
+}
+
+/// Minimum length for operator-chosen temporary passwords (bootstrap
+/// platform admin, demo accounts): stronger than the user policy floor
+/// because these credentials are typed once into the environment.
+const TEMPORARY_PASSWORD_MIN_LENGTH: usize = 12;
+
+/// Parses the optional first-platform-admin bootstrap settings. Email
+/// and password come as a pair: half-configured bootstrap fails fast
+/// instead of silently skipping the only way into a fresh deployment.
+fn parse_bootstrap_platform_admin(
+    lookup: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<BootstrapPlatformAdmin>, String> {
+    let email = lookup("BOOTSTRAP_PLATFORM_ADMIN_EMAIL")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty());
+    let password =
+        lookup("BOOTSTRAP_PLATFORM_ADMIN_PASSWORD").filter(|value| !value.trim().is_empty());
+    match (email, password) {
+        (None, None) => Ok(None),
+        (Some(email), Some(password)) => {
+            if !is_plausible_email(&email) {
+                return Err(
+                    "BOOTSTRAP_PLATFORM_ADMIN_EMAIL must be a valid email address".to_string(),
+                );
+            }
+            if password.chars().count() < TEMPORARY_PASSWORD_MIN_LENGTH {
+                return Err(format!(
+                    "BOOTSTRAP_PLATFORM_ADMIN_PASSWORD must be at least \
+                     {TEMPORARY_PASSWORD_MIN_LENGTH} characters"
+                ));
+            }
+            let full_name = lookup("BOOTSTRAP_PLATFORM_ADMIN_FULL_NAME")
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| "Quản trị nền tảng".to_string());
+            Ok(Some(BootstrapPlatformAdmin {
+                email,
+                password,
+                full_name,
+            }))
+        }
+        _ => Err(
+            "BOOTSTRAP_PLATFORM_ADMIN_EMAIL and BOOTSTRAP_PLATFORM_ADMIN_PASSWORD \
+             must be set together"
+                .to_string(),
+        ),
+    }
+}
+
+/// Reads a required operator-chosen temporary password.
+fn required_temporary_password(
+    lookup: &impl Fn(&str) -> Option<String>,
+    name: &str,
+) -> Result<String, String> {
+    let value = lookup(name)
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| format!("{name} is required"))?;
+    if value.chars().count() < TEMPORARY_PASSWORD_MIN_LENGTH {
+        return Err(format!(
+            "{name} must be at least {TEMPORARY_PASSWORD_MIN_LENGTH} characters"
+        ));
+    }
+    Ok(value)
+}
+
+/// Parses an opt-in boolean flag: unset/blank/`false`/`0` is off,
+/// `true`/`1` is on, anything else fails fast so a typo never silently
+/// enables demo data or hides a setting.
+fn parse_bool_flag(lookup: &impl Fn(&str) -> Option<String>, name: &str) -> Result<bool, String> {
+    match lookup(name).as_deref().map(str::trim) {
+        None | Some("") | Some("false") | Some("0") => Ok(false),
+        Some("true") | Some("1") => Ok(true),
+        Some(_) => Err(format!("{name} must be true or false")),
+    }
+}
+
+/// Minimal email shape check for configuration values; the account
+/// flows apply the full shared validation rules.
+fn is_plausible_email(value: &str) -> bool {
+    let Some((local, domain)) = value.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !value.contains(char::is_whitespace)
 }
 
 /// Parses `OPENAPI_ENABLED`: unset or blank keeps the document hidden;
@@ -475,6 +612,66 @@ mod tests {
         assert_eq!(config.metrics_token, None);
         assert_eq!(config.request_timeout_seconds, 30);
         assert!(!config.openapi_enabled);
+        assert!(config.bootstrap_platform_admin.is_none());
+        assert!(!config.seed_demo_data);
+        assert_eq!(config.seed_demo_password, None);
+    }
+
+    #[test]
+    fn bootstrap_platform_admin_requires_a_pair_and_strong_password() {
+        let mut pairs = base_pairs();
+        pairs.push(("BOOTSTRAP_PLATFORM_ADMIN_EMAIL", "Owner@Example.com"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("must be set together"), "{error}");
+
+        let mut pairs = base_pairs();
+        pairs.push(("BOOTSTRAP_PLATFORM_ADMIN_EMAIL", "not-an-email"));
+        pairs.push(("BOOTSTRAP_PLATFORM_ADMIN_PASSWORD", "temporary-pass-123"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("BOOTSTRAP_PLATFORM_ADMIN_EMAIL"), "{error}");
+
+        let mut pairs = base_pairs();
+        pairs.push(("BOOTSTRAP_PLATFORM_ADMIN_EMAIL", "owner@example.com"));
+        pairs.push(("BOOTSTRAP_PLATFORM_ADMIN_PASSWORD", "short"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("at least 12"), "{error}");
+        assert!(!error.contains("short"));
+
+        let mut pairs = base_pairs();
+        pairs.push(("BOOTSTRAP_PLATFORM_ADMIN_EMAIL", " Owner@Example.com "));
+        pairs.push(("BOOTSTRAP_PLATFORM_ADMIN_PASSWORD", "temporary-pass-123"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        let bootstrap = config.bootstrap_platform_admin.as_ref().unwrap();
+        assert_eq!(bootstrap.email, "owner@example.com");
+        assert!(!format!("{config:?}").contains("temporary-pass-123"));
+    }
+
+    #[test]
+    fn demo_seed_is_opt_in_and_requires_its_password() {
+        let mut pairs = base_pairs();
+        pairs.push(("SEED_DEMO_DATA", "true"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("SEED_DEMO_PASSWORD is required"), "{error}");
+
+        let mut pairs = base_pairs();
+        pairs.push(("SEED_DEMO_DATA", "yes"));
+        pairs.push(("SEED_DEMO_PASSWORD", "demo-temporary-123"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert_eq!(error, "SEED_DEMO_DATA must be true or false");
+
+        let mut pairs = base_pairs();
+        pairs.push(("SEED_DEMO_DATA", "true"));
+        pairs.push(("SEED_DEMO_PASSWORD", "demo-temporary-123"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert!(config.seed_demo_data);
+        assert!(!format!("{config:?}").contains("demo-temporary-123"));
+
+        // A demo password without the flag is not retained.
+        let mut pairs = base_pairs();
+        pairs.push(("SEED_DEMO_PASSWORD", "demo-temporary-123"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert!(!config.seed_demo_data);
+        assert_eq!(config.seed_demo_password, None);
     }
 
     #[test]

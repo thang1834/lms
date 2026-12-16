@@ -5,6 +5,7 @@
 //! database pool, routing and the HTTP server.
 
 pub mod app;
+pub mod bootstrap;
 pub mod config;
 pub mod db;
 pub mod http;
