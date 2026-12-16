@@ -1,3 +1,4 @@
+pub mod config;
 //! LMS Center Platform backend library.
 //!
 //! Domain modules live here so integration tests and the binary share the
