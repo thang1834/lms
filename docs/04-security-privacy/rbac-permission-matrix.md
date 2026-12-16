@@ -161,6 +161,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `certificates:read/verify` | ● | ● | ● | ◐ | — | ◐ | ◐ | ◐ | Verify PUBLIC theo mã chứng chỉ, chỉ trường xác thực tối thiểu |
 
 > Rubric tiêu chí chấm bài tập (GĐ4, migration `0025`) dùng lại các quyền trên, không thêm quyền mới: tạo/thay/xoá rubric theo `assignments:update` (TA chỉ xem rubric lớp trợ giảng), chấm theo tiêu chí theo `grades:update`, đọc rubric theo `assignments:read` và đọc điểm theo tiêu chí theo `submissions:read`. PARENT được cấp hai quyền đọc này theo phạm vi CHILD của bảng trên (chỉ rubric/breakdown đã công bố của con đã liên kết; danh sách bài tập và bảng bài nộp vẫn không mở cho phụ huynh).
+>
+> Sổ điểm trọng số (GĐ4, migration `0027`) dùng lại các quyền trên: hệ số trọng số từng bài tập đặt/sửa theo `assignments:create`/`assignments:update` (luồng đề xuất/duyệt `gradebook:configure` theo khoá vẫn chưa triển khai), đọc sổ điểm theo `gradebook:read` — PARENT được cấp quyền này theo phạm vi CHILD (chỉ dòng của con đã liên kết đang ghi danh, điểm chưa công bố không hiện) cùng `classes:read` lớp liên quan để chọn lớp của con; danh sách bài tập, bảng bài nộp, buổi học và danh sách ghi danh vẫn không mở cho phụ huynh.
 
 ### 3.7 Học phí, khuyến mãi, lương và hợp đồng
 

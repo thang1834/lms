@@ -29,6 +29,15 @@
 //! (CHILD scope, RBAC matrix 3.6); the assignment list and the
 //! submission sheet still answer not-found to a parent.
 //!
+//! The weighted-gradebook slice (migration 0027) adds a per-
+//! assignment `weight` coefficient (default 1, so older assignments
+//! keep the previous unweighted mean) and a weighted average
+//! percent per gradebook row: each visible graded cell contributes
+//! `score / maxScore * weight`, divided by the summed weights of
+//! those cells. `PARENT` also reads the gradebook itself in CHILD
+//! scope: only rows of actively linked, actively enrolled children
+//! and only published scores, exactly like the student's own row.
+//!
 //! A student submits text and/or a link (file upload and the code
 //! editor are later slices). One live submission per
 //! (assignment, student): resubmitting updates the row, increments
@@ -63,6 +72,8 @@ const MAX_URL_CHARS: usize = 2048;
 const MAX_FEEDBACK_CHARS: usize = 2000;
 const DEFAULT_MAX_SCORE: f64 = 10.0;
 const MAX_MAX_SCORE: f64 = 1000.0;
+const DEFAULT_WEIGHT: f64 = 1.0;
+const MAX_WEIGHT: f64 = 100.0;
 const MAX_RUBRIC_CRITERIA: usize = 20;
 const MAX_CRITERION_COMMENT_CHARS: usize = 1000;
 
@@ -119,6 +130,9 @@ pub struct Assignment {
     pub status: String,
     /// Score scale: a grade must be between 0 and this value.
     pub max_score: f64,
+    /// Gradebook coefficient: how strongly this assignment counts
+    /// in the weighted average (default 1).
+    pub weight: f64,
     pub due_at: Option<String>,
     /// Whether submitting after `dueAt` is accepted (flagged late).
     pub allow_late: bool,
@@ -140,6 +154,9 @@ pub struct CreateAssignmentRequest {
     pub description: Option<String>,
     /// Score scale, greater than 0 and at most 1000; default 10.
     pub max_score: Option<f64>,
+    /// Gradebook coefficient, greater than 0 and at most 100;
+    /// default 1.
+    pub weight: Option<f64>,
     /// Deadline as an ISO-8601 timestamp with offset; omit for none.
     pub due_at: Option<String>,
     /// Accept late submissions (flagged); default true.
@@ -157,6 +174,7 @@ pub struct UpdateAssignmentRequest {
     #[serde(default, deserialize_with = "double_option")]
     pub description: Option<Option<String>>,
     pub max_score: Option<f64>,
+    pub weight: Option<f64>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_at: Option<Option<String>>,
     pub allow_late: Option<bool>,
@@ -219,6 +237,8 @@ pub struct AssignmentSubmissions {
     pub title: String,
     pub status: String,
     pub max_score: f64,
+    /// Gradebook coefficient of the assignment (default 1).
+    pub weight: f64,
     pub due_at: Option<String>,
     pub grades_published: bool,
     pub total_students: i64,
@@ -251,6 +271,8 @@ pub struct GradebookAssignment {
     pub id: String,
     pub title: String,
     pub max_score: f64,
+    /// Gradebook coefficient of this column (default 1).
+    pub weight: f64,
     pub due_at: Option<String>,
     pub grades_published: bool,
 }
@@ -267,8 +289,10 @@ pub struct GradebookCell {
 }
 
 /// One student row of the gradebook. A student only ever receives
-/// their own row; staff receive every actively enrolled student
-/// (plus withdrawn students who submitted something).
+/// their own row and a parent only the rows of their linked,
+/// actively enrolled children; staff receive every actively
+/// enrolled student (plus withdrawn students who submitted
+/// something).
 #[derive(Serialize, ToSchema, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct GradebookRow {
@@ -277,12 +301,23 @@ pub struct GradebookRow {
     pub student_email: String,
     pub cells: Vec<GradebookCell>,
     /// Mean of score/maxScore over visible graded cells, percent
-    /// with two decimals; null when nothing visible is graded.
+    /// (0-100) with two decimals; null when nothing visible is
+    /// graded.
     pub average_percent: Option<f64>,
+    /// Weighted mean over the same visible graded cells:
+    /// sum(score/maxScore * weight) / sum(weight), percent (0-100)
+    /// with two decimals; null when nothing visible is graded.
+    /// With every weight at the default 1 it equals
+    /// `averagePercent`.
+    pub weighted_average_percent: Option<f64>,
+    /// Summed weights of the visible graded cells behind
+    /// `weightedAveragePercent`; 0 when nothing visible is graded.
+    pub graded_weight_total: f64,
 }
 
-/// Minimal class gradebook: published assignments as columns,
-/// students as rows. Draft assignments never appear here.
+/// Class gradebook: published assignments as columns (each with
+/// its weight), students as rows with plain and weighted average
+/// percents. Draft assignments never appear here.
 #[derive(Serialize, ToSchema, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassGradebook {
@@ -400,6 +435,26 @@ fn validate_max_score(raw: Option<f64>) -> Result<f64, ApiError> {
     Ok(round_two_decimals(max_score))
 }
 
+/// Gradebook coefficient: finite, greater than 0 and at most 100,
+/// stored with two decimals like the NUMERIC(6,2) column. A value
+/// that rounds to 0.00 is refused so the stored weight stays
+/// positive.
+fn validate_weight(raw: Option<f64>) -> Result<f64, ApiError> {
+    let weight = raw.unwrap_or(DEFAULT_WEIGHT);
+    if !weight.is_finite() || weight <= 0.0 || weight > MAX_WEIGHT {
+        return Err(ApiError::validation(
+            "weight must be greater than 0 and at most 100.",
+        ));
+    }
+    let weight = round_two_decimals(weight);
+    if weight <= 0.0 {
+        return Err(ApiError::validation(
+            "weight must be greater than 0 and at most 100.",
+        ));
+    }
+    Ok(weight)
+}
+
 fn validate_status(raw: Option<&str>) -> Result<String, ApiError> {
     match raw.map(str::trim) {
         None | Some("published") => Ok("published".to_string()),
@@ -494,6 +549,7 @@ struct ValidatedAssignment {
     title: String,
     description: Option<String>,
     max_score: f64,
+    weight: f64,
     due_at: Option<String>,
     allow_late: bool,
     status: String,
@@ -510,6 +566,7 @@ fn validate_create_assignment(
             "description must be at most 5000 characters.",
         )?,
         max_score: validate_max_score(request.max_score)?,
+        weight: validate_weight(request.weight)?,
         due_at: validate_due_at(request.due_at)?,
         allow_late: request.allow_late.unwrap_or(true),
         status: validate_status(request.status.as_deref())?,
@@ -647,6 +704,66 @@ fn average_percent(cells: &[(f64, f64)]) -> Option<f64> {
         .sum();
     let count = f64::from(u32::try_from(cells.len()).unwrap_or(u32::MAX));
     Some(round_two_decimals(total / count))
+}
+
+/// Weighted mean percentage over visible graded cells
+/// (score, maxScore, weight): each cell is normalized to a percent
+/// of its own scale first, then weighted, so assignments on
+/// different scales stay comparable. Returns the percent (0-100,
+/// two decimals) and the summed weights behind it; the percent is
+/// null and the total 0 when no visible cell is graded.
+fn weighted_average_percent(cells: &[(f64, f64, f64)]) -> (Option<f64>, f64) {
+    let weight_total: f64 = cells.iter().map(|(_, _, weight)| weight).sum();
+    if cells.is_empty() || weight_total <= 0.0 {
+        return (None, 0.0);
+    }
+    let weighted_total: f64 = cells
+        .iter()
+        .map(|(score, max_score, weight)| score / max_score * 100.0 * weight)
+        .sum();
+    (
+        Some(round_two_decimals(weighted_total / weight_total)),
+        round_two_decimals(weight_total),
+    )
+}
+
+/// Who is reading the class gradebook; the row set and the masking
+/// of unpublished scores depend on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum GradebookViewer {
+    /// Manager (whole center) or TEACHER/TA assigned to the class:
+    /// the full roster, unpublished scores visible.
+    Staff,
+    /// STUDENT actively enrolled: only their own row, published
+    /// scores only.
+    Student,
+    /// PARENT with a linked child actively enrolled in the class
+    /// (CHILD scope, RBAC matrix 3.6): only the linked children's
+    /// rows, published scores only.
+    Parent,
+}
+
+/// Gradebook read scope: staff reach first, then an enrolled
+/// student, then a parent with a linked enrolled child. Everyone
+/// else (unlinked parent, parent whose child is not actively
+/// enrolled, platform account) reads the same not-found as a
+/// missing class.
+fn gradebook_viewer(
+    roles: &[String],
+    assignment: CallerAssignment,
+    enrollment: CallerEnrollment,
+    parent_link: ParentLink,
+) -> Option<GradebookViewer> {
+    if staff_reach(class_reach(roles, assignment, enrollment)).is_some() {
+        return Some(GradebookViewer::Staff);
+    }
+    if enrollment == CallerEnrollment::Enrolled && roles.iter().any(|role| role == "STUDENT") {
+        return Some(GradebookViewer::Student);
+    }
+    if parent_link == ParentLink::Linked && roles.iter().any(|role| role == "PARENT") {
+        return Some(GradebookViewer::Parent);
+    }
+    None
 }
 
 // ---------------------------------------------------------------------
@@ -791,6 +908,7 @@ struct AssignmentScope {
     title: String,
     status: String,
     max_score: f64,
+    weight: f64,
     due_at: Option<String>,
     allow_late: bool,
     grades_published: bool,
@@ -812,7 +930,8 @@ async fn load_assignment_scope(
         "SELECT a.id::text AS assignment_id, a.class_id::text AS class_id, \
              c.code AS class_code, c.name AS class_name, \
              c.status AS class_status, a.title, a.status, \
-             a.max_score::float8 AS max_score, a.due_at::text AS due_at, \
+             a.max_score::float8 AS max_score, \
+             a.weight::float8 AS weight, a.due_at::text AS due_at, \
              a.allow_late, a.grades_published, \
              CASE WHEN a.due_at IS NULL THEN NULL \
                   ELSE floor(extract(epoch FROM (now() - a.due_at)))::bigint \
@@ -846,6 +965,7 @@ async fn load_assignment_scope(
         title: row.try_get("title")?,
         status: row.try_get("status")?,
         max_score: row.try_get("max_score")?,
+        weight: row.try_get("weight")?,
         due_at: row.try_get("due_at")?,
         allow_late: row.try_get("allow_late")?,
         grades_published: row.try_get("grades_published")?,
@@ -882,6 +1002,7 @@ async fn load_assignment(
         "SELECT a.id::text AS id, a.class_id::text AS class_id, \
              c.code AS class_code, c.name AS class_name, a.title, \
              a.description, a.status, a.max_score::float8 AS max_score, \
+             a.weight::float8 AS weight, \
              a.due_at::text AS due_at, a.allow_late, a.grades_published, \
              a.grades_published_at::text AS grades_published_at, \
              (SELECT count(*) FROM assignment_submissions s \
@@ -968,6 +1089,7 @@ fn assignment_from_row(
         description: row.try_get("description")?,
         status: row.try_get("status")?,
         max_score: row.try_get("max_score")?,
+        weight: row.try_get("weight")?,
         due_at: row.try_get("due_at")?,
         allow_late: row.try_get("allow_late")?,
         grades_published,
@@ -1036,6 +1158,7 @@ pub async fn list_assignments(
         "SELECT a.id::text AS id, a.class_id::text AS class_id, \
              c.code AS class_code, c.name AS class_name, a.title, \
              a.description, a.status, a.max_score::float8 AS max_score, \
+             a.weight::float8 AS weight, \
              a.due_at::text AS due_at, a.allow_late, a.grades_published, \
              a.grades_published_at::text AS grades_published_at, \
              (SELECT count(*) FROM assignment_submissions s \
@@ -1085,7 +1208,7 @@ pub async fn list_assignments(
     post,
     path = "/api/v1/classes/{id}/assignments",
     tag = "assignments",
-    description = "Create an assignment for one class with title, optional description, max score scale (default 10), optional deadline, late policy and draft/published status; TEACHER only own classes, a cancelled class refuses. Requires permission assignments:create.",
+    description = "Create an assignment for one class with title, optional description, max score scale (default 10), gradebook weight coefficient (greater than 0, at most 100, default 1), optional deadline, late policy and draft/published status; TEACHER only own classes, a cancelled class refuses. Requires permission assignments:create.",
     params(("id" = String, Path, description = "Class id (UUID)")),
     request_body = CreateAssignmentRequest,
     security(("bearer_auth" = [])),
@@ -1116,9 +1239,9 @@ pub async fn create_assignment(
     let assignment_id: String = sqlx::query_scalar(
         "INSERT INTO assignments \
              (center_id, class_id, title, description, status, max_score, \
-              due_at, allow_late, created_by) \
+              weight, due_at, allow_late, created_by) \
          VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::numeric, \
-                 $7::timestamptz, $8, $9::uuid) \
+                 $7::numeric, $8::timestamptz, $9, $10::uuid) \
          RETURNING id::text",
     )
     .bind(&center_id)
@@ -1127,6 +1250,7 @@ pub async fn create_assignment(
     .bind(validated.description.as_deref())
     .bind(&validated.status)
     .bind(validated.max_score)
+    .bind(validated.weight)
     .bind(validated.due_at.as_deref())
     .bind(validated.allow_late)
     .bind(caller.user_id())
@@ -1161,7 +1285,7 @@ pub async fn create_assignment(
     put,
     path = "/api/v1/assignments/{id}",
     tag = "assignments",
-    description = "Partially update an assignment (title, description, max score, deadline, late policy, draft/published); TEACHER only own classes, lowering maxScore below an existing grade is refused. Requires permission assignments:update.",
+    description = "Partially update an assignment (title, description, max score, gradebook weight coefficient, deadline, late policy, draft/published); TEACHER only own classes, lowering maxScore below an existing grade is refused. Requires permission assignments:update.",
     params(("id" = String, Path, description = "Assignment id (UUID)")),
     request_body = UpdateAssignmentRequest,
     security(("bearer_auth" = [])),
@@ -1205,6 +1329,10 @@ pub async fn update_assignment(
     let max_score = match request.max_score {
         None => current.max_score,
         Some(raw) => validate_max_score(Some(raw))?,
+    };
+    let weight = match request.weight {
+        None => current.weight,
+        Some(raw) => validate_weight(Some(raw))?,
     };
     let due_at = match request.due_at {
         None => current.due_at.clone(),
@@ -1257,8 +1385,8 @@ pub async fn update_assignment(
     }
     sqlx::query(
         "UPDATE assignments SET title = $3, description = $4, status = $5, \
-             max_score = $6::numeric, due_at = $7::timestamptz, \
-             allow_late = $8, updated_at = now() \
+             max_score = $6::numeric, weight = $7::numeric, \
+             due_at = $8::timestamptz, allow_late = $9, updated_at = now() \
          WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL",
     )
     .bind(&scope.assignment_id)
@@ -1267,6 +1395,7 @@ pub async fn update_assignment(
     .bind(description.as_deref())
     .bind(&status)
     .bind(max_score)
+    .bind(weight)
     .bind(due_at.as_deref())
     .bind(allow_late)
     .execute(&mut *tx)
@@ -1499,6 +1628,7 @@ pub async fn list_submissions(
         title: scope.title,
         status: scope.status,
         max_score: scope.max_score,
+        weight: scope.weight,
         due_at: scope.due_at,
         grades_published: scope.grades_published,
         total_students: i64::try_from(entries.len()).unwrap_or(i64::MAX),
@@ -1711,14 +1841,15 @@ pub async fn publish_grades(
     ))
 }
 
-/// `GET /api/v1/classes/{id}/gradebook` — minimal gradebook of one
-/// class; a student receives only their own row with published
-/// scores.
+/// `GET /api/v1/classes/{id}/gradebook` — gradebook of one class
+/// with plain and weighted average percents; a student receives
+/// only their own row and a parent only their linked children's
+/// rows, published scores only.
 #[utoipa::path(
     get,
     path = "/api/v1/classes/{id}/gradebook",
     tag = "assignments",
-    description = "Minimal gradebook of one class: published assignments as columns, students as rows with submitted/late/score cells and average percent over visible graded cells. TEACHER/TA only assigned classes; STUDENT only their own row and published scores. Requires permission gradebook:read.",
+    description = "Gradebook of one class: published assignments as columns with their weight coefficient, students as rows with submitted/late/score cells, averagePercent and weightedAveragePercent (both percent 0-100 over visible graded cells, each cell normalized by its assignment maxScore; the weighted mean weights cells by assignment weight) plus gradedWeightTotal. TEACHER/TA only assigned classes; STUDENT only their own row and published scores; PARENT only rows of linked, actively enrolled children and published scores. Requires permission gradebook:read.",
     params(("id" = String, Path, description = "Class id (UUID)")),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Class gradebook", body = Envelope<ClassGradebook>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -1732,11 +1863,28 @@ pub async fn get_gradebook(
     let center_id = require_center(&caller)?;
     let class = load_class_scope(&state.pool, &center_id, &class_id, caller.user_id()).await?;
     let roles = caller_roles(&state, &caller).await?;
-    let Some(reach) = class_reach(&roles, class.assignment, class.enrollment) else {
+    let parent_link = if roles.iter().any(|role| role == "PARENT") {
+        parent_has_linked_child_in_class(&state.pool, &center_id, &class.class_id, caller.user_id())
+            .await?
+    } else {
+        ParentLink::NotLinked
+    };
+    let Some(viewer) = gradebook_viewer(&roles, class.assignment, class.enrollment, parent_link)
+    else {
         return Err(class_not_found());
+    };
+    // Staff see unpublished scores; a student or parent row masks
+    // them exactly like the student's own assignment list.
+    let reach = match viewer {
+        GradebookViewer::Staff => {
+            staff_reach(class_reach(&roles, class.assignment, class.enrollment))
+                .unwrap_or(ClassReach::Center)
+        }
+        GradebookViewer::Student | GradebookViewer::Parent => ClassReach::Enrolled,
     };
     let assignment_rows = sqlx::query(
         "SELECT id::text AS id, title, max_score::float8 AS max_score, \
+             weight::float8 AS weight, \
              due_at::text AS due_at, grades_published \
          FROM assignments \
          WHERE class_id = $1::uuid AND center_id = $2::uuid \
@@ -1753,11 +1901,14 @@ pub async fn get_gradebook(
             id: row.try_get("id")?,
             title: row.try_get("title")?,
             max_score: row.try_get("max_score")?,
+            weight: row.try_get("weight")?,
             due_at: row.try_get("due_at")?,
             grades_published: row.try_get("grades_published")?,
         });
     }
-    // A student row set is exactly themselves; staff get the roster.
+    // Staff get the roster; a student row set is exactly
+    // themselves; a parent gets exactly their linked, actively
+    // enrolled children.
     let student_rows = sqlx::query(
         "SELECT u.id::text AS student_user_id, u.full_name AS student_name, \
              u.email AS student_email \
@@ -1769,8 +1920,21 @@ pub async fn get_gradebook(
              ORDER BY (status = 'active') DESC, enrolled_at DESC \
              LIMIT 1) e ON true \
          WHERE u.center_id = $2::uuid \
-           AND (CASE WHEN $3::uuid IS NULL \
-                     THEN e.status = 'active' \
+           AND (CASE WHEN $4::uuid IS NOT NULL \
+                     THEN EXISTS( \
+                              SELECT 1 FROM parent_student_links l \
+                              JOIN enrollments pe \
+                                  ON pe.student_id = l.student_user_id \
+                                 AND pe.class_id = $1::uuid \
+                                 AND pe.status = 'active' \
+                                 AND pe.deleted_at IS NULL \
+                              WHERE l.parent_user_id = $4::uuid \
+                                AND l.student_user_id = u.id \
+                                AND l.center_id = $2::uuid \
+                                AND l.deleted_at IS NULL) \
+                     WHEN $3::uuid IS NOT NULL \
+                     THEN u.id = $3::uuid \
+                     ELSE e.status = 'active' \
                           OR EXISTS( \
                               SELECT 1 FROM assignment_submissions s \
                               JOIN assignments a ON a.id = s.assignment_id \
@@ -1779,12 +1943,17 @@ pub async fn get_gradebook(
                                 AND s.deleted_at IS NULL \
                                 AND a.deleted_at IS NULL \
                                 AND a.status = 'published') \
-                     ELSE u.id = $3::uuid END) \
+                END) \
          ORDER BY u.full_name, u.email",
     )
     .bind(&class.class_id)
     .bind(&center_id)
-    .bind(if reach == ClassReach::Enrolled {
+    .bind(if viewer == GradebookViewer::Student {
+        Some(caller.user_id())
+    } else {
+        None
+    })
+    .bind(if viewer == GradebookViewer::Parent {
         Some(caller.user_id())
     } else {
         None
@@ -1822,6 +1991,7 @@ pub async fn get_gradebook(
         let student_user_id: String = student.try_get("student_user_id")?;
         let mut cells = Vec::with_capacity(assignments.len());
         let mut graded: Vec<(f64, f64)> = Vec::new();
+        let mut weighted_graded: Vec<(f64, f64, f64)> = Vec::new();
         for assignment in &assignments {
             let found = cells_by_key.get(&(assignment.id.clone(), student_user_id.clone()));
             let visibility = if assignment.grades_published {
@@ -1832,6 +2002,7 @@ pub async fn get_gradebook(
             let score = visible_score(reach, visibility, found.and_then(|cell| cell.1));
             if let Some(score) = score {
                 graded.push((score, assignment.max_score));
+                weighted_graded.push((score, assignment.max_score, assignment.weight));
             }
             cells.push(GradebookCell {
                 assignment_id: assignment.id.clone(),
@@ -1840,11 +2011,14 @@ pub async fn get_gradebook(
                 score,
             });
         }
+        let (weighted_average, graded_weight_total) = weighted_average_percent(&weighted_graded);
         rows.push(GradebookRow {
             student_user_id,
             student_name: student.try_get("student_name")?,
             student_email: student.try_get("student_email")?,
             average_percent: average_percent(&graded),
+            weighted_average_percent: weighted_average,
+            graded_weight_total,
             cells,
         });
     }
@@ -3039,6 +3213,7 @@ mod tests {
             title: "  Bài tập 1  ".to_string(),
             description: Some("  Làm bài  ".to_string()),
             max_score: None,
+            weight: Some(2.5),
             due_at: Some("2026-12-20T23:59:00+07:00".to_string()),
             allow_late: None,
             status: None,
@@ -3046,6 +3221,7 @@ mod tests {
         .unwrap();
         assert_eq!(valid.title, "Bài tập 1");
         assert_eq!(valid.max_score, 10.0);
+        assert_eq!(valid.weight, 2.5);
         assert!(valid.allow_late);
         assert_eq!(valid.status, "published");
 
@@ -3053,10 +3229,12 @@ mod tests {
             title: title.to_string(),
             description: None,
             max_score: None,
+            weight: None,
             due_at: None,
             allow_late: None,
             status: None,
         };
+        assert_eq!(validate_create_assignment(base("Bài")).unwrap().weight, 1.0);
         assert!(validate_create_assignment(base("")).is_err());
         assert!(validate_create_assignment(base(&"x".repeat(MAX_TITLE_CHARS + 1))).is_err());
         let mut bad_scale = base("Bài");
@@ -3309,5 +3487,107 @@ mod tests {
         assert_eq!(average_percent(&[(8.0, 10.0)]), Some(80.0));
         assert_eq!(average_percent(&[(8.0, 10.0), (45.0, 50.0)]), Some(85.0));
         assert_eq!(average_percent(&[(1.0, 3.0)]), Some(33.33));
+    }
+
+    #[test]
+    fn weight_must_be_positive_and_capped() {
+        assert_eq!(validate_weight(None).unwrap(), 1.0);
+        assert_eq!(validate_weight(Some(1.0)).unwrap(), 1.0);
+        assert_eq!(validate_weight(Some(0.5)).unwrap(), 0.5);
+        assert_eq!(validate_weight(Some(2.555)).unwrap(), 2.56);
+        assert_eq!(validate_weight(Some(100.0)).unwrap(), 100.0);
+        assert!(validate_weight(Some(0.0)).is_err());
+        assert!(validate_weight(Some(-1.0)).is_err());
+        assert!(validate_weight(Some(100.01)).is_err());
+        assert!(validate_weight(Some(f64::NAN)).is_err());
+        assert!(validate_weight(Some(f64::INFINITY)).is_err());
+        // Rounds to 0.00 at the stored precision: refused, so a
+        // stored weight is always positive.
+        assert!(validate_weight(Some(0.001)).is_err());
+    }
+
+    #[test]
+    fn weighted_average_normalizes_each_scale_then_weights() {
+        assert_eq!(weighted_average_percent(&[]), (None, 0.0));
+        // Default weights reproduce the plain average exactly.
+        assert_eq!(
+            weighted_average_percent(&[(8.0, 10.0, 1.0), (45.0, 50.0, 1.0)]),
+            (Some(85.0), 2.0)
+        );
+        // 80% at weight 3 and 90% at weight 1: (240 + 90) / 4.
+        assert_eq!(
+            weighted_average_percent(&[(8.0, 10.0, 3.0), (45.0, 50.0, 1.0)]),
+            (Some(82.5), 4.0)
+        );
+        // A zero score still counts with its full weight.
+        assert_eq!(
+            weighted_average_percent(&[(0.0, 10.0, 2.0), (10.0, 10.0, 1.0)]),
+            (Some(33.33), 3.0)
+        );
+        // Fractional weights and two-decimal rounding.
+        assert_eq!(
+            weighted_average_percent(&[(1.0, 3.0, 0.5)]),
+            (Some(33.33), 0.5)
+        );
+    }
+
+    #[test]
+    fn gradebook_viewer_scopes_staff_student_and_parent() {
+        use CallerAssignment::{Assigned, NotAssigned};
+        use CallerEnrollment::{Enrolled, NotEnrolled};
+        use ParentLink::{Linked, NotLinked};
+        // Staff: managers whole center, TEACHER/TA assigned only.
+        assert_eq!(
+            gradebook_viewer(
+                &roles(&["ACADEMIC_MANAGER"]),
+                NotAssigned,
+                NotEnrolled,
+                NotLinked
+            ),
+            Some(GradebookViewer::Staff)
+        );
+        assert_eq!(
+            gradebook_viewer(&roles(&["TA"]), Assigned, NotEnrolled, NotLinked),
+            Some(GradebookViewer::Staff)
+        );
+        assert_eq!(
+            gradebook_viewer(&roles(&["TA"]), NotAssigned, NotEnrolled, NotLinked),
+            None
+        );
+        // Student: actively enrolled only.
+        assert_eq!(
+            gradebook_viewer(&roles(&["STUDENT"]), NotAssigned, Enrolled, NotLinked),
+            Some(GradebookViewer::Student)
+        );
+        assert_eq!(
+            gradebook_viewer(&roles(&["STUDENT"]), NotAssigned, NotEnrolled, NotLinked),
+            None
+        );
+        // Parent: linked, actively enrolled child only; an unlinked
+        // parent (or a child no longer enrolled, which the link
+        // query reports as NotLinked) reads not-found.
+        assert_eq!(
+            gradebook_viewer(&roles(&["PARENT"]), NotAssigned, NotEnrolled, Linked),
+            Some(GradebookViewer::Parent)
+        );
+        assert_eq!(
+            gradebook_viewer(&roles(&["PARENT"]), NotAssigned, NotEnrolled, NotLinked),
+            None
+        );
+        assert_eq!(
+            gradebook_viewer(&roles(&["PLATFORM_ADMIN"]), Assigned, Enrolled, Linked),
+            None
+        );
+        // Staff reach wins over a parent link on the same account,
+        // so a teacher-parent still sees the class roster.
+        assert_eq!(
+            gradebook_viewer(
+                &roles(&["TEACHER", "PARENT"]),
+                Assigned,
+                NotEnrolled,
+                Linked
+            ),
+            Some(GradebookViewer::Staff)
+        );
     }
 }

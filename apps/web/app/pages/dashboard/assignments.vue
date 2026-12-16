@@ -9,14 +9,18 @@ import type {
   SubmissionRubricGrade,
 } from '@lms/api-client';
 
-// Class assignments, submissions, grading and the minimal gradebook
-// (phase 4, issue #8). Staff create assignments for a class, read
-// the submission sheet, grade with score + feedback (or by rubric
-// criteria summing to the assignment scale) and publish grades; a
-// student submits text and/or a link and sees scores, including the
-// per-criterion breakdown, only after publishing. The backend
-// scopes TEACHER/TA to assigned classes and STUDENT to enrolled
-// classes. File upload and the code editor are later slices.
+// Class assignments, submissions, grading and the weighted
+// gradebook (phase 4, issue #8). Staff create assignments for a
+// class with a gradebook weight coefficient, read the submission
+// sheet, grade with score + feedback (or by rubric criteria
+// summing to the assignment scale) and publish grades; a student
+// submits text and/or a link and sees scores, including the
+// per-criterion breakdown, only after publishing; a parent sees
+// only the gradebook rows of linked, enrolled children with
+// published scores. The backend scopes TEACHER/TA to assigned
+// classes, STUDENT to enrolled classes and PARENT to linked
+// children's classes. File upload and the code editor are later
+// slices.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -24,6 +28,9 @@ const toast = useToast();
 const STAFF_ROLES = ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'TEACHER', 'TA'];
 const isStaff = computed(() => STAFF_ROLES.some((role) => auth.roles.includes(role)));
 const isStudent = computed(() => !isStaff.value && auth.roles.includes('STUDENT'));
+const isParent = computed(
+  () => !isStaff.value && !isStudent.value && auth.roles.includes('PARENT'),
+);
 const canWriteAssignments = computed(() =>
   ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'TEACHER'].some((role) => auth.roles.includes(role)),
 );
@@ -87,7 +94,9 @@ const selectedAssignment = computed(
 async function loadAssignments() {
   assignments.value = [];
   sheet.value = null;
-  if (!selectedClassId.value) return;
+  // A parent reads only the gradebook of linked children; the
+  // assignment list itself stays closed to parents.
+  if (!selectedClassId.value || isParent.value) return;
   assignmentsLoading.value = true;
   try {
     const result = await api.getPage<Assignment>(
@@ -116,6 +125,7 @@ const form = reactive({
   title: '',
   description: '',
   maxScore: 10,
+  weight: 1,
   dueAt: '',
   allowLate: true,
   status: 'published',
@@ -131,6 +141,7 @@ function openCreateForm() {
     title: '',
     description: '',
     maxScore: 10,
+    weight: 1,
     dueAt: '',
     allowLate: true,
     status: 'published',
@@ -143,6 +154,7 @@ function openEditForm(assignment: Assignment) {
     title: assignment.title,
     description: assignment.description ?? '',
     maxScore: assignment.maxScore,
+    weight: assignment.weight,
     dueAt: assignment.dueAt ? assignment.dueAt.slice(0, 16) : '',
     allowLate: assignment.allowLate,
     status: assignment.status,
@@ -157,6 +169,7 @@ async function saveAssignment() {
       title: form.title,
       description: form.description.trim() || null,
       maxScore: Number(form.maxScore),
+      weight: Number(form.weight),
       dueAt: form.dueAt ? new Date(form.dueAt).toISOString() : null,
       allowLate: form.allowLate,
       status: form.status,
@@ -325,7 +338,7 @@ const rubricGradeDraftTotal = computed(() =>
 async function loadRubric() {
   rubric.value = null;
   myRubricGrade.value = null;
-  if (!selectedAssignmentId.value) return;
+  if (!selectedAssignmentId.value || isParent.value) return;
   rubricLoading.value = true;
   try {
     rubric.value = await api.get<AssignmentRubric>(
@@ -459,9 +472,17 @@ async function saveRubricGrade() {
 // --- Gradebook --------------------------------------------------------
 const gradebook = ref<ClassGradebook | null>(null);
 const gradebookLoading = ref(false);
+const gradebookPage = ref(1);
+const gradebookPerPage = ref(20);
+const pagedGradebookRows = computed(() => {
+  const rows = gradebook.value?.rows ?? [];
+  const start = (gradebookPage.value - 1) * gradebookPerPage.value;
+  return rows.slice(start, start + gradebookPerPage.value);
+});
 
 async function loadGradebook() {
   gradebook.value = null;
+  gradebookPage.value = 1;
   if (!selectedClassId.value) return;
   gradebookLoading.value = true;
   try {
@@ -497,7 +518,8 @@ onMounted(loadClasses);
       <h1 class="text-2xl font-semibold tracking-tight">Bài tập &amp; điểm</h1>
       <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
         Giao bài theo lớp, học viên nộp bài dạng văn bản hoặc link, giáo viên chấm điểm và công
-        bố điểm. Điểm chỉ hiện với học viên sau khi công bố.
+        bố điểm. Điểm chỉ hiện với học viên và phụ huynh sau khi công bố; sổ điểm tính trung
+        bình theo hệ số từng bài tập.
       </p>
     </div>
 
@@ -545,6 +567,16 @@ onMounted(loadClasses);
           <UFormField label="Thang điểm tối đa">
             <UInput v-model="form.maxScore" type="number" min="0.25" step="0.25" class="w-full" />
           </UFormField>
+          <UFormField label="Hệ số điểm (trọng số sổ điểm)">
+            <UInput
+              v-model="form.weight"
+              type="number"
+              min="0.25"
+              max="100"
+              step="0.25"
+              class="w-full"
+            />
+          </UFormField>
           <UFormField label="Hạn nộp">
             <UInput v-model="form.dueAt" type="datetime-local" class="w-full" />
           </UFormField>
@@ -564,7 +596,7 @@ onMounted(loadClasses);
       </UCard>
 
       <!-- Assignment list -->
-      <section class="space-y-3">
+      <section v-if="!isParent" class="space-y-3">
         <div class="flex flex-wrap items-end justify-between gap-3">
           <h2 class="text-lg font-semibold">Bài tập của lớp</h2>
           <UFormField label="Số dòng">
@@ -597,6 +629,7 @@ onMounted(loadClasses);
                     <th class="px-4 py-3 font-medium">Bài tập</th>
                     <th class="px-4 py-3 font-medium">Hạn nộp</th>
                     <th class="px-4 py-3 font-medium">Thang điểm</th>
+                    <th class="px-4 py-3 font-medium">Hệ số</th>
                     <th v-if="isStaff" class="px-4 py-3 font-medium">Đã nộp / đã chấm</th>
                     <th v-if="isStudent" class="px-4 py-3 font-medium">Bài của tôi</th>
                     <th class="px-4 py-3 font-medium">Điểm</th>
@@ -631,6 +664,7 @@ onMounted(loadClasses);
                     </td>
                     <td class="px-4 py-3">{{ formatDateTime(assignment.dueAt) }}</td>
                     <td class="px-4 py-3">{{ formatScore(assignment.maxScore) }}</td>
+                    <td class="px-4 py-3">{{ formatScore(assignment.weight) }}</td>
                     <td v-if="isStaff" class="px-4 py-3">
                       {{ assignment.submissionCount }} nộp · {{ assignment.gradedCount }} chấm
                     </td>
@@ -910,7 +944,7 @@ onMounted(loadClasses);
             <p v-if="sheet" class="text-sm text-neutral-500 dark:text-neutral-400">
               Sĩ số {{ sheet.totalStudents }} · Đã nộp {{ sheet.submittedCount }} · Đã chấm
               {{ sheet.gradedCount }} · Nộp muộn {{ sheet.lateCount }} · Thang điểm
-              {{ formatScore(sheet.maxScore) }}
+              {{ formatScore(sheet.maxScore) }} · Hệ số {{ formatScore(sheet.weight) }}
             </p>
           </div>
           <UButton
@@ -1117,7 +1151,28 @@ onMounted(loadClasses);
 
       <!-- Gradebook -->
       <section class="space-y-3">
-        <h2 class="text-lg font-semibold">{{ isStudent ? 'Điểm của tôi' : 'Sổ điểm lớp' }}</h2>
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">
+              {{ isStudent ? 'Điểm của tôi' : isParent ? 'Điểm của con' : 'Sổ điểm lớp' }}
+            </h2>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+              Trung bình trọng số tính theo hệ số từng bài tập trên các bài đã chấm
+              {{ isStaff ? '' : 'và đã công bố ' }}(thang phần trăm).
+            </p>
+          </div>
+          <UFormField label="Số dòng">
+            <USelect
+              v-model="gradebookPerPage"
+              :items="[
+                { label: '20 / trang', value: 20 },
+                { label: '50 / trang', value: 50 },
+                { label: '100 / trang', value: 100 },
+              ]"
+              class="w-32"
+            />
+          </UFormField>
+        </div>
         <div v-if="gradebookLoading" class="space-y-2" aria-busy="true">
           <USkeleton class="h-24" />
         </div>
@@ -1140,16 +1195,18 @@ onMounted(loadClasses);
                   >
                     {{ assignment.title }}
                     <span class="block text-xs font-normal text-neutral-500 dark:text-neutral-400">
-                      Thang {{ formatScore(assignment.maxScore) }} ·
+                      Thang {{ formatScore(assignment.maxScore) }} · hệ số
+                      {{ formatScore(assignment.weight) }} ·
                       {{ assignment.gradesPublished ? 'đã công bố' : 'chưa công bố' }}
                     </span>
                   </th>
                   <th class="px-4 py-3 font-medium">Trung bình</th>
+                  <th class="px-4 py-3 font-medium">TB trọng số</th>
                 </tr>
               </thead>
               <tbody>
                 <tr
-                  v-for="row in gradebook.rows"
+                  v-for="row in pagedGradebookRows"
                   :key="row.studentUserId"
                   class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
                 >
@@ -1175,11 +1232,31 @@ onMounted(loadClasses);
                         : `${formatScore(row.averagePercent)}%`
                     }}
                   </td>
+                  <td class="px-4 py-3 font-medium">
+                    {{
+                      row.weightedAveragePercent === null
+                        ? '—'
+                        : `${formatScore(row.weightedAveragePercent)}%`
+                    }}
+                    <span
+                      v-if="row.weightedAveragePercent !== null"
+                      class="block text-xs font-normal text-neutral-500 dark:text-neutral-400"
+                    >
+                      tổng hệ số {{ formatScore(row.gradedWeightTotal) }}
+                    </span>
+                  </td>
                 </tr>
               </tbody>
             </table>
           </div>
         </UCard>
+        <div v-if="gradebook && gradebook.rows.length > 0" class="flex justify-end">
+          <UPagination
+            v-model:page="gradebookPage"
+            :total="gradebook.rows.length"
+            :items-per-page="gradebookPerPage"
+          />
+        </div>
       </section>
     </template>
   </div>

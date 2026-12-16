@@ -230,6 +230,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0026_qa_inbox_snippets.sql")),
             false,
         ),
+        Migration::new(
+            27,
+            Cow::Borrowed("assignment_weights_parent_gradebook"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0027_assignment_weights_parent_gradebook.sql"
+            )),
+            false,
+        ),
     ])
 }
 

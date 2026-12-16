@@ -592,6 +592,8 @@ export interface Assignment {
   /** `draft` (staff only) or `published`. */
   status: string;
   maxScore: number;
+  /** Gradebook coefficient; default 1. */
+  weight: number;
   dueAt: string | null;
   allowLate: boolean;
   gradesPublished: boolean;
@@ -608,6 +610,8 @@ export interface CreateAssignmentRequest {
   title: string;
   description?: string | null;
   maxScore?: number;
+  /** Gradebook coefficient, greater than 0 and at most 100; default 1. */
+  weight?: number;
   dueAt?: string | null;
   allowLate?: boolean;
   status?: string;
@@ -617,6 +621,8 @@ export interface UpdateAssignmentRequest {
   title?: string;
   description?: string | null;
   maxScore?: number;
+  /** Gradebook coefficient, greater than 0 and at most 100. */
+  weight?: number;
   dueAt?: string | null;
   allowLate?: boolean;
   status?: string;
@@ -654,6 +660,8 @@ export interface AssignmentSubmissions {
   title: string;
   status: string;
   maxScore: number;
+  /** Gradebook coefficient; default 1. */
+  weight: number;
   dueAt: string | null;
   gradesPublished: boolean;
   totalStudents: number;
@@ -672,6 +680,8 @@ export interface GradebookAssignment {
   id: string;
   title: string;
   maxScore: number;
+  /** Gradebook coefficient of this column; default 1. */
+  weight: number;
   dueAt: string | null;
   gradesPublished: boolean;
 }
@@ -689,10 +699,19 @@ export interface GradebookRow {
   studentName: string;
   studentEmail: string;
   cells: GradebookCell[];
+  /** Plain mean over visible graded cells, percent 0-100. */
   averagePercent: number | null;
+  /**
+   * Weighted mean over the same cells (each normalized by its
+   * assignment maxScore, weighted by assignment weight), percent
+   * 0-100; null when nothing visible is graded.
+   */
+  weightedAveragePercent: number | null;
+  /** Summed weights behind weightedAveragePercent; 0 when none. */
+  gradedWeightTotal: number;
 }
 
-/** Minimal class gradebook; a student receives only their own row. */
+/** Class gradebook; a student receives only their own row, a parent only linked children's rows. */
 export interface ClassGradebook {
   classId: string;
   classCode: string;
