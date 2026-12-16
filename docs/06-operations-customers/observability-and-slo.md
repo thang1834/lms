@@ -193,12 +193,19 @@ request mới, hoàn tất request đang chạy, rồi mới tắt):
   (Axum `with_graceful_shutdown`), sau đó ghi log xác nhận đã tắt xong và kết
   thúc với mã thoát thành công nếu máy chủ HTTP không lỗi. Nhờ vậy
   deploy/khởi động lại không cắt request đang chạy giữa chừng.
-- **Chưa có timeout cứng trong backend:** một request treo lâu có thể kéo dài
-  quá trình tắt. Giới hạn cuối vẫn do tầng giám sát tiến trình đặt — thời
-  gian chờ dừng của Docker (`stop_grace_period`/`--stop-timeout`) hoặc
-  systemd (`TimeoutStopSec`), hết hạn thì tiến trình bị `SIGKILL`. Vận hành
-  cần đặt thời gian chờ dừng đủ dài cho request thông thường hoàn tất, và
-  không dựa vào backend tự ngắt sau một mốc cố định.
+- **Timeout cứng cho mỗi request (đã triển khai GĐ1):** handler không trả lời
+  trong ngân sách `REQUEST_TIMEOUT_SECONDS` (mặc định 30 giây, khoảng
+  1–300, sai khoảng backend không khởi động) bị huỷ và client nhận
+  `504 REQUEST_TIMEOUT` theo envelope thống nhất, vẫn mang `X-Request-Id`,
+  header bảo mật và được ghi vào metric như một mẫu 504. Transaction chưa
+  commit bị rollback khi huỷ, nhưng thao tác ghi đã commit trước mốc timeout
+  vẫn giữ nguyên — client phải kiểm tra trạng thái trước khi thử lại thao tác
+  ghi (danh mục mã lỗi `REQUEST_TIMEOUT`). Việc CPU đồng bộ (ví dụ băm
+  Argon2) chỉ bị ngắt ở điểm chờ tiếp theo, không bị cắt giữa chừng. Nhờ
+  timeout này, quá trình tắt êm chờ tối đa khoảng ngân sách của request đang
+  chạy lâu nhất; tầng giám sát tiến trình (thời gian chờ dừng của Docker
+  `stop_grace_period`/`--stop-timeout` hoặc systemd `TimeoutStopSec`, hết hạn
+  thì `SIGKILL`) vẫn là giới hạn cuối và cần đặt dài hơn ngân sách timeout.
 - Phạm vi hiện tại là request HTTP đang xử lý; backend chưa có worker/job nền
   riêng. Khi bổ sung job nền, cơ chế chờ job đang chạy hoàn tất phải được
   thiết kế riêng và cập nhật vào mục này.
