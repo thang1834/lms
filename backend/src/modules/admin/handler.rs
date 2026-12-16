@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope};
-use crate::modules::auth::handler::{audit, validate_full_name};
+use crate::modules::auth::handler::{audit, normalize_email, validate_full_name};
 use crate::modules::auth::{password, rbac, token};
 
 /// Account statuses an admin may set. Locking also revokes every session
@@ -129,23 +129,6 @@ fn user_not_found() -> ApiError {
         "USER_NOT_FOUND",
         "User was not found.",
     )
-}
-
-/// Normalizes and validates an account email the same way for staff and
-/// student creation, so both answer `INVALID_EMAIL_FORMAT` identically.
-fn normalize_email(raw: &str) -> Result<String, ApiError> {
-    let email = raw.trim().to_lowercase();
-    let valid = email.split_once('@').is_some_and(|(local, domain)| {
-        !local.is_empty() && domain.contains('.') && !email.contains(char::is_whitespace)
-    });
-    if !valid {
-        return Err(ApiError::new(
-            StatusCode::BAD_REQUEST,
-            "INVALID_EMAIL_FORMAT",
-            "Email address is not valid.",
-        ));
-    }
-    Ok(email)
 }
 
 /// Trims an optional filter value; blank means "no filter".

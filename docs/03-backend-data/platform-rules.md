@@ -234,9 +234,8 @@ giới hạn, không đặt con số bịa.
   bị ảnh hưởng, giờ cao điểm điểm danh không chạm ngưỡng với tải mẫu.
 - **Đã triển khai GĐ1 (nhóm auth nhạy cảm):** middleware dùng chung đếm theo
   IP peer thật của kết nối TCP + từng endpoint, cửa sổ cố định, cho
-  `POST /api/v1/auth/login`, `/forgot-password`, `/reset-password`,
-  `/activate`, `/refresh` (khi `register`/`verify-otp` triển khai sẽ vào
-  cùng nhóm). Mặc định 30 yêu cầu/60 giây, cấu hình qua
+  `POST /api/v1/auth/login`, `/register`, `/verify-otp`,
+  `/forgot-password`, `/reset-password`, `/activate`, `/refresh`. Mặc định 30 yêu cầu/60 giây, cấu hình qua
   `AUTH_RATE_LIMIT_MAX_REQUESTS`/`AUTH_RATE_LIMIT_WINDOW_SECONDS` (sai khoảng
   giá trị backend không khởi động); nhiều người dùng chung một IP NAT của
   trung tâm có thể chạm ngưỡng sớm hơn nên ngưỡng là cấu hình vận hành, chỉnh

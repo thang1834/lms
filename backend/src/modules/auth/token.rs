@@ -145,6 +145,43 @@ pub fn hash_one_time_code(pepper: &str, purpose: &str, code: &str) -> String {
     hex_encode(&hasher.finalize())
 }
 
+/// Generates a 6-digit one-time passcode for registration verification
+/// (shared validation rules: OTP is 6 digits, typed by the owner from
+/// the delivery channel). Rejection sampling keeps every value from
+/// 000000 to 999999 equally likely; the low entropy is compensated by
+/// the short expiry, the per-code attempt limit and the auth rate
+/// limiter, never by the hash alone. The plain value leaves only
+/// through the delivery seam; only its peppered, account-bound hash is
+/// stored.
+pub fn generate_otp_code() -> String {
+    // Largest multiple of 1,000,000 below 2^32; draws at or above it are
+    // rejected so the modulo cannot bias small codes.
+    const REJECTION_LIMIT: u32 = 4_294_000_000;
+    loop {
+        let mut bytes = [0u8; 4];
+        rand::fill(&mut bytes);
+        let draw = u32::from_le_bytes(bytes);
+        if draw < REJECTION_LIMIT {
+            return format!("{:06}", draw % 1_000_000);
+        }
+    }
+}
+
+/// Compares two hash strings without an early exit on the first
+/// differing byte, so response timing cannot reveal how much of a
+/// guessed code hash was correct (shared validation rules: OTP
+/// comparison is constant-time).
+pub fn constant_time_eq(left: &str, right: &str) -> bool {
+    let (left, right) = (left.as_bytes(), right.as_bytes());
+    let mut difference = (left.len() ^ right.len()) as u8;
+    for index in 0..left.len().max(right.len()) {
+        let a = left.get(index).copied().unwrap_or(0);
+        let b = right.get(index).copied().unwrap_or(0);
+        difference |= a ^ b;
+    }
+    difference == 0
+}
+
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -222,6 +259,24 @@ mod tests {
             hash_refresh_token("pepper-a-123456", &first),
             hash_refresh_token("pepper-a-123456", &first)
         );
+    }
+
+    #[test]
+    fn otp_codes_are_six_digits() {
+        for _ in 0..100 {
+            let code = generate_otp_code();
+            assert_eq!(code.len(), 6, "unexpected OTP: {code}");
+            assert!(code.bytes().all(|byte| byte.is_ascii_digit()), "{code}");
+        }
+    }
+
+    #[test]
+    fn constant_time_eq_compares_full_values() {
+        assert!(constant_time_eq("abc123", "abc123"));
+        assert!(!constant_time_eq("abc123", "abc124"));
+        assert!(!constant_time_eq("abc123", "abc12"));
+        assert!(!constant_time_eq("", "a"));
+        assert!(constant_time_eq("", ""));
     }
 
     #[test]

@@ -43,11 +43,13 @@ use axum::response::{IntoResponse, Response};
 use super::ApiError;
 
 /// Sensitive auth endpoints covered by the shared limit (platform rules,
-/// section 6.2). `register`/`verify-otp` join this list when they land;
-/// authenticated endpoints such as `logout`/`change-password` are not
-/// part of the unauthenticated guessing surface.
+/// section 6.2). Authenticated endpoints such as
+/// `logout`/`change-password` are not part of the unauthenticated
+/// guessing surface.
 const SENSITIVE_AUTH_PATHS: &[&str] = &[
     "/api/v1/auth/login",
+    "/api/v1/auth/register",
+    "/api/v1/auth/verify-otp",
     "/api/v1/auth/forgot-password",
     "/api/v1/auth/reset-password",
     "/api/v1/auth/activate",
