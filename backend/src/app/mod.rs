@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::Response;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Serialize;
@@ -12,6 +13,7 @@ use sqlx::PgPool;
 
 use crate::config::AppConfig;
 use crate::db;
+use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, ApiError};
 use crate::modules::admin::handler as admin_handler;
@@ -24,6 +26,9 @@ use crate::modules::settings::handler as settings_handler;
 pub struct AppState {
     pub pool: PgPool,
     pub config: Arc<AppConfig>,
+    /// RED metrics registry fed by the recording middleware and read by
+    /// the `/metrics` handler.
+    pub metrics: Arc<HttpMetrics>,
 }
 
 #[derive(Serialize)]
@@ -65,6 +70,40 @@ async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthRespons
     }
 }
 
+/// Prometheus scrape endpoint (observability rules, section 3). Disabled
+/// unless `METRICS_TOKEN` is configured — then it answers the same generic
+/// 404 as an unknown route, so its existence is not advertised — and the
+/// scraper must present that token as a bearer credential. The body is
+/// Prometheus text, not the JSON envelope: scrapers do not speak envelope.
+async fn metrics(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let Some(expected) = state.config.metrics_token.as_deref() else {
+        return Err(ApiError::not_found());
+    };
+    let provided = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    match provided {
+        Some(token) if token_matches(token, expected) => Ok(Response::builder()
+            .status(StatusCode::OK)
+            .header(
+                header::CONTENT_TYPE,
+                "text/plain; version=0.0.4; charset=utf-8",
+            )
+            .body(axum::body::Body::from(
+                state
+                    .metrics
+                    .render(state.pool.size(), state.pool.num_idle()),
+            ))
+            .expect("static metrics response must build")),
+        _ => Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "AUTHENTICATION_REQUIRED",
+            "A valid metrics token is required.",
+        )),
+    }
+}
+
 /// Builds the application router with the shared state.
 pub fn router(pool: PgPool, config: AppConfig) -> Router {
     let cors_allowed_origins = Arc::new(config.cors_allowed_origins.clone());
@@ -72,13 +111,16 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         config.auth_rate_limit_max_requests,
         config.auth_rate_limit_window_seconds,
     ));
+    let metrics_registry = Arc::new(HttpMetrics::new());
     let state = AppState {
         pool,
         config: Arc::new(config),
+        metrics: Arc::clone(&metrics_registry),
     };
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .route("/metrics", get(metrics))
         .route("/api/v1/auth/login", post(auth_handler::login))
         .route("/api/v1/auth/activate", post(auth_handler::activate))
         .route(
@@ -171,9 +213,16 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             cors_allowed_origins,
             cors,
         ))
-        // Outermost layer: trace id, security headers and one structured
-        // log line cover every response, including the fallbacks above.
+        // Trace id, security headers and one structured log line cover
+        // every response, including the fallbacks above.
         .layer(axum::middleware::from_fn(request_context))
+        // Metrics recording wraps everything, so status and duration cover
+        // rate-limit/CORS rejections too; `/metrics` scrapes themselves
+        // are not counted.
+        .layer(axum::middleware::from_fn_with_state(
+            metrics_registry,
+            record_metrics,
+        ))
         .with_state(state)
 }
 
@@ -191,6 +240,18 @@ mod tests {
     }
 
     fn test_router_with_rate_limit(max_requests: u32, window_seconds: u64) -> Router {
+        test_router_with_metrics(
+            max_requests,
+            window_seconds,
+            Some("test-metrics-token-0123456789".to_string()),
+        )
+    }
+
+    fn test_router_with_metrics(
+        max_requests: u32,
+        window_seconds: u64,
+        metrics_token: Option<String>,
+    ) -> Router {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://lms:lms@localhost:5432/lms")
             .unwrap();
@@ -210,6 +271,7 @@ mod tests {
             ],
             auth_rate_limit_max_requests: max_requests,
             auth_rate_limit_window_seconds: window_seconds,
+            metrics_token,
         };
         router(pool, config)
     }
@@ -621,5 +683,109 @@ mod tests {
         assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
         let json = body_json(response).await;
         assert_eq!(json["error"]["code"], "RATE_LIMIT_EXCEEDED");
+    }
+
+    async fn body_text(response: axum::response::Response) -> String {
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        String::from_utf8(body.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn metrics_requires_token_and_renders_red_series() {
+        let router = test_router();
+        for uri in ["/health", "/api/v1/does-not-exist"] {
+            let response = router
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert!(response.status().is_success() || response.status() == StatusCode::NOT_FOUND);
+        }
+
+        // No token and wrong token are both refused, without rendering.
+        for authorization in [None, Some("Bearer wrong-token-0123456789")] {
+            let mut request = Request::builder().uri("/metrics");
+            if let Some(value) = authorization {
+                request = request.header("authorization", value);
+            }
+            let response = router
+                .clone()
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+            let json = body_json(response).await;
+            assert_eq!(json["error"]["code"], "AUTHENTICATION_REQUIRED");
+        }
+
+        let scrape = |router: Router| async move {
+            router
+                .oneshot(
+                    Request::builder()
+                        .uri("/metrics")
+                        .header("authorization", "Bearer test-metrics-token-0123456789")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+        };
+        let response = scrape(router.clone()).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()["content-type"],
+            "text/plain; version=0.0.4; charset=utf-8"
+        );
+        let body = body_text(response).await;
+        assert!(
+            body.contains(
+                "http_server_requests_total{method=\"GET\",route=\"/health\",status=\"200\"} 1"
+            ),
+            "{body}"
+        );
+        assert!(
+            body.contains("route=\"unmatched\",status=\"404\"} 1"),
+            "{body}"
+        );
+        assert!(
+            body.contains("http_server_request_duration_seconds_bucket"),
+            "{body}"
+        );
+        assert!(
+            body.contains("lms_db_pool_connections{state=\"total\"}"),
+            "{body}"
+        );
+        assert!(
+            body.contains("lms_build_info{service=\"lms-backend\""),
+            "{body}"
+        );
+
+        // Scraping does not count itself: a second scrape is unchanged.
+        let second = body_text(scrape(router).await).await;
+        assert!(!second.contains("route=\"/metrics\""), "{second}");
+        assert!(
+            second.contains("route=\"/health\",status=\"200\"} 1"),
+            "{second}"
+        );
+    }
+
+    #[tokio::test]
+    async fn metrics_disabled_without_token_looks_like_unknown_route() {
+        let router = test_router_with_metrics(30, 60, None);
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/metrics")
+                    .header("authorization", "Bearer anything-0123456789")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let json = body_json(response).await;
+        assert_eq!(json["error"]["code"], "RESOURCE_NOT_FOUND");
     }
 }

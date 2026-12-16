@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
+pub mod metrics;
 pub mod rate_limit;
 
 /// Header carrying the per-request trace id in both directions. A client

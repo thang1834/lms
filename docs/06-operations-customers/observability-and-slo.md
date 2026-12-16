@@ -80,6 +80,22 @@ Metric xuất theo chuẩn OpenTelemetry/Prometheus tại endpoint metrics nội
 (không công khai ra internet; bảo vệ bằng mạng nội bộ hoặc xác thực). Nhóm
 metric tối thiểu:
 
+**Đã triển khai GĐ1:** `GET /metrics` trả định dạng text Prometheus
+(`text/plain; version=0.0.4`) gồm `http_server_requests_total` và histogram
+`http_server_request_duration_seconds` theo method + **route template** +
+status (đường dẫn không khớp route gom vào nhãn `unmatched`; nhãn không bao
+giờ chứa id bản ghi hay dữ liệu cá nhân), gauge
+`http_server_requests_in_flight`, `lms_db_pool_connections{state="total"|"idle"}`
+và `lms_build_info`. Endpoint **tắt mặc định**: chỉ mở khi đặt `METRICS_TOKEN`
+(tối thiểu 16 ký tự, sai thì backend không khởi động) và scraper gửi
+`Authorization: Bearer <token>` (so sánh hằng thời gian; thiếu/sai trả
+`401 AUTHENTICATION_REQUIRED`); không đặt token thì trả `404
+RESOURCE_NOT_FOUND` như route không tồn tại. Lượt scrape `/metrics` không tự
+đếm vào số liệu. Bộ đếm nằm trong bộ nhớ tiến trình (đúng cho một bản sao
+backend, reset khi khởi động lại theo chuẩn counter Prometheus); ngăn xếp
+Collector/Prometheus/Grafana đầy đủ và metric nghiệp vụ theo domain thuộc
+giai đoạn vận hành sau.
+
 ### 3.1. HTTP và hệ thống (RED)
 
 - Số request theo route/method/status (`http_server_requests_total` hoặc tên

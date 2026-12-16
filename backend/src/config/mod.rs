@@ -10,6 +10,8 @@ use std::env;
 const JWT_SIGNING_KEY_MIN_LENGTH: usize = 32;
 /// Minimum length for the refresh-token pepper.
 const REFRESH_TOKEN_PEPPER_MIN_LENGTH: usize = 16;
+/// Minimum length for the optional metrics scrape token.
+const METRICS_TOKEN_MIN_LENGTH: usize = 16;
 
 /// Application configuration. `Debug` is implemented manually below and
 /// redacts every secret field.
@@ -54,6 +56,12 @@ pub struct AppConfig {
     /// Fixed-window length in seconds for the auth rate limit
     /// (`AUTH_RATE_LIMIT_WINDOW_SECONDS`).
     pub auth_rate_limit_window_seconds: u64,
+    /// Bearer token a Prometheus scraper must present to read `/metrics`
+    /// (`METRICS_TOKEN`). Unset disables the endpoint entirely (it answers
+    /// the generic 404), because metrics reveal route shapes and traffic
+    /// volumes and must never be public by default (observability rules,
+    /// section 3: internal endpoint, protected by network or auth).
+    pub metrics_token: Option<String>,
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -80,6 +88,10 @@ impl std::fmt::Debug for AppConfig {
             .field(
                 "auth_rate_limit_window_seconds",
                 &self.auth_rate_limit_window_seconds,
+            )
+            .field(
+                "metrics_token",
+                &self.metrics_token.as_ref().map(|_| "<redacted>"),
             )
             .finish()
     }
@@ -161,6 +173,15 @@ impl AppConfig {
             .ok_or_else(|| {
                 "AUTH_RATE_LIMIT_WINDOW_SECONDS must be a number between 1 and 3600".to_string()
             })?;
+        let metrics_token = match lookup("METRICS_TOKEN").filter(|value| !value.trim().is_empty()) {
+            Some(value) if value.chars().count() >= METRICS_TOKEN_MIN_LENGTH => Some(value),
+            Some(_) => {
+                return Err(format!(
+                    "METRICS_TOKEN must be at least {METRICS_TOKEN_MIN_LENGTH} characters"
+                ))
+            }
+            None => None,
+        };
         Ok(Self {
             database_url,
             port,
@@ -174,6 +195,7 @@ impl AppConfig {
             cors_allowed_origins,
             auth_rate_limit_max_requests,
             auth_rate_limit_window_seconds,
+            metrics_token,
         })
     }
 }
@@ -344,6 +366,32 @@ mod tests {
         assert_eq!(config.login_lockout_minutes, 15);
         assert_eq!(config.auth_rate_limit_max_requests, 30);
         assert_eq!(config.auth_rate_limit_window_seconds, 60);
+        assert_eq!(config.metrics_token, None);
+    }
+
+    #[test]
+    fn metrics_token_is_optional_but_must_be_long_enough() {
+        let mut pairs = base_pairs();
+        pairs.push(("METRICS_TOKEN", "scrape-token-0123456789"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert_eq!(
+            config.metrics_token.as_deref(),
+            Some("scrape-token-0123456789")
+        );
+        // The token is a secret: Debug output must redact it.
+        assert!(!format!("{config:?}").contains("scrape-token"));
+
+        let mut pairs = base_pairs();
+        pairs.push(("METRICS_TOKEN", "short"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("METRICS_TOKEN must be at least 16"));
+        assert!(!error.contains("short"));
+
+        // Blank means disabled, like unset.
+        let mut pairs = base_pairs();
+        pairs.push(("METRICS_TOKEN", "  "));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert_eq!(config.metrics_token, None);
     }
 
     #[test]
