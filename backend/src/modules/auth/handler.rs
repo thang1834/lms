@@ -1,5 +1,6 @@
 //! HTTP handlers for authentication: registration with OTP
-//! verification, login, account activation,
+//! verification, login (with the TOTP two-factor second step),
+//! account activation,
 //! forgot/reset password, refresh-token rotation, logout, the
 //! current-user profile, password change and per-device session
 //! listing/revocation (API specification, section 2.1).
@@ -20,6 +21,7 @@ use crate::http::{normalize_pagination, page_meta, ApiError, Envelope};
 use crate::modules::auth::password;
 use crate::modules::auth::service::{self, DeviceType};
 use crate::modules::auth::token::{self, AccessClaims, TokenError};
+use crate::modules::auth::totp;
 
 /// Login request body. `centerSlug` is optional while the platform runs a
 /// single center; it becomes required in practice once the same email
@@ -104,6 +106,56 @@ pub struct ChangePasswordRequest {
 /// Profile fields the account owner may change directly. Email changes go
 /// through the OTP verification flow (`verify-otp`), so email is not
 /// accepted here.
+/// Two-factor setup request body: enrolling an authenticator app is a
+/// sensitive operation, so the current password is re-proven even
+/// though the caller already holds an access token (security rules,
+/// section 3.3).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TwoFactorSetupRequest {
+    pub current_password: String,
+}
+
+/// Two-factor setup response: the secret and provisioning URI are shown
+/// exactly once, to the authenticated owner, so the authenticator app
+/// can be enrolled; only the encrypted secret is stored.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TwoFactorSetupResponse {
+    pub secret: String,
+    pub otpauth_uri: String,
+    pub digits: u32,
+    pub period_seconds: u64,
+}
+
+/// Two-factor confirmation request body: a current code from the newly
+/// enrolled authenticator app, proving possession before enforcement.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TwoFactorConfirmRequest {
+    pub code: String,
+}
+
+/// Two-factor disable request body: both the current password and a
+/// current authenticator code (security rules, section 3.3).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TwoFactorDisableRequest {
+    pub current_password: String,
+    pub code: String,
+}
+
+/// Second-step sign-in request body: the short-lived challenge token
+/// from the `TWO_FACTOR_REQUIRED` login answer plus the authenticator
+/// code. The device type was fixed when the password was proven, so it
+/// cannot be swapped between steps.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TwoFactorVerifyRequest {
+    pub challenge_token: String,
+    pub code: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProfileRequest {
@@ -122,6 +174,9 @@ pub struct UserProfile {
     /// to change-password before anything else, and permission-gated
     /// endpoints refuse with `PASSWORD_CHANGE_REQUIRED` until then.
     pub must_change_password: bool,
+    /// True when TOTP two-factor authentication is enabled, so clients
+    /// can offer disable instead of setup without probing endpoints.
+    pub two_factor_enabled: bool,
 }
 
 #[derive(Serialize)]
@@ -266,7 +321,7 @@ pub(crate) async fn audit(
     Ok(())
 }
 
-fn profile(user: &UserRow, roles: Vec<String>) -> UserProfile {
+fn profile(user: &UserRow, roles: Vec<String>, two_factor_enabled: bool) -> UserProfile {
     UserProfile {
         id: user.0.clone(),
         email: user.2.clone(),
@@ -274,6 +329,7 @@ fn profile(user: &UserRow, roles: Vec<String>) -> UserProfile {
         center_id: user.1.clone(),
         roles,
         must_change_password: user.6,
+        two_factor_enabled,
     }
 }
 
@@ -283,6 +339,7 @@ fn token_response(
     roles: Vec<String>,
     session_id: &str,
     refresh_token: String,
+    two_factor_enabled: bool,
 ) -> Result<TokenResponse, ApiError> {
     let access_token = token::issue_access_token(
         &state.config.jwt_signing_key,
@@ -301,8 +358,145 @@ fn token_response(
         refresh_token,
         token_type: "Bearer",
         expires_in: state.config.access_token_ttl_minutes * 60,
-        user: profile(user, roles),
+        user: profile(user, roles, two_factor_enabled),
     })
+}
+
+/// Second-step challenge lifetime in minutes: long enough to open the
+/// authenticator app, short enough that a leaked challenge token is
+/// nearly useless.
+const TWO_FACTOR_CHALLENGE_TTL_MINUTES: i32 = 5;
+/// Wrong codes allowed against one challenge before it is revoked; a
+/// 6-digit code has too little entropy to guess against unbounded.
+const TWO_FACTOR_MAX_ATTEMPTS: i32 = 5;
+
+fn two_factor_invalid() -> ApiError {
+    // One answer for a wrong, expired, replayed or malformed code and
+    // for a dead challenge, so the second step cannot probe which part
+    // failed (API error codes: TWO_FACTOR_INVALID).
+    ApiError::new(
+        StatusCode::BAD_REQUEST,
+        "TWO_FACTOR_INVALID",
+        "Two-factor code is invalid or has expired.",
+    )
+}
+
+/// Pending ciphertext, active ciphertext, last accepted counter.
+type TwoFactorRow = (Option<String>, Option<String>, Option<i64>);
+
+async fn load_two_factor(
+    pool: &sqlx::PgPool,
+    user_id: &str,
+) -> Result<Option<TwoFactorRow>, ApiError> {
+    let row = sqlx::query_as::<_, TwoFactorRow>(
+        "SELECT pending_secret_ciphertext, secret_ciphertext, last_used_counter \
+         FROM user_two_factor WHERE user_id = $1::uuid",
+    )
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+/// Verifies a submitted code against an encrypted stored secret.
+/// Returns the matched counter for replay bookkeeping, or `None` for
+/// every failure shape (wrong/replayed/malformed code, unreadable
+/// secret) so callers answer uniformly.
+fn verify_totp_code(
+    state: &AppState,
+    user_id: &str,
+    secret_ciphertext: &str,
+    code: &str,
+    last_used_counter: Option<i64>,
+) -> Option<i64> {
+    let secret = totp::decrypt_secret(
+        &state.config.totp_encryption_key,
+        user_id,
+        secret_ciphertext,
+    )
+    .map_err(|error| {
+        // Server-side detail only: the client still sees the generic
+        // two-factor failure, never key or storage information.
+        tracing::error!(%error, "cannot read stored TOTP secret");
+    })
+    .ok()?;
+    totp::verify_code(&secret, code.trim(), totp::now_seconds(), last_used_counter)
+}
+
+/// Re-proves the current password for a sensitive self-service
+/// operation, off the async runtime like every Argon2 check.
+async fn verify_current_password(user: &UserRow, attempt: &str) -> bool {
+    let attempt = attempt.to_string();
+    let stored_hash = user.5.clone();
+    tokio::task::spawn_blocking(move || password::verify_password(&attempt, &stored_hash))
+        .await
+        .unwrap_or(false)
+}
+
+fn current_password_incorrect() -> ApiError {
+    ApiError::new(
+        StatusCode::BAD_REQUEST,
+        "CURRENT_PASSWORD_INCORRECT",
+        "Current password is incorrect.",
+    )
+}
+
+/// Issues a device session and the token pair for a fully authenticated
+/// user: the previous session of the same device type is revoked
+/// (mobile 1, tablet 1, pc 1), the new refresh token is stored hashed,
+/// and the sign-in is audit-logged. Shared by password login and the
+/// two-factor second step so both enforce identical session rules.
+async fn issue_session(
+    state: &AppState,
+    user: &UserRow,
+    device_type: DeviceType,
+) -> Result<TokenResponse, ApiError> {
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND device_type = $2 AND revoked_at IS NULL",
+    )
+    .bind(&user.0)
+    .bind(device_type.as_str())
+    .execute(&state.pool)
+    .await?;
+
+    let refresh_token = token::generate_refresh_token();
+    let refresh_hash =
+        token::hash_refresh_token(&state.config.refresh_token_pepper, &refresh_token);
+    let session_id = sqlx::query_scalar::<_, String>(
+        "INSERT INTO sessions (user_id, device_type, refresh_token_hash, expires_at) \
+         VALUES ($1::uuid, $2, $3, now() + make_interval(days => $4)) \
+         RETURNING id::text",
+    )
+    .bind(&user.0)
+    .bind(device_type.as_str())
+    .bind(&refresh_hash)
+    .bind(state.config.refresh_token_ttl_days)
+    .fetch_one(&state.pool)
+    .await?;
+
+    audit(
+        &state.pool,
+        user.1.as_deref(),
+        &user.0,
+        "auth.login",
+        "session",
+        &session_id,
+    )
+    .await?;
+    let roles = load_roles(&state.pool, &user.0).await?;
+    let two_factor_enabled = matches!(
+        load_two_factor(&state.pool, &user.0).await?,
+        Some((_, Some(_), _))
+    );
+    token_response(
+        state,
+        user,
+        roles,
+        &session_id,
+        refresh_token,
+        two_factor_enabled,
+    )
 }
 
 /// `POST /api/v1/auth/login`
@@ -395,49 +589,67 @@ pub async fn login(
         ));
     }
 
-    // One concurrent session per device type: a new login revokes the
-    // previous session of the same type (mobile 1, tablet 1, pc 1).
-    sqlx::query(
-        "UPDATE sessions SET revoked_at = now() \
-         WHERE user_id = $1::uuid AND device_type = $2 AND revoked_at IS NULL",
-    )
-    .bind(&user.0)
-    .bind(device_type.as_str())
-    .execute(&state.pool)
-    .await?;
+    // Two-factor accounts stop here: a correct password alone issues
+    // no session, only a short-lived, single-use challenge for the
+    // authenticator code (security rules, section 3.3: the second step
+    // cannot be bypassed by calling later endpoints directly, because
+    // no access token exists until it completes).
+    if let Some((_, Some(_), _)) = load_two_factor(&state.pool, &user.0).await? {
+        let challenge_token = token::generate_one_time_code();
+        let challenge_hash = token::hash_one_time_code(
+            &state.config.refresh_token_pepper,
+            "two-factor-challenge",
+            &challenge_token,
+        );
+        let mut tx = state.pool.begin().await?;
+        // A fresh password proof supersedes earlier unused challenges,
+        // so at most one second step is live per account.
+        sqlx::query(
+            "UPDATE two_factor_challenges SET revoked_at = now() \
+             WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+        )
+        .bind(&user.0)
+        .execute(&mut *tx)
+        .await?;
+        let challenge_id = sqlx::query_scalar::<_, String>(
+            "INSERT INTO two_factor_challenges \
+                 (user_id, device_type, challenge_hash, expires_at) \
+             VALUES ($1::uuid, $2, $3, now() + make_interval(mins => $4)) \
+             RETURNING id::text",
+        )
+        .bind(&user.0)
+        .bind(device_type.as_str())
+        .bind(&challenge_hash)
+        .bind(TWO_FACTOR_CHALLENGE_TTL_MINUTES)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO audit_logs \
+                 (center_id, actor_user_id, action, entity, entity_id) \
+             VALUES ($1::uuid, $2::uuid, 'auth.two_factor_challenge_issued', 'user', $3)",
+        )
+        .bind(user.1.as_deref())
+        .bind(&user.0)
+        .bind(&challenge_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
 
-    let refresh_token = token::generate_refresh_token();
-    let refresh_hash =
-        token::hash_refresh_token(&state.config.refresh_token_pepper, &refresh_token);
-    let session_id = sqlx::query_scalar::<_, String>(
-        "INSERT INTO sessions (user_id, device_type, refresh_token_hash, expires_at) \
-         VALUES ($1::uuid, $2, $3, now() + make_interval(days => $4)) \
-         RETURNING id::text",
-    )
-    .bind(&user.0)
-    .bind(device_type.as_str())
-    .bind(&refresh_hash)
-    .bind(state.config.refresh_token_ttl_days)
-    .fetch_one(&state.pool)
-    .await?;
+        let mut error = ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "TWO_FACTOR_REQUIRED",
+            "Two-factor authentication is required.",
+        );
+        error.details = Some(serde_json::json!({
+            "challengeToken": challenge_token,
+            "expiresInSeconds": TWO_FACTOR_CHALLENGE_TTL_MINUTES * 60,
+        }));
+        return Err(error);
+    }
 
-    audit(
-        &state.pool,
-        user.1.as_deref(),
-        &user.0,
-        "auth.login",
-        "session",
-        &session_id,
-    )
-    .await?;
-    let roles = load_roles(&state.pool, &user.0).await?;
-    Ok(Envelope::ok(token_response(
-        &state,
-        user,
-        roles,
-        &session_id,
-        refresh_token,
-    )?))
+    Ok(Envelope::ok(
+        issue_session(&state, user, device_type).await?,
+    ))
 }
 
 /// `POST /api/v1/auth/refresh` — rotates the refresh token: the presented
@@ -552,12 +764,17 @@ pub async fn refresh(
     }
 
     let roles = load_roles(&state.pool, &user.0).await?;
+    let two_factor_enabled = matches!(
+        load_two_factor(&state.pool, &user.0).await?,
+        Some((_, Some(_), _))
+    );
     Ok(Envelope::ok(token_response(
         &state,
         &user,
         roles,
         &session_id,
         refresh_token,
+        two_factor_enabled,
     )?))
 }
 
@@ -665,7 +882,11 @@ pub async fn me(
     let claims = authenticate(&state, &headers)?;
     let user = load_current_user(&state, &claims).await?;
     let roles = load_roles(&state.pool, &user.0).await?;
-    Ok(Envelope::ok(profile(&user, roles)))
+    let two_factor_enabled = matches!(
+        load_two_factor(&state.pool, &user.0).await?,
+        Some((_, Some(_), _))
+    );
+    Ok(Envelope::ok(profile(&user, roles, two_factor_enabled)))
 }
 
 /// Normalizes and validates a display name per the shared validation
@@ -715,7 +936,11 @@ pub async fn update_me(
     .await?;
     user.3 = full_name;
     let roles = load_roles(&state.pool, &user.0).await?;
-    Ok(Envelope::ok(profile(&user, roles)))
+    let two_factor_enabled = matches!(
+        load_two_factor(&state.pool, &user.0).await?,
+        Some((_, Some(_), _))
+    );
+    Ok(Envelope::ok(profile(&user, roles, two_factor_enabled)))
 }
 
 /// `POST /api/v1/auth/change-password` — the signed-in user proves the
@@ -1675,6 +1900,376 @@ pub async fn verify_otp(
     tx.commit().await?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/auth/two-factor/setup` — starts TOTP enrollment for
+/// the signed-in owner. The current password is re-proven (sensitive
+/// operation), a fresh secret is stored encrypted as *pending* and
+/// shown exactly once with its provisioning URI; nothing is enforced
+/// until `confirm` proves the authenticator app holds it. Re-running
+/// setup before confirmation replaces the pending secret; an already
+/// enabled account must disable first, so a hijacked session cannot
+/// silently swap the second factor.
+pub async fn two_factor_setup(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<TwoFactorSetupRequest>,
+) -> Result<Json<Envelope<TwoFactorSetupResponse>>, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let user = load_current_user(&state, &claims).await?;
+    ensure_password_changed(&user)?;
+    if !verify_current_password(&user, &request.current_password).await {
+        return Err(current_password_incorrect());
+    }
+    if let Some((_, Some(_), _)) = load_two_factor(&state.pool, &user.0).await? {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "TWO_FACTOR_ALREADY_ENABLED",
+            "Two-factor authentication is already enabled.",
+        ));
+    }
+
+    let secret = totp::generate_secret();
+    let ciphertext = totp::encrypt_secret(&state.config.totp_encryption_key, &user.0, &secret)
+        .map_err(|error| {
+            tracing::error!(%error, "cannot encrypt pending TOTP secret");
+            ApiError::internal()
+        })?;
+    let mut tx = state.pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO user_two_factor (user_id, pending_secret_ciphertext) \
+         VALUES ($1::uuid, $2) \
+         ON CONFLICT (user_id) DO UPDATE SET \
+             pending_secret_ciphertext = EXCLUDED.pending_secret_ciphertext, \
+             updated_at = now() \
+         WHERE user_two_factor.secret_ciphertext IS NULL",
+    )
+    .bind(&user.0)
+    .bind(&ciphertext)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_logs \
+             (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, 'auth.two_factor_setup_started', 'user', $2)",
+    )
+    .bind(user.1.as_deref())
+    .bind(&user.0)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok(Envelope::ok(TwoFactorSetupResponse {
+        secret: totp::base32_encode(&secret),
+        otpauth_uri: totp::otpauth_uri(&user.2, &secret),
+        digits: totp::TOTP_DIGITS,
+        period_seconds: totp::TOTP_PERIOD_SECONDS,
+    }))
+}
+
+/// `POST /api/v1/auth/two-factor/confirm` — proves the authenticator
+/// app holds the pending secret and only then enables enforcement.
+/// The confirmation code's counter is recorded as last used, so the
+/// same code cannot immediately be replayed at sign-in. Other device
+/// sessions are revoked: enabling a second factor is exactly when
+/// sessions minted without it should stop working.
+pub async fn two_factor_confirm(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<TwoFactorConfirmRequest>,
+) -> Result<StatusCode, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let user = load_current_user(&state, &claims).await?;
+    ensure_password_changed(&user)?;
+
+    let Some((Some(pending_ciphertext), None, _)) = load_two_factor(&state.pool, &user.0).await?
+    else {
+        return Err(two_factor_invalid());
+    };
+    let Some(counter) = verify_totp_code(&state, &user.0, &pending_ciphertext, &request.code, None)
+    else {
+        let _ = audit(
+            &state.pool,
+            user.1.as_deref(),
+            &user.0,
+            "auth.two_factor_confirm_failed",
+            "user",
+            &user.0,
+        )
+        .await;
+        return Err(two_factor_invalid());
+    };
+
+    let mut tx = state.pool.begin().await?;
+    let enabled = sqlx::query(
+        "UPDATE user_two_factor SET \
+             secret_ciphertext = pending_secret_ciphertext, \
+             pending_secret_ciphertext = NULL, \
+             enabled_at = now(), last_used_counter = $2, updated_at = now() \
+         WHERE user_id = $1::uuid AND secret_ciphertext IS NULL \
+           AND pending_secret_ciphertext = $3",
+    )
+    .bind(&user.0)
+    .bind(counter)
+    .bind(&pending_ciphertext)
+    .execute(&mut *tx)
+    .await?;
+    if enabled.rows_affected() == 0 {
+        // Lost a race against a parallel confirm or a fresh setup.
+        return Err(two_factor_invalid());
+    }
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND id <> $2::uuid AND revoked_at IS NULL",
+    )
+    .bind(&user.0)
+    .bind(&claims.sid)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_logs \
+             (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, 'auth.two_factor_enabled', 'user', $2)",
+    )
+    .bind(user.1.as_deref())
+    .bind(&user.0)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/auth/two-factor/disable` — removes the second factor
+/// after proving both the current password and a current code
+/// (security rules, section 3.3). Other device sessions and any live
+/// second-step challenges are revoked with it.
+pub async fn two_factor_disable(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<TwoFactorDisableRequest>,
+) -> Result<StatusCode, ApiError> {
+    let claims = authenticate(&state, &headers)?;
+    let user = load_current_user(&state, &claims).await?;
+    ensure_password_changed(&user)?;
+    if !verify_current_password(&user, &request.current_password).await {
+        return Err(current_password_incorrect());
+    }
+
+    let Some((_, Some(secret_ciphertext), last_used_counter)) =
+        load_two_factor(&state.pool, &user.0).await?
+    else {
+        return Err(two_factor_invalid());
+    };
+    if verify_totp_code(
+        &state,
+        &user.0,
+        &secret_ciphertext,
+        &request.code,
+        last_used_counter,
+    )
+    .is_none()
+    {
+        let _ = audit(
+            &state.pool,
+            user.1.as_deref(),
+            &user.0,
+            "auth.two_factor_disable_failed",
+            "user",
+            &user.0,
+        )
+        .await;
+        return Err(two_factor_invalid());
+    }
+
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("DELETE FROM user_two_factor WHERE user_id = $1::uuid")
+        .bind(&user.0)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE two_factor_challenges SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(&user.0)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now() \
+         WHERE user_id = $1::uuid AND id <> $2::uuid AND revoked_at IS NULL",
+    )
+    .bind(&user.0)
+    .bind(&claims.sid)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_logs \
+             (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, 'auth.two_factor_disabled', 'user', $2)",
+    )
+    .bind(user.1.as_deref())
+    .bind(&user.0)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/auth/two-factor/verify` — the second sign-in step:
+/// trades a live challenge token plus a valid authenticator code for
+/// the device session the password step withheld. Wrong codes are
+/// counted atomically against the challenge and revoke it at the
+/// limit; a consumed code counter can never verify again. Every
+/// failure shape answers the same `TWO_FACTOR_INVALID`.
+pub async fn two_factor_verify(
+    State(state): State<AppState>,
+    Json(request): Json<TwoFactorVerifyRequest>,
+) -> Result<Json<Envelope<TokenResponse>>, ApiError> {
+    let challenge_token = request.challenge_token.trim();
+    if challenge_token.is_empty() || !service::is_valid_otp_format(request.code.trim()) {
+        return Err(two_factor_invalid());
+    }
+    let challenge_hash = token::hash_one_time_code(
+        &state.config.refresh_token_pepper,
+        "two-factor-challenge",
+        challenge_token,
+    );
+
+    // challenge id, device type, user row fields, secret, last counter
+    #[allow(clippy::type_complexity)]
+    let challenge = sqlx::query_as::<
+        _,
+        (
+            String,
+            String,
+            String,
+            Option<String>,
+            String,
+            String,
+            String,
+            String,
+            bool,
+            Option<String>,
+            Option<i64>,
+        ),
+    >(
+        "SELECT c.id::text, c.device_type, \
+                u.id::text, u.center_id::text, u.email, u.full_name, \
+                u.status, u.password_hash, u.must_change_password, \
+                t.secret_ciphertext, t.last_used_counter \
+         FROM two_factor_challenges c \
+         JOIN users u ON u.id = c.user_id \
+         LEFT JOIN user_two_factor t ON t.user_id = u.id \
+         WHERE c.challenge_hash = $1 AND c.used_at IS NULL \
+           AND c.revoked_at IS NULL AND c.expires_at > now()",
+    )
+    .bind(&challenge_hash)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((
+        challenge_id,
+        device_type_raw,
+        user_id,
+        center_id,
+        email,
+        full_name,
+        status,
+        password_hash,
+        must_change_password,
+        secret_ciphertext,
+        last_used_counter,
+    )) = challenge
+    else {
+        return Err(two_factor_invalid());
+    };
+    let user: UserRow = (
+        user_id,
+        center_id,
+        email,
+        full_name,
+        status,
+        password_hash,
+        must_change_password,
+    );
+
+    let matched_counter = secret_ciphertext.as_deref().and_then(|ciphertext| {
+        verify_totp_code(
+            &state,
+            &user.0,
+            ciphertext,
+            &request.code,
+            last_used_counter,
+        )
+    });
+    let Some(counter) = matched_counter.filter(|_| user.4 == "active") else {
+        // Count the guess atomically and revoke at the limit, so
+        // parallel guesses cannot slip past it.
+        sqlx::query(
+            "UPDATE two_factor_challenges \
+             SET attempt_count = attempt_count + 1, \
+                 revoked_at = CASE \
+                     WHEN attempt_count + 1 >= $2 THEN now() \
+                     ELSE revoked_at END \
+             WHERE id = $1::uuid AND used_at IS NULL \
+               AND revoked_at IS NULL AND expires_at > now()",
+        )
+        .bind(&challenge_id)
+        .bind(TWO_FACTOR_MAX_ATTEMPTS)
+        .execute(&state.pool)
+        .await?;
+        let _ = audit(
+            &state.pool,
+            user.1.as_deref(),
+            &user.0,
+            "auth.two_factor_failed",
+            "user",
+            &user.0,
+        )
+        .await;
+        return Err(two_factor_invalid());
+    };
+
+    let device_type = DeviceType::parse(&device_type_raw).ok_or_else(ApiError::internal)?;
+    let mut tx = state.pool.begin().await?;
+    let consumed = sqlx::query(
+        "UPDATE two_factor_challenges SET used_at = now() \
+         WHERE id = $1::uuid AND used_at IS NULL AND revoked_at IS NULL \
+           AND expires_at > now()",
+    )
+    .bind(&challenge_id)
+    .execute(&mut *tx)
+    .await?;
+    if consumed.rows_affected() == 0 {
+        // Lost a race against a parallel verification.
+        return Err(two_factor_invalid());
+    }
+    // Record the counter conditionally: a parallel sign-in that
+    // consumed this or a newer code first makes this one a replay.
+    let recorded = sqlx::query(
+        "UPDATE user_two_factor SET last_used_counter = $2, updated_at = now() \
+         WHERE user_id = $1::uuid AND secret_ciphertext IS NOT NULL \
+           AND (last_used_counter IS NULL OR last_used_counter < $2)",
+    )
+    .bind(&user.0)
+    .bind(counter)
+    .execute(&mut *tx)
+    .await?;
+    if recorded.rows_affected() == 0 {
+        return Err(two_factor_invalid());
+    }
+    sqlx::query(
+        "INSERT INTO audit_logs \
+             (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, 'auth.two_factor_verified', 'user', $2)",
+    )
+    .bind(user.1.as_deref())
+    .bind(&user.0)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok(Envelope::ok(
+        issue_session(&state, &user, device_type).await?,
+    ))
 }
 
 #[derive(Deserialize)]

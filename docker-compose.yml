@@ -15,6 +15,7 @@ services:
       # must inject strong random secrets, never these values.
       JWT_SIGNING_KEY: dev-only-jwt-signing-key-change-me-0123456789
       REFRESH_TOKEN_PEPPER: dev-only-refresh-pepper-change-me
+      TOTP_ENCRYPTION_KEY: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
     ports: ["8080:8080"]
     depends_on: [db]
 volumes:
