@@ -2,8 +2,11 @@
 //! gradebook (phase 4, issue #8): a teacher assigns work to a class,
 //! enrolled students submit text and/or a link, staff grade with a
 //! score and feedback, and scores reach students only after the
-//! grades are published. Video lessons, Q&A, the code editor and
-//! file uploads are later slices of the same issue.
+//! grades are published. One live rubric per assignment adds
+//! criteria summing to the assignment scale and per-criterion
+//! grading whose total lands in the same submission score; a
+//! parent reads the rubric and published breakdown of a linked
+//! child. The code editor and file uploads are later slices.
 //! Every query is scoped by the caller's `center_id` (ADR-0011);
 //! TEACHER/TA only reach classes they teach or assist, STUDENT only
 //! classes they are actively enrolled in and only their own

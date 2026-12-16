@@ -701,6 +701,80 @@ export interface ClassGradebook {
   rows: GradebookRow[];
 }
 
+/** One grading criterion of an assignment rubric. */
+export interface RubricCriterion {
+  id: string;
+  title: string;
+  description: string | null;
+  maxScore: number;
+  sortOrder: number;
+}
+
+/**
+ * Live rubric of one assignment; rubricId null and no criteria when
+ * none exists. Criteria max scores sum to the assignment maxScore.
+ */
+export interface AssignmentRubric {
+  assignmentId: string;
+  classId: string;
+  title: string;
+  maxScore: number;
+  gradesPublished: boolean;
+  rubricId: string | null;
+  criteriaTotal: number;
+  criteria: RubricCriterion[];
+}
+
+/** One criterion of a rubric replacement; id keeps an existing criterion. */
+export interface RubricCriterionInput {
+  id?: string | null;
+  title: string;
+  description?: string | null;
+  maxScore: number;
+}
+
+export interface UpsertRubricRequest {
+  criteria: RubricCriterionInput[];
+}
+
+/** One awarded criterion score of a rubric grading. */
+export interface CriterionScoreInput {
+  criterionId: string;
+  score: number;
+  comment?: string | null;
+}
+
+export interface GradeRubricRequest {
+  criterionScores: CriterionScoreInput[];
+  feedback?: string | null;
+}
+
+/** One criterion with the awarded score; null until published (student/parent). */
+export interface CriterionScoreEntry {
+  criterionId: string;
+  title: string;
+  description: string | null;
+  maxScore: number;
+  sortOrder: number;
+  score: number | null;
+  comment: string | null;
+}
+
+/** Rubric breakdown of one submission; criteria empty without a rubric. */
+export interface SubmissionRubricGrade {
+  submissionId: string;
+  assignmentId: string;
+  studentUserId: string;
+  studentName: string;
+  maxScore: number;
+  gradesPublished: boolean;
+  totalScore: number | null;
+  feedback: string | null;
+  gradedByName: string | null;
+  gradedAt: string | null;
+  criteria: CriterionScoreEntry[];
+}
+
 /** One class question; status open, answered or closed. */
 export interface ClassQuestion {
   id: string;

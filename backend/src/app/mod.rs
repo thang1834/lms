@@ -419,6 +419,17 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(assignments_handler::get_gradebook),
         )
         .route(
+            "/api/v1/assignments/{id}/rubric",
+            get(assignments_handler::get_rubric)
+                .put(assignments_handler::upsert_rubric)
+                .delete(assignments_handler::delete_rubric),
+        )
+        .route(
+            "/api/v1/submissions/{id}/rubric-grade",
+            get(assignments_handler::get_submission_rubric_grade)
+                .put(assignments_handler::grade_submission_rubric),
+        )
+        .route(
             "/api/v1/classes/{id}/questions",
             get(discussions_handler::list_questions).post(discussions_handler::create_question),
         )

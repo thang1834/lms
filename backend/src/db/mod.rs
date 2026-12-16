@@ -216,6 +216,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            25,
+            Cow::Borrowed("assignment_rubrics"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0025_assignment_rubrics.sql")),
+            false,
+        ),
     ])
 }
 
