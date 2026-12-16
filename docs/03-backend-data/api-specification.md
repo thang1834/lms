@@ -188,6 +188,8 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 | `POST` | `/api/v1/admin/parents/link-student` | Liên kết phụ huynh với một hoặc nhiều học viên |
 | `GET` | `/api/v1/admin/users/{id}/sessions` | Xem phiên/thiết bị đăng nhập của người dùng |
 
+Đã triển khai (GĐ1): `GET /admin/users` (phân trang `page`/`perPage` mặc định 20, tối đa 100, lọc `search`/`status`/`role`, kèm `meta`), `POST /admin/users` (tạo tài khoản nhân sự trong trung tâm của người gọi, mật khẩu ban đầu theo chính sách chung, `roles` tuỳ chọn, trùng email trả `EMAIL_ALREADY_EXISTS`), `PUT /admin/users/{id}/roles` (thay toàn bộ vai trò; không tự sửa vai trò của chính mình), `PUT /admin/users/{id}/status` (`active`/`locked`; khóa thu hồi mọi phiên ngay, không tự khóa chính mình). Mọi endpoint kiểm quyền Dynamic RBAC từ CSDL ở từng yêu cầu (`users:read`, `users:create`, `roles:assign`, `users:update-status`; thiếu quyền trả `403 PERMISSION_DENIED`) và giới hạn phạm vi theo `center_id` của người gọi — tài khoản trung tâm khác trả `USER_NOT_FOUND` như không tồn tại. Migration `0003` seed 8 vai trò hệ thống + quyền của tính năng đã có; SUPER_ADMIN giữ mọi quyền đã seed, quyền có điều kiện (◐) của vai trò khác chỉ cấp khi có kiểm phạm vi cơ sở/lớp tương ứng.
+
 ### 2.15 Quản Lý Cơ Sở, Phòng Học & Chống Trùng Lịch (`campus`) — 3 endpoint
 
 | Method | Path | Mô tả |

@@ -77,7 +77,7 @@ pub struct TokenResponse {
 
 /// Row shape shared by the user lookups: id, center_id, email, full_name,
 /// status, password_hash.
-type UserRow = (String, Option<String>, String, String, String, String);
+pub(crate) type UserRow = (String, Option<String>, String, String, String, String);
 
 fn invalid_credentials() -> ApiError {
     ApiError::new(
@@ -99,7 +99,7 @@ async fn load_roles(pool: &sqlx::PgPool, user_id: &str) -> Result<Vec<String>, A
     Ok(roles)
 }
 
-async fn audit(
+pub(crate) async fn audit(
     pool: &sqlx::PgPool,
     center_id: Option<&str>,
     actor_user_id: &str,
@@ -377,7 +377,10 @@ pub async fn refresh(
 }
 
 /// Extracts and verifies the `Authorization: Bearer <access-token>` header.
-fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<AccessClaims, ApiError> {
+pub(crate) fn authenticate(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<AccessClaims, ApiError> {
     let header_value = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
@@ -440,7 +443,10 @@ pub async fn logout(
 
 /// Loads the account behind a verified access token and rejects inactive
 /// accounts, shared by every authenticated auth endpoint.
-async fn load_current_user(state: &AppState, claims: &AccessClaims) -> Result<UserRow, ApiError> {
+pub(crate) async fn load_current_user(
+    state: &AppState,
+    claims: &AccessClaims,
+) -> Result<UserRow, ApiError> {
     let user = sqlx::query_as::<_, UserRow>(
         "SELECT id::text, center_id::text, email, full_name, status, password_hash \
          FROM users WHERE id = $1::uuid",
@@ -479,7 +485,7 @@ pub async fn me(
 /// Normalizes and validates a display name per the shared validation
 /// rules: 2-100 characters, keeps Vietnamese diacritics, must contain a
 /// letter, no control characters, surrounding/repeated whitespace trimmed.
-fn validate_full_name(raw: &str) -> Result<String, ApiError> {
+pub(crate) fn validate_full_name(raw: &str) -> Result<String, ApiError> {
     if raw.chars().any(|c| c.is_control()) {
         return Err(ApiError::validation(
             "fullName contains invalid characters.",

@@ -3,5 +3,6 @@
 //! audit logging. HTTP handlers stay thin; business rules live in service.
 pub mod handler;
 pub mod password;
+pub mod rbac;
 pub mod service;
 pub mod token;

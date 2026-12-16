@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Serialize;
 use sqlx::PgPool;
 
 use crate::config::AppConfig;
 use crate::db;
+use crate::modules::admin::handler as admin_handler;
 use crate::modules::auth::handler as auth_handler;
 
 /// Shared state handed to every handler: the connection pool and the
@@ -84,6 +85,18 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/auth/sessions/{id}",
             delete(auth_handler::revoke_session),
+        )
+        .route(
+            "/api/v1/admin/users",
+            get(admin_handler::list_users).post(admin_handler::create_user),
+        )
+        .route(
+            "/api/v1/admin/users/{id}/roles",
+            put(admin_handler::update_user_roles),
+        )
+        .route(
+            "/api/v1/admin/users/{id}/status",
+            put(admin_handler::update_user_status),
         )
         .with_state(state)
 }
