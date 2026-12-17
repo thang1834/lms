@@ -707,6 +707,24 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 
 > Đếm lại danh mục khi thêm mục này: 319 → 339 hàng endpoint (315 → 335 method+path duy nhất; 4 hàng trùng chéo mục như đã ghi ở mục 2.33), OpenAPI 310 → 330 operation.
 
+
+### 2.35 Kích Hoạt Thiết Bị & Ép Phiên Bản Tối Thiểu (`devices`) — 8 endpoint
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `POST` | `/api/v1/devices/register` | Đăng ký/heartbeat thiết bị desktop/mobile của chính tài khoản, kèm đánh giá phiên bản |
+| `GET` | `/api/v1/devices` | Thiết bị đã đăng ký của người gọi, phân trang |
+| `POST` | `/api/v1/devices/{id}/revoke` | Thu hồi thiết bị (chính chủ hoặc SUPER_ADMIN), kết thúc phiên cùng loại thiết bị |
+| `POST` | `/api/v1/devices/{id}/activate` | Kích hoạt lại thiết bị đã thu hồi |
+| `GET` | `/api/v1/admin/devices` | Mọi thiết bị của trung tâm (SUPER_ADMIN), lọc `userId`/`status`/`platform` |
+| `POST` | `/api/v1/devices/version-check` | Đánh giá phiên bản client so với chính sách, không đăng ký thiết bị |
+| `GET` | `/api/v1/app-version-policies` | Chính sách phiên bản tối thiểu của mọi nền tảng trong trung tâm |
+| `PUT` | `/api/v1/admin/app-version-policies/{platform}` | Cấu hình chính sách một nền tảng (SUPER_ADMIN) |
+
+Đã triển khai (GĐ9, tính năng 101, issue #173, migration `0059_device_activation`, module `devices`): hai bảng `user_devices`/`app_version_policies` gắn `center_id`, đủ 6 audit fields + xoá mềm ADR-0005. App desktop/mobile sau đăng nhập gọi `register` với `deviceId` ổn định theo bản cài (máy chủ chỉ lưu băm SHA-256, không lưu mã gốc), `platform` (`windows`/`macos`/`linux`/`android`/`ios` — web không đăng ký, đăng nhập web không phụ thuộc luồng này), `deviceType` (`mobile`/`tablet`/`pc` khớp loại phiên), tên thiết bị, `appVersion` dạng số chấm (`1.2.3`) và `osVersion` tuỳ chọn; đăng ký lại là heartbeat cập nhật tên/phiên bản/lần thấy cuối, không nhân bản dòng. Chính chủ liệt kê/thu hồi/kích hoạt lại thiết bị của mình (`devices:register`/`devices:read`/`devices:revoke` cấp mọi vai trò tenant); thu hồi đồng thời thu hồi phiên đang sống cùng loại thiết bị của tài khoản (mỗi loại một phiên) nên thiết bị lạ bị đá ra ngay, và thiết bị đã thu hồi đăng ký lại trả `403 DEVICE_REVOKED` kèm ghi kiểm toán thay vì tự kích hoạt — chính chủ hoặc SUPER_ADMIN kích hoạt lại tường minh. SUPER_ADMIN xem mọi thiết bị của trung tâm và thu hồi/kích hoạt thiết bị của bất kỳ ai (`devices:manage`); thiết bị của tài khoản khác/trung tâm khác trả cùng `404 DEVICE_NOT_FOUND` như không tồn tại. Phiên bản tối thiểu là chính sách theo trung tâm × nền tảng do SUPER_ADMIN cấu hình (`app-versions:manage`: `minimumVersion`/`latestVersion`, `forceUpdate`, `updateUrl` https, `message`; xoá `minimumVersion` là tắt ép) — mặc định an toàn: chưa có chính sách hoặc chưa đặt tối thiểu thì không ai bị chặn, nên lát cắt này không khoá người dùng hiện hữu. Client dưới tối thiểu nhận cờ `updateRequired` trong đáp án đăng ký/kiểm tra phiên bản; khi `forceUpdate` bật (bản vá bảo mật) hai luồng đó trả `426 APP_VERSION_TOO_OLD` kèm chính sách trong `error.details` (thiết bị vẫn được ghi nhận trước khi từ chối để quản trị thấy bản cài cũ). Đăng ký/thu hồi/kích hoạt/cấu hình chính sách đều ghi kiểm toán. Frontend trang `/dashboard/devices` (thiết bị của tôi + thu hồi/kích hoạt lại, chính sách phiên bản mọi nền tảng, SUPER_ADMIN thêm danh sách toàn trung tâm + form cấu hình) + menu mọi vai trò tenant; type `UserDevice`/`AppVersionPolicy`/`VersionEvaluation`/`DeviceRegistration` vào `packages/api-client`, thông điệp lỗi tiếng Việt. Danh mục API 359 → 367 hàng (355 → 363 duy nhất; mục 2.35 mới 8 endpoint), OpenAPI 349 → 357 operation. **Giả định chờ chủ dự án chốt:** chính sách phiên bản theo từng trung tâm do SUPER_ADMIN quản lý theo vai trò issue (bản nháp ma trận RBAC từng dự kiến PLATFORM_ADMIN cấu hình theo nền tảng), app Tauri tự sinh/lưu `deviceId` và tự chặn giao diện khi nhận `426` thuộc lát cắt client, chưa giới hạn số thiết bị mỗi tài khoản ngoài quy tắc một phiên/loại hiện có; chưa deploy, chưa kiểm chứng PostgreSQL thật/thiết bị Tauri thật/trình duyệt thật.
+
+> Đếm lại danh mục khi thêm mục này: 359 → 367 hàng endpoint (355 → 363 method+path duy nhất; 4 hàng trùng chéo mục như đã ghi ở mục 2.33), OpenAPI 349 → 357 operation.
+
 ---
 
 ## 3. Bổ Sung Endpoint Theo Giai Đoạn

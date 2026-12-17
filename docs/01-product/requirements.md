@@ -853,7 +853,15 @@ và báo cáo quản trị (48) đã có nên không lặp lại.
   desktop giải mã/làm bài offline thuộc tính năng 92.
 - **101 Kích hoạt thiết bị & ép phiên bản (P1, Desktop/Mobile):** đăng ký
   thiết bị theo tài khoản, thu hồi thiết bị lạ, phiên bản app tối thiểu
-  theo nền tảng, cập nhật bắt buộc khi có bản vá bảo mật.
+  theo nền tảng, cập nhật bắt buộc khi có bản vá bảo mật. Đã triển khai
+  phía máy chủ + trang quản trị (issue #173, migration
+  `0059_device_activation`): app desktop/mobile đăng ký thiết bị vào tài
+  khoản (mã thiết bị chỉ lưu băm SHA-256, đăng ký lại là heartbeat),
+  chính chủ thu hồi thiết bị lạ (kết thúc phiên cùng loại, không tự kích
+  hoạt lại), SUPER_ADMIN quản lý thiết bị toàn trung tâm và chính sách
+  phiên bản tối thiểu theo nền tảng — chưa cấu hình thì không ai bị chặn,
+  cập nhật bắt buộc trả `426 APP_VERSION_TOO_OLD`; app Tauri tự lưu mã
+  thiết bị/chặn giao diện thuộc lát cắt client.
 - **102 CAPTCHA & OTP chống lạm dụng (P1, GĐ9):** CAPTCHA cho đăng ký/
   đăng nhập bất thường, OTP xác minh khi vào thi quan trọng; nhà cung cấp
   qua adapter, không chặn người dùng thật khi dịch vụ lỗi.

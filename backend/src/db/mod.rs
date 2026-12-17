@@ -486,6 +486,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            59,
+            Cow::Borrowed("device_activation"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0059_device_activation.sql")),
+            false,
+        ),
     ])
 }
 

@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod certificates;
 pub mod contracts;
 pub mod coordinator;
+pub mod devices;
 pub mod discounts;
 pub mod discussions;
 pub mod exams;

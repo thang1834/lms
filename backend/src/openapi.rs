@@ -33,6 +33,7 @@ use crate::modules::catalog::handler as catalog;
 use crate::modules::certificates::handler as certificates;
 use crate::modules::contracts::handler as contracts;
 use crate::modules::coordinator::handler as coordinator;
+use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::exams::handler as exams;
@@ -329,6 +330,14 @@ impl Modify for SecurityAddon {
         bank_organization::create_bank_share,
         bank_organization::delete_bank_share,
         bank_organization::list_bank_share_candidates,
+        devices::register_device,
+        devices::list_own_devices,
+        devices::revoke_device,
+        devices::activate_device,
+        devices::list_admin_devices,
+        devices::check_app_version,
+        devices::list_app_version_policies,
+        devices::upsert_app_version_policy,
         offline_exams::create_offline_package,
         offline_exams::list_offline_packages,
         offline_exams::get_offline_package,
@@ -563,6 +572,12 @@ impl Modify for SecurityAddon {
         Envelope<Vec<exams::QuizAttemptSummary>>,
         Envelope<exams::QuizAttemptEvent>,
         Envelope<Vec<exams::QuizAttemptEvent>>,
+        Envelope<devices::DeviceRegistration>,
+        Envelope<devices::UserDevice>,
+        Envelope<Vec<devices::UserDevice>>,
+        Envelope<devices::VersionEvaluation>,
+        Envelope<devices::AppVersionPolicy>,
+        Envelope<Vec<devices::AppVersionPolicy>>,
         Envelope<offline_exams::OfflinePackageCreated>,
         Envelope<offline_exams::OfflineExamPackage>,
         Envelope<Vec<offline_exams::OfflineExamPackage>>,
@@ -879,6 +894,13 @@ impl Modify for SecurityAddon {
         exams::SubmitAttemptRequest,
         exams::QuizAttemptEvent,
         exams::ReportAttemptEventRequest,
+        devices::UserDevice,
+        devices::RegisterDeviceRequest,
+        devices::DeviceRegistration,
+        devices::VersionEvaluation,
+        devices::VersionCheckRequest,
+        devices::AppVersionPolicy,
+        devices::AppVersionPolicyRequest,
         offline_exams::OfflineExamPackage,
         offline_exams::OfflinePackageRequest,
         offline_exams::OfflinePackageCreated,
@@ -1224,7 +1246,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 349, "health/ready + 347 API operations");
+        assert_eq!(operations, 357, "health/ready + 355 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
