@@ -57,7 +57,8 @@ use crate::modules::auth::rbac::{self, Authorized};
 /// role granted a `teacher-cockpit:*` permission without one of
 /// the matrix roles still reaches nothing, the same precedence
 /// as the coordinator slices.
-const MANAGER_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
+pub(crate) const MANAGER_ROLES: [&str; 3] =
+    ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
 /// Teaching staff roles, narrowed to their own sessions.
 const STAFF_ROLES: [&str; 2] = ["TEACHER", "TA"];
 /// Timezone the "today" session list resolves in. Centers have
@@ -332,7 +333,7 @@ impl CallerRelation {
 }
 
 /// Whether the caller holds any of the given matrix roles.
-fn has_role(roles: &[String], allowed: &[&str]) -> bool {
+pub(crate) fn has_role(roles: &[String], allowed: &[&str]) -> bool {
     roles.iter().any(|role| allowed.contains(&role.as_str()))
 }
 
@@ -602,7 +603,7 @@ fn validate_date(raw: Option<&str>) -> Result<Option<String>, ApiError> {
 // Shared helpers
 // ---------------------------------------------------------------------
 
-fn require_center(caller: &Authorized) -> Result<String, ApiError> {
+pub(crate) fn require_center(caller: &Authorized) -> Result<String, ApiError> {
     caller.center_id().map(str::to_string).ok_or_else(|| {
         ApiError::new(
             StatusCode::FORBIDDEN,
@@ -612,7 +613,7 @@ fn require_center(caller: &Authorized) -> Result<String, ApiError> {
     })
 }
 
-fn permission_denied() -> ApiError {
+pub(crate) fn permission_denied() -> ApiError {
     ApiError::new(
         StatusCode::FORBIDDEN,
         "PERMISSION_DENIED",
@@ -620,7 +621,7 @@ fn permission_denied() -> ApiError {
     )
 }
 
-fn session_not_found() -> ApiError {
+pub(crate) fn session_not_found() -> ApiError {
     ApiError::new(
         StatusCode::NOT_FOUND,
         "SESSION_NOT_FOUND",
@@ -636,7 +637,10 @@ fn poll_not_found() -> ApiError {
     )
 }
 
-async fn caller_roles(state: &AppState, caller: &Authorized) -> Result<Vec<String>, ApiError> {
+pub(crate) async fn caller_roles(
+    state: &AppState,
+    caller: &Authorized,
+) -> Result<Vec<String>, ApiError> {
     let roles = sqlx::query_scalar::<_, String>(
         "SELECT r.code FROM user_roles ur \
          JOIN roles r ON r.id = ur.role_id \
@@ -666,7 +670,7 @@ async fn require_cockpit(
     Ok((caller, center_id, roles))
 }
 
-async fn audit_tx(
+pub(crate) async fn audit_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     center_id: &str,
     actor_user_id: &str,

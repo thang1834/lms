@@ -1397,6 +1397,70 @@ export interface VotePollRequest {
   optionId: string;
 }
 
+/** Why a teacher asks for a substitute (FR-SUB-02). */
+export type SubstituteReasonCategory = 'sick' | 'business_trip' | 'family' | 'other';
+
+/** Substitute request lifecycle. */
+export type SubstituteRequestStatus =
+  | 'open'
+  | 'claimed'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled';
+
+/** How the caller relates to a substitute request. */
+export type SubstituteCallerRelation = 'manager' | 'requester' | 'substitute' | 'peer';
+
+/** One substitute teacher request with its session context. */
+export interface SubstituteRequest {
+  id: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  courseName: string;
+  campusName: string;
+  roomCode: string | null;
+  roomName: string | null;
+  sessionStartsAt: string;
+  sessionEndsAt: string;
+  sessionTopic: string | null;
+  /** Stored session status: `scheduled`, `completed` or `cancelled`. */
+  sessionStatus: string;
+  requestingTeacherId: string;
+  requestingTeacherName: string | null;
+  substituteTeacherId: string | null;
+  substituteTeacherName: string | null;
+  reasonCategory: SubstituteReasonCategory;
+  reasonNote: string | null;
+  handoverNote: string | null;
+  status: SubstituteRequestStatus;
+  claimedAt: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  cancelledByName: string | null;
+  cancelledAt: string | null;
+  callerRelation: SubstituteCallerRelation;
+  /** Claiming would overlap a session the caller teaches/assists. */
+  callerHasConflict: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateSubstituteRequest {
+  reasonCategory: SubstituteReasonCategory;
+  /** At most 500 characters. */
+  reasonNote?: string | null;
+  /** Handover note for the substitute, at most 2000 characters. */
+  handoverNote?: string | null;
+}
+
+export interface DecideSubstituteRequest {
+  /** At most 500 characters, shown to both teachers. */
+  decisionNote?: string | null;
+}
+
 /** The caller's own submission; score/feedback null until published. */
 export interface MySubmission {
   id: string;
