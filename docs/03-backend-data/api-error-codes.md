@@ -251,6 +251,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `QUIZ_ATTEMPT_EXPIRED` | 422 | Đã hết thời gian làm bài. | Lượt đã chuyển `expired`; học viên bắt đầu lượt mới nếu còn lượt, hoặc liên hệ giáo viên. |
 | `QUIZ_ATTEMPT_IN_PROGRESS` | 409 | Bạn đang có một bài kiểm tra khác đang làm dở. | Đọc `details` (phiên đang dở: lượt, bài, hạn nộp), nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới; một học viên chỉ một phiên thi tại một thời điểm. |
 | `CAPSTONE_ALREADY_EVALUATED` | 409 | Bạn đã nộp phiếu chấm cho đồ án này. | Xem phiếu của mình; sửa qua luồng điều chỉnh nếu đủ quyền và còn kỳ chấm. |
+| `CAPSTONE_PROJECT_NOT_FOUND` | 404 | Không tìm thấy đồ án này trong phạm vi của bạn. | Tải lại danh sách đồ án; không phân biệt không tồn tại và ngoài phạm vi quyền. |
+| `CAPSTONE_PROJECT_EXISTS` | 409 | Học viên đã có một đồ án trong lớp này. | Mở đồ án hiện có để cập nhật hoặc nộp lại sau khi cần chỉnh sửa. |
+| `CAPSTONE_COUNCIL_ALREADY_ASSIGNED` | 409 | Người này đã ở trong hội đồng của vòng bảo vệ hiện tại. | Không phân công lại; gỡ ghế hiện tại trước nếu cần đổi người. |
+| `CAPSTONE_COUNCIL_EMPTY` | 409 | Chưa có thành viên hội đồng nào cho vòng bảo vệ này. | Phân công ít nhất một giám khảo/giáo viên trước khi xếp lịch bảo vệ. |
+| `CAPSTONE_DEFENSE_NOT_SCHEDULED` | 409 | Buổi bảo vệ chưa được xếp lịch nên chưa chấm được. | Chờ quản lý xếp lịch bảo vệ rồi mới nộp phiếu chấm. |
 | `CERTIFICATE_NOT_ELIGIBLE` | 422 | Học viên chưa đủ điều kiện cấp chứng chỉ. | Hiện điều kiện còn thiếu thuộc phạm vi quản lý. |
 | `CERTIFICATE_REVOKED` | 422 | Chứng chỉ này đã bị thu hồi. | Trang xác thực hiện trạng thái thu hồi tối thiểu, không lộ lý do nội bộ. |
 | `VIDEO_SEEK_NOT_ALLOWED` | 422 | Bạn cần xem hết phần đã học trước khi tua tới đoạn này. | Đưa trình phát về mốc xem xa nhất máy chủ ghi nhận. |

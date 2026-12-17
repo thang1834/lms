@@ -5,6 +5,7 @@ pub mod assignments;
 pub mod attendance;
 pub mod auth;
 pub mod campus;
+pub mod capstone;
 pub mod catalog;
 pub mod coordinator;
 pub mod discussions;

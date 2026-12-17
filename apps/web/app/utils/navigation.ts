@@ -194,6 +194,20 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Hội đồng đồ án',
+    icon: 'i-lucide-graduation-cap',
+    to: '/dashboard/capstone',
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'EXAMINER',
+      'STUDENT',
+      'PARENT',
+    ],
+  },
+  {
     label: 'Hỏi đáp lớp học',
     icon: 'i-lucide-messages-square',
     to: '/dashboard/discussions',

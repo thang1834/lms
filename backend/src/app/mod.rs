@@ -24,6 +24,7 @@ use crate::modules::assignments::voice_feedback as voice_feedback_handler;
 use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
+use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::discussions::handler as discussions_handler;
@@ -711,6 +712,36 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/quiz-attempts/{id}/events",
             post(exams_handler::report_attempt_event).get(exams_handler::list_attempt_events),
+        )
+        .route(
+            "/api/v1/capstone/projects",
+            get(capstone_handler::list_capstone_projects)
+                .post(capstone_handler::create_capstone_project),
+        )
+        .route(
+            "/api/v1/capstone/council-candidates",
+            get(capstone_handler::list_council_candidates),
+        )
+        .route(
+            "/api/v1/capstone/projects/{id}",
+            get(capstone_handler::get_capstone_project)
+                .put(capstone_handler::update_capstone_project),
+        )
+        .route(
+            "/api/v1/capstone/projects/{id}/council",
+            post(capstone_handler::assign_council_member),
+        )
+        .route(
+            "/api/v1/capstone/projects/{id}/council/{examinerUserId}",
+            delete(capstone_handler::remove_council_member),
+        )
+        .route(
+            "/api/v1/capstone/projects/{id}/schedule",
+            post(capstone_handler::schedule_defense),
+        )
+        .route(
+            "/api/v1/capstone/projects/{id}/evaluations",
+            post(capstone_handler::create_capstone_evaluation),
         )
         .route(
             "/api/v1/assignments/{id}/publish-grades",
