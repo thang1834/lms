@@ -465,7 +465,7 @@ onMounted(() => {
       <template #header>
         <h2 class="font-semibold">Mẫu thông báo</h2>
         <p class="text-sm text-neutral-500 dark:text-neutral-400">
-          Mẫu dùng biến dạng <code>{{ '{{tenBien}}' }}</code> được thay khi gửi. Hiện có
+          Mẫu dùng biến dạng <code v-pre>{{tenBien}}</code> được thay khi gửi. Hiện có
           {{ templates.length }} mẫu.
         </p>
       </template>
