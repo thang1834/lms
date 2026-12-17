@@ -11,6 +11,7 @@ import type {
   GradebookConfigProposal,
   SubmissionEntry,
   SubmissionRubricGrade,
+  VoiceFeedbackNote,
 } from '@lms/api-client';
 
 // Class assignments, submissions, grading and the weighted
@@ -30,8 +31,11 @@ import type {
 // weights (attendance/homework/midterm/final project) follow the
 // gradebook:configure flow: a teacher proposes weights for the
 // course of a class they teach, a manager approves or rejects,
-// and the proposer never reviews their own proposal. File upload
-// and the code editor are later slices.
+// and the proposer never reviews their own proposal. A grader
+// also records voice-note feedback (30 seconds to 2 minutes in
+// the browser) on a submission; the student listens next to
+// the graded work after grades are published, like the written
+// feedback. File upload and the code editor are later slices.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -139,6 +143,7 @@ async function loadAssignments() {
     if (isStaff.value || isExaminer.value) await loadSheet();
     await loadRubric();
     await loadExaminers();
+    await loadMyVoiceNotes();
   } catch (error) {
     loadError.value = errorMessage(error);
   } finally {
@@ -339,6 +344,205 @@ async function togglePublish() {
     publishing.value = false;
   }
 }
+
+// --- Voice-note feedback (FR-AI-GRD-02) ------------------------------
+// A grader records 30 seconds to 2 minutes in the browser and
+// attaches it to one submission; the student hears it after
+// grades are published. Playback fetches the audio as a blob
+// through the permission-checked API (no public file URL).
+const MIN_VOICE_SECONDS = 30;
+const MAX_VOICE_SECONDS = 120;
+const voiceTarget = ref<{ submissionId: string; studentName: string } | null>(null);
+const voiceNotes = ref<VoiceFeedbackNote[]>([]);
+const voiceNotesLoading = ref(false);
+const myVoiceNotes = ref<VoiceFeedbackNote[]>([]);
+const voiceAudioUrls = ref<Record<string, string>>({});
+const recording = ref(false);
+const recordingSeconds = ref(0);
+const recordedBlob = ref<Blob | null>(null);
+const recordedUrl = ref('');
+const recordedSeconds = ref(0);
+const sendingVoice = ref(false);
+const deletingVoiceId = ref('');
+let mediaRecorder: MediaRecorder | null = null;
+let mediaStream: MediaStream | null = null;
+let recordingTimer: ReturnType<typeof setInterval> | null = null;
+let recordingStartedAt = 0;
+
+function formatVoiceDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+async function loadVoiceNotes(submissionId: string): Promise<VoiceFeedbackNote[]> {
+  return api.get<VoiceFeedbackNote[]>(
+    `/api/v1/submissions/${submissionId}/voice-feedback`,
+  );
+}
+
+async function openVoicePanel(entry: SubmissionEntry) {
+  if (!entry.submissionId) return;
+  stopRecording();
+  discardRecording();
+  voiceTarget.value = { submissionId: entry.submissionId, studentName: entry.studentName };
+  voiceNotes.value = [];
+  voiceNotesLoading.value = true;
+  try {
+    voiceNotes.value = await loadVoiceNotes(entry.submissionId);
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    voiceNotesLoading.value = false;
+  }
+}
+
+function closeVoicePanel() {
+  stopRecording();
+  discardRecording();
+  voiceTarget.value = null;
+  voiceNotes.value = [];
+}
+
+async function loadMyVoiceNotes() {
+  myVoiceNotes.value = [];
+  const mySubmission = selectedAssignment.value?.mySubmission;
+  if (!isStudent.value || !mySubmission) return;
+  try {
+    // Empty until grades are published (backend masking rule).
+    myVoiceNotes.value = await loadVoiceNotes(mySubmission.id);
+  } catch {
+    // The written feedback above stays usable if this fails.
+    myVoiceNotes.value = [];
+  }
+}
+
+async function playVoiceNote(note: VoiceFeedbackNote) {
+  if (voiceAudioUrls.value[note.id]) return;
+  try {
+    const blob = await api.getBlob(`/api/v1/voice-feedback/${note.id}/audio`);
+    voiceAudioUrls.value = {
+      ...voiceAudioUrls.value,
+      [note.id]: URL.createObjectURL(blob),
+    };
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  }
+}
+
+async function startRecording() {
+  if (recording.value) return;
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    toast.add({
+      title: 'Trình duyệt này chưa hỗ trợ ghi âm trực tiếp. Hãy dùng Chrome, Edge, Firefox hoặc Safari mới.',
+      color: 'error',
+    });
+    return;
+  }
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    toast.add({
+      title: 'Chưa cấp quyền micro. Hãy cho phép trình duyệt dùng micro rồi ghi âm lại.',
+      color: 'error',
+    });
+    return;
+  }
+  discardRecording();
+  const chunks: Blob[] = [];
+  mediaRecorder = new MediaRecorder(mediaStream);
+  mediaRecorder.ondataavailable = (event) => {
+    if (event.data.size > 0) chunks.push(event.data);
+  };
+  mediaRecorder.onstop = () => {
+    const type = mediaRecorder?.mimeType || 'audio/webm';
+    recordedBlob.value = new Blob(chunks, { type });
+    recordedUrl.value = URL.createObjectURL(recordedBlob.value);
+    recordedSeconds.value = Math.min(
+      MAX_VOICE_SECONDS,
+      Math.max(0, Math.round((Date.now() - recordingStartedAt) / 1000)),
+    );
+    mediaStream?.getTracks().forEach((track) => track.stop());
+    mediaStream = null;
+    mediaRecorder = null;
+  };
+  recordingStartedAt = Date.now();
+  recordingSeconds.value = 0;
+  recording.value = true;
+  mediaRecorder.start();
+  recordingTimer = setInterval(() => {
+    recordingSeconds.value = Math.floor((Date.now() - recordingStartedAt) / 1000);
+    if (recordingSeconds.value >= MAX_VOICE_SECONDS) stopRecording();
+  }, 250);
+}
+
+function stopRecording() {
+  if (recordingTimer) {
+    clearInterval(recordingTimer);
+    recordingTimer = null;
+  }
+  if (recording.value && mediaRecorder?.state === 'recording') {
+    mediaRecorder.stop();
+  }
+  recording.value = false;
+}
+
+function discardRecording() {
+  if (recordedUrl.value) URL.revokeObjectURL(recordedUrl.value);
+  recordedUrl.value = '';
+  recordedBlob.value = null;
+  recordedSeconds.value = 0;
+}
+
+async function sendVoiceNote() {
+  if (!voiceTarget.value || !recordedBlob.value) return;
+  if (recordedSeconds.value < MIN_VOICE_SECONDS) {
+    toast.add({
+      title: `Ghi âm nhận xét cần tối thiểu ${MIN_VOICE_SECONDS} giây. Hãy ghi lại dài hơn.`,
+      color: 'error',
+    });
+    return;
+  }
+  sendingVoice.value = true;
+  try {
+    const created = await api.postBinary<VoiceFeedbackNote>(
+      `/api/v1/submissions/${voiceTarget.value.submissionId}/voice-feedback`,
+      recordedBlob.value,
+      { 'x-voice-duration-seconds': String(recordedSeconds.value) },
+    );
+    voiceNotes.value = [...voiceNotes.value, created];
+    discardRecording();
+    toast.add({
+      title: 'Đã gửi ghi âm nhận xét. Học viên nghe được sau khi công bố điểm.',
+      color: 'success',
+    });
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    sendingVoice.value = false;
+  }
+}
+
+async function deleteVoiceNote(note: VoiceFeedbackNote) {
+  deletingVoiceId.value = note.id;
+  try {
+    await api.delete(`/api/v1/voice-feedback/${note.id}`);
+    voiceNotes.value = voiceNotes.value.filter((item) => item.id !== note.id);
+    myVoiceNotes.value = myVoiceNotes.value.filter((item) => item.id !== note.id);
+    toast.add({ title: 'Đã xoá ghi âm nhận xét.', color: 'success' });
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    deletingVoiceId.value = '';
+  }
+}
+
+onUnmounted(() => {
+  stopRecording();
+  mediaStream?.getTracks().forEach((track) => track.stop());
+  discardRecording();
+  Object.values(voiceAudioUrls.value).forEach((url) => URL.revokeObjectURL(url));
+});
 
 // --- Rubric criteria + per-criterion grading -------------------------
 const rubric = ref<AssignmentRubric | null>(null);
@@ -747,9 +951,11 @@ watch([assignmentPage, assignmentPerPage], loadAssignments);
 watch(selectedAssignmentId, async () => {
   prefillSubmission();
   rubricGradeTarget.value = null;
+  closeVoicePanel();
   if (isStaff.value || isExaminer.value) await loadSheet();
   await loadRubric();
   await loadExaminers();
+  await loadMyVoiceNotes();
 });
 onMounted(loadClasses);
 </script>
@@ -1254,6 +1460,38 @@ onMounted(loadClasses);
           icon="i-lucide-award"
           :title="`Điểm của bạn: ${formatScore(selectedAssignment.mySubmission.score)} / ${formatScore(selectedAssignment.maxScore)}${selectedAssignment.mySubmission.feedback ? ` — Nhận xét: ${selectedAssignment.mySubmission.feedback}` : ''}`"
         />
+
+        <div v-if="myVoiceNotes.length > 0" class="space-y-2">
+          <h3 class="font-medium">Ghi âm nhận xét của giáo viên</h3>
+          <div
+            v-for="note in myVoiceNotes"
+            :key="note.id"
+            class="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800"
+          >
+            <div class="min-w-48 flex-1 text-sm">
+              <span class="font-medium">{{ note.authorName }}</span>
+              <span class="text-neutral-500 dark:text-neutral-400">
+                · {{ formatVoiceDuration(note.durationSeconds) }} ·
+                {{ formatDateTime(note.createdAt) }}
+              </span>
+            </div>
+            <audio
+              v-if="voiceAudioUrls[note.id]"
+              :src="voiceAudioUrls[note.id]"
+              controls
+              class="h-10"
+            />
+            <UButton
+              v-else
+              size="sm"
+              variant="soft"
+              icon="i-lucide-play"
+              @click="playVoiceNote(note)"
+            >
+              Nghe nhận xét
+            </UButton>
+          </div>
+        </div>
         <form class="space-y-3" @submit.prevent="submitWork">
           <UFormField label="Nội dung bài làm">
             <UTextarea
@@ -1418,6 +1656,15 @@ onMounted(loadClasses);
                         >
                           Chấm rubric
                         </UButton>
+                        <UButton
+                          size="sm"
+                          variant="soft"
+                          color="neutral"
+                          icon="i-lucide-mic"
+                          @click="openVoicePanel(entry)"
+                        >
+                          Ghi âm nhận xét
+                        </UButton>
                       </div>
                     </td>
                   </tr>
@@ -1433,6 +1680,114 @@ onMounted(loadClasses);
             />
           </div>
         </template>
+      </section>
+
+
+      <!-- Voice-note feedback panel (staff / assigned examiner) -->
+      <section
+        v-if="(isStaff || isExaminer) && canGrade && voiceTarget"
+        class="space-y-3"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">
+              Ghi âm nhận xét: {{ voiceTarget.studentName }}
+            </h2>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+              Ghi âm trực tiếp trên trình duyệt, từ 30 giây đến 2 phút. Học viên và phụ
+              huynh nghe được sau khi công bố điểm; chỉ người ghi mới xoá được ghi âm của
+              mình.
+            </p>
+          </div>
+          <UButton variant="soft" color="neutral" @click="closeVoicePanel">Đóng</UButton>
+        </div>
+
+        <div v-if="voiceNotesLoading" class="space-y-2" aria-busy="true">
+          <USkeleton v-for="index in 2" :key="index" class="h-14" />
+        </div>
+        <div v-else-if="voiceNotes.length > 0" class="space-y-2">
+          <div
+            v-for="note in voiceNotes"
+            :key="note.id"
+            class="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800"
+          >
+            <div class="min-w-48 flex-1 text-sm">
+              <span class="font-medium">{{ note.authorName }}</span>
+              <span class="text-neutral-500 dark:text-neutral-400">
+                · {{ formatVoiceDuration(note.durationSeconds) }} ·
+                {{ formatDateTime(note.createdAt) }} · lưu đến
+                {{ formatDateTime(note.retentionUntil) }}
+              </span>
+            </div>
+            <audio
+              v-if="voiceAudioUrls[note.id]"
+              :src="voiceAudioUrls[note.id]"
+              controls
+              class="h-10"
+            />
+            <UButton
+              v-else
+              size="sm"
+              variant="soft"
+              icon="i-lucide-play"
+              @click="playVoiceNote(note)"
+            >
+              Nghe lại
+            </UButton>
+            <UButton
+              v-if="note.mine"
+              size="sm"
+              variant="soft"
+              color="error"
+              icon="i-lucide-trash-2"
+              :loading="deletingVoiceId === note.id"
+              @click="deleteVoiceNote(note)"
+            >
+              Xoá
+            </UButton>
+          </div>
+        </div>
+        <p v-else class="text-sm text-neutral-500 dark:text-neutral-400">
+          Bài nộp này chưa có ghi âm nhận xét nào.
+        </p>
+
+        <UCard>
+          <div class="flex flex-wrap items-center gap-3">
+            <UButton
+              v-if="!recording"
+              icon="i-lucide-mic"
+              @click="startRecording"
+            >
+              Bắt đầu ghi âm
+            </UButton>
+            <UButton v-else color="error" icon="i-lucide-square" @click="stopRecording">
+              Dừng ghi âm ({{ formatVoiceDuration(recordingSeconds) }} / 2:00)
+            </UButton>
+            <span v-if="recording" class="text-sm text-neutral-500 dark:text-neutral-400">
+              Đang ghi… tối thiểu 30 giây, tự dừng ở 2 phút.
+            </span>
+            <template v-if="recordedBlob && !recording">
+              <audio :src="recordedUrl" controls class="h-10" />
+              <span class="text-sm text-neutral-500 dark:text-neutral-400">
+                Bản ghi {{ formatVoiceDuration(recordedSeconds) }}
+                <template v-if="recordedSeconds < MIN_VOICE_SECONDS">
+                  — chưa đủ 30 giây, hãy ghi lại dài hơn.
+                </template>
+              </span>
+              <UButton
+                icon="i-lucide-send"
+                :disabled="recordedSeconds < MIN_VOICE_SECONDS"
+                :loading="sendingVoice"
+                @click="sendVoiceNote"
+              >
+                Gửi ghi âm nhận xét
+              </UButton>
+              <UButton variant="soft" color="neutral" @click="discardRecording">
+                Ghi lại
+              </UButton>
+            </template>
+          </div>
+        </UCard>
       </section>
 
       <!-- Rubric grading panel (staff / assigned examiner) -->

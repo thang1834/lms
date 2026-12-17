@@ -264,6 +264,7 @@ Tiến độ xem video, điểm tự động và trạng thái hoàn thành do m
 | `DOWNLOAD_LINK_EXPIRED` | 410 | Liên kết tải xuống đã hết hạn. Vui lòng tải lại trang. | Xin URL ký mới sau khi máy chủ kiểm tra lại quyền. |
 | `EXPORT_NOT_READY` | 409 | File xuất dữ liệu chưa sẵn sàng. | Chờ thông báo/trạng thái sẵn sàng, không tải file dở. |
 | `EXPORT_EXPIRED` | 410 | File xuất dữ liệu đã hết hạn. Vui lòng xuất lại. | Tạo yêu cầu xuất mới trong đúng phạm vi quyền. |
+| `VOICE_FEEDBACK_NOT_FOUND` | 404 | Không tìm thấy ghi âm nhận xét này, hoặc ghi âm đã hết thời hạn lưu trữ. | Tải lại danh sách nhận xét; không phân biệt không tồn tại, ngoài phạm vi quyền và đã hết hạn lưu trữ. |
 
 URL tải file là URL ký hết hạn ngắn cấp sau kiểm tra quyền trên đối tượng gốc; có URL không đồng nghĩa có quyền vĩnh viễn. Tên file hiển thị phải được làm sạch khi tải xuống để không phá vỡ header/trình duyệt.
 

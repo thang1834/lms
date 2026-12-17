@@ -12,3 +12,4 @@ pub mod http;
 pub mod modules;
 pub mod openapi;
 pub mod shutdown;
+pub mod storage;

@@ -19,6 +19,7 @@ use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::assignments::handler as assignments_handler;
+use crate::modules::assignments::voice_feedback as voice_feedback_handler;
 use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
@@ -635,6 +636,25 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             put(assignments_handler::grade_submission),
         )
         .route(
+            "/api/v1/submissions/{id}/voice-feedback",
+            // Raw audio body: raise the default 2 MiB extractor
+            // limit past the 8 MiB voice-note cap, so a
+            // realistic oversize reaches the handler and
+            // answers the FILE_TOO_LARGE envelope instead of a
+            // bare extractor 413.
+            post(voice_feedback_handler::create_voice_feedback)
+                .layer(axum::extract::DefaultBodyLimit::max(9 * 1024 * 1024))
+                .get(voice_feedback_handler::list_voice_feedback),
+        )
+        .route(
+            "/api/v1/voice-feedback/{id}/audio",
+            get(voice_feedback_handler::get_voice_feedback_audio),
+        )
+        .route(
+            "/api/v1/voice-feedback/{id}",
+            delete(voice_feedback_handler::delete_voice_feedback),
+        )
+        .route(
             "/api/v1/assignments/{id}/publish-grades",
             post(assignments_handler::publish_grades),
         )
@@ -853,6 +873,8 @@ mod tests {
             bootstrap_platform_admin: None,
             seed_demo_data: false,
             seed_demo_password: None,
+            voice_feedback_storage_dir: None,
+            voice_feedback_retention_days: 180,
         };
         router(pool, config)
     }

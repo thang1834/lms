@@ -96,6 +96,23 @@ pub struct AppConfig {
     /// (`SEED_DEMO_PASSWORD`), required only when demo seeding is on.
     /// Operator-chosen, never defaulted, redacted in `Debug`.
     pub seed_demo_password: Option<String>,
+    /// Directory of the local media-storage adapter holding
+    /// voice-note feedback audio (`VOICE_FEEDBACK_STORAGE_DIR`).
+    /// Unset disables recording/playback with
+    /// `503 STORAGE_UNAVAILABLE`: the production MinIO/S3 store
+    /// is an owner infrastructure decision that has not been
+    /// made yet, and the local directory is a development /
+    /// single-node-trial adapter, not a silent production
+    /// default. See `crate::storage`.
+    pub voice_feedback_storage_dir: Option<String>,
+    /// Days a voice note stays playable before it expires
+    /// (`VOICE_FEEDBACK_RETENTION_DAYS`, default 180). The
+    /// default is an explicit assumption pending the center's
+    /// media-retention decision (privacy frame: recordings are
+    /// kept only until grading plus the appeal window); the
+    /// value is stamped on each note at creation, so changing
+    /// it never shortens notes already recorded.
+    pub voice_feedback_retention_days: i32,
 }
 
 /// Environment-provided first platform admin. `Debug` is manual and
@@ -155,6 +172,14 @@ impl std::fmt::Debug for AppConfig {
             .field(
                 "seed_demo_password",
                 &self.seed_demo_password.as_ref().map(|_| "<redacted>"),
+            )
+            .field(
+                "voice_feedback_storage_dir",
+                &self.voice_feedback_storage_dir,
+            )
+            .field(
+                "voice_feedback_retention_days",
+                &self.voice_feedback_retention_days,
             )
             .finish()
     }
@@ -254,6 +279,17 @@ impl AppConfig {
             .ok_or_else(|| {
                 "REQUEST_TIMEOUT_SECONDS must be a number between 1 and 300".to_string()
             })?;
+        let voice_feedback_storage_dir = lookup("VOICE_FEEDBACK_STORAGE_DIR")
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        let voice_feedback_retention_days = lookup("VOICE_FEEDBACK_RETENTION_DAYS")
+            .unwrap_or_else(|| "180".to_string())
+            .parse::<i32>()
+            .ok()
+            .filter(|value| (1..=3650).contains(value))
+            .ok_or_else(|| {
+                "VOICE_FEEDBACK_RETENTION_DAYS must be a number between 1 and 3650".to_string()
+            })?;
         let seed_demo_data = parse_bool_flag(&lookup, "SEED_DEMO_DATA")?;
         let seed_demo_password = if seed_demo_data {
             Some(required_temporary_password(&lookup, "SEED_DEMO_PASSWORD")?)
@@ -281,6 +317,8 @@ impl AppConfig {
             bootstrap_platform_admin: parse_bootstrap_platform_admin(&lookup)?,
             seed_demo_data,
             seed_demo_password,
+            voice_feedback_storage_dir,
+            voice_feedback_retention_days,
         })
     }
 }
@@ -615,6 +653,30 @@ mod tests {
         assert!(config.bootstrap_platform_admin.is_none());
         assert!(!config.seed_demo_data);
         assert_eq!(config.seed_demo_password, None);
+        // Voice-note storage is off until the owner picks the
+        // store; retention defaults to the documented 180 days.
+        assert_eq!(config.voice_feedback_storage_dir, None);
+        assert_eq!(config.voice_feedback_retention_days, 180);
+    }
+
+    #[test]
+    fn voice_feedback_storage_is_opt_in_and_retention_is_bounded() {
+        let mut pairs = base_pairs();
+        pairs.push(("VOICE_FEEDBACK_STORAGE_DIR", "  /var/lib/lms/media  "));
+        pairs.push(("VOICE_FEEDBACK_RETENTION_DAYS", "90"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert_eq!(
+            config.voice_feedback_storage_dir.as_deref(),
+            Some("/var/lib/lms/media")
+        );
+        assert_eq!(config.voice_feedback_retention_days, 90);
+
+        for value in ["0", "3651", "soon"] {
+            let mut pairs = base_pairs();
+            pairs.push(("VOICE_FEEDBACK_RETENTION_DAYS", value));
+            let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(error.contains("VOICE_FEEDBACK_RETENTION_DAYS"), "{error}");
+        }
     }
 
     #[test]

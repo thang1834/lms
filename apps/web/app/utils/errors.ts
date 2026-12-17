@@ -71,6 +71,13 @@ const MESSAGES: Record<string, string> = {
   EXERCISE_TEMPLATE_NOT_FOUND: 'Không tìm thấy bài tập mẫu này trong ngân hàng của bạn.',
   EXERCISE_TEMPLATE_TITLE_TAKEN:
     'Ngân hàng bài tập của bạn đã có mẫu trùng tiêu đề. Đổi tiêu đề khác rồi lưu lại.',
+  VOICE_FEEDBACK_NOT_FOUND:
+    'Không tìm thấy ghi âm nhận xét này, hoặc ghi âm đã hết thời hạn lưu trữ. Tải lại danh sách nhận xét.',
+  FILE_TOO_LARGE: 'Tệp ghi âm vượt quá dung lượng cho phép (tối đa 8 MB). Ghi âm lại ngắn hơn rồi gửi.',
+  FILE_TYPE_NOT_ALLOWED:
+    'Định dạng ghi âm chưa được hỗ trợ. Hãy ghi âm trực tiếp trên trình duyệt rồi gửi lại.',
+  STORAGE_UNAVAILABLE:
+    'Kho lưu trữ ghi âm tạm thời chưa sẵn sàng. Giữ nguyên bản ghi và thử gửi lại sau.',
   MATERIAL_ALREADY_ISSUED:
     'Học viên đã được chuẩn bị hoặc đã nhận học liệu này. Tải lại danh sách cấp phát để kiểm tra.',
   MAKEUP_SESSION_CONFLICT:

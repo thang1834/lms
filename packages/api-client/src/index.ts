@@ -1614,6 +1614,27 @@ export interface ClonedAssignment {
   templateCloneCount: number;
 }
 
+/** One voice-note feedback recording on a submission. */
+export interface VoiceFeedbackNote {
+  id: string;
+  submissionId: string;
+  assignmentId: string;
+  classId: string;
+  studentId: string;
+  authorId: string;
+  authorName: string;
+  /** True when the caller recorded this note (deletable by them). */
+  mine: boolean;
+  /** Sniffed container: audio/webm, audio/mp4 or audio/ogg. */
+  contentType: string;
+  sizeBytes: number;
+  /** Client-measured recording length, 30-120 seconds. */
+  durationSeconds: number;
+  /** When the note stops being listed/playable (retention). */
+  retentionUntil: string;
+  createdAt: string;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */
@@ -2188,6 +2209,93 @@ export class ApiClient {
 
   async delete<T>(path: string): Promise<T> {
     return (await this.request<T>('DELETE', path)).data;
+  }
+
+  /**
+   * Uploads a raw binary body (voice-note recording) and
+   * unwraps the JSON envelope like the other verbs. Extra
+   * headers carry metadata the body cannot (for example the
+   * measured recording duration).
+   */
+  async postBinary<T>(
+    path: string,
+    body: Blob,
+    headers: Record<string, string> = {},
+  ): Promise<T> {
+    const response = await this.rawRequest('POST', path, body, headers);
+    const envelope = (await response.json().catch(() => null)) as Envelope<T> | null;
+    if (!envelope) {
+      throw new ApiClientError(response.status, {
+        code: 'INTERNAL_ERROR',
+        message: 'Unexpected response from the server.',
+      });
+    }
+    if (envelope.error) {
+      throw new ApiClientError(response.status, envelope.error);
+    }
+    return envelope.data as T;
+  }
+
+  /** Downloads a raw binary body (voice-note playback). */
+  async getBlob(path: string): Promise<Blob> {
+    const response = await this.rawRequest('GET', path);
+    if (!response.ok) {
+      const envelope = (await response.json().catch(() => null)) as Envelope<null> | null;
+      throw new ApiClientError(
+        response.status,
+        envelope?.error ?? {
+          code: 'INTERNAL_ERROR',
+          message: 'Unexpected response from the server.',
+        },
+      );
+    }
+    return response.blob();
+  }
+
+  /**
+   * One raw (non-JSON) request with the bearer token and the
+   * same single refresh-and-retry on an expired access token
+   * as the JSON path. Error envelopes are left for the caller
+   * to read, except the expired-token shape this retry keys
+   * on, which is peeked from a clone.
+   */
+  private async rawRequest(
+    method: string,
+    path: string,
+    body?: Blob,
+    extraHeaders: Record<string, string> = {},
+    retried = false,
+  ): Promise<Response> {
+    const headers: Record<string, string> = { ...extraHeaders };
+    const accessToken = this.getAccessToken();
+    if (accessToken) headers.authorization = `Bearer ${accessToken}`;
+    if (body) headers['content-type'] = body.type || 'application/octet-stream';
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.baseUrl}${path}`, {
+        method,
+        headers,
+        body,
+      });
+    } catch {
+      throw new ApiClientError(0, {
+        code: 'NETWORK_ERROR',
+        message: 'Network request failed.',
+      });
+    }
+    if (response.status === 401 && accessToken && !retried) {
+      const envelope = (await response
+        .clone()
+        .json()
+        .catch(() => null)) as Envelope<null> | null;
+      const code = envelope?.error?.code;
+      if (code === 'ACCESS_TOKEN_EXPIRED' || code === 'AUTHENTICATION_REQUIRED') {
+        if (await this.refreshOnce()) {
+          return this.rawRequest(method, path, body, extraHeaders, true);
+        }
+      }
+    }
+    return response;
   }
 
   private async request<T>(
