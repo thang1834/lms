@@ -31,6 +31,7 @@ use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::settings::handler as settings_handler;
 use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
+use crate::modules::teacher::pedagogy as pedagogy_handler;
 use crate::modules::teacher::substitute as substitute_handler;
 
 /// Shared state handed to every handler: the connection pool and the
@@ -588,6 +589,34 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/teacher/availability/teachers/{teacherId}",
             get(availability_handler::get_teacher_availability),
+        )
+        .route(
+            "/api/v1/teacher/pedagogy/students",
+            get(pedagogy_handler::list_pedagogy_students),
+        )
+        .route(
+            "/api/v1/teacher/pedagogy/students/{studentId}/notes",
+            get(pedagogy_handler::list_pedagogy_notes).post(pedagogy_handler::create_pedagogy_note),
+        )
+        .route(
+            "/api/v1/teacher/pedagogy/notes/{id}",
+            put(pedagogy_handler::update_pedagogy_note)
+                .delete(pedagogy_handler::delete_pedagogy_note),
+        )
+        .route(
+            "/api/v1/teacher/exercise-templates",
+            get(pedagogy_handler::list_exercise_templates)
+                .post(pedagogy_handler::create_exercise_template),
+        )
+        .route(
+            "/api/v1/teacher/exercise-templates/{id}",
+            get(pedagogy_handler::get_exercise_template)
+                .put(pedagogy_handler::update_exercise_template)
+                .delete(pedagogy_handler::delete_exercise_template),
+        )
+        .route(
+            "/api/v1/teacher/exercise-templates/{id}/clone",
+            post(pedagogy_handler::clone_exercise_template),
         )
         .route(
             "/api/v1/classes/{id}/assignments",

@@ -66,6 +66,11 @@ const MESSAGES: Record<string, string> = {
   TEACHER_NOT_FOUND: 'Không tìm thấy giáo viên trong trung tâm của bạn.',
   AVAILABILITY_SLOT_OVERLAP:
     'Các khung giờ rảnh/bận bị chồng lấn trong cùng một ngày. Điều chỉnh lại giờ bắt đầu/kết thúc rồi lưu lại.',
+  PEDAGOGY_NOTE_NOT_FOUND:
+    'Không tìm thấy ghi chú sư phạm này, hoặc bạn không còn phụ trách học viên đó. Tải lại sổ sư phạm.',
+  EXERCISE_TEMPLATE_NOT_FOUND: 'Không tìm thấy bài tập mẫu này trong ngân hàng của bạn.',
+  EXERCISE_TEMPLATE_TITLE_TAKEN:
+    'Ngân hàng bài tập của bạn đã có mẫu trùng tiêu đề. Đổi tiêu đề khác rồi lưu lại.',
   MATERIAL_ALREADY_ISSUED:
     'Học viên đã được chuẩn bị hoặc đã nhận học liệu này. Tải lại danh sách cấp phát để kiểm tra.',
   MAKEUP_SESSION_CONFLICT:
