@@ -358,6 +358,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0042_class_whiteboards.sql")),
             false,
         ),
+        Migration::new(
+            43,
+            Cow::Borrowed("grading_suggestions"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0043_grading_suggestions.sql"
+            )),
+            false,
+        ),
     ])
 }
 

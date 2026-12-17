@@ -18,6 +18,7 @@ use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
+use crate::modules::assignments::grading_suggestions as grading_suggestions_handler;
 use crate::modules::assignments::handler as assignments_handler;
 use crate::modules::assignments::voice_feedback as voice_feedback_handler;
 use crate::modules::attendance::handler as attendance_handler;
@@ -658,6 +659,19 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/voice-feedback/{id}",
             delete(voice_feedback_handler::delete_voice_feedback),
+        )
+        .route(
+            "/api/v1/submissions/{id}/grading-suggestions",
+            post(grading_suggestions_handler::create_grading_suggestion)
+                .get(grading_suggestions_handler::list_grading_suggestions),
+        )
+        .route(
+            "/api/v1/grading-suggestions/{id}/approve",
+            post(grading_suggestions_handler::approve_grading_suggestion),
+        )
+        .route(
+            "/api/v1/grading-suggestions/{id}/reject",
+            post(grading_suggestions_handler::reject_grading_suggestion),
         )
         .route(
             "/api/v1/assignments/{id}/publish-grades",

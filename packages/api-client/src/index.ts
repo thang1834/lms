@@ -1696,6 +1696,64 @@ export interface VoiceFeedbackNote {
   createdAt: string;
 }
 
+/** One structured observation in a grading-assistant draft. */
+export interface GradingSuggestionFinding {
+  code: string;
+  severity: 'info' | 'warning';
+  /** Vietnamese text shown to the grader. */
+  message: string;
+  /** 1-based line the finding points at, when it has one. */
+  line: number | null;
+}
+
+/**
+ * One grading-assistant suggestion on a submission. Graders see the
+ * full draft and its review; the student and a linked parent only
+ * ever receive approved suggestions after grades are published,
+ * with the unreviewed draft fields scrubbed.
+ */
+export interface GradingSuggestion {
+  id: string;
+  submissionId: string;
+  assignmentId: string;
+  classId: string;
+  studentId: string;
+  /** Adapter that produced the draft (`local-heuristic` today). */
+  provider: string;
+  status: 'draft' | 'approved' | 'rejected';
+  /** Submission version the draft analysed. */
+  submissionVersion: number;
+  /** True when the student resubmitted since; cannot be approved. */
+  stale: boolean;
+  /** Suggested score on maxScore; null for a link-only submission. */
+  suggestedScore: number | null;
+  maxScore: number;
+  draftFeedback: string;
+  findings: GradingSuggestionFinding[];
+  reviewedFeedback: string | null;
+  reviewedScore: number | null;
+  rejectionReason: string | null;
+  requestedBy: string;
+  requestedByName: string;
+  reviewedBy: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApproveGradingSuggestionRequest {
+  /** Final feedback text, 1-2000 characters; omit keeps the draft. */
+  feedback?: string;
+  /** Final score on the assignment scale; omit keeps the suggestion. */
+  score?: number;
+}
+
+export interface RejectGradingSuggestionRequest {
+  /** Grader-only reason, at most 1000 characters. */
+  reason?: string;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */

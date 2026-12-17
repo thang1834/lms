@@ -8,6 +8,7 @@ pub mod app;
 pub mod bootstrap;
 pub mod config;
 pub mod db;
+pub mod grading_assistant;
 pub mod http;
 pub mod modules;
 pub mod openapi;

@@ -1034,6 +1034,17 @@ erDiagram
     - `receiverName` (String, Nullable): Người ký nhận bàn giao.
     - *Audit Fields:* `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`, `deletedBy`.
 
+60. **`submission_grading_suggestions`** (Gợi ý nháp của trợ lý chấm bài — đã triển khai GĐ6, migration `0043_grading_suggestions`, FR-AI-GRD-01):
+    - `id` (UUID, PK).
+    - `centerId` (UUID, FK -> `centers.id`): Phạm vi tenant, khoá ngoại tổ hợp với lớp/bài tập/bài nộp chặn chéo trung tâm.
+    - `classId`/`assignmentId`/`submissionId` (UUID, FK tổ hợp), `studentId`/`requestedBy`/`reviewedBy` (UUID, FK -> `users.id`).
+    - `provider` (String): Adapter sinh bản nháp; hiện chỉ `local-heuristic` (phân tích cục bộ xác định, không gọi API AI bên ngoài) chờ chủ dự án chốt nhà cung cấp/chi phí/dữ liệu gửi ra.
+    - `status` (Enum: `draft`, `approved`, `rejected`), `submissionVersion` (Int): Phiên bản bài nộp đã phân tích; nộp lại làm bản nháp stale, không duyệt được.
+    - `suggestedScore`/`maxScore` (Decimal): Điểm gợi ý trên thang bài tập lúc phân tích; `suggestedScore` trống khi bài chỉ có liên kết.
+    - `draftFeedback` (Text), `findings` (JSONB): Nhận xét nháp và phát hiện có cấu trúc (`code`/`severity`/`message`/`line`).
+    - `reviewedFeedback`/`reviewedScore`/`rejectionReason` (Nullable): Bản người duyệt chốt; duyệt không ghi điểm chính thức vào bài nộp.
+    - *Audit Fields:* `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`, `deletedBy`.
+
 ---
 
 ## 3. Ma Trận Phân Quyền Hạt Nhân RBAC (Granular RBAC Matrix)

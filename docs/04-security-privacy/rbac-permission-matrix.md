@@ -216,6 +216,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `capstone:evaluate` | — | ◐ | — | ◐ | — | ● | — | — | EXAMINER được phân công; TEACHER hướng dẫn nhận xét riêng, không thay phiếu giám khảo |
 | `certificates:issue/revoke` | ◐ | ● | — | — | — | — | — | — | ALL; thu hồi ghi lý do và kiểm toán |
 | `voice-feedback:create/delete` | — | ◐ | — | ◐ | ◐ | ◐ | — | — | Ghi âm nhận xét 30 giây–2 phút trên bài nộp trong phạm vi chấm (AM toàn trung tâm, TEACHER/TA lớp phụ trách, EXAMINER bài được phân công); chỉ tác giả xoá ghi âm của mình |
+| `grading-suggestions:create/review` | — | ◐ | — | ◐ | ◐ | ◐ | — | — | Tạo và duyệt/từ chối bản nháp gợi ý chấm trong phạm vi chấm (AM toàn trung tâm, TEACHER/TA lớp phụ trách, EXAMINER bài được phân công); bản nháp không bao giờ tự gửi học viên |
+| `grading-suggestions:read` | — | ◐ | — | ◐ | ◐ | ◐ | ◐ | ◐ | Phạm vi chấm đọc mọi bản nháp/bản duyệt; STUDENT bài của mình và PARENT con đã liên kết chỉ đọc bản đã duyệt sau khi công bố điểm, trước đó danh sách rỗng như điểm bị che |
 | `voice-feedback:read` | — | ◐ | — | ◐ | ◐ | ◐ | ◐ | ◐ | Phạm vi chấm nghe ngay; STUDENT bài của mình và PARENT con đã liên kết chỉ nghe sau khi công bố điểm, trước đó danh sách rỗng như điểm bị che |
 | `certificates:read/verify` | ● | ● | ● | ◐ | — | ◐ | ◐ | ◐ | Verify PUBLIC theo mã chứng chỉ, chỉ trường xác thực tối thiểu |
 
@@ -229,6 +231,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 
 > Nhận xét giọng nói (GĐ6, migration `0041_voice_feedback`, FR-AI-GRD-02) thêm ba quyền `voice-feedback:create`/`read`/`delete` theo hai hàng trên: SUPER_ADMIN/CLASS_COORDINATOR không chấm bài nên không ghi/nghe, EXAMINER theo ASSIGNED như chấm điểm, STUDENT/PARENT chỉ nghe sau công bố điểm. Ghi âm hết `retention_until` (mặc định 180 ngày từ lúc ghi, cấu hình `VOICE_FEEDBACK_RETENTION_DAYS` — giả định chờ trung tâm chốt chính sách lưu media) không còn liệt kê/phát được; tác giả xoá thì byte bị xoá ngay, metadata xoá mềm kèm audit. Byte đi qua adapter lưu trữ (`backend/src/storage`): chưa có MinIO/S3 và việc chọn kho là quyết định hạ tầng của chủ dự án, nên bản local-directory chỉ chạy khi đặt `VOICE_FEEDBACK_STORAGE_DIR` (dev/thử nghiệm một máy), chưa cấu hình thì ghi/nghe trả `503 STORAGE_UNAVAILABLE`.
 
+> Trợ lý chấm bài (GĐ6, migration `0043_grading_suggestions`, FR-AI-GRD-01) thêm ba quyền `grading-suggestions:create`/`read`/`review` theo hai hàng trên: SUPER_ADMIN/CLASS_COORDINATOR không chấm bài nên không tạo/đọc bản nháp, EXAMINER theo ASSIGNED như chấm điểm, STUDENT/PARENT chỉ đọc bản đã duyệt (không stale) sau công bố điểm và các trường chưa duyệt bị che phía máy chủ. Duyệt không ghi điểm chính thức; nhà cung cấp hiện tại là bộ phân tích cục bộ `local-heuristic` qua adapter `backend/src/grading_assistant` — không gọi API AI bên ngoài, không gửi dữ liệu học viên ra ngoài, chờ chủ dự án chốt nhà cung cấp/chi phí/dữ liệu gửi ra (ADR-0011) mới nối Gemini/Claude/custom.
+>
 ### 3.7 Học phí, khuyến mãi, lương và hợp đồng
 
 | Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |

@@ -523,11 +523,12 @@ Tối ưu hóa trải nghiệm trực tiếp của giảng viên trong từng gi
 
 Giải phóng thời gian chấm bài cho giảng viên và nâng cao chất lượng phản hồi sư phạm:
 
-- **FR-AI-GRD-01 (Trợ Lý Quét Mã Nguồn & Gợi Ý Nhận Xét Bằng AI):**
+- **FR-AI-GRD-01 (Trợ Lý Quét Mã Nguồn & Gợi Ý Nhận Xét Bằng AI — đã triển khai GĐ6 dạng gợi ý nháp chờ duyệt, migration `0043_grading_suggestions`):**
   - Khi học sinh nộp bài làm Monaco Code Editor hoặc link GitHub, hệ thống tự động phân tích:
     - Kiểm tra linter, phát hiện vi phạm Clean Code, lỗi rò rỉ tài nguyên (ví dụ: unclosed channels, memory leaks).
     - AI sinh bản nháp nhận xét sư phạm (Draft Feedback): Chỉ ra điểm làm tốt, dòng code có vấn đề và gợi ý đoạn code tối ưu.
   - Giảng viên soát xét nhanh bản nháp của AI, chỉnh sửa nếu cần và bấm **[Duyệt & Gửi điểm]** trong dưới 30 giây mỗi bài.
+  - **Trạng thái triển khai:** pipeline gợi ý nháp → duyệt/sửa/từ chối đã có (chỉ bản đã duyệt học viên mới thấy, sau khi công bố điểm; không bao giờ tự gửi điểm/nhận xét, duyệt không ghi điểm chính thức). Nhà cung cấp hiện tại là bộ phân tích cục bộ xác định qua adapter cắm được (`local-heuristic`: độ dài, cấu trúc, chú thích, từ khoá rubric, debug/TODO/giữ chỗ) vì nhà cung cấp AI thật, trần chi phí và dữ liệu gửi ra ngoài chưa được chốt; linter/chạy test/phân tích link GitHub và nối Gemini/Claude/custom là lát cắt sau khi có quyết định đó.
 - **FR-AI-GRD-02 (Chấm Điểm Bằng Giọng Nói - Voice Note Feedback):**
   - Giảng viên bấm nút ghi âm trực tiếp trên trình duyệt để thu âm lời dặn dò, hướng dẫn cách sửa bài (thời lượng 30s - 2 phút).
   - Tự động nén audio MP3/WebM và gắn vào phiếu chấm bài. Học viên và phụ huynh có thể vừa nghe lời thầy cô dặn dò vừa nhìn bài làm.
