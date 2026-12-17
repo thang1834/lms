@@ -23,6 +23,7 @@ use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::catalog::handler as catalog_handler;
+use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::platform::handler as platform_handler;
@@ -393,6 +394,10 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/attendance/alerts",
             get(attendance_handler::list_attendance_alerts),
+        )
+        .route(
+            "/api/v1/coordinator/shifts/today",
+            get(coordinator_handler::today_board),
         )
         .route(
             "/api/v1/classes/{id}/assignments",

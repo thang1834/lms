@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, and course video lessons with anti-skip watch progress. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, and the coordinator today shift board with the teacher check-in watchdog. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -25,6 +25,7 @@ use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
 use crate::modules::campus::handler as campus;
 use crate::modules::catalog::handler as catalog;
+use crate::modules::coordinator::handler as coordinator;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::platform::handler as platform;
@@ -201,6 +202,7 @@ impl Modify for SecurityAddon {
         lessons::delete_lesson,
         lessons::get_course_progress,
         lessons::lesson_heartbeat,
+        coordinator::today_board,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -271,6 +273,7 @@ impl Modify for SecurityAddon {
         Envelope<lessons::CourseLessons>,
         Envelope<lessons::CourseLesson>,
         Envelope<lessons::HeartbeatResult>,
+        Envelope<coordinator::CoordinatorTodayBoard>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -416,6 +419,9 @@ impl Modify for SecurityAddon {
         lessons::UpdateLessonRequest,
         lessons::HeartbeatRequest,
         lessons::HeartbeatResult,
+        coordinator::CoordinatorShift,
+        coordinator::CoordinatorBoardSummary,
+        coordinator::CoordinatorTodayBoard,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -429,7 +435,8 @@ impl Modify for SecurityAddon {
         (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
         (name = "assignments", description = "Class assignments, student submissions, grading, the weighted gradebook, rubric criteria, examiner assignment and course gradebook weight configuration"),
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
-        (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress")
+        (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
+        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, scoped to the caller's center")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -530,6 +537,7 @@ mod tests {
             "/api/v1/courses/{id}/progress",
             "/api/v1/lessons/{id}",
             "/api/v1/lessons/{id}/heartbeat",
+            "/api/v1/coordinator/shifts/today",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -537,7 +545,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 133, "health/ready + 131 API operations");
+        assert_eq!(operations, 134, "health/ready + 132 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

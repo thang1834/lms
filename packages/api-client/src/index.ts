@@ -567,6 +567,74 @@ export interface AttendanceAlert {
   markedAt: string;
 }
 
+/**
+ * One shift of the coordinator today board (phase 5, issue #9).
+ * `boardStatus` and `watchdogAlert` are derived on read; the red
+ * flag fires when a scheduled session's teacher still has not
+ * checked in `watchdogThresholdMinutes` after the scheduled start.
+ */
+export interface CoordinatorShift {
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  courseName: string;
+  campusId: string;
+  campusName: string;
+  /** Null for online sessions without a room. */
+  roomId: string | null;
+  roomCode: string | null;
+  roomName: string | null;
+  /** Effective teacher (session, else class); null when unassigned. */
+  teacherId: string | null;
+  teacherName: string | null;
+  assistantId: string | null;
+  assistantName: string | null;
+  startsAt: string;
+  endsAt: string;
+  topic: string | null;
+  /** Stored session status: `scheduled`, `completed` or `cancelled`. */
+  sessionStatus: string;
+  /** Derived: `upcoming`, `in_progress`, `ended` or `cancelled`. */
+  boardStatus: string;
+  teacherCheckedIn: boolean;
+  teacherCheckInAt: string | null;
+  /** `on_time` or `late`; null until the teacher checks in. */
+  teacherCheckInStatus: string | null;
+  teacherLateMinutes: number | null;
+  assistantCheckedIn: boolean;
+  assistantCheckInAt: string | null;
+  watchdogAlert: boolean;
+  /** Signed minutes from the scheduled start; negative while upcoming. */
+  minutesSinceStart: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  excusedCount: number;
+}
+
+/** Day counts before the board-status filter. */
+export interface CoordinatorBoardSummary {
+  total: number;
+  upcoming: number;
+  inProgress: number;
+  ended: number;
+  cancelled: number;
+  watchdogAlerts: number;
+}
+
+/** The today shift board of the caller's center, shifts in start order. */
+export interface CoordinatorTodayBoard {
+  /** Board date `YYYY-MM-DD` in `timezone`. */
+  date: string;
+  timezone: string;
+  watchdogThresholdMinutes: number;
+  summary: CoordinatorBoardSummary;
+  shifts: CoordinatorShift[];
+  /** True when the day exceeded the board cap and the tail was cut. */
+  truncated: boolean;
+}
+
 /** The caller's own submission; score/feedback null until published. */
 export interface MySubmission {
   id: string;
