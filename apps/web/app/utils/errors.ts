@@ -63,6 +63,9 @@ const MESSAGES: Record<string, string> = {
     'Yêu cầu dạy thay này đã được đồng nghiệp khác nhận trước. Tải lại chợ dạy thay để xem ca còn mở.',
   SUBSTITUTE_SCHEDULE_CONFLICT:
     'Bạn đã có buổi dạy hoặc trợ giảng trùng giờ với ca này nên không nhận dạy thay được.',
+  TEACHER_NOT_FOUND: 'Không tìm thấy giáo viên trong trung tâm của bạn.',
+  AVAILABILITY_SLOT_OVERLAP:
+    'Các khung giờ rảnh/bận bị chồng lấn trong cùng một ngày. Điều chỉnh lại giờ bắt đầu/kết thúc rồi lưu lại.',
   MATERIAL_ALREADY_ISSUED:
     'Học viên đã được chuẩn bị hoặc đã nhận học liệu này. Tải lại danh sách cấp phát để kiểm tra.',
   MAKEUP_SESSION_CONFLICT:

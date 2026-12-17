@@ -405,6 +405,25 @@ onMounted(() => {
                   >
                     Trùng lịch của bạn
                   </UBadge>
+                  <UBadge
+                    v-if="item.status === 'open' && item.callerRelation === 'peer'"
+                    :color="
+                      item.callerAvailability === 'available'
+                        ? 'success'
+                        : item.callerAvailability === 'busy'
+                          ? 'warning'
+                          : 'neutral'
+                    "
+                    variant="soft"
+                  >
+                    {{
+                      item.callerAvailability === 'available'
+                        ? 'Trong lịch rảnh của bạn'
+                        : item.callerAvailability === 'busy'
+                          ? 'Ngoài lịch rảnh của bạn'
+                          : 'Bạn chưa khai lịch rảnh khung này'
+                    }}
+                  </UBadge>
                   <span class="font-medium">{{ item.classCode }} — {{ item.className }}</span>
                 </div>
                 <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
