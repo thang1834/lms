@@ -46,6 +46,7 @@ use crate::modules::teacher::handler as teacher_handler;
 use crate::modules::teacher::pedagogy as pedagogy_handler;
 use crate::modules::teacher::substitute as substitute_handler;
 use crate::modules::teacher::whiteboard as whiteboard_handler;
+use crate::modules::teacher_group::handler as teacher_group_handler;
 use crate::modules::trash::handler as trash_handler;
 
 /// Shared state handed to every handler: the connection pool and the
@@ -940,6 +941,74 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/notifications/{id}/read",
             put(notifications_handler::mark_notification_read),
+        )
+        .route(
+            "/api/v1/teacher-groups",
+            get(teacher_group_handler::list_teacher_groups)
+                .post(teacher_group_handler::create_teacher_group),
+        )
+        .route(
+            "/api/v1/teacher-groups/{id}",
+            put(teacher_group_handler::update_teacher_group)
+                .delete(teacher_group_handler::delete_teacher_group),
+        )
+        .route(
+            "/api/v1/teacher-groups/{id}/members",
+            get(teacher_group_handler::list_teacher_group_members),
+        )
+        .route(
+            "/api/v1/teacher-groups/{id}/members/{userId}",
+            put(teacher_group_handler::update_teacher_group_member)
+                .delete(teacher_group_handler::remove_teacher_group_member),
+        )
+        .route(
+            "/api/v1/teacher-groups/{id}/invitations",
+            post(teacher_group_handler::invite_to_teacher_group),
+        )
+        .route(
+            "/api/v1/teacher-groups/{id}/join-requests",
+            post(teacher_group_handler::request_join_teacher_group),
+        )
+        .route(
+            "/api/v1/teacher-group-requests",
+            get(teacher_group_handler::list_teacher_group_requests),
+        )
+        .route(
+            "/api/v1/teacher-group-requests/{id}/accept",
+            post(teacher_group_handler::accept_teacher_group_request),
+        )
+        .route(
+            "/api/v1/teacher-group-requests/{id}/decline",
+            post(teacher_group_handler::decline_teacher_group_request),
+        )
+        .route(
+            "/api/v1/teacher-group-requests/{id}/approve",
+            post(teacher_group_handler::approve_teacher_group_request),
+        )
+        .route(
+            "/api/v1/teacher-group-requests/{id}/reject",
+            post(teacher_group_handler::reject_teacher_group_request),
+        )
+        .route(
+            "/api/v1/teacher-group-candidates",
+            get(teacher_group_handler::list_teacher_candidates),
+        )
+        .route(
+            "/api/v1/shared-classes",
+            get(teacher_group_handler::list_shared_classes),
+        )
+        .route(
+            "/api/v1/shared-classes/{classId}",
+            get(teacher_group_handler::get_shared_class),
+        )
+        .route(
+            "/api/v1/shared-classes/{classId}/teachers",
+            post(teacher_group_handler::grant_shared_class_teacher),
+        )
+        .route(
+            "/api/v1/shared-classes/{classId}/teachers/{userId}",
+            put(teacher_group_handler::update_shared_class_teacher)
+                .delete(teacher_group_handler::revoke_shared_class_teacher),
         )
         .route("/api/v1/trash", get(trash_handler::list_trash))
         .route(

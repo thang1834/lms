@@ -48,6 +48,7 @@ use crate::modules::teacher::handler as teacher;
 use crate::modules::teacher::pedagogy;
 use crate::modules::teacher::substitute;
 use crate::modules::teacher::whiteboard;
+use crate::modules::teacher_group::handler as teacher_group;
 use crate::modules::trash::handler as trash;
 
 /// Registers the bearer access-token scheme referenced by protected
@@ -397,6 +398,26 @@ impl Modify for SecurityAddon {
         trash::list_trash,
         trash::restore_trash_item,
         trash::purge_trash_item,
+        teacher_group::list_teacher_groups,
+        teacher_group::create_teacher_group,
+        teacher_group::update_teacher_group,
+        teacher_group::delete_teacher_group,
+        teacher_group::list_teacher_group_members,
+        teacher_group::update_teacher_group_member,
+        teacher_group::remove_teacher_group_member,
+        teacher_group::invite_to_teacher_group,
+        teacher_group::request_join_teacher_group,
+        teacher_group::list_teacher_group_requests,
+        teacher_group::accept_teacher_group_request,
+        teacher_group::decline_teacher_group_request,
+        teacher_group::approve_teacher_group_request,
+        teacher_group::reject_teacher_group_request,
+        teacher_group::list_teacher_candidates,
+        teacher_group::list_shared_classes,
+        teacher_group::get_shared_class,
+        teacher_group::grant_shared_class_teacher,
+        teacher_group::update_shared_class_teacher,
+        teacher_group::revoke_shared_class_teacher,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -570,6 +591,16 @@ impl Modify for SecurityAddon {
         Envelope<notifications::NotificationOutboxEntry>,
         Envelope<Vec<trash::TrashItem>>,
         Envelope<trash::TrashActionResult>,
+        Envelope<Vec<teacher_group::TeacherGroup>>,
+        Envelope<teacher_group::TeacherGroup>,
+        Envelope<Vec<teacher_group::TeacherGroupMember>>,
+        Envelope<teacher_group::TeacherGroupMember>,
+        Envelope<Vec<teacher_group::TeacherGroupRequest>>,
+        Envelope<teacher_group::TeacherGroupRequest>,
+        Envelope<Vec<teacher_group::TeacherCandidate>>,
+        Envelope<Vec<teacher_group::SharedClass>>,
+        Envelope<teacher_group::SharedClassDetail>,
+        Envelope<teacher_group::SharedClassTeacher>,
         Envelope<payroll::PrintablePayslip>,
         ErrorEnvelope,
         ErrorBody,
@@ -884,6 +915,20 @@ impl Modify for SecurityAddon {
         trash::TrashItem,
         trash::PurgeTrashRequest,
         trash::TrashActionResult,
+        teacher_group::TeacherGroup,
+        teacher_group::CreateTeacherGroupRequest,
+        teacher_group::UpdateTeacherGroupRequest,
+        teacher_group::TeacherGroupMember,
+        teacher_group::UpdateGroupMemberRequest,
+        teacher_group::InviteToGroupRequest,
+        teacher_group::JoinGroupRequest,
+        teacher_group::TeacherGroupRequest,
+        teacher_group::TeacherCandidate,
+        teacher_group::SharedClass,
+        teacher_group::SharedClassTeacher,
+        teacher_group::SharedClassDetail,
+        teacher_group::GrantSharedTeacherRequest,
+        teacher_group::UpdateSharedTeacherRequest,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -908,6 +953,7 @@ impl Modify for SecurityAddon {
         (name = "billing", description = "Course store checkout: free one-click enrollment, paid orders with discount redemption and a dynamic VietQR Napas247 payload, scoped order/enrollment reads, and the secret-authenticated Casso payment webhook that activates access exactly once"),
         (name = "contracts", description = "Electronic training contracts: staff templates, draft creation for a student, issuing with an immutable content snapshot and SHA-256 digest, in-app signing by the student or a linked parent exactly once, voiding, and the printable HTML document, scoped to the caller's center"),
         (name = "notifications", description = "Notification center: centrally managed message templates with placeholder rendering, staff sending to named recipients respecting per-category channel preferences, the unified in-app inbox, and the external-delivery outbox queued for later Zalo/email/SMS/push provider workers, scoped to the caller's center"),
+        (name = "teacher-groups", description = "Teacher groups and shared classes: subject groups with invitations and join requests decided by the invitee or group owners/admins, and per-class view/grade/admin access granted to colleagues without widening center-wide permissions, scoped to the caller's center"),
         (name = "trash", description = "Trash of soft-deleted master-data and question-bank records: listing with the projected 90-day retention expiry, restore under live code/name and parent guards, and SUPER_ADMIN-only permanent purge with typed confirmation, a foreign-key reference guard and an audit snapshot, scoped to the caller's center"),
         (name = "payroll", description = "Teacher salary grades and monthly payroll: manager grade configuration and assignment, monthly run generation from the timesheet with per-session traceability, draft allowance adjustment, four-eyes approval and payment, own published payslips and the printable payslip HTML, scoped to the caller's center"),
     ),
@@ -1104,6 +1150,22 @@ mod tests {
             "/api/v1/trash",
             "/api/v1/trash/{type}/{id}/restore",
             "/api/v1/trash/{type}/{id}/purge",
+            "/api/v1/teacher-groups",
+            "/api/v1/teacher-groups/{id}",
+            "/api/v1/teacher-groups/{id}/members",
+            "/api/v1/teacher-groups/{id}/members/{userId}",
+            "/api/v1/teacher-groups/{id}/invitations",
+            "/api/v1/teacher-groups/{id}/join-requests",
+            "/api/v1/teacher-group-requests",
+            "/api/v1/teacher-group-requests/{id}/accept",
+            "/api/v1/teacher-group-requests/{id}/decline",
+            "/api/v1/teacher-group-requests/{id}/approve",
+            "/api/v1/teacher-group-requests/{id}/reject",
+            "/api/v1/teacher-group-candidates",
+            "/api/v1/shared-classes",
+            "/api/v1/shared-classes/{classId}",
+            "/api/v1/shared-classes/{classId}/teachers",
+            "/api/v1/shared-classes/{classId}/teachers/{userId}",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -1111,7 +1173,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 310, "health/ready + 308 API operations");
+        assert_eq!(operations, 330, "health/ready + 328 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

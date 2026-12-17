@@ -368,7 +368,16 @@ khác, quản trị người dùng.
   chia sẻ xuyên trung tâm cần SUPER_ADMIN duyệt.
 - `teacher-groups:create/invite/approve` TEACHER/ACADEMIC_MANAGER; quyền
   trong lớp dùng chung theo vai trò được gán trong lớp, không nâng quyền
-  toàn trung tâm.
+  toàn trung tâm. **Đã triển khai (tính năng 96, issue #168, migration
+  `0056_teacher_groups_shared_classes`):** thêm `teacher-groups:read` và
+  `shared-classes:read` cho SUPER_ADMIN (chỉ giám sát)/ACADEMIC_MANAGER/
+  TEACHER, `shared-classes:manage` cho ACADEMIC_MANAGER/TEACHER; handler
+  thu hẹp tiếp: mời/duyệt/quản lý thành viên chỉ chủ/quản trị nhóm hoặc
+  ACADEMIC_MANAGER, lời mời chỉ người được mời chấp nhận/từ chối, cấp
+  quyền lớp dùng chung chỉ ACADEMIC_MANAGER/giáo viên chính/người giữ
+  quyền `admin` trong lớp (`view` xem, `grade` chấm, `admin` quản lý
+  giáo viên dùng chung của đúng lớp đó). TA/EXAMINER/CLASS_COORDINATOR/
+  STUDENT/PARENT/PLATFORM_ADMIN không nhận quyền nào.
 - `trash:read/restore` ACADEMIC_MANAGER/SUPER_ADMIN; `trash:purge` chỉ
   SUPER_ADMIN, ghi kiểm toán.
 - `devices:read/revoke` chính chủ và SUPER_ADMIN; ép phiên bản tối thiểu

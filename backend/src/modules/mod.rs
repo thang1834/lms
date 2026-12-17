@@ -21,4 +21,5 @@ pub mod platform;
 pub mod scheduling;
 pub mod settings;
 pub mod teacher;
+pub mod teacher_group;
 pub mod trash;

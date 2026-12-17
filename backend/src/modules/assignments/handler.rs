@@ -32,6 +32,15 @@
 //! record. Removing an examiner soft-deletes the assignment row,
 //! so the same examiner can be assigned again later.
 //!
+//! Shared classes (feature 96, migration 0056) add an in-class
+//! access level for a colleague: `view` reads the class
+//! assignment list, `grade`/`admin` additionally read the
+//! submission sheet and rubric and grade (plain and rubric),
+//! while creating/editing assignments, publishing grades and
+//! the gradebook stay with the main teacher and managers. The
+//! grant is scoped to one class and never widens center-wide
+//! permissions.
+//!
 //! The rubric slice (migration 0025) adds one live rubric per
 //! assignment: criteria whose max scores sum exactly to the
 //! assignment scale, replaced as a whole by whoever may update the
@@ -547,6 +556,12 @@ enum ClassReach {
     /// reach: grading and reading that assignment only, never
     /// editing it, publishing grades or reading the gradebook.
     Examiner,
+    /// TEACHER granted in-class access to a shared class
+    /// (feature 96): reads the assignment list; `grade`/`admin`
+    /// additionally grade through `grading_reach_shared`.
+    /// Never staff reach, so no creating/editing assignments,
+    /// publishing grades or gradebook.
+    SharedView,
 }
 
 /// Whether the caller is assigned to the class, as a two-variant
@@ -571,6 +586,33 @@ enum CallerEnrollment {
 enum CallerExaminerAssignment {
     Assigned,
     NotAssigned,
+}
+
+/// In-class access level granted to the caller on a shared
+/// class (feature 96), weakest to strongest.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum CallerSharedAccess {
+    None,
+    View,
+    Grade,
+    Admin,
+}
+
+impl CallerSharedAccess {
+    fn from_level(level: Option<&str>) -> Self {
+        match level {
+            Some("view") => Self::View,
+            Some("grade") => Self::Grade,
+            Some("admin") => Self::Admin,
+            _ => Self::None,
+        }
+    }
+
+    /// Whether the level opens the submission sheet and
+    /// grading (`grade` and `admin`, never `view`).
+    fn can_grade(self) -> bool {
+        matches!(self, Self::Grade | Self::Admin)
+    }
 }
 
 fn class_reach(
@@ -635,6 +677,45 @@ fn grading_reach(
 ) -> Option<ClassReach> {
     staff_reach(class_reach(roles, assignment, enrollment))
         .or_else(|| examiner_reach(roles, examiner_assignment))
+}
+
+/// Class reach including a shared-class grant: existing
+/// reach first, else a TEACHER holding any in-class level
+/// reads as `SharedView`. The grant alone opens nothing for
+/// another role, and `SharedView` is never staff reach.
+fn class_reach_shared(
+    roles: &[String],
+    assignment: CallerAssignment,
+    enrollment: CallerEnrollment,
+    shared: CallerSharedAccess,
+) -> Option<ClassReach> {
+    class_reach(roles, assignment, enrollment).or_else(|| {
+        if shared != CallerSharedAccess::None && roles.iter().any(|role| role == "TEACHER") {
+            Some(ClassReach::SharedView)
+        } else {
+            None
+        }
+    })
+}
+
+/// Grading reach including a shared-class grant: staff or
+/// examiner reach first, else a TEACHER with in-class
+/// `grade`/`admin` grades like an assigned teacher. `view`
+/// never grades.
+fn grading_reach_shared(
+    roles: &[String],
+    assignment: CallerAssignment,
+    enrollment: CallerEnrollment,
+    examiner_assignment: CallerExaminerAssignment,
+    shared: CallerSharedAccess,
+) -> Option<ClassReach> {
+    grading_reach(roles, assignment, enrollment, examiner_assignment).or_else(|| {
+        if shared.can_grade() && roles.iter().any(|role| role == "TEACHER") {
+            Some(ClassReach::SharedView)
+        } else {
+            None
+        }
+    })
 }
 
 /// Who may manage the examiners of an assignment: whoever may
@@ -1233,6 +1314,8 @@ struct ClassScope {
     /// lets an examiner discover the class in the assignment list
     /// without opening the whole class.
     examiner_assignment: CallerExaminerAssignment,
+    /// In-class access level granted to the caller (feature 96).
+    shared_access: CallerSharedAccess,
 }
 
 async fn load_class_scope(
@@ -1260,7 +1343,11 @@ async fn load_class_scope(
                  WHERE ae.class_id = c.id \
                    AND ae.examiner_user_id = $3::uuid \
                    AND ae.deleted_at IS NULL AND a.deleted_at IS NULL) \
-                 AS caller_examiner_assigned \
+                 AS caller_examiner_assigned, \
+             (SELECT sct.access_level FROM shared_class_teachers sct \
+              WHERE sct.class_id = c.id AND sct.user_id = $3::uuid \
+                AND sct.center_id = c.center_id \
+                AND sct.deleted_at IS NULL) AS caller_shared_access \
          FROM classes c \
          WHERE c.id = $1::uuid AND c.center_id = $2::uuid \
            AND c.deleted_at IS NULL",
@@ -1293,6 +1380,10 @@ async fn load_class_scope(
         } else {
             CallerExaminerAssignment::NotAssigned
         },
+        shared_access: CallerSharedAccess::from_level(
+            row.try_get::<Option<String>, _>("caller_shared_access")?
+                .as_deref(),
+        ),
     })
 }
 
@@ -1315,6 +1406,8 @@ struct AssignmentScope {
     assignment: CallerAssignment,
     enrollment: CallerEnrollment,
     examiner_assignment: CallerExaminerAssignment,
+    /// In-class access level granted to the caller (feature 96).
+    shared_access: CallerSharedAccess,
 }
 
 async fn load_assignment_scope(
@@ -1348,7 +1441,11 @@ async fn load_assignment_scope(
                  WHERE ae.assignment_id = a.id \
                    AND ae.examiner_user_id = $3::uuid \
                    AND ae.deleted_at IS NULL) \
-                 AS caller_examiner_assigned \
+                 AS caller_examiner_assigned, \
+             (SELECT sct.access_level FROM shared_class_teachers sct \
+              WHERE sct.class_id = c.id AND sct.user_id = $3::uuid \
+                AND sct.center_id = c.center_id \
+                AND sct.deleted_at IS NULL) AS caller_shared_access \
          FROM assignments a \
          JOIN classes c ON c.id = a.class_id \
          WHERE a.id = $1::uuid AND a.center_id = $2::uuid \
@@ -1391,22 +1488,27 @@ async fn load_assignment_scope(
         } else {
             CallerExaminerAssignment::NotAssigned
         },
+        shared_access: CallerSharedAccess::from_level(
+            row.try_get::<Option<String>, _>("caller_shared_access")?
+                .as_deref(),
+        ),
     })
 }
 
 impl AssignmentScope {
     fn reach(&self, roles: &[String]) -> Option<ClassReach> {
-        class_reach(roles, self.assignment, self.enrollment)
+        class_reach_shared(roles, self.assignment, self.enrollment, self.shared_access)
     }
 
     /// Staff reach or an examiner assigned to this assignment:
     /// the submission-sheet and grading scope.
     fn grading_reach(&self, roles: &[String]) -> Option<ClassReach> {
-        grading_reach(
+        grading_reach_shared(
             roles,
             self.assignment,
             self.enrollment,
             self.examiner_assignment,
+            self.shared_access,
         )
     }
 }
@@ -1563,9 +1665,13 @@ pub async fn list_assignments(
     // An examiner reaches the class only through assignments they
     // are assigned to grade; the queries below filter to exactly
     // those, so other assignments of the class stay invisible.
-    let Some(reach) = class_reach(&roles, class.assignment, class.enrollment)
-        .or_else(|| examiner_reach(&roles, class.examiner_assignment))
-    else {
+    let Some(reach) = class_reach_shared(
+        &roles,
+        class.assignment,
+        class.enrollment,
+        class.shared_access,
+    )
+    .or_else(|| examiner_reach(&roles, class.examiner_assignment)) else {
         return Err(class_not_found());
     };
     let (page, per_page) = normalize_pagination(query.page, query.per_page);
@@ -3013,6 +3119,7 @@ pub async fn get_rubric(
         &scope.status,
     )
     .is_none()
+        && scope.grading_reach(&roles).is_none()
     {
         return Err(assignment_not_found());
     }
@@ -4671,6 +4778,73 @@ mod tests {
         );
         assert_eq!(
             grading_reach(&roles(&["TA"]), NotAssigned, NotEnrolled, ExaminerAssigned),
+            None
+        );
+        // Shared classes (feature 96): any in-class level
+        // reads the assignment list as SharedView, grade and
+        // admin additionally grade, view never grades, and
+        // SharedView is never staff reach (no creating or
+        // editing assignments, publishing or gradebook).
+        for level in [
+            CallerSharedAccess::View,
+            CallerSharedAccess::Grade,
+            CallerSharedAccess::Admin,
+        ] {
+            assert_eq!(
+                class_reach_shared(&roles(&["TEACHER"]), NotAssigned, NotEnrolled, level),
+                Some(ClassReach::SharedView)
+            );
+        }
+        assert_eq!(
+            class_reach_shared(
+                &roles(&["TEACHER"]),
+                NotAssigned,
+                NotEnrolled,
+                CallerSharedAccess::None
+            ),
+            None
+        );
+        assert_eq!(
+            grading_reach_shared(
+                &roles(&["TEACHER"]),
+                NotAssigned,
+                NotEnrolled,
+                ExaminerNotAssigned,
+                CallerSharedAccess::View
+            ),
+            None
+        );
+        for level in [CallerSharedAccess::Grade, CallerSharedAccess::Admin] {
+            assert_eq!(
+                grading_reach_shared(
+                    &roles(&["TEACHER"]),
+                    NotAssigned,
+                    NotEnrolled,
+                    ExaminerNotAssigned,
+                    level
+                ),
+                Some(ClassReach::SharedView)
+            );
+        }
+        assert_eq!(staff_reach(Some(ClassReach::SharedView)), None);
+        // A grant row alone opens nothing for another role.
+        assert_eq!(
+            class_reach_shared(
+                &roles(&["TA"]),
+                NotAssigned,
+                NotEnrolled,
+                CallerSharedAccess::Admin
+            ),
+            None
+        );
+        assert_eq!(
+            grading_reach_shared(
+                &roles(&["STUDENT"]),
+                NotAssigned,
+                Enrolled,
+                ExaminerNotAssigned,
+                CallerSharedAccess::Admin
+            ),
             None
         );
         // Managing examiners follows assignment update scope:

@@ -258,6 +258,28 @@ const MESSAGES: Record<string, string> = {
     'Còn bản ghi khác liên quan nên chưa xoá vĩnh viễn được. Xem chi tiết bên dưới để xử lý các bản ghi đó trước.',
   TRASH_CONFIRMATION_MISMATCH:
     'Mã/tên xác nhận chưa khớp. Gõ lại chính xác mã/tên bản ghi để xoá vĩnh viễn.',
+  TEACHER_GROUP_NOT_FOUND:
+    'Không tìm thấy nhóm giáo viên này trong trung tâm. Tải lại danh sách nhóm.',
+  TEACHER_GROUP_NAME_ALREADY_EXISTS:
+    'Đã có nhóm giáo viên trùng tên trong trung tâm. Đổi tên khác rồi lưu lại.',
+  TEACHER_GROUP_MEMBER_ALREADY_EXISTS:
+    'Giáo viên này đã là thành viên của nhóm rồi.',
+  TEACHER_GROUP_MEMBER_NOT_FOUND:
+    'Giáo viên này không còn là thành viên của nhóm. Tải lại danh sách thành viên.',
+  TEACHER_GROUP_REQUEST_ALREADY_PENDING:
+    'Đã có lời mời hoặc yêu cầu tham gia đang chờ xử lý cho giáo viên này trong nhóm.',
+  TEACHER_GROUP_REQUEST_NOT_FOUND:
+    'Không tìm thấy lời mời/yêu cầu tham gia này. Tải lại danh sách.',
+  TEACHER_GROUP_REQUEST_NOT_PENDING:
+    'Lời mời/yêu cầu này đã được xử lý rồi. Tải lại danh sách để xem trạng thái mới nhất.',
+  TEACHER_GROUP_LAST_OWNER:
+    'Đây là chủ nhóm duy nhất nên chưa rời nhóm/hạ quyền được. Nâng một thành viên khác lên chủ nhóm trước.',
+  SHARED_CLASS_NOT_FOUND:
+    'Không tìm thấy lớp này, hoặc lớp chưa được chia sẻ với bạn. Tải lại danh sách lớp dùng chung.',
+  SHARED_CLASS_TEACHER_NOT_FOUND:
+    'Giáo viên này không còn quyền trong lớp. Tải lại danh sách giáo viên dùng chung.',
+  SHARED_CLASS_MAIN_TEACHER:
+    'Giáo viên chính của lớp đã có toàn quyền trong lớp, không cần cấp thêm quyền dùng chung.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };
