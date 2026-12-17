@@ -97,6 +97,9 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `substitute-requests:accept/approve` | — | ● | ◐ | ◐ | — | — | — | — | TEACHER nhận ca đủ điều kiện; AM/CC phê duyệt phân công cuối |
 | `makeup-sessions:read` | ● | ● | ● | ● | ◐\* | — | ◐ | ◐ | CLASS/SESSION/OWN/CHILD |
 | `makeup-sessions:create/update/attend` | ◐ | ● | ● | ◐ | ◐\* | — | — | — | TEACHER/TA\* xác nhận buổi bù mình phụ trách |
+| `coordinator:today-read` | ● | ● | ● | — | — | — | — | — | Bảng ca học hôm nay + cờ đỏ watchdog check-in GV, toàn trung tâm (CC theo CAMPUS chờ phân công cơ sở) |
+
+Đã triển khai bảng ca học hôm nay + watchdog check-in (GĐ5, issue #9, migration `0030_coordinator_today_board`): `coordinator:today-read` cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR toàn trung tâm cho `GET /api/v1/coordinator/shifts/today` (bảng tính khi đọc từ buổi học/chấm công GV/điểm danh học viên, cờ đỏ khi GV chưa check-in từ 10 phút sau giờ bắt đầu); quyền riêng thay vì dùng lại `sessions:read`/`timesheets:read` để TEACHER/TA không xem trạng thái check-in của mọi GV trong trung tâm, và handler vẫn chặn theo vai trò ma trận nên vai trò tuỳ biến được cấp quyền này một mình cũng không vào được. `PLATFORM_ADMIN` không có quyền dữ liệu vận hành của tenant.
 
 ### 3.4 Ghi danh, chuyển lớp và bảo lưu
 

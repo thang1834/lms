@@ -257,6 +257,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            30,
+            Cow::Borrowed("coordinator_today_board"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0030_coordinator_today_board.sql"
+            )),
+            false,
+        ),
     ])
 }
 
