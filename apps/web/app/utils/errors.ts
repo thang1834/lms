@@ -55,6 +55,14 @@ const MESSAGES: Record<string, string> = {
   POLL_ALREADY_OPEN:
     'Buổi học đang có một bình chọn đang mở. Đóng bình chọn hiện tại trước khi tạo câu hỏi mới.',
   POLL_CLOSED: 'Bình chọn đã đóng hoặc đã hết thời gian, không nhận phiếu nữa.',
+  SUBSTITUTE_REQUEST_NOT_FOUND:
+    'Không tìm thấy yêu cầu dạy thay trong trung tâm của bạn. Tải lại danh sách chợ dạy thay.',
+  SUBSTITUTE_REQUEST_ALREADY_EXISTS:
+    'Buổi học này đã có một yêu cầu dạy thay đang mở hoặc đang chờ duyệt.',
+  SUBSTITUTE_ALREADY_CLAIMED:
+    'Yêu cầu dạy thay này đã được đồng nghiệp khác nhận trước. Tải lại chợ dạy thay để xem ca còn mở.',
+  SUBSTITUTE_SCHEDULE_CONFLICT:
+    'Bạn đã có buổi dạy hoặc trợ giảng trùng giờ với ca này nên không nhận dạy thay được.',
   MATERIAL_ALREADY_ISSUED:
     'Học viên đã được chuẩn bị hoặc đã nhận học liệu này. Tải lại danh sách cấp phát để kiểm tra.',
   MAKEUP_SESSION_CONFLICT:

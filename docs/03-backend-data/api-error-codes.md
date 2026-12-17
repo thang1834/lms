@@ -186,6 +186,10 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `POLL_OPTION_NOT_FOUND` | 404 | Lựa chọn bình chọn không tồn tại. | Tải lại bình chọn rồi chọn một lựa chọn đang hiển thị. |
 | `POLL_ALREADY_OPEN` | 409 | Buổi học đang có bình chọn đang mở. | Đóng bình chọn hiện tại (hoặc chờ hết thời gian) trước khi phát câu hỏi mới. |
 | `POLL_CLOSED` | 409 | Bình chọn đã đóng hoặc đã hết thời gian. | Hiện kết quả cuối; không nhận phiếu nữa, kể cả đổi phiếu. |
+| `SUBSTITUTE_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu dạy thay. | Tải lại chợ dạy thay; yêu cầu trung tâm khác hoặc của đồng nghiệp khi huỷ cũng trả mã này. |
+| `SUBSTITUTE_REQUEST_ALREADY_EXISTS` | 409 | Buổi học đã có yêu cầu dạy thay đang mở/chờ duyệt. | Theo dõi yêu cầu hiện tại; chỉ đăng lại sau khi yêu cầu cũ bị từ chối hoặc huỷ. |
+| `SUBSTITUTE_ALREADY_CLAIMED` | 409 | Yêu cầu dạy thay đã được đồng nghiệp khác nhận. | Tải lại chợ dạy thay để xem ca còn mở. |
+| `SUBSTITUTE_SCHEDULE_CONFLICT` | 409 | Giáo viên dạy thay đã có buổi dạy/trợ giảng trùng giờ. | Đọc `details.conflicts` để biết buổi trùng; chọn ca khác hoặc quản lý xử lý trùng lịch trước khi duyệt. |
 | `MATERIAL_ALREADY_ISSUED` | 409 | Học viên đã được chuẩn bị hoặc đã nhận học liệu này. | Tải lại danh sách cấp phát; thu hồi trước nếu muốn cấp lại. |
 | `VERSION_CONFLICT` | 409 | Dữ liệu đã được người khác cập nhật. Vui lòng tải lại trước khi lưu. | Tải bản mới, cho người dùng so sánh/gộp thay đổi; không ghi đè mù. |
 | `INVALID_STATE_TRANSITION` | 422 | Thao tác không phù hợp với trạng thái hiện tại. | Tải lại trạng thái, ẩn thao tác không còn hợp lệ. |

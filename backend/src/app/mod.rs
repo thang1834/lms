@@ -30,6 +30,7 @@ use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::settings::handler as settings_handler;
 use crate::modules::teacher::handler as teacher_handler;
+use crate::modules::teacher::substitute as substitute_handler;
 
 /// Shared state handed to every handler: the connection pool and the
 /// validated runtime configuration (including auth secrets).
@@ -549,6 +550,30 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/teacher/cockpit/polls/{pollId}/close",
             put(teacher_handler::close_poll),
+        )
+        .route(
+            "/api/v1/teacher/sessions/{sessionId}/substitute-request",
+            post(substitute_handler::create_substitute_request),
+        )
+        .route(
+            "/api/v1/teacher/substitute-requests",
+            get(substitute_handler::list_substitute_requests),
+        )
+        .route(
+            "/api/v1/teacher/substitute-requests/{id}/accept",
+            put(substitute_handler::claim_substitute_request),
+        )
+        .route(
+            "/api/v1/teacher/substitute-requests/{id}/approve",
+            put(substitute_handler::approve_substitute_request),
+        )
+        .route(
+            "/api/v1/teacher/substitute-requests/{id}/reject",
+            put(substitute_handler::reject_substitute_request),
+        )
+        .route(
+            "/api/v1/teacher/substitute-requests/{id}/cancel",
+            put(substitute_handler::cancel_substitute_request),
         )
         .route(
             "/api/v1/classes/{id}/assignments",

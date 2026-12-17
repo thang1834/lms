@@ -317,6 +317,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0037_live_cockpit_polls.sql")),
             false,
         ),
+        Migration::new(
+            38,
+            Cow::Borrowed("substitute_requests"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0038_substitute_requests.sql"
+            )),
+            false,
+        ),
     ])
 }
 
