@@ -234,6 +234,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Hợp đồng đào tạo',
+    icon: 'i-lucide-file-signature',
+    to: '/dashboard/contracts',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'STUDENT', 'PARENT'],
+  },
+  {
     label: 'Hỏi đáp lớp học',
     icon: 'i-lucide-messages-square',
     to: '/dashboard/discussions',

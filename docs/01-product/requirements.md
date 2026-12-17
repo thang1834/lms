@@ -486,6 +486,7 @@ Cung cấp cho Ban Giám đốc và Quản lý Đào tạo cái nhìn toàn cả
   - Quản lý hợp đồng cam kết đào tạo việc làm, thỏa thuận bảo mật và cam kết học tập đối với các khóa học dài hạn.
   - Cho phép học viên và phụ huynh ký hợp đồng điện tử bằng chữ ký số / ký tay trên màn hình cảm ứng hoặc mã OTP qua SMS.
   - Lưu trữ hợp đồng đã ký dưới định dạng PDF có mã băm bảo mật SHA-256 chống chỉnh sửa.
+  - Đã triển khai GĐ8 (issue #12, migration `0050_training_contracts`): mẫu hợp đồng theo trung tâm (cam kết đào tạo/trả góp học phí/cam kết việc làm, placeholder học viên/khoá/lớp/trung tâm/mã hợp đồng), tạo hợp đồng nháp cho học viên gắn khoá/lớp, phát hành đóng băng snapshot nội dung + mã băm SHA-256, học viên/phụ huynh đã liên kết ký xác nhận điện tử trong ứng dụng đúng một lần (ghi người ký/thời gian/IP/user-agent), huỷ nháp/chờ ký giữ kiểm toán, bản in HTML in/lưu PDF từ trình duyệt kèm cờ kiểm chứng mã băm, trang `/dashboard/contracts`. Giới hạn chờ chốt: PDF nhị phân có dấu mộc điện tử thuộc FR-PDF-01 chưa làm, ký OTP SMS/chữ ký số CA chờ nhà cung cấp (schema đã chừa điểm mở rộng), chưa chấm dứt hợp đồng đã ký và chưa chặn ghi danh khi chưa ký.
 - **FR-PDF-01 (PDF Rendering Engine):**
   - Module Rust sinh tài liệu PDF tốc độ cao (không phụ thuộc Headless Chrome) cho:
     - Phiếu thu học phí / Biên lai thanh toán điện tử có mã VietQR và dấu mộc điện tử.

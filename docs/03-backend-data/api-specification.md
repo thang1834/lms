@@ -571,6 +571,28 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 
 ---
 
+### 2.32 Hợp Đồng Đào Tạo Điện Tử (`contracts`) — 13 endpoint
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/contract-templates` | Danh sách mẫu hợp đồng của trung tâm (nhân viên) |
+| `POST` | `/api/v1/contract-templates` | Tạo mẫu hợp đồng (cam kết đào tạo/trả góp học phí/cam kết việc làm) |
+| `GET` | `/api/v1/contract-templates/{id}` | Chi tiết một mẫu hợp đồng |
+| `PUT` | `/api/v1/contract-templates/{id}` | Sửa mẫu hợp đồng, bật/tắt (không sửa hợp đồng đã phát hành) |
+| `DELETE` | `/api/v1/contract-templates/{id}` | Xoá mềm mẫu hợp đồng |
+| `GET` | `/api/v1/contracts` | Danh sách hợp đồng theo phạm vi (nhân viên toàn trung tâm, học viên của mình, phụ huynh con đã liên kết) |
+| `POST` | `/api/v1/contracts` | Tạo hợp đồng nháp cho học viên từ mẫu đang bật (gắn khoá/lớp tuỳ chọn) |
+| `GET` | `/api/v1/contracts/{id}` | Chi tiết hợp đồng kèm nội dung đóng băng + mã băm SHA-256 |
+| `POST` | `/api/v1/contracts/{id}/issue` | Phát hành: đóng băng nội dung snapshot + mã băm SHA-256 |
+| `POST` | `/api/v1/contracts/{id}/sign` | Học viên/phụ huynh đã liên kết ký xác nhận điện tử trong ứng dụng |
+| `POST` | `/api/v1/contracts/{id}/void` | Huỷ hợp đồng nháp/chờ ký kèm lý do, giữ bản ghi kiểm toán |
+| `DELETE` | `/api/v1/contracts/{id}` | Xoá mềm hợp đồng nháp |
+| `GET` | `/api/v1/contracts/{id}/print` | Bản in HTML (in/lưu PDF từ trình duyệt) kèm cờ kiểm chứng mã băm |
+
+Đã triển khai (GĐ8, issue #12, FR-CONTRACT-01 + US-CONTRACT-01, migration `0050_training_contracts`, module `contracts`): hai bảng `contract_templates`/`contracts` gắn `center_id`, khoá ngoại tổ hợp chặn chéo tenant/mẫu/khoá/lớp, đủ 6 audit fields + xoá mềm ADR-0005, mã mẫu và mã hợp đồng (`HDDT-YYYY-XXXXXX` máy chủ sinh) duy nhất trong các bản còn hiệu lực của một trung tâm. Mẫu hợp đồng ba loại `TRAINING_COMMITMENT`/`TUITION_INSTALLMENT`/`JOB_PLACEMENT_GUARANTEE`, nội dung chỉ được dùng placeholder `{{studentName}}`/`{{courseName}}`/`{{className}}`/`{{centerName}}`/`{{contractCode}}` (placeholder lạ/chưa đóng bị chặn khi ghi mẫu). Tạo hợp đồng nháp cho học viên STUDENT của trung tâm từ mẫu đang bật, gắn `courseId`/`classId` tuỳ chọn (chỉ nêu lớp thì khoá suy ra từ lớp, nêu cả hai mà lớp không thuộc khoá trả `422 INVALID_STATE_TRANSITION`), tiêu đề/loại sao chép từ mẫu. Phát hành render placeholder thành snapshot bất biến + lưu mã băm SHA-256 hex, sửa mẫu sau đó không đổi hợp đồng đã phát hành; ký là chuyển trạng thái có điều kiện `issued → signed` dưới khoá dòng đúng một lần (ký lại `409 CONTRACT_ALREADY_SIGNED`, ký nháp/đã huỷ `422 INVALID_STATE_TRANSITION`), trước khi ký máy chủ băm lại snapshot so với mã đã lưu (lệch trả `422 CONTRACT_CONTENT_TAMPERED`), ghi người ký/vai trò/họ tên gõ tay/thời điểm/IP/user-agent và `signatureMethod=in_app_confirmation`. Huỷ được nháp/chờ ký kèm lý do giữ snapshot kiểm toán, hợp đồng đã ký không huỷ/xoá ở lát cắt này, chỉ nháp xoá mềm được. Đọc theo phạm vi (nhân viên toàn trung tâm, học viên của mình, phụ huynh con đã liên kết, ngoài phạm vi `CONTRACT_NOT_FOUND`), mẫu chỉ nhân viên xem; quyền `contracts:read`/`create`/`update`/`delete`/`sign` theo ma trận RBAC 3.7, ký chỉ STUDENT/PARENT (nhân viên không ký thay), TEACHER/TA/EXAMINER/`PLATFORM_ADMIN` không cấp. Bản in là HTML tự chứa in/lưu PDF từ trình duyệt kèm `hashVerified` băm lại mỗi lần đọc. Frontend trang `/dashboard/contracts` (quản trị mẫu, tạo hợp đồng theo lớp/học viên, phát hành, ký, huỷ, bản in) + menu theo vai trò; type vào `packages/api-client`, thông điệp lỗi tiếng Việt. Danh mục API 255 → 268 endpoint (mục 2.32 mới 13 endpoint), OpenAPI 248 → 261 operation. **Giới hạn/giả định chờ chủ dự án chốt:** chưa sinh PDF nhị phân có dấu mộc điện tử (thuộc FR-PDF-01, bản in HTML là bản tạm), ký OTP SMS/chữ ký số CA chưa mở vì chưa chốt nhà cung cấp (schema đã chừa `otp_sms`/`ca_digital_signature`), chưa chấm dứt/thanh lý hợp đồng đã ký, chưa nhắc ký qua thông báo/email, chưa chặn ghi danh khi chưa ký (`CONTRACT_NOT_SIGNED` chưa nối vào luồng ghi danh); chưa deploy, chưa test PostgreSQL thật/trình duyệt thật.
+
+---
+
 ## 3. Bổ Sung Endpoint Theo Giai Đoạn
 
 - **GĐ1 (nền tảng, auth/RBAC):** health/metrics, quản trị vai trò-quyền; nhóm auth/tài khoản mục 2.1 và 2.14 (99 endpoint danh mục) triển khai trong GĐ1–GĐ3 theo ưu tiên trên Project.

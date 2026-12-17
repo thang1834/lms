@@ -228,6 +228,12 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `ORDER_NOT_FOUND` | 404 | Không tìm thấy đơn mua khóa học này. | Đơn ngoài phạm vi (học viên khác/con chưa liên kết/trung tâm khác) cũng trả mã này. |
 | `PAYMENT_NOT_CONFIGURED` | 503 | Thanh toán trực tuyến chưa được cấu hình. | Checkout trả phí và webhook trả mã này khi thiếu cấu hình ngân hàng/bí mật; ghi danh miễn phí vẫn chạy. |
 | `REFUND_NOT_ALLOWED` | 422 | Giao dịch này chưa đủ điều kiện hoàn tiền theo quy định của trung tâm. | Liên hệ trung tâm; không tự tạo giao dịch âm. |
+| `CONTRACT_TEMPLATE_NOT_FOUND` | 404 | Không tìm thấy mẫu hợp đồng này. | Mẫu ngoài trung tâm, đã xoá hoặc đã tắt khi tạo hợp đồng cũng trả mã này. |
+| `CONTRACT_TEMPLATE_CODE_ALREADY_EXISTS` | 409 | Mã mẫu hợp đồng đã tồn tại trong trung tâm. | Chọn mã khác; mã của mẫu đã xoá mềm dùng lại được. |
+| `CONTRACT_NOT_FOUND` | 404 | Không tìm thấy hợp đồng đào tạo này. | Hợp đồng ngoài phạm vi (học viên khác/con chưa liên kết/trung tâm khác) cũng trả mã này. |
+| `CONTRACT_ALREADY_SIGNED` | 409 | Hợp đồng đã được ký. | Không ký lại; hiện người ký và thời điểm ký hiện tại. |
+| `CONTRACT_CONTENT_TAMPERED` | 422 | Nội dung hợp đồng không khớp mã băm SHA-256 đã lưu. | Không cho ký; liên hệ trung tâm kiểm tra snapshot trước khi xử lý tiếp. |
+| `CONTRACT_CODE_ALREADY_EXISTS` | 409 | Chưa sinh được mã hợp đồng duy nhất. | Thử tạo lại; mã do máy chủ sinh nên đây chỉ là chặn trùng hiếm gặp. |
 | `CONTRACT_NOT_SIGNED` | 422 | Cần ký hợp đồng đào tạo trước khi tiếp tục. | Dẫn tới bước ký hợp đồng của đúng bên ký kết. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Yêu cầu thanh toán/ghi danh cần khóa chống trùng. | Client sinh `Idempotency-Key` cho thao tác và dùng lại khi gửi lại cùng ý định. |
 | `IDEMPOTENCY_KEY_CONFLICT` | 409 | Khóa chống trùng đã dùng cho nội dung khác. Vui lòng tải lại và thử lại. | Không dùng lại khóa cho payload khác; kiểm tra kết quả thao tác trước. |

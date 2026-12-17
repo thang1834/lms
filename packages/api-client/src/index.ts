@@ -2338,6 +2338,108 @@ export interface CourseOrder {
   createdAt: string;
 }
 
+export type ContractType =
+  | 'TRAINING_COMMITMENT'
+  | 'TUITION_INSTALLMENT'
+  | 'JOB_PLACEMENT_GUARANTEE';
+
+export type ContractStatus = 'draft' | 'issued' | 'signed' | 'voided';
+
+/**
+ * One contract template. `bodyContent` may carry
+ * {{studentName}}, {{courseName}}, {{className}},
+ * {{centerName}} and {{contractCode}} placeholders,
+ * rendered once when a contract is issued.
+ */
+export interface ContractTemplate {
+  id: string;
+  code: string;
+  name: string;
+  contractType: ContractType;
+  title: string;
+  bodyContent: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContractTemplateRequest {
+  /** Required on create; omit or repeat on update. */
+  code?: string | null;
+  name: string;
+  contractType: ContractType;
+  title: string;
+  bodyContent: string;
+  isActive?: boolean | null;
+}
+
+/**
+ * One training contract. `contentSnapshot` and
+ * `contentSha256` are null while draft and frozen from
+ * issue time on; the signer IP/user agent stay server-side.
+ */
+export interface Contract {
+  id: string;
+  contractCode: string;
+  templateId: string;
+  templateCode: string;
+  templateName: string;
+  studentId: string;
+  studentName: string;
+  courseId: string | null;
+  courseCode: string | null;
+  courseName: string | null;
+  classId: string | null;
+  classCode: string | null;
+  className: string | null;
+  contractType: ContractType;
+  title: string;
+  status: ContractStatus;
+  contentSnapshot: string | null;
+  contentSha256: string | null;
+  issuedAt: string | null;
+  signedAt: string | null;
+  signedById: string | null;
+  signerRole: 'STUDENT' | 'PARENT' | null;
+  signerName: string | null;
+  signatureMethod: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateContractRequest {
+  templateId: string;
+  studentId: string;
+  courseId?: string | null;
+  classId?: string | null;
+}
+
+export interface SignContractRequest {
+  acceptedTerms: boolean;
+  signerName: string;
+}
+
+export interface VoidContractRequest {
+  reason: string;
+}
+
+/**
+ * Printable contract document: self-contained HTML to
+ * print or save as PDF, with the stored SHA-256 digest
+ * and whether recomputing it still matches.
+ */
+export interface PrintableContract {
+  contractId: string;
+  contractCode: string;
+  title: string;
+  status: ContractStatus;
+  contentSha256: string | null;
+  hashVerified: boolean;
+  htmlContent: string;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */
