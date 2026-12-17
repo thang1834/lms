@@ -44,6 +44,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
+use crate::modules::notifications::realtime;
 use crate::modules::teacher::handler::{
     audit_tx, caller_roles, has_role, permission_denied, require_center,
 };
@@ -60,7 +61,7 @@ const SEND_ROLES: [&str; 4] = [
     "TEACHER",
 ];
 /// Every tenant role owns an inbox and preferences.
-const READ_ROLES: [&str; 8] = [
+pub(crate) const READ_ROLES: [&str; 8] = [
     "SUPER_ADMIN",
     "ACADEMIC_MANAGER",
     "CLASS_COORDINATOR",
@@ -501,7 +502,7 @@ fn user_not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "USER_NOT_FOUND", "User not found.")
 }
 
-async fn require_notifications(
+pub(crate) async fn require_notifications(
     state: &AppState,
     headers: &HeaderMap,
     permission: &str,
@@ -1080,10 +1081,21 @@ pub async fn send_notification(
     verify_recipients(&state, &center_id, &caller, &roles, &recipient_ids).await?;
     let preferences = load_preferences(&state, &center_id, &category, &recipient_ids).await?;
 
+    // Sender display name for the real-time event payload,
+    // matching what the inbox list joins in.
+    let sender_name: Option<String> =
+        sqlx::query_scalar("SELECT full_name FROM users WHERE id = $1::uuid")
+            .bind(caller.user_id())
+            .fetch_optional(&state.pool)
+            .await?;
     let mut inbox_count: i64 = 0;
     let mut queued_count: i64 = 0;
     let mut skipped_count: i64 = 0;
     let mut first_notification_id: Option<String> = None;
+    // Inbox-visible deliveries, pushed over WebSocket after
+    // the transaction commits (feature 98) so a rolled-back
+    // send never announces a notification that does not exist.
+    let mut realtime_events: Vec<(String, Notification)> = Vec::new();
     let mut tx = state.pool.begin().await?;
     for recipient_id in &recipient_ids {
         let preference = preferences
@@ -1095,14 +1107,14 @@ pub async fn send_notification(
             skipped_count += 1;
             continue;
         }
-        let notification_id: String = sqlx::query_scalar(
+        let inserted = sqlx::query(
             "INSERT INTO notifications \
                  (center_id, template_id, recipient_user_id, \
                   sender_user_id, category, title, body, \
                   link_path, inbox_visible, created_by, updated_by) \
              VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, \
                      $6, $7, $8, $9, $4::uuid, $4::uuid) \
-             RETURNING id::text",
+             RETURNING id::text AS id, created_at::text AS created_at",
         )
         .bind(&center_id)
         .bind(template_id.as_deref())
@@ -1115,11 +1127,26 @@ pub async fn send_notification(
         .bind(plan.inbox_visible)
         .fetch_one(&mut *tx)
         .await?;
+        let notification_id: String = inserted.try_get("id")?;
         if first_notification_id.is_none() {
             first_notification_id = Some(notification_id.clone());
         }
         if plan.inbox_visible {
             inbox_count += 1;
+            realtime_events.push((
+                recipient_id.clone(),
+                Notification {
+                    id: notification_id.clone(),
+                    category: category.clone(),
+                    title: title.clone(),
+                    body: message_body.clone(),
+                    link_path: link_path.clone(),
+                    is_read: false,
+                    read_at: None,
+                    sender_name: sender_name.clone(),
+                    created_at: inserted.try_get("created_at")?,
+                },
+            ));
         }
         for channel in &plan.queued_channels {
             sqlx::query(
@@ -1151,6 +1178,13 @@ pub async fn send_notification(
         .await?;
     }
     tx.commit().await?;
+    for (recipient_id, notification) in &realtime_events {
+        state.realtime.publish(
+            &center_id,
+            recipient_id,
+            &realtime::notification_created_event(notification),
+        );
+    }
     Ok((
         StatusCode::CREATED,
         Envelope::ok(SendNotificationResult {
@@ -1297,7 +1331,15 @@ pub async fn mark_notification_read(
     .fetch_optional(&state.pool)
     .await?;
     match row {
-        Some(row) => Ok(Envelope::ok(notification_from_row(&row)?)),
+        Some(row) => {
+            let notification = notification_from_row(&row)?;
+            state.realtime.publish(
+                &center_id,
+                caller.user_id(),
+                &realtime::notification_read_event(&notification.id),
+            );
+            Ok(Envelope::ok(notification))
+        }
         None => Err(notification_not_found()),
     }
 }
@@ -1330,8 +1372,16 @@ pub async fn mark_all_notifications_read(
     .bind(caller.user_id())
     .execute(&state.pool)
     .await?;
+    let marked_count = i64::try_from(updated.rows_affected()).unwrap_or(0);
+    if marked_count > 0 {
+        state.realtime.publish(
+            &center_id,
+            caller.user_id(),
+            &realtime::notification_read_all_event(marked_count),
+        );
+    }
     Ok(Envelope::ok(serde_json::json!({
-        "markedCount": i64::try_from(updated.rows_affected()).unwrap_or(0),
+        "markedCount": marked_count,
     })))
 }
 

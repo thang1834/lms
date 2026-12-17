@@ -184,6 +184,8 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy thông báo này trong hộp thư của bạn. Tải lại hộp thư thông báo.',
   NOTIFICATION_OUTBOX_NOT_FOUND:
     'Không tìm thấy lượt gửi này trong hàng đợi. Tải lại hàng đợi gửi thông báo.',
+  NOTIFICATION_WS_TICKET_INVALID:
+    'Kết nối thông báo thời gian thực đã hết hạn. Hệ thống sẽ tự kết nối lại; hộp thư vẫn cập nhật bình thường.',
   PAYROLL_SELF_APPROVAL:
     'Người tổng hợp bảng lương không tự duyệt hoặc tự chi trả được. Nhờ một quản lý khác duyệt.',
   GRADING_SUGGESTION_NOT_FOUND:

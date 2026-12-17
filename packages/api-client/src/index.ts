@@ -3442,6 +3442,54 @@ export interface NotificationOutboxEntry {
   sentAt: string | null;
 }
 
+/**
+ * Single-use ticket for the real-time notification WebSocket
+ * (feature 98). Open `wsPath?ticket=<ticket>` against the API
+ * base URL within `expiresInSeconds`; the ticket is bound to
+ * the caller's center, user and login session and is consumed
+ * by the first handshake, so the access token itself never
+ * travels in a URL.
+ */
+export interface NotificationWsTicket {
+  ticket: string;
+  expiresInSeconds: number;
+  wsPath: string;
+}
+
+/**
+ * One JSON frame from the real-time notification socket.
+ * `connected` carries the current unread count so the badge
+ * resynchronizes on every (re)connect; `notification.created`
+ * carries the same inbox row the REST list returns;
+ * `notification.read`/`notification.read_all` sync read state
+ * across the caller's own tabs/devices. Unknown frame types
+ * must be ignored by clients (forward compatibility).
+ */
+export type NotificationRealtimeEvent =
+  | {
+      type: 'connected';
+      unreadCount: number;
+      heartbeatSeconds: number;
+      maxConnectionSeconds: number;
+    }
+  | { type: 'notification.created'; notification: AppNotification }
+  | { type: 'notification.read'; notificationId: string }
+  | { type: 'notification.read_all'; markedCount: number }
+  | { type: 'pong' };
+
+/**
+ * Builds the WebSocket URL for a minted ticket from the HTTP
+ * API base URL (`http` -> `ws`, `https` -> `wss`). Shared by
+ * web/desktop/mobile so every client connects the same way.
+ */
+export function notificationWsUrl(
+  apiBaseUrl: string,
+  ticket: NotificationWsTicket,
+): string {
+  const base = apiBaseUrl.replace(/\/+$/, '').replace(/^http/, 'ws');
+  return `${base}${ticket.wsPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
+}
+
 /** Trash domains whose soft-deleted records can be restored. */
 export type TrashItemType =
   | 'campus'
