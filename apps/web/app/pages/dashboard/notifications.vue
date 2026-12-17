@@ -19,6 +19,7 @@ import type {
 const api = useApi();
 const toast = useToast();
 const auth = useAuthStore();
+const notificationsStore = useNotificationsStore();
 
 const canManageTemplates = computed(() =>
   ['SUPER_ADMIN', 'ACADEMIC_MANAGER'].some((role) => auth.roles.includes(role)),
@@ -76,8 +77,8 @@ const loadError = ref<string | null>(null);
 const markingId = ref<string | null>(null);
 const markingAll = ref(false);
 
-async function loadInbox() {
-  loading.value = true;
+async function loadInbox(silent = false) {
+  if (!silent) loading.value = true;
   loadError.value = null;
   try {
     const params = new URLSearchParams({
@@ -106,6 +107,7 @@ async function markRead(item: AppNotification) {
     const updated = await api.put<AppNotification>(`/api/v1/notifications/${item.id}/read`);
     item.isRead = updated.isRead;
     item.readAt = updated.readAt;
+    void notificationsStore.refreshUnreadCount();
     if (unreadOnly.value) await loadInbox();
   } catch (error) {
     toast.add({ title: errorMessage(error), color: 'error' });
@@ -122,6 +124,7 @@ async function markAllRead() {
       title: `Đã đánh dấu ${result.markedCount} thông báo là đã đọc.`,
       color: 'success',
     });
+    void notificationsStore.refreshUnreadCount();
     await loadInbox();
   } catch (error) {
     toast.add({ title: errorMessage(error), color: 'error' });
@@ -279,7 +282,16 @@ function toggleChannel(list: NotificationChannel[], channel: NotificationChannel
   else list.push(channel);
 }
 
-watch(page, loadInbox);
+watch(page, () => loadInbox());
+// Real-time push (feature 98): a notification created or read
+// in another tab/device reloads the inbox silently; when the
+// socket is down the page simply behaves as before.
+watch(
+  () => notificationsStore.revision,
+  () => {
+    void loadInbox(true);
+  },
+);
 watch(unreadOnly, () => {
   page.value = 1;
   void loadInbox();
@@ -297,8 +309,14 @@ onMounted(() => {
     <div>
       <h1 class="text-2xl font-semibold tracking-tight">Thông báo</h1>
       <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-        Hộp thư thông báo trong ứng dụng của bạn. Kênh Zalo/Email/SMS/push hiện mới xếp hàng chờ
-        gửi, chưa gửi ra ngoài.
+        Hộp thư thông báo trong ứng dụng của bạn.
+        <span v-if="notificationsStore.connected">
+          Đang kết nối thời gian thực: thông báo mới hiện ngay không cần tải lại trang.
+        </span>
+        <span v-else>
+          Mất kết nối thời gian thực: hộp thư tự cập nhật định kỳ, tải lại trang để xem ngay.
+        </span>
+        Kênh Zalo/Email/SMS/push hiện mới xếp hàng chờ gửi, chưa gửi ra ngoài.
       </p>
     </div>
 
@@ -310,7 +328,7 @@ onMounted(() => {
       :title="loadError"
     >
       <template #actions>
-        <UButton size="sm" variant="soft" @click="loadInbox">Thử lại</UButton>
+        <UButton size="sm" variant="soft" @click="() => loadInbox()">Thử lại</UButton>
       </template>
     </UAlert>
 
@@ -325,7 +343,7 @@ onMounted(() => {
           class="w-52"
         />
       </UFormField>
-      <UButton icon="i-lucide-refresh-cw" variant="soft" :loading="loading" @click="loadInbox">
+      <UButton icon="i-lucide-refresh-cw" variant="soft" :loading="loading" @click="() => loadInbox()">
         Làm mới
       </UButton>
       <UButton

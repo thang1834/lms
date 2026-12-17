@@ -37,6 +37,7 @@ use crate::modules::exams::matrix as exam_matrix_handler;
 use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::notifications::handler as notifications_handler;
+use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
@@ -58,6 +59,9 @@ pub struct AppState {
     /// RED metrics registry fed by the recording middleware and read by
     /// the `/metrics` handler.
     pub metrics: Arc<HttpMetrics>,
+    /// Real-time notification hub (feature 98): pending
+    /// WebSocket tickets and live sockets of this process.
+    pub realtime: Arc<notifications_realtime::RealtimeHub>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -176,6 +180,7 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         pool,
         config: Arc::new(config),
         metrics: Arc::clone(&metrics_registry),
+        realtime: Arc::new(notifications_realtime::RealtimeHub::new()),
     };
     Router::new()
         .route("/health", get(health))
@@ -941,6 +946,14 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/notifications/{id}/read",
             put(notifications_handler::mark_notification_read),
+        )
+        .route(
+            "/api/v1/notifications/ws-ticket",
+            post(notifications_realtime::create_notification_ws_ticket),
+        )
+        .route(
+            "/api/v1/notifications/ws",
+            get(notifications_realtime::notification_ws),
         )
         .route(
             "/api/v1/teacher-groups",

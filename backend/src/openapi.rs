@@ -39,6 +39,7 @@ use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::exams::organization as bank_organization;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::notifications::handler as notifications;
+use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
@@ -395,6 +396,7 @@ impl Modify for SecurityAddon {
         notifications::update_notification_preferences,
         notifications::list_notification_outbox,
         notifications::retry_notification_outbox,
+        notifications_realtime::create_notification_ws_ticket,
         trash::list_trash,
         trash::restore_trash_item,
         trash::purge_trash_item,
@@ -589,6 +591,7 @@ impl Modify for SecurityAddon {
         Envelope<Vec<notifications::NotificationPreference>>,
         Envelope<Vec<notifications::NotificationOutboxEntry>>,
         Envelope<notifications::NotificationOutboxEntry>,
+        Envelope<notifications_realtime::NotificationWsTicket>,
         Envelope<Vec<trash::TrashItem>>,
         Envelope<trash::TrashActionResult>,
         Envelope<Vec<teacher_group::TeacherGroup>>,
@@ -912,6 +915,7 @@ impl Modify for SecurityAddon {
         notifications::NotificationPreference,
         notifications::UpdatePreferencesRequest,
         notifications::NotificationOutboxEntry,
+        notifications_realtime::NotificationWsTicket,
         trash::TrashItem,
         trash::PurgeTrashRequest,
         trash::TrashActionResult,
@@ -1173,7 +1177,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 330, "health/ready + 328 API operations");
+        assert_eq!(operations, 331, "health/ready + 329 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

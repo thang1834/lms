@@ -245,6 +245,7 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `NOTIFICATION_TEMPLATE_CODE_ALREADY_EXISTS` | 409 | Mã mẫu thông báo đã được dùng trong trung tâm. | Chọn mã khác hoặc sửa mẫu hiện có. |
 | `NOTIFICATION_NOT_FOUND` | 404 | Không tìm thấy thông báo trong hộp thư của bạn. | Thông báo gửi cho người khác cũng trả mã này; tải lại hộp thư. |
 | `NOTIFICATION_OUTBOX_NOT_FOUND` | 404 | Không tìm thấy lượt gửi trong hàng đợi. | Lượt gửi của trung tâm khác cũng trả mã này; tải lại hàng đợi. |
+| `NOTIFICATION_WS_TICKET_INVALID` | 401 | Vé kết nối thông báo thời gian thực không hợp lệ hoặc đã hết hạn. | Vé sai, hết hạn 30 giây hoặc đã dùng đều trả mã này; client cấp vé mới rồi kết nối lại, hộp thư REST vẫn dùng bình thường. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Yêu cầu thanh toán/ghi danh cần khóa chống trùng. | Client sinh `Idempotency-Key` cho thao tác và dùng lại khi gửi lại cùng ý định. |
 | `IDEMPOTENCY_KEY_CONFLICT` | 409 | Khóa chống trùng đã dùng cho nội dung khác. Vui lòng tải lại và thử lại. | Không dùng lại khóa cho payload khác; kiểm tra kết quả thao tác trước. |
 

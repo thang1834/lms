@@ -2,8 +2,41 @@
 // Portal shell: permission-aware sidebar, current center/user header,
 // light/dark toggle and sign-out (ui-design-rules.md app shell).
 const auth = useAuthStore();
+const notifications = useNotificationsStore();
 const route = useRoute();
 const colorMode = useColorMode();
+const toast = useToast();
+
+// Real-time notifications (feature 98): the socket + badge
+// live for the whole signed-in portal session, across pages.
+watch(
+  () => auth.isSignedIn,
+  (signedIn) => {
+    if (signedIn) notifications.start();
+    else notifications.stop();
+  },
+  { immediate: true },
+);
+watch(
+  () => notifications.lastCreated,
+  (created) => {
+    if (!created || route.path === '/dashboard/notifications') return;
+    toast.add({
+      title: created.title,
+      description: created.body,
+      color: 'info',
+      actions: [
+        {
+          label: 'Xem thông báo',
+          onClick: () => navigateTo('/dashboard/notifications'),
+        },
+      ],
+    });
+  },
+);
+const unreadLabel = computed(() =>
+  notifications.unreadCount > 99 ? '99+' : String(notifications.unreadCount),
+);
 
 const items = computed(() => visibleNavItems(auth.roles));
 const centerLabel = computed(() =>
@@ -66,6 +99,24 @@ async function signOut() {
           </p>
         </div>
         <div class="flex items-center gap-1">
+          <div v-if="notifications.eligible()" class="relative">
+            <UButton
+              icon="i-lucide-bell"
+              color="neutral"
+              variant="ghost"
+              to="/dashboard/notifications"
+              :aria-label="`Thông báo, ${notifications.unreadCount} chưa đọc`"
+            />
+            <UBadge
+              v-if="notifications.unreadCount > 0"
+              color="error"
+              variant="solid"
+              size="sm"
+              class="pointer-events-none absolute -top-1 -right-1"
+            >
+              {{ unreadLabel }}
+            </UBadge>
+          </div>
           <UButton
             :icon="colorMode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
             color="neutral"
