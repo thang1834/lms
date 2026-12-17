@@ -709,6 +709,10 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             post(exams_handler::submit_attempt),
         )
         .route(
+            "/api/v1/quiz-attempts/{id}/events",
+            post(exams_handler::report_attempt_event).get(exams_handler::list_attempt_events),
+        )
+        .route(
             "/api/v1/assignments/{id}/publish-grades",
             post(assignments_handler::publish_grades),
         )

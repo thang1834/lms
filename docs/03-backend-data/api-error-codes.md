@@ -249,6 +249,7 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `QUIZ_ATTEMPT_NOT_FOUND` | 404 | Không tìm thấy lượt làm bài. | Tải lại danh sách bài kiểm tra; không phân biệt không tồn tại và ngoài phạm vi quyền. |
 | `QUIZ_QUESTION_BANK_INSUFFICIENT` | 422 | Ngân hàng câu hỏi chưa đủ câu cho cấu trúc đề. | Đọc `details.shortages` (độ khó, số cần, số đang có), bổ sung câu hỏi hoặc giảm số câu rồi thử lại. |
 | `QUIZ_ATTEMPT_EXPIRED` | 422 | Đã hết thời gian làm bài. | Lượt đã chuyển `expired`; học viên bắt đầu lượt mới nếu còn lượt, hoặc liên hệ giáo viên. |
+| `QUIZ_ATTEMPT_IN_PROGRESS` | 409 | Bạn đang có một bài kiểm tra khác đang làm dở. | Đọc `details` (phiên đang dở: lượt, bài, hạn nộp), nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới; một học viên chỉ một phiên thi tại một thời điểm. |
 | `CAPSTONE_ALREADY_EVALUATED` | 409 | Bạn đã nộp phiếu chấm cho đồ án này. | Xem phiếu của mình; sửa qua luồng điều chỉnh nếu đủ quyền và còn kỳ chấm. |
 | `CERTIFICATE_NOT_ELIGIBLE` | 422 | Học viên chưa đủ điều kiện cấp chứng chỉ. | Hiện điều kiện còn thiếu thuộc phạm vi quản lý. |
 | `CERTIFICATE_REVOKED` | 422 | Chứng chỉ này đã bị thu hồi. | Trang xác thực hiện trạng thái thu hồi tối thiểu, không lộ lý do nội bộ. |

@@ -52,6 +52,18 @@
 //! scope: only rows of actively linked, actively enrolled children
 //! and only published scores, exactly like the student's own row.
 //!
+//! The exam gradebook slice (migration 0045, FR-QUIZ-03) adds
+//! quiz columns to the same read model: every published or
+//! closed quiz of the class is a column, the cell is the
+//! student's best submitted attempt by percent (each paper's
+//! max score can differ with question points, so percent is
+//! the comparable unit), and the plain/weighted averages
+//! include that percent with the quiz `gradebook_weight`
+//! coefficient. An exam score is visible as soon as it is
+//! submitted -- the student already sees it on the attempt --
+//! so quiz cells have no publish masking. Draft quizzes never
+//! appear, exactly like draft assignments.
+//!
 //! The gradebook-configure slice (migration 0029) adds the
 //! course-level component weights of RBAC matrix 3.6
 //! (attendance/homework/midterm/final project, integer percents
@@ -315,6 +327,39 @@ pub struct GradebookCell {
     pub score: Option<f64>,
 }
 
+/// One quiz column of the gradebook (published or closed
+/// quizzes only; drafts never appear).
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GradebookQuiz {
+    pub id: String,
+    pub title: String,
+    /// `quick`, `midterm` or `final_module`.
+    pub quiz_kind: String,
+    /// Gradebook coefficient of this column (default 1).
+    pub weight: f64,
+    /// `published` or `closed`.
+    pub status: String,
+}
+
+/// One exam score cell: the student's best submitted attempt
+/// on the quiz, by percent. `score`/`maxScore`/`percent` are
+/// null until a submitted attempt exists; an in-progress or
+/// expired attempt alone does not count as submitted.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GradebookQuizCell {
+    pub quiz_id: String,
+    pub submitted: bool,
+    /// Submitted attempts behind this cell.
+    pub attempt_count: i64,
+    pub score: Option<f64>,
+    pub max_score: Option<f64>,
+    /// Best attempt percent (0-100, two decimals); the value
+    /// the gradebook averages include.
+    pub percent: Option<f64>,
+}
+
 /// One student row of the gradebook. A student only ever receives
 /// their own row and a parent only the rows of their linked,
 /// actively enrolled children; staff receive every actively
@@ -327,6 +372,8 @@ pub struct GradebookRow {
     pub student_name: String,
     pub student_email: String,
     pub cells: Vec<GradebookCell>,
+    /// Exam cells aligned with `ClassGradebook.quizzes`.
+    pub quiz_cells: Vec<GradebookQuizCell>,
     /// Mean of score/maxScore over visible graded cells, percent
     /// (0-100) with two decimals; null when nothing visible is
     /// graded.
@@ -342,9 +389,10 @@ pub struct GradebookRow {
     pub graded_weight_total: f64,
 }
 
-/// Class gradebook: published assignments as columns (each with
-/// its weight), students as rows with plain and weighted average
-/// percents. Draft assignments never appear here.
+/// Class gradebook: published assignments and published/closed
+/// quizzes as columns (each with its weight), students as rows
+/// with plain and weighted average percents over both kinds of
+/// graded cells. Draft assignments and quizzes never appear.
 #[derive(Serialize, ToSchema, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassGradebook {
@@ -352,6 +400,7 @@ pub struct ClassGradebook {
     pub class_code: String,
     pub class_name: String,
     pub assignments: Vec<GradebookAssignment>,
+    pub quizzes: Vec<GradebookQuiz>,
     pub rows: Vec<GradebookRow>,
 }
 
@@ -1039,6 +1088,26 @@ fn weighted_average_percent(cells: &[(f64, f64, f64)]) -> (Option<f64>, f64) {
         Some(round_two_decimals(weighted_total / weight_total)),
         round_two_decimals(weight_total),
     )
+}
+
+/// Best submitted attempt of one student on one quiz, chosen
+/// by percent because each generated paper's max score can
+/// differ with the drawn questions' points. Ties keep the
+/// earlier attempt in the input order. Returns
+/// (score, maxScore, percent) with the percent rounded to two
+/// decimals, or `None` when nothing was submitted.
+fn best_quiz_attempt(attempts: &[(f64, f64)]) -> Option<(f64, f64, f64)> {
+    let mut best: Option<(f64, f64, f64)> = None;
+    for &(score, max_score) in attempts {
+        if max_score <= 0.0 {
+            continue;
+        }
+        let percent = score / max_score * 100.0;
+        if best.is_none_or(|(_, _, best_percent)| percent > best_percent) {
+            best = Some((score, max_score, round_two_decimals(percent)));
+        }
+    }
+    best
 }
 
 /// Who is reading the class gradebook; the row set and the masking
@@ -2222,7 +2291,7 @@ pub async fn publish_grades(
     get,
     path = "/api/v1/classes/{id}/gradebook",
     tag = "assignments",
-    description = "Gradebook of one class: published assignments as columns with their weight coefficient, students as rows with submitted/late/score cells, averagePercent and weightedAveragePercent (both percent 0-100 over visible graded cells, each cell normalized by its assignment maxScore; the weighted mean weights cells by assignment weight) plus gradedWeightTotal. TEACHER/TA only assigned classes; STUDENT only their own row and published scores; PARENT only rows of linked, actively enrolled children and published scores. Requires permission gradebook:read.",
+    description = "Gradebook of one class: published assignments and published/closed quizzes as columns with their weight coefficient, students as rows with submitted/late/score assignment cells and best-submitted-attempt quiz cells (score, maxScore, percent), averagePercent and weightedAveragePercent (both percent 0-100 over visible graded cells of both kinds, each normalized to percent; the weighted mean weights cells by their coefficient) plus gradedWeightTotal. Exam scores are visible once submitted, assignment scores follow publish masking. TEACHER/TA only assigned classes; STUDENT only their own row; PARENT only rows of linked, actively enrolled children. Requires permission gradebook:read.",
     params(("id" = String, Path, description = "Class id (UUID)")),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Class gradebook", body = Envelope<ClassGradebook>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -2279,6 +2348,29 @@ pub async fn get_gradebook(
             grades_published: row.try_get("grades_published")?,
         });
     }
+    let quiz_rows = sqlx::query(
+        "SELECT id::text AS id, title, quiz_kind, \
+             gradebook_weight::float8 AS weight, status \
+         FROM quizzes \
+         WHERE class_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL \
+           AND status IN ('published', 'closed') \
+         ORDER BY created_at ASC, id ASC",
+    )
+    .bind(&class.class_id)
+    .bind(&center_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut quizzes = Vec::with_capacity(quiz_rows.len());
+    for row in &quiz_rows {
+        quizzes.push(GradebookQuiz {
+            id: row.try_get("id")?,
+            title: row.try_get("title")?,
+            quiz_kind: row.try_get("quiz_kind")?,
+            weight: row.try_get("weight")?,
+            status: row.try_get("status")?,
+        });
+    }
     // Staff get the roster; a student row set is exactly
     // themselves; a parent gets exactly their linked, actively
     // enrolled children.
@@ -2316,6 +2408,15 @@ pub async fn get_gradebook(
                                 AND s.deleted_at IS NULL \
                                 AND a.deleted_at IS NULL \
                                 AND a.status = 'published') \
+                          OR EXISTS( \
+                              SELECT 1 FROM quiz_attempts qa \
+                              JOIN quizzes qz ON qz.id = qa.quiz_id \
+                              WHERE qa.class_id = $1::uuid \
+                                AND qa.student_id = u.id \
+                                AND qa.deleted_at IS NULL \
+                                AND qa.status = 'submitted' \
+                                AND qz.deleted_at IS NULL \
+                                AND qz.status IN ('published', 'closed')) \
                 END) \
          ORDER BY u.full_name, u.email",
     )
@@ -2359,6 +2460,37 @@ pub async fn get_gradebook(
             (row.try_get("is_late")?, row.try_get("score")?),
         );
     }
+    let attempt_rows = sqlx::query(
+        "SELECT qa.quiz_id::text AS quiz_id, \
+             qa.student_id::text AS student_user_id, \
+             qa.score::float8 AS score, \
+             qa.max_score::float8 AS max_score \
+         FROM quiz_attempts qa \
+         JOIN quizzes qz ON qz.id = qa.quiz_id \
+         WHERE qa.class_id = $1::uuid AND qa.center_id = $2::uuid \
+           AND qa.deleted_at IS NULL AND qa.status = 'submitted' \
+           AND qa.score IS NOT NULL \
+           AND qz.deleted_at IS NULL \
+           AND qz.status IN ('published', 'closed') \
+         ORDER BY qa.submitted_at ASC, qa.id ASC",
+    )
+    .bind(&class.class_id)
+    .bind(&center_id)
+    .fetch_all(&state.pool)
+    .await?;
+    // (quiz, student) -> submitted (score, maxScore) list; the
+    // best by percent becomes the cell.
+    let mut attempts_by_key: std::collections::HashMap<(String, String), Vec<(f64, f64)>> =
+        std::collections::HashMap::new();
+    for row in &attempt_rows {
+        attempts_by_key
+            .entry((
+                row.try_get::<String, _>("quiz_id")?,
+                row.try_get::<String, _>("student_user_id")?,
+            ))
+            .or_default()
+            .push((row.try_get("score")?, row.try_get("max_score")?));
+    }
     let mut rows = Vec::with_capacity(student_rows.len());
     for student in &student_rows {
         let student_user_id: String = student.try_get("student_user_id")?;
@@ -2384,6 +2516,25 @@ pub async fn get_gradebook(
                 score,
             });
         }
+        let mut quiz_cells = Vec::with_capacity(quizzes.len());
+        for quiz in &quizzes {
+            let attempts = attempts_by_key
+                .get(&(quiz.id.clone(), student_user_id.clone()))
+                .map_or(&[][..], Vec::as_slice);
+            let best = best_quiz_attempt(attempts);
+            if let Some((_, _, percent)) = best {
+                graded.push((percent, 100.0));
+                weighted_graded.push((percent, 100.0, quiz.weight));
+            }
+            quiz_cells.push(GradebookQuizCell {
+                quiz_id: quiz.id.clone(),
+                submitted: best.is_some(),
+                attempt_count: i64::try_from(attempts.len()).unwrap_or(0),
+                score: best.map(|(score, _, _)| score),
+                max_score: best.map(|(_, max_score, _)| max_score),
+                percent: best.map(|(_, _, percent)| percent),
+            });
+        }
         let (weighted_average, graded_weight_total) = weighted_average_percent(&weighted_graded);
         rows.push(GradebookRow {
             student_user_id,
@@ -2393,6 +2544,7 @@ pub async fn get_gradebook(
             weighted_average_percent: weighted_average,
             graded_weight_total,
             cells,
+            quiz_cells,
         });
     }
     Ok(Envelope::ok(ClassGradebook {
@@ -2400,6 +2552,7 @@ pub async fn get_gradebook(
         class_code: class.class_code,
         class_name: class.class_name,
         assignments,
+        quizzes,
         rows,
     }))
 }
@@ -4984,6 +5137,25 @@ mod tests {
             weighted_average_percent(&[(1.0, 3.0, 0.5)]),
             (Some(33.33), 0.5)
         );
+    }
+
+    #[test]
+    fn best_quiz_attempt_picks_the_highest_percent() {
+        assert_eq!(best_quiz_attempt(&[]), None);
+        // Percent decides, not raw score: 9/10 beats 16/20
+        // even though 16 is the larger score, because each
+        // paper's max score follows the drawn questions.
+        assert_eq!(
+            best_quiz_attempt(&[(16.0, 20.0), (9.0, 10.0), (7.5, 10.0)]),
+            Some((9.0, 10.0, 90.0))
+        );
+        // A tie keeps the earlier attempt; percent rounds to
+        // two decimals for the gradebook averages.
+        assert_eq!(
+            best_quiz_attempt(&[(2.0, 3.0), (4.0, 6.0)]),
+            Some((2.0, 3.0, 66.67))
+        );
+        assert_eq!(best_quiz_attempt(&[(0.0, 10.0)]), Some((0.0, 10.0, 0.0)));
     }
 
     #[test]
