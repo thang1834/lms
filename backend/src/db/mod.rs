@@ -477,6 +477,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0057_practice_packs.sql")),
             false,
         ),
+        Migration::new(
+            58,
+            Cow::Borrowed("offline_exam_packages"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0058_offline_exam_packages.sql"
+            )),
+            false,
+        ),
     ])
 }
 

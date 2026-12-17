@@ -6,7 +6,10 @@
 //! exam matrix templates and paper generation from a matrix
 //! (feature 94, issue #166) live in `matrix`. Folders, tags
 //! and colleague sharing for the bank and exams (feature 95,
-//! issue #167) live in `organization`.
+//! issue #167) live in `organization`. Paper exam export
+//! and encrypted offline packages (feature 100, issue
+//! #172) live in `offline`.
 pub mod handler;
 pub mod matrix;
+pub mod offline;
 pub mod organization;
