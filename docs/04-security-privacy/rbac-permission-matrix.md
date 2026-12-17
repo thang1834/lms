@@ -344,3 +344,17 @@ trả lời Q&A lớp phụ trách, tạo nháp nhận xét học viên (giáo v
 gửi), xem danh sách học viên lớp phụ trách ở mức tối thiểu. TA không được:
 công bố điểm, sửa học phí/công nợ, xuất dữ liệu hàng loạt, xem dữ liệu lớp
 khác, quản trị người dùng.
+
+## Quyền dự kiến tính năng 92–103 (17/12/2026)
+
+- `exam-client:use` STUDENT; `quiz-monitor:read/suspend/reassign/force-submit`
+  TEACHER/EXAMINER phạm vi lớp/đề phụ trách, ACADEMIC_MANAGER toàn trung tâm.
+- `paper-matrices:*`, `question-library:share` TEACHER/ACADEMIC_MANAGER;
+  chia sẻ xuyên trung tâm cần SUPER_ADMIN duyệt.
+- `teacher-groups:create/invite/approve` TEACHER/ACADEMIC_MANAGER; quyền
+  trong lớp dùng chung theo vai trò được gán trong lớp, không nâng quyền
+  toàn trung tâm.
+- `trash:read/restore` ACADEMIC_MANAGER/SUPER_ADMIN; `trash:purge` chỉ
+  SUPER_ADMIN, ghi kiểm toán.
+- `devices:read/revoke` chính chủ và SUPER_ADMIN; ép phiên bản tối thiểu
+  do PLATFORM_ADMIN cấu hình theo nền tảng.
