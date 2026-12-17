@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, the weekly teacher availability calendar, the internal pedagogy notebook with the personal exercise template bank, voice-note feedback on graded submissions, the Vue-native digital whiteboard of a class session, and grading-assistant draft suggestions a grader approves, edits or rejects before the student sees them. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, the weekly teacher availability calendar, the internal pedagogy notebook with the personal exercise template bank, voice-note feedback on graded submissions, the Vue-native digital whiteboard of a class session, grading-assistant draft suggestions a grader approves, edits or rejects before the student sees them, and the question bank with randomized quiz generation and auto-graded student attempts whose answer key stays scrubbed until the reveal rules allow it. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -29,6 +29,7 @@ use crate::modules::campus::handler as campus;
 use crate::modules::catalog::handler as catalog;
 use crate::modules::coordinator::handler as coordinator;
 use crate::modules::discussions::handler as discussions;
+use crate::modules::exams::handler as exams;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
@@ -280,6 +281,20 @@ impl Modify for SecurityAddon {
         grading_suggestions::list_grading_suggestions,
         grading_suggestions::approve_grading_suggestion,
         grading_suggestions::reject_grading_suggestion,
+        exams::list_questions,
+        exams::create_question,
+        exams::get_question,
+        exams::update_question,
+        exams::delete_question,
+        exams::list_quizzes,
+        exams::create_quiz,
+        exams::get_quiz,
+        exams::update_quiz,
+        exams::generate_quiz_paper,
+        exams::start_attempt,
+        exams::get_attempt,
+        exams::submit_attempt,
+        exams::list_quiz_attempts,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -394,6 +409,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<voice_feedback::VoiceFeedbackNote>>,
         Envelope<grading_suggestions::GradingSuggestion>,
         Envelope<Vec<grading_suggestions::GradingSuggestion>>,
+        Envelope<exams::BankQuestion>,
+        Envelope<Vec<exams::BankQuestion>>,
+        Envelope<exams::Quiz>,
+        Envelope<Vec<exams::Quiz>>,
+        Envelope<exams::GeneratedPaper>,
+        Envelope<exams::QuizAttempt>,
+        Envelope<Vec<exams::QuizAttemptSummary>>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -619,6 +641,18 @@ impl Modify for SecurityAddon {
         grading_suggestions::GradingSuggestionFinding,
         grading_suggestions::ApproveGradingSuggestionRequest,
         grading_suggestions::RejectGradingSuggestionRequest,
+        exams::QuestionOption,
+        exams::BankQuestion,
+        exams::QuestionRequest,
+        exams::Quiz,
+        exams::CreateQuizRequest,
+        exams::UpdateQuizRequest,
+        exams::PaperQuestion,
+        exams::GeneratedPaper,
+        exams::QuizAttempt,
+        exams::QuizAttemptSummary,
+        exams::AttemptAnswer,
+        exams::SubmitAttemptRequest,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -635,7 +669,8 @@ impl Modify for SecurityAddon {
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, and the student materials tracker, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
-        (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center")
+        (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
+        (name = "exams", description = "Question bank per subject and difficulty, randomized quiz generation with shuffled question and option order, and auto-graded student attempts whose answer key is scrubbed until the reveal rules allow it, scoped to the caller's center")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -722,7 +757,7 @@ mod tests {
             "/api/v1/courses/{id}/gradebook-config/proposals/{proposalId}/approve",
             "/api/v1/courses/{id}/gradebook-config/proposals/{proposalId}/reject",
             "/api/v1/classes/{id}/questions",
-            "/api/v1/questions/{id}",
+            "/api/v1/question-bank/{id}",
             "/api/v1/questions/{id}/answers",
             "/api/v1/questions/{id}/accept-answer",
             "/api/v1/answers/{id}",
@@ -793,6 +828,14 @@ mod tests {
             "/api/v1/submissions/{id}/grading-suggestions",
             "/api/v1/grading-suggestions/{id}/approve",
             "/api/v1/grading-suggestions/{id}/reject",
+            "/api/v1/question-bank",
+            "/api/v1/question-bank/{id}",
+            "/api/v1/quizzes",
+            "/api/v1/quizzes/{id}",
+            "/api/v1/quizzes/{id}/generate",
+            "/api/v1/quizzes/{id}/attempts",
+            "/api/v1/quiz-attempts/{id}",
+            "/api/v1/quiz-attempts/{id}/submit",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -800,7 +843,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 204, "health/ready + 202 API operations");
+        assert_eq!(operations, 218, "health/ready + 216 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

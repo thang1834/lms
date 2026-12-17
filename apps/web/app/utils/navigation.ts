@@ -181,6 +181,19 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Khảo thí & ngân hàng câu hỏi',
+    icon: 'i-lucide-file-question',
+    to: '/dashboard/exams',
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'EXAMINER',
+      'STUDENT',
+    ],
+  },
+  {
     label: 'Hỏi đáp lớp học',
     icon: 'i-lucide-messages-square',
     to: '/dashboard/discussions',

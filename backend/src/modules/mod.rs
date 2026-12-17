@@ -8,6 +8,7 @@ pub mod campus;
 pub mod catalog;
 pub mod coordinator;
 pub mod discussions;
+pub mod exams;
 pub mod lessons;
 pub mod platform;
 pub mod scheduling;

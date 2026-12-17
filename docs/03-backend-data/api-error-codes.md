@@ -244,6 +244,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `QUIZ_NOT_OPEN` | 422 | Bài kiểm tra chưa mở hoặc đã đóng. | Hiện thời gian mở/đóng thuộc phạm vi. |
 | `QUIZ_ATTEMPT_LIMIT_REACHED` | 409 | Bạn đã hết lượt làm bài kiểm tra này. | Xem kết quả lượt đã làm nếu đã công bố. |
 | `QUIZ_ATTEMPT_ALREADY_SUBMITTED` | 409 | Lượt làm bài đã được nộp. | Tải lại kết quả/trạng thái lượt làm. |
+| `BANK_QUESTION_NOT_FOUND` | 404 | Không tìm thấy câu hỏi trong ngân hàng câu hỏi. | Tải lại danh sách câu hỏi; câu hỏi trung tâm khác/của giáo viên khác khi sửa cũng trả mã này. |
+| `QUIZ_NOT_FOUND` | 404 | Không tìm thấy bài kiểm tra. | Tải lại danh sách bài kiểm tra; bài nháp/đã đóng/lớp không ghi danh với học viên cũng trả mã này. |
+| `QUIZ_ATTEMPT_NOT_FOUND` | 404 | Không tìm thấy lượt làm bài. | Tải lại danh sách bài kiểm tra; không phân biệt không tồn tại và ngoài phạm vi quyền. |
+| `QUIZ_QUESTION_BANK_INSUFFICIENT` | 422 | Ngân hàng câu hỏi chưa đủ câu cho cấu trúc đề. | Đọc `details.shortages` (độ khó, số cần, số đang có), bổ sung câu hỏi hoặc giảm số câu rồi thử lại. |
+| `QUIZ_ATTEMPT_EXPIRED` | 422 | Đã hết thời gian làm bài. | Lượt đã chuyển `expired`; học viên bắt đầu lượt mới nếu còn lượt, hoặc liên hệ giáo viên. |
 | `CAPSTONE_ALREADY_EVALUATED` | 409 | Bạn đã nộp phiếu chấm cho đồ án này. | Xem phiếu của mình; sửa qua luồng điều chỉnh nếu đủ quyền và còn kỳ chấm. |
 | `CERTIFICATE_NOT_ELIGIBLE` | 422 | Học viên chưa đủ điều kiện cấp chứng chỉ. | Hiện điều kiện còn thiếu thuộc phạm vi quản lý. |
 | `CERTIFICATE_REVOKED` | 422 | Chứng chỉ này đã bị thu hồi. | Trang xác thực hiện trạng thái thu hồi tối thiểu, không lộ lý do nội bộ. |

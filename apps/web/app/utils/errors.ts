@@ -75,6 +75,21 @@ const MESSAGES: Record<string, string> = {
   EXERCISE_TEMPLATE_NOT_FOUND: 'Không tìm thấy bài tập mẫu này trong ngân hàng của bạn.',
   EXERCISE_TEMPLATE_TITLE_TAKEN:
     'Ngân hàng bài tập của bạn đã có mẫu trùng tiêu đề. Đổi tiêu đề khác rồi lưu lại.',
+  BANK_QUESTION_NOT_FOUND:
+    'Không tìm thấy câu hỏi này trong ngân hàng câu hỏi. Tải lại danh sách câu hỏi.',
+  QUIZ_NOT_FOUND: 'Không tìm thấy bài kiểm tra này. Tải lại danh sách bài kiểm tra.',
+  QUIZ_ATTEMPT_NOT_FOUND:
+    'Không tìm thấy lượt làm bài này. Tải lại danh sách bài kiểm tra.',
+  QUIZ_QUESTION_BANK_INSUFFICIENT:
+    'Ngân hàng câu hỏi chưa đủ câu cho cấu trúc đề này. Bổ sung câu hỏi ở độ khó còn thiếu hoặc giảm số câu rồi thử lại.',
+  QUIZ_NOT_OPEN:
+    'Bài kiểm tra chưa mở hoặc đã đóng. Kiểm tra thời gian mở bài rồi thử lại sau.',
+  QUIZ_ATTEMPT_LIMIT_REACHED:
+    'Bạn đã hết lượt làm bài kiểm tra này. Xem lại kết quả lượt đã làm nếu bài cho phép.',
+  QUIZ_ATTEMPT_ALREADY_SUBMITTED:
+    'Lượt làm bài này đã được nộp rồi. Tải lại để xem kết quả.',
+  QUIZ_ATTEMPT_EXPIRED:
+    'Đã hết thời gian làm bài nên lượt này không nộp được nữa. Liên hệ giáo viên nếu cần làm lại.',
   GRADING_SUGGESTION_NOT_FOUND:
     'Không tìm thấy gợi ý chấm này trong phạm vi của bạn. Tải lại danh sách bài nộp.',
   GRADING_SUGGESTION_NOT_DRAFT:

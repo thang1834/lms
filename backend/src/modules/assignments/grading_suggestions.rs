@@ -460,7 +460,7 @@ async fn load_submission_scope(
              EXISTS( \
                  SELECT 1 FROM parent_student_links psl \
                  WHERE psl.parent_user_id = $3::uuid \
-                   AND psl.student_id = s.student_id \
+                   AND psl.student_user_id = s.student_id \
                    AND psl.center_id = $2::uuid \
                    AND psl.deleted_at IS NULL) \
                  AS caller_parent_linked \

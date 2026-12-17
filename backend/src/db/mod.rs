@@ -367,6 +367,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            44,
+            Cow::Borrowed("question_bank_quizzes"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0044_question_bank_quizzes.sql"
+            )),
+            false,
+        ),
     ])
 }
 
