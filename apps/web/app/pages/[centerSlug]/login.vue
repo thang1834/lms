@@ -13,6 +13,9 @@ const centerSlug = computed(() => String(route.params.centerSlug ?? ''));
 
 const serverError = ref<string | null>(null);
 const challengeToken = ref<string | null>(null);
+// Feature 102: CAPTCHA appears only after repeated failures
+// when the center policy requires it.
+const captcha = useCaptchaChallenge('login');
 
 const loginForm = useForm({ validationSchema: toTypedSchema(loginSchema) });
 const [email, emailAttrs] = loginForm.defineField('email');
@@ -30,9 +33,22 @@ async function afterSignIn() {
 const submitLogin = loginForm.handleSubmit(async (values) => {
   serverError.value = null;
   try {
-    await auth.login(values.email, values.password, centerSlug.value || null);
+    const solved = captcha.fields();
+    await auth.login(
+      values.email,
+      values.password,
+      centerSlug.value || null,
+      solved.captchaChallengeId
+        ? { challengeId: solved.captchaChallengeId, answer: solved.captchaAnswer ?? '' }
+        : null,
+    );
     await afterSignIn();
   } catch (error) {
+    if (captcha.isCaptchaError(error)) {
+      await captcha.refresh(values.email, centerSlug.value || null);
+      serverError.value = errorMessage(error);
+      return;
+    }
     if (error instanceof ApiClientError && error.code === 'TWO_FACTOR_REQUIRED') {
       challengeToken.value = String(error.details?.challengeToken ?? '');
       serverError.value = null;
@@ -81,6 +97,19 @@ const submitTwoFactor = twoFactorForm.handleSubmit(async (values) => {
           v-bind="passwordAttrs"
           type="password"
           autocomplete="current-password"
+          class="w-full"
+        />
+      </UFormField>
+      <UFormField
+        v-if="captcha.visible.value"
+        :label="`Xác minh chống lạm dụng: ${captcha.challenge.value?.prompt ?? ''}`"
+        required
+      >
+        <UInput
+          v-model="captcha.answer.value"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="Đáp án"
           class="w-full"
         />
       </UFormField>

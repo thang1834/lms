@@ -74,6 +74,11 @@ Quy tắc thử lại (retry) phía client:
 | `DEVICE_NOT_FOUND` | 404 | Không tìm thấy thiết bị này. | Tải lại danh sách thiết bị; thiết bị của tài khoản/trung tâm khác cũng trả mã này (tính năng 101). |
 | `DEVICE_REVOKED` | 403 | Thiết bị này đã bị thu hồi khỏi tài khoản. | Không tự đăng ký lại; chính chủ hoặc SUPER_ADMIN kích hoạt lại trong trang thiết bị nếu là máy hợp lệ (tính năng 101). |
 | `APP_VERSION_TOO_OLD` | 426 | Phiên bản ứng dụng đã quá cũ. Vui lòng cập nhật để tiếp tục sử dụng. | Chặn thao tác ghi, dẫn tới cập nhật app; dữ liệu chưa gửi giữ cục bộ nếu an toàn. Đã triển khai (tính năng 101): đăng ký thiết bị/kiểm tra phiên bản dưới tối thiểu bị ép (`forceUpdate`) trả mã này kèm chính sách (`minimumVersion`/`updateUrl`/`message`) trong `error.details`. |
+| `CAPTCHA_REQUIRED` | 400 | Cần giải CAPTCHA để tiếp tục. | Lấy thử thách ở `POST /api/v1/auth/captcha/challenge`, hiện câu hỏi, gửi lại kèm `captchaChallengeId` + `captchaAnswer` (tính năng 102; đăng ký khi trung tâm bật, đăng nhập khi sai nhiều lần gần đây). |
+| `CAPTCHA_INVALID` | 400 | Đáp án CAPTCHA chưa đúng hoặc thử thách đã hết hạn. | Lấy thử thách mới rồi trả lời lại; không tính là lần đăng nhập sai (tính năng 102). |
+| `EXAM_OTP_REQUIRED` | 403 | Kỳ thi quan trọng cần xác minh OTP trước khi vào thi. | Yêu cầu mã ở `POST /api/v1/quizzes/{id}/exam-otp/request`, xác minh rồi bắt đầu lại; không tạo lượt thi (tính năng 102). |
+| `EXAM_OTP_INVALID` | 400 | Mã OTP vào thi chưa đúng hoặc đã hết hạn. | Cho nhập lại trong giới hạn; không nói mã sai hay hết hạn (tính năng 102). |
+| `EXAM_OTP_RATE_LIMITED` | 429 | Yêu cầu mã OTP vào thi quá nhanh. | Đếm ngược theo `retryAfterSeconds` rồi yêu cầu lại (tính năng 102). |
 
 Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/loại token, hết hạn và bị thu hồi đều quy về `ACCESS_TOKEN_INVALID` hoặc `ACCESS_TOKEN_EXPIRED` ở bề mặt API; lý do chi tiết chỉ ghi log máy chủ. Mã OTP/kích hoạt/đặt lại mật khẩu dùng một lần, gắn đúng tài khoản và mục đích, đếm số lần thử nguyên tử để gửi đồng thời không vượt giới hạn.
 

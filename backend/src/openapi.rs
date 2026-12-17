@@ -20,6 +20,7 @@ use utoipa::{Modify, OpenApi};
 use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
+use crate::modules::anti_abuse::handler as anti_abuse;
 use crate::modules::assignments::grading_suggestions;
 use crate::modules::assignments::handler as assignments;
 use crate::modules::assignments::voice_feedback;
@@ -338,6 +339,11 @@ impl Modify for SecurityAddon {
         devices::check_app_version,
         devices::list_app_version_policies,
         devices::upsert_app_version_policy,
+        anti_abuse::issue_captcha_challenge,
+        anti_abuse::get_anti_abuse_policy,
+        anti_abuse::upsert_anti_abuse_policy,
+        anti_abuse::request_exam_otp,
+        anti_abuse::verify_exam_otp,
         offline_exams::create_offline_package,
         offline_exams::list_offline_packages,
         offline_exams::get_offline_package,
@@ -578,6 +584,10 @@ impl Modify for SecurityAddon {
         Envelope<devices::VersionEvaluation>,
         Envelope<devices::AppVersionPolicy>,
         Envelope<Vec<devices::AppVersionPolicy>>,
+        Envelope<anti_abuse::CaptchaChallenge>,
+        Envelope<anti_abuse::AntiAbusePolicy>,
+        Envelope<anti_abuse::ExamOtpIssued>,
+        Envelope<anti_abuse::ExamOtpVerified>,
         Envelope<offline_exams::OfflinePackageCreated>,
         Envelope<offline_exams::OfflineExamPackage>,
         Envelope<Vec<offline_exams::OfflineExamPackage>>,
@@ -901,6 +911,13 @@ impl Modify for SecurityAddon {
         devices::VersionCheckRequest,
         devices::AppVersionPolicy,
         devices::AppVersionPolicyRequest,
+        anti_abuse::AntiAbusePolicy,
+        anti_abuse::AntiAbusePolicyRequest,
+        anti_abuse::CaptchaChallengeRequest,
+        anti_abuse::CaptchaChallenge,
+        anti_abuse::ExamOtpIssued,
+        anti_abuse::ExamOtpVerifyRequest,
+        anti_abuse::ExamOtpVerified,
         offline_exams::OfflineExamPackage,
         offline_exams::OfflinePackageRequest,
         offline_exams::OfflinePackageCreated,
@@ -1239,6 +1256,11 @@ mod tests {
             "/api/v1/shared-classes/{classId}",
             "/api/v1/shared-classes/{classId}/teachers",
             "/api/v1/shared-classes/{classId}/teachers/{userId}",
+            "/api/v1/auth/captcha/challenge",
+            "/api/v1/anti-abuse/policy",
+            "/api/v1/admin/anti-abuse/policy",
+            "/api/v1/quizzes/{id}/exam-otp/request",
+            "/api/v1/quizzes/{id}/exam-otp/verify",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -1246,7 +1268,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 357, "health/ready + 355 API operations");
+        assert_eq!(operations, 362, "health/ready + 360 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

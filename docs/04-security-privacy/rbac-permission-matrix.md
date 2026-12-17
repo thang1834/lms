@@ -69,6 +69,9 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `trash:purge` | ● | — | — | — | — | — | — | — | Xoá vĩnh viễn chỉ SUPER_ADMIN, gõ lại mã/tên xác nhận, chặn khi còn tham chiếu, audit kèm snapshot |
 | `devices:register/read/revoke` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN; đăng ký/liệt kê/thu hồi-kích hoạt lại thiết bị desktop/mobile của chính tài khoản, thu hồi kết thúc phiên cùng loại thiết bị (tính năng 101) |
 | `devices:manage`, `app-versions:manage` | ● | — | — | — | — | — | — | — | ALL trong trung tâm; xem/thu hồi/kích hoạt mọi thiết bị và cấu hình phiên bản tối thiểu + cập nhật bắt buộc theo nền tảng, ghi kiểm toán (tính năng 101) |
+| `anti-abuse:read` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN trung tâm; xem chính sách CAPTCHA/OTP thi của trung tâm mình (tính năng 102) |
+| `anti-abuse:manage` | ● | — | — | — | — | — | — | — | ALL trong trung tâm; bật/tắt CAPTCHA đăng ký/đăng nhập bất thường và OTP thi quan trọng, ghi kiểm toán (tính năng 102) |
+| `exam-otp:request/verify` | — | — | — | — | — | — | ● | — | OWN; yêu cầu/xác minh OTP vào kỳ thi quan trọng của chính mình, bài ngoài phạm vi trả `QUIZ_NOT_FOUND` (tính năng 102) |
 
 > Thùng rác & khôi phục (tính năng 97, issue #169, migration `0055_trash_permissions`) thêm hai hàng `trash:*` ở mục 3.1 thành ba quyền lưu trữ `trash:read`/`restore`/`purge`: đọc/khôi phục cấp SUPER_ADMIN + ACADEMIC_MANAGER (vai trò ghi trong issue, giả định chờ chủ dự án chốt — tài liệu yêu cầu cũ từng ghi chỉ Super Admin khôi phục), xoá vĩnh viễn chỉ SUPER_ADMIN. Hạn lưu giả định 90 ngày chỉ hiển thị ngày hết hạn dự kiến, chưa chạy job tự dọn phá huỷ. Domain lịch sử/giao dịch chưa vào thùng rác.
 
@@ -401,3 +404,13 @@ khác, quản trị người dùng.
   theo vai trò issue; chưa cấu hình tối thiểu thì không ai bị chặn,
   `forceUpdate` (bản vá bảo mật) trả `426 APP_VERSION_TOO_OLD`.
   PLATFORM_ADMIN không nhận quyền nào (dữ liệu tenant, ADR-0011).
+- CAPTCHA & OTP chống lạm dụng. **Đã triển khai (tính năng 102, issue
+  #174, migration `0060_captcha_exam_otp`):** `anti-abuse:read` cho mọi
+  vai trò tenant (chính sách trung tâm mình), `anti-abuse:manage` chỉ
+  SUPER_ADMIN (công tắc CAPTCHA đăng ký/đăng nhập bất thường + OTP thi
+  quan trọng, mặc định tắt hết, ghi kiểm toán), `exam-otp:request/verify`
+  chỉ STUDENT cho kỳ thi quan trọng của chính mình; cấp thử thách CAPTCHA
+  là endpoint công khai cho khách đăng ký/đăng nhập (giới hạn tần suất
+  auth), nhà cung cấp ngoài chưa cấu hình/lỗi thì dự phòng thử thách nội
+  bộ, không chặn người dùng thật. PLATFORM_ADMIN không nhận quyền nào
+  (dữ liệu tenant, ADR-0011).

@@ -19,6 +19,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
+use crate::modules::anti_abuse::handler as anti_abuse;
 use crate::modules::auth::password;
 use crate::modules::auth::service::{self, DeviceType};
 use crate::modules::auth::token::{self, AccessClaims, TokenError};
@@ -35,6 +36,12 @@ pub struct LoginRequest {
     pub password: String,
     pub device_type: String,
     pub center_slug: Option<String>,
+    /// Solved CAPTCHA challenge (feature 102), sent only
+    /// after `CAPTCHA_REQUIRED`/`CAPTCHA_INVALID`: the id
+    /// from `POST /api/v1/auth/captcha/challenge` plus the
+    /// typed answer. Absent while no challenge is required.
+    pub captcha_challenge_id: Option<String>,
+    pub captcha_answer: Option<String>,
 }
 
 /// Self-registration request body. `role` may only pick `student`
@@ -50,6 +57,10 @@ pub struct RegisterRequest {
     pub password: String,
     pub role: Option<String>,
     pub center_slug: Option<String>,
+    /// Solved CAPTCHA challenge (feature 102), sent only
+    /// when the center requires one for registration.
+    pub captcha_challenge_id: Option<String>,
+    pub captcha_answer: Option<String>,
 }
 
 /// OTP verification request body: the registering email, the 6-digit
@@ -515,7 +526,7 @@ async fn issue_session(
     post,
     path = "/api/v1/auth/login",
     tag = "auth",
-    description = "Sign in with email and password. Accounts with two-factor authentication enabled answer 401 TWO_FACTOR_REQUIRED with a short-lived challenge token in error details instead of a session. Ambiguous center or wrong credentials answer INVALID_CREDENTIALS; repeated failures answer ACCOUNT_LOCKED with Retry-After.",
+    description = "Sign in with email and password. Accounts with two-factor authentication enabled answer 401 TWO_FACTOR_REQUIRED with a short-lived challenge token in error details instead of a session. Ambiguous center or wrong credentials answer INVALID_CREDENTIALS; repeated failures answer ACCOUNT_LOCKED with Retry-After. When the center anti-abuse policy enables CAPTCHA (feature 102), an identity with repeated recent failures must also solve a challenge (captchaChallengeId + captchaAnswer from POST /api/v1/auth/captcha/challenge) or answers CAPTCHA_REQUIRED/CAPTCHA_INVALID without counting as a login failure.",
     request_body = LoginRequest,
     responses((status = 200, description = "Session tokens and profile", body = Envelope<TokenResponse>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
 )]
@@ -541,6 +552,22 @@ pub async fn login(
             retry_after,
         ));
     }
+
+    // Abnormal-login CAPTCHA (feature 102): only when the
+    // center policy enables it and this attempted identity
+    // already failed repeatedly; keyed by the attempted
+    // identity like the lockout, so unknown emails are
+    // challenged identically and nothing leaks. A missing or
+    // wrong answer never counts as a login failure.
+    anti_abuse::enforce_captcha(
+        &state,
+        "login",
+        &email,
+        &center_slug,
+        request.captcha_challenge_id.as_deref(),
+        request.captcha_answer.as_deref(),
+    )
+    .await?;
 
     // Center status rides along so a locked tenant (feature 91) is
     // refused after the password proof, like an inactive account:
@@ -1760,7 +1787,7 @@ async fn reissue_registration_otp(
     post,
     path = "/api/v1/auth/register",
     tag = "auth",
-    description = "Self-register a student or parent account; a one-time OTP is issued through the delivery channel. The answer is identical whether the email is new or already registered.",
+    description = "Self-register a student or parent account; a one-time OTP is issued through the delivery channel. The answer is identical whether the email is new or already registered. When the center anti-abuse policy requires a registration CAPTCHA (feature 102), solve a challenge from POST /api/v1/auth/captcha/challenge first and send captchaChallengeId + captchaAnswer, or the call answers CAPTCHA_REQUIRED/CAPTCHA_INVALID.",
     request_body = RegisterRequest,
     responses((status = 204, description = "Registration accepted"), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
 )]
@@ -1781,6 +1808,20 @@ pub async fn register(
     })?;
     let center_slug = service::normalize_center_slug(request.center_slug.as_deref());
     let center_id = resolve_registration_center(&state.pool, &center_slug).await?;
+
+    // Registration CAPTCHA (feature 102): only when the
+    // center policy opts in; checked before any account work
+    // and identical for new and existing emails, so the
+    // generic register answer still cannot probe existence.
+    anti_abuse::enforce_captcha(
+        &state,
+        "register",
+        &email,
+        &center_slug,
+        request.captcha_challenge_id.as_deref(),
+        request.captcha_answer.as_deref(),
+    )
+    .await?;
 
     // Hash before the existence check so a duplicate registration costs
     // the same Argon2 work as a fresh one and timing cannot probe

@@ -15,6 +15,8 @@ import type {
   Class,
   Course,
   ExamMatrixTemplate,
+  ExamOtpIssued,
+  ExamOtpVerified,
   GeneratedPaper,
   MatrixGeneratedPaper,
   MatrixShortage,
@@ -735,6 +737,7 @@ async function startAttempt(quiz: Quiz) {
   try {
     const started = await api.post<QuizAttempt>(`/api/v1/quizzes/${quiz.id}/attempts`);
     attempt.value = started;
+    examOtpQuiz.value = null;
     for (const question of started.questions) {
       selected[question.questionId] = [];
       answerTexts[question.questionId] = '';
@@ -743,9 +746,61 @@ async function startAttempt(quiz: Quiz) {
       toast.add({ title: 'Bạn đã nộp lượt này rồi, đây là kết quả.', color: 'info' });
     }
   } catch (error) {
-    notifyError(error);
+    // Feature 102: an important exam under the center OTP
+    // policy asks for verification first; request the code
+    // and show the OTP step instead of a dead-end error.
+    if (error instanceof ApiClientError && error.code === 'EXAM_OTP_REQUIRED') {
+      examOtpQuiz.value = quiz;
+      await requestExamOtp();
+    } else {
+      notifyError(error);
+    }
   } finally {
     attemptLoading.value = false;
+  }
+}
+
+// Exam-entry OTP step (feature 102): shown only when the
+// start answers EXAM_OTP_REQUIRED.
+const examOtpQuiz = ref<Quiz | null>(null);
+const examOtpCode = ref('');
+const examOtpBusy = ref(false);
+
+async function requestExamOtp() {
+  if (!examOtpQuiz.value) return;
+  examOtpBusy.value = true;
+  try {
+    const issued = await api.post<ExamOtpIssued>(
+      `/api/v1/quizzes/${examOtpQuiz.value.id}/exam-otp/request`,
+      {},
+    );
+    if (issued.required) {
+      toast.add({
+        title: 'Đã gửi mã OTP vào thi qua kênh liên lạc của bạn.',
+        color: 'info',
+      });
+    }
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    examOtpBusy.value = false;
+  }
+}
+
+async function verifyExamOtpAndStart() {
+  if (!examOtpQuiz.value) return;
+  examOtpBusy.value = true;
+  try {
+    await api.post<ExamOtpVerified>(
+      `/api/v1/quizzes/${examOtpQuiz.value.id}/exam-otp/verify`,
+      { code: examOtpCode.value.trim() },
+    );
+    examOtpCode.value = '';
+    await startAttempt(examOtpQuiz.value);
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    examOtpBusy.value = false;
   }
 }
 
@@ -2289,6 +2344,44 @@ onMounted(() => {
             </ul>
           </div>
         </div>
+      </div>
+    </UCard>
+
+    <UCard v-if="examOtpQuiz">
+      <template #header>
+        <h2 class="font-semibold">Xác minh OTP vào thi — {{ examOtpQuiz.title }}</h2>
+      </template>
+      <p class="text-sm text-neutral-500 dark:text-neutral-400">
+        Kỳ thi quan trọng này yêu cầu mã OTP 6 số gửi qua kênh liên lạc của bạn.
+        Nhập mã rồi vào thi; mã đã xác minh dùng được trong 15 phút.
+      </p>
+      <div class="mt-4 flex flex-wrap items-end gap-3">
+        <UFormField label="Mã OTP" required>
+          <UInput
+            v-model="examOtpCode"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            placeholder="123456"
+            class="w-40"
+          />
+        </UFormField>
+        <UButton
+          icon="i-lucide-key-round"
+          :loading="examOtpBusy"
+          @click="verifyExamOtpAndStart"
+        >
+          Xác minh &amp; vào thi
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="soft"
+          icon="i-lucide-refresh-cw"
+          :loading="examOtpBusy"
+          @click="requestExamOtp"
+        >
+          Gửi lại mã
+        </UButton>
+        <UButton color="neutral" variant="ghost" @click="examOtpQuiz = null">Huỷ</UButton>
       </div>
     </UCard>
 

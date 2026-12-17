@@ -2805,6 +2805,65 @@ export interface DeviceRegistration {
   version: VersionEvaluation;
 }
 
+export type CaptchaProvider = 'local' | 'external';
+export type CaptchaPurpose = 'register' | 'login';
+
+/**
+ * Center CAPTCHA/exam OTP anti-abuse policy (feature 102).
+ * Every switch defaults off; nothing is enforced until a
+ * SUPER_ADMIN opts in.
+ */
+export interface AntiAbusePolicy {
+  captchaEnabled: boolean;
+  captchaProvider: CaptchaProvider;
+  captchaOnRegister: boolean;
+  /** Recent sign-in failures triggering the challenge. */
+  captchaLoginFailureThreshold: number;
+  /** OTP step before midterm/final_module exams. */
+  examOtpEnabled: boolean;
+  updatedAt: string | null;
+}
+
+export interface AntiAbusePolicyRequest {
+  captchaEnabled: boolean;
+  captchaProvider: CaptchaProvider;
+  captchaOnRegister: boolean;
+  captchaLoginFailureThreshold?: number | null;
+  examOtpEnabled: boolean;
+}
+
+/**
+ * Whether the next register/sign-in attempt needs a CAPTCHA.
+ * `required: false` means proceed without one (policy off,
+ * risk below threshold, or fail-open when the external
+ * provider is unavailable — then `providerFallback` is true
+ * and a local challenge is issued instead of blocking).
+ */
+export interface CaptchaChallenge {
+  required: boolean;
+  provider: CaptchaProvider;
+  providerFallback: boolean;
+  challengeId: string | null;
+  /** Local arithmetic prompt, e.g. `7 + 5 = ?`. */
+  prompt: string | null;
+  expiresInSeconds: number;
+}
+
+/** Result of requesting an exam-entry OTP (code never included). */
+export interface ExamOtpIssued {
+  required: boolean;
+  channel: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+}
+
+/** Result of proving an exam-entry OTP. */
+export interface ExamOtpVerified {
+  required: boolean;
+  verified: boolean;
+  validForSeconds: number;
+}
+
 export type ContractType =
   | 'TRAINING_COMMITMENT'
   | 'TUITION_INSTALLMENT'

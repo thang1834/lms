@@ -493,6 +493,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0059_device_activation.sql")),
             false,
         ),
+        Migration::new(
+            60,
+            Cow::Borrowed("captcha_exam_otp"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0060_captcha_exam_otp.sql")),
+            false,
+        ),
     ])
 }
 

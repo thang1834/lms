@@ -18,6 +18,7 @@ use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
+use crate::modules::anti_abuse::handler as anti_abuse_handler;
 use crate::modules::assignments::grading_suggestions as grading_suggestions_handler;
 use crate::modules::assignments::handler as assignments_handler;
 use crate::modules::assignments::voice_feedback as voice_feedback_handler;
@@ -265,6 +266,26 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/admin/app-version-policies/{platform}",
             put(devices_handler::upsert_app_version_policy),
+        )
+        .route(
+            "/api/v1/auth/captcha/challenge",
+            post(anti_abuse_handler::issue_captcha_challenge),
+        )
+        .route(
+            "/api/v1/anti-abuse/policy",
+            get(anti_abuse_handler::get_anti_abuse_policy),
+        )
+        .route(
+            "/api/v1/admin/anti-abuse/policy",
+            put(anti_abuse_handler::upsert_anti_abuse_policy),
+        )
+        .route(
+            "/api/v1/quizzes/{id}/exam-otp/request",
+            post(anti_abuse_handler::request_exam_otp),
+        )
+        .route(
+            "/api/v1/quizzes/{id}/exam-otp/verify",
+            post(anti_abuse_handler::verify_exam_otp),
         )
         .route(
             "/api/v1/admin/users",
@@ -1391,6 +1412,7 @@ mod tests {
             voice_feedback_storage_dir: None,
             voice_feedback_retention_days: 180,
             payment: None,
+            captcha_provider_secret: None,
         };
         router(pool, config)
     }
