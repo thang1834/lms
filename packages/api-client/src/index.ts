@@ -328,7 +328,7 @@ export interface AttendanceEntry {
   studentEmail: string;
   /** `active`, `completed` or `withdrawn` enrollment state. */
   enrollmentStatus: string;
-  /** `present`, `absent`, `excused` or `late`; null when unmarked. */
+  /** `present`, `absent`, `excused`, `late` or `made_up`; null when unmarked. */
   status: string | null;
   /** `staff` (marked on the sheet) or `qr` (self check-in); null when unmarked. */
   checkinSource: string | null;
@@ -526,7 +526,7 @@ export interface ChildAttendanceEntry {
   endsAt: string;
   sessionStatus: string;
   topic: string | null;
-  /** `present`, `absent`, `excused` or `late`. */
+  /** `present`, `absent`, `excused`, `late` or `made_up`. */
   status: string;
   checkinSource: string | null;
   teacherNote: string | null;
@@ -834,6 +834,128 @@ export interface TransferRequest {
   resultingEnrollmentId: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** How an absent student makes a session up (phase 5, issue #9). */
+export type MakeupType = 'parallel_class' | 'tutor_1on1';
+
+/** Lifecycle of one makeup session. */
+export type MakeupStatus = 'scheduled' | 'attended' | 'absent' | 'cancelled';
+
+/**
+ * Schedule a makeup for a student marked absent/excused in the
+ * original session. parallel_class names only the target session
+ * (window and room are inherited); tutor_1on1 names the
+ * instructor, an explicit future window and a room and/or meet URL.
+ */
+export interface CreateMakeupSessionRequest {
+  originalSessionId: string;
+  studentId: string;
+  makeupType: MakeupType;
+  targetSessionId?: string | null;
+  instructorId?: string | null;
+  /** ISO-8601 with offset (tutor_1on1 only). */
+  startsAt?: string | null;
+  /** ISO-8601 with offset (tutor_1on1 only). */
+  endsAt?: string | null;
+  roomId?: string | null;
+  meetUrl?: string | null;
+  /** At most 1000 characters. */
+  coordinatorNotes?: string | null;
+}
+
+/** Confirm outcome; omitting outcome confirms attendance. */
+export interface AttendMakeupSessionRequest {
+  outcome?: 'attended' | 'absent' | null;
+  /** At most 1000 characters. */
+  note?: string | null;
+}
+
+export interface CancelMakeupSessionRequest {
+  /** At most 1000 characters. */
+  note?: string | null;
+}
+
+/**
+ * One makeup session with its original absence and its parallel
+ * target or one-on-one instructor resolved for display.
+ * originalAttendanceStatus reads `made_up` once attended.
+ */
+export interface MakeupSession {
+  id: string;
+  makeupType: MakeupType;
+  status: MakeupStatus;
+  studentId: string;
+  studentName: string;
+  originalSessionId: string;
+  originalClassId: string;
+  originalClassCode: string;
+  originalClassName: string;
+  originalSessionStartsAt: string;
+  originalSessionTopic: string | null;
+  originalAttendanceStatus: string | null;
+  targetClassId: string | null;
+  targetClassCode: string | null;
+  targetClassName: string | null;
+  targetSessionId: string | null;
+  targetSessionTopic: string | null;
+  instructorId: string | null;
+  instructorName: string | null;
+  startsAt: string;
+  endsAt: string;
+  roomId: string | null;
+  roomCode: string | null;
+  roomName: string | null;
+  meetUrl: string | null;
+  coordinatorNotes: string | null;
+  outcomeNote: string | null;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  resolvedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One suggested parallel-class session for a needs-queue row. */
+export interface MakeupParallelSuggestion {
+  targetClassId: string;
+  targetClassCode: string;
+  targetClassName: string;
+  targetSessionId: string;
+  startsAt: string;
+  endsAt: string;
+  topic: string | null;
+  sameTopic: boolean;
+  roomCode: string | null;
+  roomName: string | null;
+  teacherName: string | null;
+  enrolledCount: number;
+  capacity: number;
+  availableSeats: number;
+}
+
+/**
+ * One absent/excused attendance still waiting for a makeup, with
+ * parallel-class suggestions for the next 7 days.
+ */
+export interface MakeupNeed {
+  attendanceId: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  originalSessionId: string;
+  originalSessionStartsAt: string;
+  originalSessionEndsAt: string;
+  originalSessionTopic: string | null;
+  /** `absent` or `excused`. */
+  attendanceStatus: string;
+  suggestions: MakeupParallelSuggestion[];
 }
 
 /** The caller's own submission; score/feedback null until published. */

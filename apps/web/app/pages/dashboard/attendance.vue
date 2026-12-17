@@ -52,6 +52,9 @@ const STATUS_LABELS: Record<string, string> = {
   absent: 'Vắng',
   excused: 'Vắng có phép',
   late: 'Đi muộn',
+  // Set only by confirming an attended makeup (phase 5); staff
+  // cannot pick it on the sheet and saving leaves it untouched.
+  made_up: 'Đã học bù',
 };
 const SESSION_STATUS_LABELS: Record<string, string> = {
   scheduled: 'Đã xếp lịch',
@@ -208,7 +211,11 @@ function markAllPresent() {
 async function saveSheet() {
   if (!selectedSessionId.value || !sheet.value) return;
   const entries: MarkAttendanceEntry[] = sheet.value.entries
-    .filter((entry) => draft.value[entry.studentUserId]?.status)
+    .filter(
+      (entry) =>
+        draft.value[entry.studentUserId]?.status &&
+        draft.value[entry.studentUserId]?.status !== 'made_up',
+    )
     .map((entry) => {
       const current = draft.value[entry.studentUserId]!;
       return {
@@ -834,8 +841,11 @@ onUnmounted(stopQrCountdown);
                       </div>
                     </td>
                     <td class="px-4 py-3">
+                      <UBadge v-if="entry.status === 'made_up'" color="success" variant="soft">
+                        Đã học bù
+                      </UBadge>
                       <USelect
-                        v-if="draft[entry.studentUserId]"
+                        v-else-if="draft[entry.studentUserId]"
                         v-model="draft[entry.studentUserId]!.status"
                         :items="STATUS_OPTIONS"
                         placeholder="Chưa điểm danh"

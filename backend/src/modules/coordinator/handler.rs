@@ -449,7 +449,7 @@ pub async fn today_board(
              AND aa.staff_user_id = COALESCE(s.assistant_id, c.assistant_id) \
          LEFT JOIN LATERAL ( \
              SELECT \
-                 count(*) FILTER (WHERE sa.status = 'present') AS present_count, \
+                 count(*) FILTER (WHERE sa.status IN ('present', 'made_up')) AS present_count, \
                  count(*) FILTER (WHERE sa.status = 'absent') AS absent_count, \
                  count(*) FILTER (WHERE sa.status = 'late') AS late_count, \
                  count(*) FILTER (WHERE sa.status = 'excused') AS excused_count \
@@ -2561,7 +2561,7 @@ pub async fn create_transfer_request(
                 AND sa.student_id = e.student_id \
                 AND sa.center_id = $2::uuid \
                 AND sa.deleted_at IS NULL \
-                AND sa.status IN ('present', 'late')) \
+                AND sa.status IN ('present', 'late', 'made_up')) \
                  AS sessions_attended \
          FROM enrollments e \
          JOIN users u ON u.id = e.student_id \
@@ -3082,6 +3082,1658 @@ pub async fn approve_transfer_request(
     let reviewed = load_transfer_tx(&mut tx, &center_id, request_id).await?;
     tx.commit().await?;
     Ok(Envelope::ok(reviewed))
+}
+
+// ---------------------------------------------------------------------
+// Makeup sessions for absent students (FR-MAKEUP-01/02/03)
+// ---------------------------------------------------------------------
+
+/// Roles that schedule and cancel makeups and read the needs queue
+/// for the whole center (RBAC matrix section 3.3).
+const MAKEUP_COORDINATOR_ROLES: [&str; 3] =
+    ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
+/// Roles that may read makeup sessions at all; the handler narrows
+/// TEACHER/TA/STUDENT/PARENT to their own scope (matrix 3.3).
+const MAKEUP_READ_ROLES: [&str; 7] = [
+    "SUPER_ADMIN",
+    "ACADEMIC_MANAGER",
+    "CLASS_COORDINATOR",
+    "TEACHER",
+    "TA",
+    "STUDENT",
+    "PARENT",
+];
+/// Roles that confirm a makeup outcome; TEACHER/TA only for
+/// makeups they are responsible for (matrix 3.3 note).
+const MAKEUP_ATTEND_ROLES: [&str; 5] = [
+    "SUPER_ADMIN",
+    "ACADEMIC_MANAGER",
+    "CLASS_COORDINATOR",
+    "TEACHER",
+    "TA",
+];
+/// Note caps, mirrored by the CHECK constraints in migration 0034.
+const MAX_MAKEUP_NOTE_CHARS: usize = 1000;
+const MAX_MAKEUP_MEET_URL_CHARS: usize = 500;
+/// Parallel-class suggestions look this many days ahead
+/// (FR-MAKEUP-01: a session teaching the same topic within the
+/// next 7 days).
+const MAKEUP_SUGGESTION_WINDOW_DAYS: i64 = 7;
+/// Suggestions carried per needs-queue row; the coordinator can
+/// still pick any future parallel session by id when creating.
+const MAX_MAKEUP_SUGGESTIONS: i64 = 5;
+/// One-on-one window bounds, the same 15 minutes to 12 hours a
+/// class session may span.
+const MIN_MAKEUP_MINUTES: i64 = 15;
+const MAX_MAKEUP_MINUTES: i64 = 12 * 60;
+
+/// How the absent student makes the session up.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum MakeupKind {
+    ParallelClass,
+    TutorOneOnOne,
+}
+
+impl MakeupKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            MakeupKind::ParallelClass => "parallel_class",
+            MakeupKind::TutorOneOnOne => "tutor_1on1",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "parallel_class" => Ok(MakeupKind::ParallelClass),
+            "tutor_1on1" => Ok(MakeupKind::TutorOneOnOne),
+            _ => Err(ApiError::validation(
+                "makeupType must be parallel_class or tutor_1on1.",
+            )),
+        }
+    }
+}
+
+/// The confirmed outcome of a scheduled makeup.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum MakeupOutcome {
+    Attended,
+    Absent,
+}
+
+impl MakeupOutcome {
+    fn parse(raw: Option<&str>) -> Result<Self, ApiError> {
+        match raw.map(str::trim).filter(|value| !value.is_empty()) {
+            None => Ok(MakeupOutcome::Attended),
+            Some(value) => match value.to_lowercase().as_str() {
+                "attended" => Ok(MakeupOutcome::Attended),
+                "absent" => Ok(MakeupOutcome::Absent),
+                _ => Err(ApiError::validation("outcome must be attended or absent.")),
+            },
+        }
+    }
+
+    fn resulting_status(self) -> &'static str {
+        match self {
+            MakeupOutcome::Attended => "attended",
+            MakeupOutcome::Absent => "absent",
+        }
+    }
+}
+
+/// One validated create request ready to store.
+struct ValidatedMakeup {
+    kind: MakeupKind,
+    target_session_id: Option<String>,
+    instructor_id: Option<String>,
+    starts_at: Option<String>,
+    ends_at: Option<String>,
+    room_id: Option<String>,
+    meet_url: Option<String>,
+    coordinator_notes: Option<String>,
+}
+
+/// Days since the Unix epoch for a civil date (Howard Hinnant's
+/// algorithm), so ISO timestamps compare without a date crate.
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year.rem_euclid(400);
+    let month_prime = i64::from((month + 9) % 12);
+    let day_of_year = (153 * month_prime + 2) / 5 + i64::from(day) - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// Parses an ISO-8601 timestamp with offset (`...Z` or `...+07:00`,
+/// optional seconds and fractional seconds) into Unix epoch
+/// seconds; `None` for anything malformed or impossible.
+fn parse_iso_timestamp_epoch(value: &str) -> Option<i64> {
+    let (date, time) = value.trim().split_once('T')?;
+    let (year, month, day) = parse_iso_date(date)?;
+    let (time, offset_seconds) = if let Some(stripped) = time.strip_suffix('Z') {
+        (stripped, 0_i64)
+    } else {
+        // The offset sign is the last '+'/'-' of the time part.
+        let sign_index = time.rfind(['+', '-'])?;
+        let (time, offset) = time.split_at(sign_index);
+        let sign: i64 = if offset.starts_with('-') { -1 } else { 1 };
+        let (hours, minutes) = offset[1..].split_once(':')?;
+        if hours.len() != 2 || minutes.len() != 2 {
+            return None;
+        }
+        let hours: i64 = hours.parse().ok()?;
+        let minutes: i64 = minutes.parse().ok()?;
+        if hours > 14 || minutes > 59 {
+            return None;
+        }
+        (time, sign * (hours * 3600 + minutes * 60))
+    };
+    let mut parts = time.split(':');
+    let hour: i64 = parts.next()?.parse().ok()?;
+    let minute: i64 = parts.next()?.parse().ok()?;
+    let second: i64 = match parts.next() {
+        None => 0,
+        Some(raw) => raw.split('.').next()?.parse().ok()?,
+    };
+    if parts.next().is_some() || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    Some(
+        days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second
+            - offset_seconds,
+    )
+}
+
+/// Validates an optional note field against the shared cap.
+fn validate_makeup_note(
+    raw: Option<&str>,
+    message: &'static str,
+) -> Result<Option<String>, ApiError> {
+    match present_str(raw) {
+        None => Ok(None),
+        Some(value) if value.chars().count() <= MAX_MAKEUP_NOTE_CHARS => {
+            Ok(Some(value.to_string()))
+        }
+        Some(_) => Err(ApiError::validation(message)),
+    }
+}
+
+/// Validates the shape of a create request before any database
+/// read: a parallel-class makeup names only the target session
+/// (its window and room are inherited), a one-on-one makeup names
+/// the instructor, an explicit window of 15 minutes to 12 hours
+/// and a room and/or an http(s) meet URL. Empty strings count as
+/// absent (form convenience).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one argument per request field, mirroring validate_transfer_request"
+)]
+fn validate_makeup_request(
+    makeup_type: &str,
+    target_session_id: Option<&str>,
+    instructor_id: Option<&str>,
+    starts_at: Option<&str>,
+    ends_at: Option<&str>,
+    room_id: Option<&str>,
+    meet_url: Option<&str>,
+    coordinator_notes: Option<&str>,
+) -> Result<ValidatedMakeup, ApiError> {
+    let kind = MakeupKind::parse(makeup_type)?;
+    let coordinator_notes = validate_makeup_note(
+        coordinator_notes,
+        "coordinatorNotes must be at most 1000 characters.",
+    )?;
+    let target_session_id = present_str(target_session_id);
+    let instructor_id = present_str(instructor_id);
+    let starts_at = present_str(starts_at);
+    let ends_at = present_str(ends_at);
+    let room_id = present_str(room_id);
+    let meet_url = present_str(meet_url);
+    match kind {
+        MakeupKind::ParallelClass => {
+            let Some(target_session_id) = target_session_id else {
+                return Err(ApiError::validation(
+                    "targetSessionId is required for a parallel_class makeup.",
+                ));
+            };
+            if instructor_id.is_some()
+                || starts_at.is_some()
+                || ends_at.is_some()
+                || room_id.is_some()
+                || meet_url.is_some()
+            {
+                return Err(ApiError::validation(
+                    "instructorId, startsAt, endsAt, roomId and meetUrl \
+                     apply to tutor_1on1 makeups only; a parallel_class \
+                     makeup inherits the target session window and room.",
+                ));
+            }
+            Ok(ValidatedMakeup {
+                kind,
+                target_session_id: Some(target_session_id.to_string()),
+                instructor_id: None,
+                starts_at: None,
+                ends_at: None,
+                room_id: None,
+                meet_url: None,
+                coordinator_notes,
+            })
+        }
+        MakeupKind::TutorOneOnOne => {
+            if target_session_id.is_some() {
+                return Err(ApiError::validation(
+                    "targetSessionId applies to parallel_class makeups only.",
+                ));
+            }
+            let Some(instructor_id) = instructor_id else {
+                return Err(ApiError::validation(
+                    "instructorId is required for a tutor_1on1 makeup.",
+                ));
+            };
+            let (Some(starts_at), Some(ends_at)) = (starts_at, ends_at) else {
+                return Err(ApiError::validation(
+                    "startsAt and endsAt are required for a tutor_1on1 makeup.",
+                ));
+            };
+            let (Some(start_epoch), Some(end_epoch)) = (
+                parse_iso_timestamp_epoch(starts_at),
+                parse_iso_timestamp_epoch(ends_at),
+            ) else {
+                return Err(ApiError::validation(
+                    "startsAt and endsAt must be ISO-8601 timestamps with offset.",
+                ));
+            };
+            let minutes = (end_epoch - start_epoch) / 60;
+            if !(MIN_MAKEUP_MINUTES..=MAX_MAKEUP_MINUTES).contains(&minutes) {
+                return Err(ApiError::validation(
+                    "a tutor_1on1 makeup must last between 15 minutes and 12 hours.",
+                ));
+            }
+            if room_id.is_none() && meet_url.is_none() {
+                return Err(ApiError::validation(
+                    "a tutor_1on1 makeup needs a roomId, a meetUrl, or both.",
+                ));
+            }
+            if let Some(url) = meet_url {
+                let valid = (url.starts_with("https://") || url.starts_with("http://"))
+                    && url.chars().count() <= MAX_MAKEUP_MEET_URL_CHARS
+                    && !url.chars().any(char::is_whitespace);
+                if !valid {
+                    return Err(ApiError::validation(
+                        "meetUrl must be an http(s) URL of at most 500 characters.",
+                    ));
+                }
+            }
+            Ok(ValidatedMakeup {
+                kind,
+                target_session_id: None,
+                instructor_id: Some(instructor_id.to_string()),
+                starts_at: Some(starts_at.to_string()),
+                ends_at: Some(ends_at.to_string()),
+                room_id: room_id.map(str::to_string),
+                meet_url: meet_url.map(str::to_string),
+                coordinator_notes,
+            })
+        }
+    }
+}
+
+/// Whether the caller holds one of the given makeup roles at all.
+fn has_makeup_role(roles: &[String], allowed: &[&str]) -> bool {
+    roles.iter().any(|role| allowed.contains(&role.as_str()))
+}
+
+/// Whether the caller reads makeups for the whole center instead
+/// of only their own scope.
+fn makeup_whole_center(roles: &[String]) -> bool {
+    has_makeup_role(roles, &MAKEUP_COORDINATOR_ROLES)
+}
+
+/// Validates the optional list filters (status / makeup type).
+fn validate_makeup_filters(
+    status: Option<&str>,
+    makeup_type: Option<&str>,
+) -> Result<(Option<String>, Option<String>), ApiError> {
+    let status = match present_str(status) {
+        None => None,
+        Some(value) => match value.to_lowercase().as_str() {
+            "scheduled" | "attended" | "absent" | "cancelled" => Some(value.to_lowercase()),
+            _ => {
+                return Err(ApiError::validation(
+                    "status must be scheduled, attended, absent or cancelled.",
+                ))
+            }
+        },
+    };
+    let makeup_type = match present_str(makeup_type) {
+        None => None,
+        Some(value) => Some(MakeupKind::parse(value)?.as_str().to_string()),
+    };
+    Ok((status, makeup_type))
+}
+
+/// Create-makeup body. The original session and student identify
+/// the absence being made up; the backend re-checks that the
+/// student really was marked absent/excused there.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateMakeupSessionRequest {
+    /// Session the student was absent from.
+    pub original_session_id: String,
+    /// Student who was marked absent or excused there.
+    pub student_id: String,
+    /// `parallel_class` or `tutor_1on1`.
+    pub makeup_type: String,
+    /// Future session of a parallel class (`parallel_class` only).
+    pub target_session_id: Option<String>,
+    /// Teacher/TA tutoring one-on-one (`tutor_1on1` only).
+    pub instructor_id: Option<String>,
+    /// Window start ISO-8601 with offset (`tutor_1on1` only).
+    pub starts_at: Option<String>,
+    /// Window end ISO-8601 with offset (`tutor_1on1` only).
+    pub ends_at: Option<String>,
+    /// Room for an offline one-on-one makeup.
+    pub room_id: Option<String>,
+    /// Meet/Zoom URL for an online one-on-one makeup.
+    pub meet_url: Option<String>,
+    /// Coordinator note, at most 1000 characters.
+    pub coordinator_notes: Option<String>,
+}
+
+/// Confirm-outcome body; omitting `outcome` confirms attendance.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttendMakeupSessionRequest {
+    /// `attended` (default) or `absent` for a no-show.
+    pub outcome: Option<String>,
+    /// Optional outcome note, at most 1000 characters.
+    pub note: Option<String>,
+}
+
+/// Cancel body.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelMakeupSessionRequest {
+    /// Optional cancellation note, at most 1000 characters.
+    pub note: Option<String>,
+}
+
+/// One makeup session with its original absence and its parallel
+/// target or one-on-one instructor resolved for display.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct MakeupSession {
+    pub id: String,
+    /// `parallel_class` or `tutor_1on1`.
+    pub makeup_type: String,
+    /// `scheduled`, `attended`, `absent` or `cancelled`.
+    pub status: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub original_session_id: String,
+    pub original_class_id: String,
+    pub original_class_code: String,
+    pub original_class_name: String,
+    pub original_session_starts_at: String,
+    pub original_session_topic: Option<String>,
+    /// Attendance of the original session now: `absent`/`excused`
+    /// while pending, `made_up` once the makeup was attended.
+    pub original_attendance_status: Option<String>,
+    /// Parallel target class/session; null for `tutor_1on1`.
+    pub target_class_id: Option<String>,
+    pub target_class_code: Option<String>,
+    pub target_class_name: Option<String>,
+    pub target_session_id: Option<String>,
+    pub target_session_topic: Option<String>,
+    /// One-on-one instructor; null for `parallel_class`.
+    pub instructor_id: Option<String>,
+    pub instructor_name: Option<String>,
+    /// Makeup window; for `parallel_class` it copies the target
+    /// session window at scheduling time.
+    pub starts_at: String,
+    pub ends_at: String,
+    /// Room of the makeup (target session room for `parallel_class`).
+    pub room_id: Option<String>,
+    pub room_code: Option<String>,
+    pub room_name: Option<String>,
+    pub meet_url: Option<String>,
+    pub coordinator_notes: Option<String>,
+    pub outcome_note: Option<String>,
+    pub resolved_at: Option<String>,
+    pub resolved_by: Option<String>,
+    pub resolved_by_name: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// One suggested parallel-class session for a needs-queue row.
+#[derive(Serialize, Deserialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct MakeupParallelSuggestion {
+    pub target_class_id: String,
+    pub target_class_code: String,
+    pub target_class_name: String,
+    pub target_session_id: String,
+    pub starts_at: String,
+    pub ends_at: String,
+    pub topic: Option<String>,
+    /// The session teaches the same topic text as the missed one.
+    pub same_topic: bool,
+    pub room_code: Option<String>,
+    pub room_name: Option<String>,
+    pub teacher_name: Option<String>,
+    pub enrolled_count: i64,
+    pub capacity: i64,
+    pub available_seats: i64,
+}
+
+/// One absent/excused attendance still waiting for a makeup, with
+/// parallel-class suggestions for the next 7 days.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct MakeupNeed {
+    pub attendance_id: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub course_id: String,
+    pub course_code: String,
+    pub course_name: String,
+    pub original_session_id: String,
+    pub original_session_starts_at: String,
+    pub original_session_ends_at: String,
+    pub original_session_topic: Option<String>,
+    /// `absent` or `excused`.
+    pub attendance_status: String,
+    pub suggestions: Vec<MakeupParallelSuggestion>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct MakeupPageQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional `scheduled`/`attended`/`absent`/`cancelled` filter.
+    pub status: Option<String>,
+    /// Optional `parallel_class`/`tutor_1on1` filter.
+    pub makeup_type: Option<String>,
+    /// Optional student filter.
+    pub student_id: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct MakeupNeedPageQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional `absent`/`excused` filter.
+    pub attendance_status: Option<String>,
+}
+
+fn makeup_session_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "MAKEUP_SESSION_NOT_FOUND",
+        "Makeup session not found.",
+    )
+}
+
+fn makeup_conflict(conflicts: &[&str]) -> ApiError {
+    let mut error = ApiError::new(
+        StatusCode::CONFLICT,
+        "MAKEUP_SESSION_CONFLICT",
+        "The makeup window conflicts with an existing schedule.",
+    );
+    error.details = Some(serde_json::json!({ "conflicts": conflicts }));
+    error
+}
+
+/// Requires the given makeup permission, a center scope and one of
+/// the allowed matrix roles; returns caller, center and roles.
+async fn require_makeup(
+    state: &AppState,
+    headers: &HeaderMap,
+    permission: &str,
+    allowed_roles: &[&str],
+) -> Result<(Authorized, String, Vec<String>), ApiError> {
+    let caller = rbac::require_permission(state, headers, permission).await?;
+    let center_id = require_center(&caller)?;
+    let roles = caller_roles(state, &caller).await?;
+    if !has_makeup_role(&roles, allowed_roles) {
+        return Err(permission_denied());
+    }
+    Ok((caller, center_id, roles))
+}
+
+const MAKEUP_SELECT: &str = "SELECT m.id::text AS id, m.makeup_type, \
+     m.status, m.student_id::text AS student_id, \
+     s.full_name AS student_name, \
+     m.original_session_id::text AS original_session_id, \
+     m.original_class_id::text AS original_class_id, \
+     oc.code AS original_class_code, oc.name AS original_class_name, \
+     os.starts_at::text AS original_session_starts_at, \
+     os.topic AS original_session_topic, \
+     sa.status AS original_attendance_status, \
+     m.target_class_id::text AS target_class_id, \
+     tc.code AS target_class_code, tc.name AS target_class_name, \
+     m.target_session_id::text AS target_session_id, \
+     ts.topic AS target_session_topic, \
+     m.instructor_id::text AS instructor_id, \
+     ins.full_name AS instructor_name, \
+     m.starts_at::text AS starts_at, m.ends_at::text AS ends_at, \
+     COALESCE(m.room_id, ts.room_id)::text AS room_id, \
+     r.code AS room_code, r.name AS room_name, \
+     m.meet_url, m.coordinator_notes, m.outcome_note, \
+     m.resolved_at::text AS resolved_at, \
+     m.resolved_by::text AS resolved_by, \
+     rb.full_name AS resolved_by_name, \
+     m.created_at::text AS created_at, \
+     m.updated_at::text AS updated_at \
+     FROM makeup_sessions m \
+     JOIN users s ON s.id = m.student_id \
+     JOIN class_sessions os ON os.id = m.original_session_id \
+     JOIN classes oc ON oc.id = m.original_class_id \
+     LEFT JOIN student_attendance sa \
+         ON sa.session_id = m.original_session_id \
+         AND sa.student_id = m.student_id AND sa.deleted_at IS NULL \
+     LEFT JOIN classes tc ON tc.id = m.target_class_id \
+     LEFT JOIN class_sessions ts ON ts.id = m.target_session_id \
+     LEFT JOIN users ins ON ins.id = m.instructor_id \
+     LEFT JOIN rooms r ON r.id = COALESCE(m.room_id, ts.room_id) \
+     LEFT JOIN users rb ON rb.id = m.resolved_by";
+
+fn makeup_from_row(row: &sqlx::postgres::PgRow) -> Result<MakeupSession, ApiError> {
+    Ok(MakeupSession {
+        id: row.try_get("id")?,
+        makeup_type: row.try_get("makeup_type")?,
+        status: row.try_get("status")?,
+        student_id: row.try_get("student_id")?,
+        student_name: row.try_get("student_name")?,
+        original_session_id: row.try_get("original_session_id")?,
+        original_class_id: row.try_get("original_class_id")?,
+        original_class_code: row.try_get("original_class_code")?,
+        original_class_name: row.try_get("original_class_name")?,
+        original_session_starts_at: row.try_get("original_session_starts_at")?,
+        original_session_topic: row.try_get("original_session_topic")?,
+        original_attendance_status: row.try_get("original_attendance_status")?,
+        target_class_id: row.try_get("target_class_id")?,
+        target_class_code: row.try_get("target_class_code")?,
+        target_class_name: row.try_get("target_class_name")?,
+        target_session_id: row.try_get("target_session_id")?,
+        target_session_topic: row.try_get("target_session_topic")?,
+        instructor_id: row.try_get("instructor_id")?,
+        instructor_name: row.try_get("instructor_name")?,
+        starts_at: row.try_get("starts_at")?,
+        ends_at: row.try_get("ends_at")?,
+        room_id: row.try_get("room_id")?,
+        room_code: row.try_get("room_code")?,
+        room_name: row.try_get("room_name")?,
+        meet_url: row.try_get("meet_url")?,
+        coordinator_notes: row.try_get("coordinator_notes")?,
+        outcome_note: row.try_get("outcome_note")?,
+        resolved_at: row.try_get("resolved_at")?,
+        resolved_by: row.try_get("resolved_by")?,
+        resolved_by_name: row.try_get("resolved_by_name")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+/// Loads one live makeup of the center inside a transaction.
+async fn load_makeup_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    makeup_id: &str,
+) -> Result<MakeupSession, ApiError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{MAKEUP_SELECT} \
+         WHERE m.id = $1::uuid AND m.center_id = $2::uuid \
+           AND m.deleted_at IS NULL"
+    )))
+    .bind(makeup_id)
+    .bind(center_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    row.as_ref()
+        .map(makeup_from_row)
+        .transpose()?
+        .ok_or_else(makeup_session_not_found)
+}
+
+/// `GET /api/v1/makeup-sessions/needs` — absent/excused students
+/// still waiting for a makeup (FR-MAKEUP-01), oldest absence
+/// first, each with parallel-class suggestions for the next
+/// 7 days. Computed on read; no flag state is stored.
+#[utoipa::path(
+    get,
+    path = "/api/v1/makeup-sessions/needs",
+    tag = "makeup",
+    description = "Needs queue computed on read (FR-MAKEUP-01): absent/excused attendances of started, non-cancelled sessions whose student is still actively enrolled and has no scheduled or attended makeup for that session yet, oldest absence first, with optional attendanceStatus absent/excused filter; paginated page/perPage (default 20, max 100). Each row carries up to 5 parallel-class suggestions: future scheduled sessions within 7 days of another planned/ongoing class of the same course with a free seat (active enrollments plus scheduled parallel makeups into the session), excluding classes the student already attends and windows clashing with the student's enrolled sessions or scheduled makeups; same-topic sessions come first. No queue state is stored and no Zalo/SMS/push message is sent yet (phase-9 channel). Requires permission makeup-sessions:read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(MakeupNeedPageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Makeup needs page", body = Envelope<Vec<MakeupNeed>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_makeup_needs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<MakeupNeedPageQuery>,
+) -> Result<Json<Envelope<Vec<MakeupNeed>>>, ApiError> {
+    let (_caller, center_id, _roles) = require_makeup(
+        &state,
+        &headers,
+        "makeup-sessions:read",
+        &MAKEUP_COORDINATOR_ROLES,
+    )
+    .await?;
+    let attendance_status = match present_str(query.attendance_status.as_deref()) {
+        None => None,
+        Some(value) => match value.to_lowercase().as_str() {
+            "absent" | "excused" => Some(value.to_lowercase()),
+            _ => {
+                return Err(ApiError::validation(
+                    "attendanceStatus must be absent or excused.",
+                ))
+            }
+        },
+    };
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let filter = "WHERE sa.center_id = $1::uuid AND sa.deleted_at IS NULL \
+         AND sa.status IN ('absent', 'excused') \
+         AND ($2::text IS NULL OR sa.status = $2) \
+         AND os.center_id = $1::uuid AND os.deleted_at IS NULL \
+         AND os.status <> 'cancelled' AND os.starts_at <= now() \
+         AND oc.center_id = $1::uuid AND oc.deleted_at IS NULL \
+         AND oc.status <> 'cancelled' \
+         AND u.center_id = $1::uuid AND u.status = 'active' \
+         AND EXISTS (SELECT 1 FROM enrollments e \
+             WHERE e.class_id = sa.class_id \
+               AND e.student_id = sa.student_id \
+               AND e.center_id = $1::uuid AND e.status = 'active' \
+               AND e.deleted_at IS NULL) \
+         AND NOT EXISTS (SELECT 1 FROM makeup_sessions m \
+             WHERE m.original_session_id = sa.session_id \
+               AND m.student_id = sa.student_id \
+               AND m.center_id = $1::uuid \
+               AND m.status IN ('scheduled', 'attended') \
+               AND m.deleted_at IS NULL)";
+    let from = "FROM student_attendance sa \
+         JOIN class_sessions os ON os.id = sa.session_id \
+         JOIN classes oc ON oc.id = sa.class_id \
+         JOIN courses co ON co.id = oc.course_id \
+             AND co.center_id = $1::uuid AND co.deleted_at IS NULL \
+         JOIN users u ON u.id = sa.student_id";
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) {from} {filter}"
+    )))
+    .bind(&center_id)
+    .bind(attendance_status.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT sa.id::text AS attendance_id, \
+             sa.student_id::text AS student_id, \
+             u.full_name AS student_name, u.email AS student_email, \
+             oc.id::text AS class_id, oc.code AS class_code, \
+             oc.name AS class_name, \
+             co.id::text AS course_id, co.code AS course_code, \
+             co.name AS course_name, \
+             os.id::text AS original_session_id, \
+             os.starts_at::text AS original_session_starts_at, \
+             os.ends_at::text AS original_session_ends_at, \
+             os.topic AS original_session_topic, \
+             sa.status AS attendance_status, \
+             sug.suggestions::text AS suggestions \
+         {from} \
+         LEFT JOIN LATERAL ( \
+             SELECT COALESCE(jsonb_agg(to_jsonb(s) \
+                        ORDER BY s.\"sameTopic\" DESC, s.\"startsAt\"), \
+                    '[]'::jsonb) AS suggestions \
+             FROM ( \
+                 SELECT tc.id::text AS \"targetClassId\", \
+                     tc.code AS \"targetClassCode\", \
+                     tc.name AS \"targetClassName\", \
+                     ts.id::text AS \"targetSessionId\", \
+                     ts.starts_at::text AS \"startsAt\", \
+                     ts.ends_at::text AS \"endsAt\", \
+                     ts.topic AS topic, \
+                     (ts.topic IS NOT NULL AND os.topic IS NOT NULL \
+                      AND lower(trim(ts.topic)) = lower(trim(os.topic))) \
+                         AS \"sameTopic\", \
+                     r.code AS \"roomCode\", r.name AS \"roomName\", \
+                     tu.full_name AS \"teacherName\", \
+                     (SELECT count(*) FROM enrollments e2 \
+                      WHERE e2.class_id = tc.id \
+                        AND e2.center_id = $1::uuid \
+                        AND e2.status = 'active' \
+                        AND e2.deleted_at IS NULL) AS \"enrolledCount\", \
+                     tc.capacity::bigint AS capacity, \
+                     tc.capacity::bigint \
+                         - (SELECT count(*) FROM enrollments e2 \
+                            WHERE e2.class_id = tc.id \
+                              AND e2.center_id = $1::uuid \
+                              AND e2.status = 'active' \
+                              AND e2.deleted_at IS NULL) \
+                         - (SELECT count(*) FROM makeup_sessions m2 \
+                            WHERE m2.target_session_id = ts.id \
+                              AND m2.center_id = $1::uuid \
+                              AND m2.status = 'scheduled' \
+                              AND m2.deleted_at IS NULL) \
+                         AS \"availableSeats\" \
+                 FROM class_sessions ts \
+                 JOIN classes tc ON tc.id = ts.class_id \
+                     AND tc.center_id = $1::uuid \
+                     AND tc.deleted_at IS NULL \
+                     AND tc.course_id = oc.course_id \
+                     AND tc.id <> oc.id \
+                     AND tc.status IN ('planned', 'ongoing') \
+                 LEFT JOIN rooms r ON r.id = ts.room_id \
+                 LEFT JOIN users tu \
+                     ON tu.id = COALESCE(ts.teacher_id, tc.teacher_id) \
+                 WHERE ts.center_id = $1::uuid \
+                   AND ts.deleted_at IS NULL \
+                   AND ts.status = 'scheduled' \
+                   AND ts.starts_at > now() \
+                   AND ts.starts_at <= now() \
+                       + ($4::bigint * INTERVAL '1 day') \
+                   AND (SELECT count(*) FROM enrollments e2 \
+                        WHERE e2.class_id = tc.id \
+                          AND e2.center_id = $1::uuid \
+                          AND e2.status = 'active' \
+                          AND e2.deleted_at IS NULL) \
+                       + (SELECT count(*) FROM makeup_sessions m2 \
+                          WHERE m2.target_session_id = ts.id \
+                            AND m2.center_id = $1::uuid \
+                            AND m2.status = 'scheduled' \
+                            AND m2.deleted_at IS NULL) \
+                       < tc.capacity \
+                   AND NOT EXISTS (SELECT 1 FROM enrollments e3 \
+                       WHERE e3.class_id = tc.id \
+                         AND e3.student_id = sa.student_id \
+                         AND e3.center_id = $1::uuid \
+                         AND e3.status = 'active' \
+                         AND e3.deleted_at IS NULL) \
+                   AND NOT EXISTS (SELECT 1 FROM enrollments e4 \
+                       JOIN class_sessions cs4 ON cs4.class_id = e4.class_id \
+                           AND cs4.center_id = $1::uuid \
+                           AND cs4.deleted_at IS NULL \
+                           AND cs4.status <> 'cancelled' \
+                           AND cs4.starts_at < ts.ends_at \
+                           AND ts.starts_at < cs4.ends_at \
+                       WHERE e4.student_id = sa.student_id \
+                         AND e4.center_id = $1::uuid \
+                         AND e4.status = 'active' \
+                         AND e4.deleted_at IS NULL) \
+                   AND NOT EXISTS (SELECT 1 FROM makeup_sessions m3 \
+                       WHERE m3.student_id = sa.student_id \
+                         AND m3.center_id = $1::uuid \
+                         AND m3.status = 'scheduled' \
+                         AND m3.deleted_at IS NULL \
+                         AND m3.starts_at < ts.ends_at \
+                         AND ts.starts_at < m3.ends_at) \
+                 ORDER BY \"sameTopic\" DESC, ts.starts_at \
+                 LIMIT $5 \
+             ) s \
+         ) sug ON true \
+         {filter} \
+         ORDER BY os.starts_at, sa.marked_at, sa.id \
+         LIMIT $3 OFFSET $6"
+    )))
+    .bind(&center_id)
+    .bind(attendance_status.as_deref())
+    .bind(per_page)
+    .bind(MAKEUP_SUGGESTION_WINDOW_DAYS)
+    .bind(MAX_MAKEUP_SUGGESTIONS)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let suggestions_text: String = row.try_get("suggestions")?;
+        let suggestions: Vec<MakeupParallelSuggestion> = serde_json::from_str(&suggestions_text)
+            .map_err(|_error| {
+                ApiError::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "INTERNAL_ERROR",
+                    "Suggestion decode failed.",
+                )
+            })?;
+        items.push(MakeupNeed {
+            attendance_id: row.try_get("attendance_id")?,
+            student_id: row.try_get("student_id")?,
+            student_name: row.try_get("student_name")?,
+            student_email: row.try_get("student_email")?,
+            class_id: row.try_get("class_id")?,
+            class_code: row.try_get("class_code")?,
+            class_name: row.try_get("class_name")?,
+            course_id: row.try_get("course_id")?,
+            course_code: row.try_get("course_code")?,
+            course_name: row.try_get("course_name")?,
+            original_session_id: row.try_get("original_session_id")?,
+            original_session_starts_at: row.try_get("original_session_starts_at")?,
+            original_session_ends_at: row.try_get("original_session_ends_at")?,
+            original_session_topic: row.try_get("original_session_topic")?,
+            attendance_status: row.try_get("attendance_status")?,
+            suggestions,
+        });
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// Schedule conflicts of one makeup window, as stable codes for
+/// `details.conflicts`: the student's enrolled class sessions and
+/// scheduled makeups, plus (one-on-one only) the instructor's
+/// teaching sessions and scheduled makeups and the room's
+/// sessions and scheduled makeups. The parallel target session
+/// itself is excluded: joining it is the point of the makeup.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one argument per conflict dimension checked in one query"
+)]
+async fn makeup_schedule_conflicts(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    student_id: &str,
+    starts_at: &str,
+    ends_at: &str,
+    instructor_id: Option<&str>,
+    room_id: Option<&str>,
+    exclude_session_id: Option<&str>,
+) -> Result<Vec<&'static str>, ApiError> {
+    let row = sqlx::query(
+        "SELECT \
+         EXISTS (SELECT 1 FROM enrollments e \
+             JOIN class_sessions cs ON cs.class_id = e.class_id \
+                 AND cs.center_id = $1::uuid \
+                 AND cs.deleted_at IS NULL \
+                 AND cs.status <> 'cancelled' \
+                 AND cs.starts_at < $4::timestamptz \
+                 AND $3::timestamptz < cs.ends_at \
+                 AND ($7::uuid IS NULL OR cs.id <> $7::uuid) \
+             WHERE e.student_id = $2::uuid \
+               AND e.center_id = $1::uuid AND e.status = 'active' \
+               AND e.deleted_at IS NULL) AS student_session, \
+         EXISTS (SELECT 1 FROM makeup_sessions m \
+             WHERE m.student_id = $2::uuid \
+               AND m.center_id = $1::uuid \
+               AND m.status = 'scheduled' AND m.deleted_at IS NULL \
+               AND m.starts_at < $4::timestamptz \
+               AND $3::timestamptz < m.ends_at) AS student_makeup, \
+         ($5::uuid IS NOT NULL AND EXISTS ( \
+             SELECT 1 FROM class_sessions cs \
+             JOIN classes c ON c.id = cs.class_id \
+                 AND c.center_id = $1::uuid AND c.deleted_at IS NULL \
+             WHERE cs.center_id = $1::uuid \
+               AND cs.deleted_at IS NULL \
+               AND cs.status <> 'cancelled' \
+               AND cs.starts_at < $4::timestamptz \
+               AND $3::timestamptz < cs.ends_at \
+               AND (COALESCE(cs.teacher_id, c.teacher_id) = $5::uuid \
+                    OR COALESCE(cs.assistant_id, c.assistant_id) = $5::uuid))) \
+             AS instructor_session, \
+         ($5::uuid IS NOT NULL AND EXISTS ( \
+             SELECT 1 FROM makeup_sessions m \
+             WHERE m.instructor_id = $5::uuid \
+               AND m.center_id = $1::uuid \
+               AND m.status = 'scheduled' AND m.deleted_at IS NULL \
+               AND m.starts_at < $4::timestamptz \
+               AND $3::timestamptz < m.ends_at)) AS instructor_makeup, \
+         ($6::uuid IS NOT NULL AND EXISTS ( \
+             SELECT 1 FROM class_sessions cs \
+             WHERE cs.room_id = $6::uuid \
+               AND cs.center_id = $1::uuid \
+               AND cs.deleted_at IS NULL \
+               AND cs.status <> 'cancelled' \
+               AND cs.starts_at < $4::timestamptz \
+               AND $3::timestamptz < cs.ends_at)) AS room_session, \
+         ($6::uuid IS NOT NULL AND EXISTS ( \
+             SELECT 1 FROM makeup_sessions m \
+             WHERE m.room_id = $6::uuid \
+               AND m.center_id = $1::uuid \
+               AND m.status = 'scheduled' AND m.deleted_at IS NULL \
+               AND m.starts_at < $4::timestamptz \
+               AND $3::timestamptz < m.ends_at)) AS room_makeup",
+    )
+    .bind(center_id)
+    .bind(student_id)
+    .bind(starts_at)
+    .bind(ends_at)
+    .bind(instructor_id)
+    .bind(room_id)
+    .bind(exclude_session_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    let mut conflicts = Vec::new();
+    for (column, code) in [
+        ("student_session", "student_session"),
+        ("student_makeup", "student_makeup"),
+        ("instructor_session", "instructor_session"),
+        ("instructor_makeup", "instructor_makeup"),
+        ("room_session", "room_session"),
+        ("room_makeup", "room_makeup"),
+    ] {
+        if row.try_get::<bool, _>(column)? {
+            conflicts.push(code);
+        }
+    }
+    Ok(conflicts)
+}
+
+/// `POST /api/v1/makeup-sessions` — schedule a parallel-class or
+/// one-on-one makeup for one absent/excused student
+/// (FR-MAKEUP-02), with student/instructor/room conflict checks.
+#[utoipa::path(
+    post,
+    path = "/api/v1/makeup-sessions",
+    tag = "makeup",
+    description = "Schedule a makeup for a student marked absent/excused in originalSessionId (FR-MAKEUP-02): makeupType parallel_class names targetSessionId of a future scheduled session of another planned/ongoing class of the same course with a free seat (active enrollments plus scheduled parallel makeups into the session; window and room are inherited, instructor/window/room/meet fields must be absent), tutor_1on1 names instructorId (active TEACHER/TA of the center), startsAt/endsAt ISO-8601 with offset lasting 15 minutes to 12 hours in the future, and a roomId (active room) and/or http(s) meetUrl. coordinatorNotes up to 1000 characters. Shape errors answer VALIDATION_FAILED; a student not marked absent/excused there, no longer actively enrolled, a past/cancelled/completed target session or a non-open target class answer INVALID_STATE_TRANSITION, a missing target session SESSION_NOT_FOUND, a missing room ROOM_NOT_FOUND, a full target class CLASS_FULL, a student already enrolled in the target class ENROLLMENT_ALREADY_EXISTS, and a second scheduled/attended makeup for the same absence or a window clashing with the student's enrolled sessions/scheduled makeups (plus the instructor's teaching sessions/scheduled makeups and the room's sessions/scheduled makeups for tutor_1on1) MAKEUP_SESSION_CONFLICT with details.conflicts. No Zalo/SMS/push confirmation is sent yet (phase-9 channel); the student and parent read the makeup in-app. Requires permission makeup-sessions:create (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    request_body = CreateMakeupSessionRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Scheduled makeup session", body = Envelope<MakeupSession>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_makeup_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<CreateMakeupSessionRequest>,
+) -> Result<Json<Envelope<MakeupSession>>, ApiError> {
+    let (caller, center_id, _roles) = require_makeup(
+        &state,
+        &headers,
+        "makeup-sessions:create",
+        &MAKEUP_COORDINATOR_ROLES,
+    )
+    .await?;
+    let validated = validate_makeup_request(
+        &body.makeup_type,
+        body.target_session_id.as_deref(),
+        body.instructor_id.as_deref(),
+        body.starts_at.as_deref(),
+        body.ends_at.as_deref(),
+        body.room_id.as_deref(),
+        body.meet_url.as_deref(),
+        body.coordinator_notes.as_deref(),
+    )?;
+    let original_session_id = body.original_session_id.trim();
+    let student_id = body.student_id.trim();
+    if uuid::Uuid::parse_str(original_session_id).is_err()
+        || uuid::Uuid::parse_str(student_id).is_err()
+    {
+        return Err(ApiError::validation(
+            "originalSessionId and studentId must be ids from the needs queue.",
+        ));
+    }
+    for optional_id in [
+        validated.target_session_id.as_deref(),
+        validated.instructor_id.as_deref(),
+        validated.room_id.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if uuid::Uuid::parse_str(optional_id).is_err() {
+            return Err(ApiError::validation(
+                "targetSessionId, instructorId and roomId must be valid ids.",
+            ));
+        }
+    }
+    if let (Some(starts_at), Some(_)) = (&validated.starts_at, &validated.ends_at) {
+        let now_epoch = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| {
+                i64::try_from(duration.as_secs()).unwrap_or(i64::MAX)
+            });
+        if parse_iso_timestamp_epoch(starts_at).is_some_and(|start| start <= now_epoch) {
+            return Err(ApiError::validation("startsAt must be in the future."));
+        }
+    }
+    let mut tx = state.pool.begin().await?;
+    // Serialize scheduling for one absence so the duplicate check
+    // and the insert are atomic (the partial unique indexes in
+    // 0034 backstop it), and per student/instructor/room so two
+    // coordinators cannot double-book the same window.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("lms-makeup:{original_session_id}:{student_id}"))
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("lms-makeup-student:{student_id}"))
+        .execute(&mut *tx)
+        .await?;
+    if let Some(instructor_id) = &validated.instructor_id {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+            .bind(format!("lms-makeup-instructor:{instructor_id}"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(room_id) = &validated.room_id {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+            .bind(format!("lms-makeup-room:{room_id}"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    // The absence being made up: attendance, original class/course
+    // and the student's account and enrollment state.
+    let original = sqlx::query(
+        "SELECT sa.status AS attendance_status, \
+             oc.id::text AS original_class_id, \
+             oc.course_id::text AS course_id, \
+             u.status AS student_status, \
+             EXISTS (SELECT 1 FROM enrollments e \
+                 WHERE e.class_id = sa.class_id \
+                   AND e.student_id = sa.student_id \
+                   AND e.center_id = $3::uuid AND e.status = 'active' \
+                   AND e.deleted_at IS NULL) AS actively_enrolled, \
+             (SELECT m.status FROM makeup_sessions m \
+              WHERE m.original_session_id = sa.session_id \
+                AND m.student_id = sa.student_id \
+                AND m.center_id = $3::uuid \
+                AND m.status IN ('scheduled', 'attended') \
+                AND m.deleted_at IS NULL \
+              ORDER BY m.created_at DESC LIMIT 1) AS existing_makeup_status \
+         FROM student_attendance sa \
+         JOIN class_sessions os ON os.id = sa.session_id \
+             AND os.center_id = $3::uuid AND os.deleted_at IS NULL \
+             AND os.status <> 'cancelled' \
+         JOIN classes oc ON oc.id = sa.class_id \
+             AND oc.center_id = $3::uuid AND oc.deleted_at IS NULL \
+         JOIN users u ON u.id = sa.student_id \
+         WHERE sa.session_id = $1::uuid AND sa.student_id = $2::uuid \
+           AND sa.center_id = $3::uuid AND sa.deleted_at IS NULL \
+         FOR SHARE OF sa",
+    )
+    .bind(original_session_id)
+    .bind(student_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(original) = original else {
+        // No absence on record (or another center's): nothing to
+        // make up, without revealing which case it is.
+        let mut error = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "The student has no absent or excused attendance for this session.",
+        );
+        error.details = Some(serde_json::json!({ "attendanceStatus": null }));
+        return Err(error);
+    };
+    let attendance_status: String = original.try_get("attendance_status")?;
+    let original_class_id: String = original.try_get("original_class_id")?;
+    let course_id: String = original.try_get("course_id")?;
+    let student_status: String = original.try_get("student_status")?;
+    let actively_enrolled: bool = original.try_get("actively_enrolled")?;
+    let existing_makeup_status: Option<String> = original.try_get("existing_makeup_status")?;
+    if attendance_status != "absent" && attendance_status != "excused" {
+        let mut error = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "Only an absent or excused attendance can be made up.",
+        );
+        error.details = Some(serde_json::json!({ "attendanceStatus": attendance_status }));
+        return Err(error);
+    }
+    if student_status != "active" {
+        return Err(ApiError::validation("the student account is not active."));
+    }
+    if !actively_enrolled {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "The student is no longer actively enrolled in the original class.",
+        ));
+    }
+    if let Some(existing) = existing_makeup_status {
+        return Err(makeup_conflict(&[if existing == "attended" {
+            "already_attended"
+        } else {
+            "already_scheduled"
+        }]));
+    }
+    // Resolve the makeup window and shape-specific references.
+    let mut target_class_id: Option<String> = None;
+    let starts_at: String;
+    let ends_at: String;
+    match validated.kind {
+        MakeupKind::ParallelClass => {
+            let target_session_id = validated
+                .target_session_id
+                .clone()
+                .ok_or_else(makeup_session_not_found)?;
+            // Same per-class lock enrollment uses, so the seat
+            // check serializes with concurrent enrollments.
+            let target = sqlx::query(
+                "SELECT ts.class_id::text AS target_class_id, \
+                     ts.status AS session_status, \
+                     ts.starts_at::text AS starts_at, \
+                     ts.ends_at::text AS ends_at, \
+                     ts.starts_at > now() AS in_future, \
+                     tc.course_id::text AS target_course_id, \
+                     tc.status AS class_status, tc.capacity, \
+                     (SELECT count(*) FROM enrollments e \
+                      WHERE e.class_id = tc.id \
+                        AND e.center_id = $2::uuid \
+                        AND e.status = 'active' \
+                        AND e.deleted_at IS NULL) AS enrolled_count, \
+                     (SELECT count(*) FROM makeup_sessions m \
+                      WHERE m.target_session_id = ts.id \
+                        AND m.center_id = $2::uuid \
+                        AND m.status = 'scheduled' \
+                        AND m.deleted_at IS NULL) AS makeup_count, \
+                     EXISTS (SELECT 1 FROM enrollments e \
+                         WHERE e.class_id = tc.id \
+                           AND e.student_id = $3::uuid \
+                           AND e.center_id = $2::uuid \
+                           AND e.status = 'active' \
+                           AND e.deleted_at IS NULL) AS already_enrolled \
+                 FROM class_sessions ts \
+                 JOIN classes tc ON tc.id = ts.class_id \
+                     AND tc.center_id = $2::uuid \
+                     AND tc.deleted_at IS NULL \
+                 WHERE ts.id = $1::uuid AND ts.center_id = $2::uuid \
+                   AND ts.deleted_at IS NULL",
+            )
+            .bind(&target_session_id)
+            .bind(&center_id)
+            .bind(student_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let Some(target) = target else {
+                return Err(session_not_found());
+            };
+            let resolved_target_class_id: String = target.try_get("target_class_id")?;
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+                .bind(format!("lms-enrollment:{resolved_target_class_id}"))
+                .execute(&mut *tx)
+                .await?;
+            if resolved_target_class_id == original_class_id {
+                return Err(ApiError::validation(
+                    "the target session must belong to a parallel class, \
+                     not the original class.",
+                ));
+            }
+            let target_course_id: String = target.try_get("target_course_id")?;
+            if target_course_id != course_id {
+                return Err(ApiError::validation(
+                    "the target class must teach the same course as the original class.",
+                ));
+            }
+            let session_status: String = target.try_get("session_status")?;
+            let in_future: bool = target.try_get("in_future")?;
+            if session_status != "scheduled" || !in_future {
+                let mut error = ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_STATE_TRANSITION",
+                    "The target session must be a future scheduled session.",
+                );
+                error.details = Some(serde_json::json!({ "sessionStatus": session_status }));
+                return Err(error);
+            }
+            let class_status: String = target.try_get("class_status")?;
+            if class_status != "planned" && class_status != "ongoing" {
+                let mut error = ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_STATE_TRANSITION",
+                    "The target class is not open.",
+                );
+                error.details = Some(serde_json::json!({ "classStatus": class_status }));
+                return Err(error);
+            }
+            let already_enrolled: bool = target.try_get("already_enrolled")?;
+            if already_enrolled {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "ENROLLMENT_ALREADY_EXISTS",
+                    "Student is already enrolled in the target class.",
+                ));
+            }
+            let capacity: i32 = target.try_get("capacity")?;
+            let enrolled_count: i64 = target.try_get("enrolled_count")?;
+            let makeup_count: i64 = target.try_get("makeup_count")?;
+            if enrolled_count + makeup_count >= i64::from(capacity) {
+                let mut error = ApiError::new(
+                    StatusCode::CONFLICT,
+                    "CLASS_FULL",
+                    "The target session has no free seat.",
+                );
+                error.details = Some(serde_json::json!({
+                    "capacity": capacity,
+                    "enrolledCount": enrolled_count + makeup_count,
+                }));
+                return Err(error);
+            }
+            starts_at = target.try_get("starts_at")?;
+            ends_at = target.try_get("ends_at")?;
+            target_class_id = Some(resolved_target_class_id);
+        }
+        MakeupKind::TutorOneOnOne => {
+            let instructor_id = validated
+                .instructor_id
+                .clone()
+                .ok_or_else(makeup_session_not_found)?;
+            let instructor_ok: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM users u \
+                     JOIN user_roles ur ON ur.user_id = u.id \
+                     JOIN roles r ON r.id = ur.role_id \
+                         AND r.code IN ('TEACHER', 'TA') \
+                     WHERE u.id = $1::uuid AND u.center_id = $2::uuid \
+                       AND u.status = 'active')",
+            )
+            .bind(&instructor_id)
+            .bind(&center_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !instructor_ok {
+                return Err(ApiError::validation(
+                    "instructorId must be an active teacher or assistant of the center.",
+                ));
+            }
+            if let Some(room_id) = &validated.room_id {
+                let room_status: Option<String> = sqlx::query_scalar(
+                    "SELECT status FROM rooms \
+                     WHERE id = $1::uuid AND center_id = $2::uuid \
+                       AND deleted_at IS NULL",
+                )
+                .bind(room_id)
+                .bind(&center_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+                match room_status.as_deref() {
+                    None => {
+                        return Err(ApiError::new(
+                            StatusCode::NOT_FOUND,
+                            "ROOM_NOT_FOUND",
+                            "Room not found.",
+                        ))
+                    }
+                    Some("active") => {}
+                    Some(other) => {
+                        let mut error = ApiError::new(
+                            StatusCode::UNPROCESSABLE_ENTITY,
+                            "INVALID_STATE_TRANSITION",
+                            "The room is not active.",
+                        );
+                        error.details = Some(serde_json::json!({ "roomStatus": other }));
+                        return Err(error);
+                    }
+                }
+            }
+            starts_at = validated
+                .starts_at
+                .clone()
+                .ok_or_else(makeup_session_not_found)?;
+            ends_at = validated
+                .ends_at
+                .clone()
+                .ok_or_else(makeup_session_not_found)?;
+        }
+    }
+    let conflicts = makeup_schedule_conflicts(
+        &mut tx,
+        &center_id,
+        student_id,
+        &starts_at,
+        &ends_at,
+        validated.instructor_id.as_deref(),
+        validated.room_id.as_deref(),
+        validated.target_session_id.as_deref(),
+    )
+    .await?;
+    if !conflicts.is_empty() {
+        return Err(makeup_conflict(&conflicts));
+    }
+    let makeup_id: String = sqlx::query_scalar(
+        "INSERT INTO makeup_sessions \
+             (center_id, student_id, original_session_id, \
+              original_class_id, makeup_type, target_class_id, \
+              target_session_id, instructor_id, starts_at, ends_at, \
+              room_id, meet_url, coordinator_notes, \
+              created_by, updated_by) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, \
+                 $6::uuid, $7::uuid, $8::uuid, $9::timestamptz, \
+                 $10::timestamptz, $11::uuid, $12, $13, \
+                 $14::uuid, $14::uuid) \
+         RETURNING id::text",
+    )
+    .bind(&center_id)
+    .bind(student_id)
+    .bind(original_session_id)
+    .bind(&original_class_id)
+    .bind(validated.kind.as_str())
+    .bind(target_class_id.as_deref())
+    .bind(validated.target_session_id.as_deref())
+    .bind(validated.instructor_id.as_deref())
+    .bind(&starts_at)
+    .bind(&ends_at)
+    .bind(validated.room_id.as_deref())
+    .bind(validated.meet_url.as_deref())
+    .bind(validated.coordinator_notes.as_deref())
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| match &error {
+        // Lost a race against the one-scheduled-makeup unique index.
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => {
+            makeup_conflict(&["already_scheduled"])
+        }
+        _ => ApiError::from(error),
+    })?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.makeup_scheduled",
+        "makeup_session",
+        &makeup_id,
+    )
+    .await?;
+    let created = load_makeup_tx(&mut tx, &center_id, &makeup_id).await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(created))
+}
+
+/// `GET /api/v1/makeup-sessions` — makeup sessions in the
+/// caller's scope, soonest first, paginated 20 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/makeup-sessions",
+    tag = "makeup",
+    description = "List makeup sessions, soonest first, with optional status (scheduled/attended/absent/cancelled), makeupType (parallel_class/tutor_1on1) and studentId filters; paginated page/perPage (default 20, max 100). Invalid filter values answer VALIDATION_FAILED. Scope follows the RBAC matrix: SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR read the whole center, TEACHER/TA only makeups they instruct or whose original/target class they teach or assist, STUDENT only their own and PARENT only linked children's. Requires permission makeup-sessions:read.",
+    params(MakeupPageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Makeup session page", body = Envelope<Vec<MakeupSession>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_makeup_sessions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<MakeupPageQuery>,
+) -> Result<Json<Envelope<Vec<MakeupSession>>>, ApiError> {
+    let (caller, center_id, roles) =
+        require_makeup(&state, &headers, "makeup-sessions:read", &MAKEUP_READ_ROLES).await?;
+    let (status, makeup_type) =
+        validate_makeup_filters(query.status.as_deref(), query.makeup_type.as_deref())?;
+    let student_filter = present_str(query.student_id.as_deref()).map(str::to_string);
+    let whole_center = makeup_whole_center(&roles);
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    // Scope: whole center for coordinator roles; otherwise the
+    // student themself, a linked parent, the one-on-one instructor
+    // or the effective teacher/assistant of the original/target
+    // class or session.
+    let filter = "WHERE m.center_id = $1::uuid AND m.deleted_at IS NULL \
+         AND ($2::text IS NULL OR m.status = $2) \
+         AND ($3::text IS NULL OR m.makeup_type = $3) \
+         AND ($4::text IS NULL OR m.student_id::text = $4) \
+         AND ($5::boolean \
+              OR m.student_id = $6::uuid \
+              OR m.instructor_id = $6::uuid \
+              OR oc.teacher_id = $6::uuid OR oc.assistant_id = $6::uuid \
+              OR os.teacher_id = $6::uuid OR os.assistant_id = $6::uuid \
+              OR tc.teacher_id = $6::uuid OR tc.assistant_id = $6::uuid \
+              OR ts.teacher_id = $6::uuid OR ts.assistant_id = $6::uuid \
+              OR EXISTS (SELECT 1 FROM parent_student_links l \
+                  WHERE l.parent_user_id = $6::uuid \
+                    AND l.student_user_id = m.student_id \
+                    AND l.center_id = $1::uuid \
+                    AND l.deleted_at IS NULL))";
+    let from = "FROM makeup_sessions m \
+         JOIN class_sessions os ON os.id = m.original_session_id \
+         JOIN classes oc ON oc.id = m.original_class_id \
+         LEFT JOIN classes tc ON tc.id = m.target_class_id \
+         LEFT JOIN class_sessions ts ON ts.id = m.target_session_id";
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) {from} {filter}"
+    )))
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(makeup_type.as_deref())
+    .bind(student_filter.as_deref())
+    .bind(whole_center)
+    .bind(caller.user_id())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{MAKEUP_SELECT} {filter} \
+         ORDER BY m.starts_at, m.created_at, m.id \
+         LIMIT $7 OFFSET $8"
+    )))
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(makeup_type.as_deref())
+    .bind(student_filter.as_deref())
+    .bind(whole_center)
+    .bind(caller.user_id())
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(makeup_from_row(row)?);
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// Loads one scheduled makeup for outcome confirmation or
+/// cancellation, locking the row; returns its status, student,
+/// original session and the staff responsible for it.
+async fn lock_makeup_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    makeup_id: &str,
+) -> Result<sqlx::postgres::PgRow, ApiError> {
+    let row = sqlx::query(
+        "SELECT m.status, m.student_id::text AS student_id, \
+             m.original_session_id::text AS original_session_id, \
+             m.instructor_id::text AS instructor_id, \
+             COALESCE(ts.teacher_id, tc.teacher_id)::text \
+                 AS target_teacher_id, \
+             COALESCE(ts.assistant_id, tc.assistant_id)::text \
+                 AS target_assistant_id \
+         FROM makeup_sessions m \
+         LEFT JOIN class_sessions ts ON ts.id = m.target_session_id \
+         LEFT JOIN classes tc ON tc.id = m.target_class_id \
+         WHERE m.id = $1::uuid AND m.center_id = $2::uuid \
+           AND m.deleted_at IS NULL \
+         FOR UPDATE OF m",
+    )
+    .bind(makeup_id)
+    .bind(center_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    row.ok_or_else(makeup_session_not_found)
+}
+
+/// `PUT /api/v1/makeup-sessions/{id}/attend` — confirm the
+/// student attended (default) or was a no-show (FR-MAKEUP-03);
+/// attendance flips the original attendance to `made_up`.
+#[utoipa::path(
+    put,
+    path = "/api/v1/makeup-sessions/{id}/attend",
+    tag = "makeup",
+    description = "Confirm the outcome of a scheduled makeup (FR-MAKEUP-03): body outcome attended (default when omitted) or absent for a no-show, with optional note up to 1000 characters. Attended flips the original session attendance from absent/excused to made_up in the same transaction, so summaries count it as present, the absence streak and alerts clear and the student keeps graduation attendance eligibility; a no-show leaves the original absence untouched and the student returns to the needs queue. A missing, other-center or out-of-scope makeup answers MAKEUP_SESSION_NOT_FOUND, an already resolved one INVALID_STATE_TRANSITION. Requires permission makeup-sessions:attend (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR whole center; TEACHER/TA only makeups they instruct or whose target session they teach/assist).",
+    params(("id" = String, Path, description = "Makeup session id")),
+    request_body = AttendMakeupSessionRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Resolved makeup session", body = Envelope<MakeupSession>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn attend_makeup_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(makeup_id): Path<String>,
+    Json(body): Json<AttendMakeupSessionRequest>,
+) -> Result<Json<Envelope<MakeupSession>>, ApiError> {
+    let (caller, center_id, roles) = require_makeup(
+        &state,
+        &headers,
+        "makeup-sessions:attend",
+        &MAKEUP_ATTEND_ROLES,
+    )
+    .await?;
+    let outcome = MakeupOutcome::parse(body.outcome.as_deref())?;
+    let note = validate_makeup_note(
+        body.note.as_deref(),
+        "note must be at most 1000 characters.",
+    )?;
+    let makeup_id = makeup_id.trim();
+    if uuid::Uuid::parse_str(makeup_id).is_err() {
+        return Err(makeup_session_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    let row = lock_makeup_tx(&mut tx, &center_id, makeup_id).await?;
+    // TEACHER/TA confirm only makeups they are responsible for;
+    // out of scope reads as not found, like other staff scopes.
+    if !makeup_whole_center(&roles) {
+        let responsible = [
+            row.try_get::<Option<String>, _>("instructor_id")?,
+            row.try_get::<Option<String>, _>("target_teacher_id")?,
+            row.try_get::<Option<String>, _>("target_assistant_id")?,
+        ];
+        if !responsible
+            .iter()
+            .any(|staff| staff.as_deref() == Some(caller.user_id()))
+        {
+            return Err(makeup_session_not_found());
+        }
+    }
+    let status: String = row.try_get("status")?;
+    if status != "scheduled" {
+        let mut error = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "This makeup was already resolved.",
+        );
+        error.details = Some(serde_json::json!({ "makeupStatus": status }));
+        return Err(error);
+    }
+    let student_id: String = row.try_get("student_id")?;
+    let original_session_id: String = row.try_get("original_session_id")?;
+    sqlx::query(
+        "UPDATE makeup_sessions \
+         SET status = $3, outcome_note = $4, resolved_at = now(), \
+             resolved_by = $5::uuid, updated_by = $5::uuid, \
+             updated_at = now() \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND status = 'scheduled' AND deleted_at IS NULL",
+    )
+    .bind(makeup_id)
+    .bind(&center_id)
+    .bind(outcome.resulting_status())
+    .bind(note.as_deref())
+    .bind(caller.user_id())
+    .execute(&mut *tx)
+    .await?;
+    if outcome == MakeupOutcome::Attended {
+        // Sync the original attendance: absent/excused becomes
+        // made_up. If staff already corrected the row to present
+        // by hand it stays as corrected; the attended makeup row
+        // remains the makeup record either way.
+        sqlx::query(
+            "UPDATE student_attendance \
+             SET status = 'made_up', marked_by = $4::uuid, \
+                 marked_at = now(), updated_at = now() \
+             WHERE session_id = $1::uuid AND student_id = $2::uuid \
+               AND center_id = $3::uuid \
+               AND status IN ('absent', 'excused') \
+               AND deleted_at IS NULL",
+        )
+        .bind(&original_session_id)
+        .bind(&student_id)
+        .bind(&center_id)
+        .bind(caller.user_id())
+        .execute(&mut *tx)
+        .await?;
+    }
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        match outcome {
+            MakeupOutcome::Attended => "coordinator.makeup_attended",
+            MakeupOutcome::Absent => "coordinator.makeup_absent",
+        },
+        "makeup_session",
+        makeup_id,
+    )
+    .await?;
+    let resolved = load_makeup_tx(&mut tx, &center_id, makeup_id).await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(resolved))
+}
+
+/// `PUT /api/v1/makeup-sessions/{id}/cancel` — cancel a scheduled
+/// makeup; the student returns to the needs queue.
+#[utoipa::path(
+    put,
+    path = "/api/v1/makeup-sessions/{id}/cancel",
+    tag = "makeup",
+    description = "Cancel a scheduled makeup with an optional note up to 1000 characters; the original absence is untouched, so the student returns to the needs queue and can be scheduled again. A missing or other-center makeup answers MAKEUP_SESSION_NOT_FOUND, an already resolved one INVALID_STATE_TRANSITION. Requires permission makeup-sessions:update (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Makeup session id")),
+    request_body = CancelMakeupSessionRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Cancelled makeup session", body = Envelope<MakeupSession>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn cancel_makeup_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(makeup_id): Path<String>,
+    Json(body): Json<CancelMakeupSessionRequest>,
+) -> Result<Json<Envelope<MakeupSession>>, ApiError> {
+    let (caller, center_id, _roles) = require_makeup(
+        &state,
+        &headers,
+        "makeup-sessions:update",
+        &MAKEUP_COORDINATOR_ROLES,
+    )
+    .await?;
+    let note = validate_makeup_note(
+        body.note.as_deref(),
+        "note must be at most 1000 characters.",
+    )?;
+    let makeup_id = makeup_id.trim();
+    if uuid::Uuid::parse_str(makeup_id).is_err() {
+        return Err(makeup_session_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    let row = lock_makeup_tx(&mut tx, &center_id, makeup_id).await?;
+    let status: String = row.try_get("status")?;
+    if status != "scheduled" {
+        let mut error = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "Only a scheduled makeup can be cancelled.",
+        );
+        error.details = Some(serde_json::json!({ "makeupStatus": status }));
+        return Err(error);
+    }
+    sqlx::query(
+        "UPDATE makeup_sessions \
+         SET status = 'cancelled', outcome_note = $3, \
+             resolved_at = now(), resolved_by = $4::uuid, \
+             updated_by = $4::uuid, updated_at = now() \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND status = 'scheduled' AND deleted_at IS NULL",
+    )
+    .bind(makeup_id)
+    .bind(&center_id)
+    .bind(note.as_deref())
+    .bind(caller.user_id())
+    .execute(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.makeup_cancelled",
+        "makeup_session",
+        makeup_id,
+    )
+    .await?;
+    let cancelled = load_makeup_tx(&mut tx, &center_id, makeup_id).await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(cancelled))
 }
 
 #[cfg(test)]
@@ -3673,5 +5325,222 @@ mod tests {
         );
         assert!(validate_transfer_filters(Some("waiting"), None).is_err());
         assert!(validate_transfer_filters(None, Some("pause")).is_err());
+    }
+    #[test]
+    fn makeup_shape_validation_is_closed_per_type() {
+        let target = Some("55555555-5555-4555-8555-555555555555");
+        let instructor = Some("66666666-6666-4666-8666-666666666666");
+        // Parallel class names only the target session.
+        let parallel = validate_makeup_request(
+            "parallel_class",
+            target,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some("  Ghép lớp tối  "),
+        )
+        .expect("parallel shape");
+        assert_eq!(parallel.kind, MakeupKind::ParallelClass);
+        assert_eq!(parallel.coordinator_notes.as_deref(), Some("Ghép lớp tối"));
+        assert!(validate_makeup_request(
+            "parallel_class",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None
+        )
+        .is_err());
+        assert!(validate_makeup_request(
+            "parallel_class",
+            target,
+            instructor,
+            None,
+            None,
+            None,
+            None,
+            None
+        )
+        .is_err());
+        assert!(validate_makeup_request(
+            "parallel_class",
+            target,
+            None,
+            Some("2027-01-15T19:00:00+07:00"),
+            Some("2027-01-15T20:30:00+07:00"),
+            None,
+            None,
+            None
+        )
+        .is_err());
+        // One-on-one names instructor, window and room and/or meet.
+        let tutor = validate_makeup_request(
+            "tutor_1on1",
+            None,
+            instructor,
+            Some("2027-01-15T19:00:00+07:00"),
+            Some("2027-01-15T20:30:00+07:00"),
+            None,
+            Some("https://meet.example.com/abc"),
+            None,
+        )
+        .expect("tutor shape");
+        assert_eq!(tutor.kind, MakeupKind::TutorOneOnOne);
+        assert!(validate_makeup_request(
+            "tutor_1on1",
+            target,
+            instructor,
+            Some("2027-01-15T19:00:00+07:00"),
+            Some("2027-01-15T20:30:00+07:00"),
+            None,
+            Some("https://meet.example.com/abc"),
+            None
+        )
+        .is_err());
+        // No room and no meet URL, bad URL, unknown type.
+        assert!(validate_makeup_request(
+            "tutor_1on1",
+            None,
+            instructor,
+            Some("2027-01-15T19:00:00+07:00"),
+            Some("2027-01-15T20:30:00+07:00"),
+            None,
+            None,
+            None
+        )
+        .is_err());
+        assert!(validate_makeup_request(
+            "tutor_1on1",
+            None,
+            instructor,
+            Some("2027-01-15T19:00:00+07:00"),
+            Some("2027-01-15T20:30:00+07:00"),
+            None,
+            Some("meet.example.com/abc"),
+            None
+        )
+        .is_err());
+        assert!(MakeupKind::parse("group").is_err());
+        // Window bounds: 15 minutes to 12 hours, end after start.
+        for (starts, ends) in [
+            ("2027-01-15T19:00:00+07:00", "2027-01-15T19:10:00+07:00"),
+            ("2027-01-15T19:00:00+07:00", "2027-01-16T08:00:00+07:00"),
+            ("2027-01-15T20:30:00+07:00", "2027-01-15T19:00:00+07:00"),
+            ("2027-01-15 19:00", "2027-01-15T20:30:00+07:00"),
+        ] {
+            assert!(
+                validate_makeup_request(
+                    "tutor_1on1",
+                    None,
+                    instructor,
+                    Some(starts),
+                    Some(ends),
+                    None,
+                    Some("https://meet.example.com/abc"),
+                    None
+                )
+                .is_err(),
+                "{starts}..{ends} rejected"
+            );
+        }
+        // Note cap mirrors the migration CHECK.
+        let long_note = "x".repeat(1001);
+        assert!(validate_makeup_request(
+            "parallel_class",
+            target,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(&long_note)
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn iso_timestamp_epoch_parsing_handles_offsets() {
+        // 2027-01-15T19:00:00+07:00 is 12:00 UTC the same day.
+        assert_eq!(
+            parse_iso_timestamp_epoch("2027-01-15T19:00:00+07:00"),
+            parse_iso_timestamp_epoch("2027-01-15T12:00:00Z")
+        );
+        assert_eq!(parse_iso_timestamp_epoch("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(
+            parse_iso_timestamp_epoch("1970-01-01T07:00:00+07:00"),
+            Some(0)
+        );
+        // Fractional seconds and omitted seconds parse.
+        assert!(parse_iso_timestamp_epoch("2027-01-15T19:00:00.500Z").is_some());
+        assert!(parse_iso_timestamp_epoch("2027-01-15T19:00Z").is_some());
+        // Malformed or impossible values never parse.
+        for raw in [
+            "2027-02-30T19:00:00Z",
+            "2027-01-15T25:00:00Z",
+            "2027-01-15T19:00:00",
+            "15/01/2027",
+            "2027-01-15T19:00:00+25:00",
+        ] {
+            assert!(parse_iso_timestamp_epoch(raw).is_none(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn makeup_roles_and_filters_follow_the_matrix() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        // Schedule/cancel/needs: the three coordinator roles.
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"] {
+            assert!(has_makeup_role(&roles(&[role]), &MAKEUP_COORDINATOR_ROLES));
+            assert!(makeup_whole_center(&roles(&[role])));
+        }
+        for role in [
+            "TEACHER",
+            "TA",
+            "STUDENT",
+            "PARENT",
+            "EXAMINER",
+            "PLATFORM_ADMIN",
+        ] {
+            assert!(
+                !has_makeup_role(&roles(&[role]), &MAKEUP_COORDINATOR_ROLES),
+                "{role} does not schedule makeups"
+            );
+            assert!(!makeup_whole_center(&roles(&[role])));
+        }
+        // Read adds TEACHER/TA/STUDENT/PARENT (scoped in handler),
+        // attend adds TEACHER/TA; EXAMINER/PLATFORM_ADMIN neither.
+        for role in ["TEACHER", "TA", "STUDENT", "PARENT"] {
+            assert!(has_makeup_role(&roles(&[role]), &MAKEUP_READ_ROLES));
+        }
+        for role in ["TEACHER", "TA"] {
+            assert!(has_makeup_role(&roles(&[role]), &MAKEUP_ATTEND_ROLES));
+        }
+        for role in ["STUDENT", "PARENT", "EXAMINER", "PLATFORM_ADMIN"] {
+            assert!(!has_makeup_role(&roles(&[role]), &MAKEUP_ATTEND_ROLES));
+        }
+        assert!(!has_makeup_role(&roles(&["EXAMINER"]), &MAKEUP_READ_ROLES));
+        // Outcome defaults to attended; filters are closed sets.
+        assert_eq!(
+            MakeupOutcome::parse(None).expect("default outcome"),
+            MakeupOutcome::Attended
+        );
+        assert_eq!(
+            MakeupOutcome::parse(Some(" Absent ")).expect("no-show"),
+            MakeupOutcome::Absent
+        );
+        assert!(MakeupOutcome::parse(Some("cancelled")).is_err());
+        assert_eq!(
+            validate_makeup_filters(Some("scheduled"), Some("tutor_1on1")).expect("filters"),
+            (
+                Some("scheduled".to_string()),
+                Some("tutor_1on1".to_string())
+            )
+        );
+        assert!(validate_makeup_filters(Some("pending"), None).is_err());
+        assert!(validate_makeup_filters(None, Some("group")).is_err());
     }
 }

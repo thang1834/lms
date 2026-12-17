@@ -994,7 +994,9 @@ fn summarize(entries: &[AttendanceEntry]) -> AttendanceSummary {
     };
     for entry in entries {
         match entry.status.as_deref() {
-            Some("present") => summary.present += 1,
+            // A made-up absence counts as present in summaries;
+            // the entry status itself still reads made_up.
+            Some("present" | "made_up") => summary.present += 1,
             Some("absent") => summary.absent += 1,
             Some("excused") => summary.excused += 1,
             Some("late") => summary.late += 1,
@@ -1455,7 +1457,7 @@ fn permission_denied() -> ApiError {
 /// child history. Cancelled sessions never count.
 const STUDENT_SUMMARY_COLUMNS: &str = "count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL) \
      AS total_marked, \
-     count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL AND a.status = 'present') \
+     count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL AND a.status IN ('present', 'made_up')) \
      AS present_count, \
      count(a.id) FILTER (WHERE s.status <> 'cancelled' AND cl.deleted_at IS NULL AND a.status = 'absent') \
      AS absent_count, \

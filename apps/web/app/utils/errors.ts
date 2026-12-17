@@ -44,6 +44,9 @@ const MESSAGES: Record<string, string> = {
   SESSION_NOT_FOUND: 'Không tìm thấy buổi học trong trung tâm của bạn.',
   BROADCAST_NOT_FOUND: 'Không tìm thấy thông báo lớp học trong hộp thư của bạn.',
   TRANSFER_REQUEST_NOT_FOUND: 'Không tìm thấy đơn chuyển lớp/bảo lưu trong trung tâm của bạn.',
+  MAKEUP_SESSION_NOT_FOUND: 'Không tìm thấy buổi học bù trong trung tâm của bạn.',
+  MAKEUP_SESSION_CONFLICT:
+    'Lịch học bù bị trùng với lịch hiện có của học viên, giáo viên hoặc phòng. Tải lại lịch rồi chọn buổi khác.',
   CLASS_CODE_ALREADY_EXISTS: 'Mã lớp này đã được sử dụng.',
   CLASS_HAS_SESSIONS: 'Lớp vẫn còn buổi học. Xoá các buổi học trước.',
   CLASS_FULL: 'Lớp đã đủ sĩ số. Tải lại sĩ số hoặc chọn lớp khác.',
