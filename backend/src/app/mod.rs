@@ -29,6 +29,7 @@ use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::settings::handler as settings_handler;
+use crate::modules::teacher::handler as teacher_handler;
 
 /// Shared state handed to every handler: the connection pool and the
 /// validated runtime configuration (including auth secrets).
@@ -520,6 +521,34 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/makeup-sessions/{id}/cancel",
             put(coordinator_handler::cancel_makeup_session),
+        )
+        .route(
+            "/api/v1/teacher/cockpit/today",
+            get(teacher_handler::cockpit_today),
+        )
+        .route(
+            "/api/v1/teacher/cockpit/{sessionId}",
+            get(teacher_handler::get_cockpit),
+        )
+        .route(
+            "/api/v1/teacher/cockpit/{sessionId}/start",
+            post(teacher_handler::start_cockpit),
+        )
+        .route(
+            "/api/v1/teacher/cockpit/{sessionId}/quick-poll",
+            post(teacher_handler::create_poll),
+        )
+        .route(
+            "/api/v1/teacher/cockpit/polls/{pollId}",
+            get(teacher_handler::get_poll),
+        )
+        .route(
+            "/api/v1/teacher/cockpit/polls/{pollId}/vote",
+            post(teacher_handler::vote_poll),
+        )
+        .route(
+            "/api/v1/teacher/cockpit/polls/{pollId}/close",
+            put(teacher_handler::close_poll),
         )
         .route(
             "/api/v1/classes/{id}/assignments",

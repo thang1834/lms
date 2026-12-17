@@ -114,6 +114,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Khoang lái lớp học',
+    icon: 'i-lucide-radio-tower',
+    to: '/dashboard/cockpit',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'TEACHER', 'TA', 'STUDENT'],
+  },
+  {
     label: 'Thông báo lớp học',
     icon: 'i-lucide-megaphone',
     to: '/dashboard/broadcasts',

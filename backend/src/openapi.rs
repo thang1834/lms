@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, and the teacher live class cockpit with one-click start and the two-minute mini poll. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -31,6 +31,7 @@ use crate::modules::lessons::handler as lessons;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::settings::handler as settings;
+use crate::modules::teacher::handler as teacher;
 
 /// Registers the bearer access-token scheme referenced by protected
 /// operations as `bearer_auth`.
@@ -235,6 +236,13 @@ impl Modify for SecurityAddon {
         coordinator::return_material,
         coordinator::list_class_materials,
         coordinator::list_materials_not_received,
+        teacher::cockpit_today,
+        teacher::get_cockpit,
+        teacher::start_cockpit,
+        teacher::create_poll,
+        teacher::get_poll,
+        teacher::vote_poll,
+        teacher::close_poll,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -330,6 +338,10 @@ impl Modify for SecurityAddon {
         Envelope<coordinator::MaterialIssuance>,
         Envelope<coordinator::ClassMaterials>,
         Envelope<Vec<coordinator::NotReceivedMaterial>>,
+        Envelope<teacher::CockpitToday>,
+        Envelope<teacher::LiveCockpit>,
+        Envelope<teacher::StartCockpitResult>,
+        Envelope<teacher::MiniPoll>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -516,6 +528,17 @@ impl Modify for SecurityAddon {
         coordinator::MaterialItemSummary,
         coordinator::ClassMaterials,
         coordinator::NotReceivedMaterial,
+        teacher::CockpitTodayQuery,
+        teacher::CockpitTodaySession,
+        teacher::CockpitToday,
+        teacher::CockpitAttendanceSummary,
+        teacher::LiveCockpit,
+        teacher::StartCockpitRequest,
+        teacher::StartCockpitResult,
+        teacher::CreatePollRequest,
+        teacher::VotePollRequest,
+        teacher::MiniPollOption,
+        teacher::MiniPoll,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -531,6 +554,7 @@ impl Modify for SecurityAddon {
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, and the student materials tracker, scoped to the caller's center"),
+        (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, and the two-minute mini poll students vote in, scoped to the caller's center and session relation"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center")
     ),
     modifiers(&SecurityAddon)
@@ -663,6 +687,13 @@ mod tests {
             "/api/v1/coordinator/materials/not-received",
             "/api/v1/coordinator/materials/{id}/deliver",
             "/api/v1/coordinator/materials/{id}/return",
+            "/api/v1/teacher/cockpit/today",
+            "/api/v1/teacher/cockpit/{sessionId}",
+            "/api/v1/teacher/cockpit/{sessionId}/start",
+            "/api/v1/teacher/cockpit/{sessionId}/quick-poll",
+            "/api/v1/teacher/cockpit/polls/{pollId}",
+            "/api/v1/teacher/cockpit/polls/{pollId}/vote",
+            "/api/v1/teacher/cockpit/polls/{pollId}/close",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -670,7 +701,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 166, "health/ready + 164 API operations");
+        assert_eq!(operations, 173, "health/ready + 171 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
