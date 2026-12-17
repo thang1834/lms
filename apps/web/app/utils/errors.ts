@@ -182,6 +182,12 @@ const MESSAGES: Record<string, string> = {
     'Học viên này đã có một bài nộp khác được đồng bộ cho gói đề. Bài đầu tiên được giữ nguyên.',
   OFFLINE_STUDENT_NOT_ENROLLED:
     'Học viên không còn ghi danh hoạt động trong lớp của gói đề nên bài chưa được nhận.',
+  DEVICE_NOT_FOUND:
+    'Không tìm thấy thiết bị này trong phạm vi của bạn. Tải lại danh sách thiết bị.',
+  DEVICE_REVOKED:
+    'Thiết bị này đã bị thu hồi khỏi tài khoản. Kích hoạt lại thiết bị trong trang Thiết bị & phiên bản app nếu đây là máy của bạn.',
+  APP_VERSION_TOO_OLD:
+    'Phiên bản ứng dụng đã quá cũ và bị buộc cập nhật vì bản vá bảo mật. Cập nhật ứng dụng rồi đăng nhập lại.',
   CONTRACT_TEMPLATE_NOT_FOUND:
     'Không tìm thấy mẫu hợp đồng này trong trung tâm của bạn, hoặc mẫu đã bị tắt. Tải lại danh sách mẫu hợp đồng.',
   CONTRACT_TEMPLATE_CODE_ALREADY_EXISTS:

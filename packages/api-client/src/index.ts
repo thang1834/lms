@@ -2730,6 +2730,81 @@ export interface OfflineExamSubmission {
   syncedAt: string;
 }
 
+export type DevicePlatform = 'windows' | 'macos' | 'linux' | 'android' | 'ios';
+export type DeviceCategory = 'mobile' | 'tablet' | 'pc';
+export type UserDeviceStatus = 'active' | 'revoked';
+
+/**
+ * One registered desktop/mobile install of an account
+ * (feature 101). The raw client device id and its hash are
+ * never exposed.
+ */
+export interface UserDevice {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  platform: DevicePlatform;
+  deviceType: DeviceCategory;
+  name: string;
+  appVersion: string;
+  osVersion: string | null;
+  status: UserDeviceStatus;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  revokedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Register/heartbeat body; deviceId is stable per install. */
+export interface RegisterDeviceRequest {
+  deviceId: string;
+  platform: DevicePlatform;
+  deviceType: DeviceCategory;
+  name: string;
+  appVersion: string;
+  osVersion?: string | null;
+}
+
+/** Minimum-version policy of one platform (null = not enforced). */
+export interface AppVersionPolicy {
+  platform: DevicePlatform;
+  minimumVersion: string | null;
+  latestVersion: string | null;
+  forceUpdate: boolean;
+  updateUrl: string | null;
+  message: string | null;
+  updatedAt: string | null;
+}
+
+export interface AppVersionPolicyRequest {
+  minimumVersion?: string | null;
+  latestVersion?: string | null;
+  forceUpdate?: boolean | null;
+  updateUrl?: string | null;
+  message?: string | null;
+}
+
+/** How one client version stands against the policy. */
+export interface VersionEvaluation {
+  platform: DevicePlatform;
+  appVersion: string;
+  minimumVersion: string | null;
+  latestVersion: string | null;
+  updateRequired: boolean;
+  updateAvailable: boolean;
+  forceUpdate: boolean;
+  updateUrl: string | null;
+  message: string | null;
+}
+
+/** Registration result: device plus version evaluation. */
+export interface DeviceRegistration {
+  device: UserDevice;
+  version: VersionEvaluation;
+}
+
 export type ContractType =
   | 'TRAINING_COMMITMENT'
   | 'TUITION_INSTALLMENT'

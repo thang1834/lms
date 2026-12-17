@@ -240,6 +240,21 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['ACADEMIC_MANAGER', 'TEACHER', 'EXAMINER'],
   },
   {
+    label: 'Thiết bị & phiên bản app',
+    icon: 'i-lucide-smartphone',
+    to: '/dashboard/devices',
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'TA',
+      'EXAMINER',
+      'STUDENT',
+      'PARENT',
+    ],
+  },
+  {
     label: 'Mã giảm giá',
     icon: 'i-lucide-ticket-percent',
     to: '/dashboard/discounts',

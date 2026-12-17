@@ -71,7 +71,9 @@ Quy tắc thử lại (retry) phía client:
 | `TWO_FACTOR_INVALID` | 400 | Mã xác thực hai lớp không đúng hoặc đã hết hạn. | Cho nhập lại trong giới hạn tần suất. |
 | `TWO_FACTOR_ALREADY_ENABLED` | 409 | Xác thực hai lớp đã được bật cho tài khoản này. | Hiển thị trạng thái đã bật; muốn đổi ứng dụng xác thực thì tắt trước (mật khẩu + mã hiện tại) rồi bật lại. |
 | `SESSION_NOT_FOUND` | 404 | Không tìm thấy phiên đăng nhập này. | Tải lại danh sách thiết bị/phiên. |
-| `APP_VERSION_TOO_OLD` | 426 | Phiên bản ứng dụng đã quá cũ. Vui lòng cập nhật để tiếp tục sử dụng. | Chặn thao tác ghi, dẫn tới cập nhật app; dữ liệu chưa gửi giữ cục bộ nếu an toàn. |
+| `DEVICE_NOT_FOUND` | 404 | Không tìm thấy thiết bị này. | Tải lại danh sách thiết bị; thiết bị của tài khoản/trung tâm khác cũng trả mã này (tính năng 101). |
+| `DEVICE_REVOKED` | 403 | Thiết bị này đã bị thu hồi khỏi tài khoản. | Không tự đăng ký lại; chính chủ hoặc SUPER_ADMIN kích hoạt lại trong trang thiết bị nếu là máy hợp lệ (tính năng 101). |
+| `APP_VERSION_TOO_OLD` | 426 | Phiên bản ứng dụng đã quá cũ. Vui lòng cập nhật để tiếp tục sử dụng. | Chặn thao tác ghi, dẫn tới cập nhật app; dữ liệu chưa gửi giữ cục bộ nếu an toàn. Đã triển khai (tính năng 101): đăng ký thiết bị/kiểm tra phiên bản dưới tối thiểu bị ép (`forceUpdate`) trả mã này kèm chính sách (`minimumVersion`/`updateUrl`/`message`) trong `error.details`. |
 
 Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/loại token, hết hạn và bị thu hồi đều quy về `ACCESS_TOKEN_INVALID` hoặc `ACCESS_TOKEN_EXPIRED` ở bề mặt API; lý do chi tiết chỉ ghi log máy chủ. Mã OTP/kích hoạt/đặt lại mật khẩu dùng một lần, gắn đúng tài khoản và mục đích, đếm số lần thử nguyên tử để gửi đồng thời không vượt giới hạn.
 

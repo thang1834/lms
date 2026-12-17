@@ -31,6 +31,7 @@ use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::certificates::handler as certificates_handler;
 use crate::modules::contracts::handler as contracts_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
+use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
@@ -235,6 +236,35 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/auth/sessions/{id}",
             delete(auth_handler::revoke_session),
+        )
+        .route(
+            "/api/v1/devices/register",
+            post(devices_handler::register_device),
+        )
+        .route(
+            "/api/v1/devices/version-check",
+            post(devices_handler::check_app_version),
+        )
+        .route("/api/v1/devices", get(devices_handler::list_own_devices))
+        .route(
+            "/api/v1/devices/{id}/revoke",
+            post(devices_handler::revoke_device),
+        )
+        .route(
+            "/api/v1/devices/{id}/activate",
+            post(devices_handler::activate_device),
+        )
+        .route(
+            "/api/v1/admin/devices",
+            get(devices_handler::list_admin_devices),
+        )
+        .route(
+            "/api/v1/app-version-policies",
+            get(devices_handler::list_app_version_policies),
+        )
+        .route(
+            "/api/v1/admin/app-version-policies/{platform}",
+            put(devices_handler::upsert_app_version_policy),
         )
         .route(
             "/api/v1/admin/users",

@@ -67,6 +67,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `analytics:read` | ● | ● | ◐ | ◐ | — | — | — | — | AM: ALL; CC: CAMPUS/CLASS; TEACHER: lớp mình dạy, không xem tài chính toàn trung tâm |
 | `trash:read/restore` | ● | ● | — | — | — | — | — | — | Thùng rác dữ liệu gốc/ngân hàng đề của trung tâm; khôi phục từng bản ghi, không kéo bản ghi con đã xoá (giả định theo vai trò issue #169) |
 | `trash:purge` | ● | — | — | — | — | — | — | — | Xoá vĩnh viễn chỉ SUPER_ADMIN, gõ lại mã/tên xác nhận, chặn khi còn tham chiếu, audit kèm snapshot |
+| `devices:register/read/revoke` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN; đăng ký/liệt kê/thu hồi-kích hoạt lại thiết bị desktop/mobile của chính tài khoản, thu hồi kết thúc phiên cùng loại thiết bị (tính năng 101) |
+| `devices:manage`, `app-versions:manage` | ● | — | — | — | — | — | — | — | ALL trong trung tâm; xem/thu hồi/kích hoạt mọi thiết bị và cấu hình phiên bản tối thiểu + cập nhật bắt buộc theo nền tảng, ghi kiểm toán (tính năng 101) |
 
 > Thùng rác & khôi phục (tính năng 97, issue #169, migration `0055_trash_permissions`) thêm hai hàng `trash:*` ở mục 3.1 thành ba quyền lưu trữ `trash:read`/`restore`/`purge`: đọc/khôi phục cấp SUPER_ADMIN + ACADEMIC_MANAGER (vai trò ghi trong issue, giả định chờ chủ dự án chốt — tài liệu yêu cầu cũ từng ghi chỉ Super Admin khôi phục), xoá vĩnh viễn chỉ SUPER_ADMIN. Hạn lưu giả định 90 ngày chỉ hiển thị ngày hết hạn dự kiến, chưa chạy job tự dọn phá huỷ. Domain lịch sử/giao dịch chưa vào thùng rác.
 
@@ -389,4 +391,13 @@ khác, quản trị người dùng.
 - `trash:read/restore` ACADEMIC_MANAGER/SUPER_ADMIN; `trash:purge` chỉ
   SUPER_ADMIN, ghi kiểm toán.
 - `devices:read/revoke` chính chủ và SUPER_ADMIN; ép phiên bản tối thiểu
-  do PLATFORM_ADMIN cấu hình theo nền tảng.
+  do PLATFORM_ADMIN cấu hình theo nền tảng. **Đã triển khai (tính năng
+  101, issue #173, migration `0059_device_activation`):** thêm
+  `devices:register` cùng `devices:read/revoke` cho mọi vai trò tenant
+  (chỉ thiết bị của mình; thu hồi kết thúc phiên cùng loại thiết bị,
+  thiết bị đã thu hồi không tự đăng ký lại), `devices:manage` và
+  `app-versions:manage` chỉ SUPER_ADMIN — chính sách phiên bản tối thiểu
+  theo từng trung tâm × nền tảng thay cho dự kiến PLATFORM_ADMIN ở trên,
+  theo vai trò issue; chưa cấu hình tối thiểu thì không ai bị chặn,
+  `forceUpdate` (bản vá bảo mật) trả `426 APP_VERSION_TOO_OLD`.
+  PLATFORM_ADMIN không nhận quyền nào (dữ liệu tenant, ADR-0011).
