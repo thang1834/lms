@@ -255,6 +255,21 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Chống lạm dụng & OTP thi',
+    icon: 'i-lucide-shield-check',
+    to: '/dashboard/anti-abuse',
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'TA',
+      'EXAMINER',
+      'STUDENT',
+      'PARENT',
+    ],
+  },
+  {
     label: 'Mã giảm giá',
     icon: 'i-lucide-ticket-percent',
     to: '/dashboard/discounts',

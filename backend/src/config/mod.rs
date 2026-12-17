@@ -123,6 +123,14 @@ pub struct AppConfig {
     /// now, an explicit assumption pending the owner's
     /// per-center payment-account decision (ADR-0011).
     pub payment: Option<PaymentConfig>,
+    /// Secret of the external CAPTCHA provider adapter
+    /// (`CAPTCHA_PROVIDER_SECRET`, feature 102). Unset is the
+    /// normal state until the owner picks a provider
+    /// (Turnstile/hCaptcha/...) and supplies credentials: a
+    /// center policy selecting the `external` adapter then
+    /// finds it unavailable and CAPTCHA challenges fail open
+    /// instead of blocking real users. Redacted in `Debug`.
+    pub captcha_provider_secret: Option<String>,
 }
 
 /// Beneficiary bank account and webhook secret for course
@@ -226,6 +234,10 @@ impl std::fmt::Debug for AppConfig {
                 &self.voice_feedback_retention_days,
             )
             .field("payment", &self.payment)
+            .field(
+                "captcha_provider_secret",
+                &self.captcha_provider_secret.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }
@@ -365,6 +377,7 @@ impl AppConfig {
             voice_feedback_storage_dir,
             voice_feedback_retention_days,
             payment: parse_payment_config(&lookup)?,
+            captcha_provider_secret: parse_captcha_provider_secret(&lookup)?,
         })
     }
 }
@@ -376,6 +389,30 @@ const TEMPORARY_PASSWORD_MIN_LENGTH: usize = 12;
 
 /// Minimum length for the payment webhook secret.
 const PAYMENT_WEBHOOK_SECRET_MIN_LENGTH: usize = 16;
+
+/// Minimum length for the external CAPTCHA provider secret.
+const CAPTCHA_PROVIDER_SECRET_MIN_LENGTH: usize = 16;
+
+/// Parses the optional external CAPTCHA provider secret
+/// (feature 102). Unset/blank means no external provider is
+/// configured, which is a supported state: centers selecting
+/// the `external` adapter then fail open. A present but
+/// implausibly short value fails fast instead of silently
+/// running with a guessable secret.
+fn parse_captcha_provider_secret(
+    lookup: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<String>, String> {
+    match lookup("CAPTCHA_PROVIDER_SECRET").filter(|value| !value.trim().is_empty()) {
+        Some(value) if value.chars().count() >= CAPTCHA_PROVIDER_SECRET_MIN_LENGTH => {
+            Ok(Some(value))
+        }
+        Some(_) => Err(format!(
+            "CAPTCHA_PROVIDER_SECRET must be at least \
+             {CAPTCHA_PROVIDER_SECRET_MIN_LENGTH} characters"
+        )),
+        None => Ok(None),
+    }
+}
 
 /// Parses the optional `VietQR`/Casso payment settings. All
 /// four beneficiary/secret values come together or not at
@@ -1055,5 +1092,24 @@ mod tests {
             assert!(error.contains(name), "{name} gave {error}");
             assert!(!error.contains(value) || name == "PAYMENT_ORDER_TTL_MINUTES");
         }
+    }
+
+    #[test]
+    fn captcha_provider_secret_is_optional_and_redacted() {
+        // Unset is the supported no-provider state (feature
+        // 102 fail-open), not a startup error.
+        let config = AppConfig::from_lookup(lookup(&base_pairs())).unwrap();
+        assert!(config.captcha_provider_secret.is_none());
+
+        let mut pairs = base_pairs();
+        pairs.push(("CAPTCHA_PROVIDER_SECRET", "test-captcha-secret-0123"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert!(config.captcha_provider_secret.is_some());
+        assert!(!format!("{config:?}").contains("test-captcha-secret"));
+
+        let mut pairs = base_pairs();
+        pairs.push(("CAPTCHA_PROVIDER_SECRET", "short"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("CAPTCHA_PROVIDER_SECRET"), "{error}");
     }
 }

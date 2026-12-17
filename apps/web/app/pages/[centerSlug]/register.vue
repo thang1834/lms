@@ -13,6 +13,9 @@ const centerSlug = computed(() => String(route.params.centerSlug ?? ''));
 const step = ref<'register' | 'otp' | 'done'>('register');
 const registeredEmail = ref('');
 const serverError = ref<string | null>(null);
+// Feature 102: CAPTCHA appears only when the center policy
+// requires it for registration.
+const captcha = useCaptchaChallenge('register');
 
 const form = useForm({
   validationSchema: toTypedSchema(registerSchema),
@@ -35,10 +38,14 @@ const submitRegister = form.handleSubmit(async (values) => {
       password: values.password,
       role: values.role,
       centerSlug: centerSlug.value || undefined,
+      ...captcha.fields(),
     });
     registeredEmail.value = values.email;
     step.value = 'otp';
   } catch (error) {
+    if (captcha.isCaptchaError(error)) {
+      await captcha.refresh(values.email, centerSlug.value || null);
+    }
     serverError.value = errorMessage(error);
   }
 });
@@ -98,6 +105,19 @@ const submitOtp = otpForm.handleSubmit(async (values) => {
             { label: 'Học viên', value: 'student' },
             { label: 'Phụ huynh', value: 'parent' },
           ]"
+        />
+      </UFormField>
+      <UFormField
+        v-if="captcha.visible.value"
+        :label="`Xác minh chống lạm dụng: ${captcha.challenge.value?.prompt ?? ''}`"
+        required
+      >
+        <UInput
+          v-model="captcha.answer.value"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="Đáp án"
+          class="w-full"
         />
       </UFormField>
       <UButton type="submit" block :loading="form.isSubmitting.value">Đăng ký</UButton>

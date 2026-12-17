@@ -2503,7 +2503,7 @@ async fn load_attempt_for_caller(
     post,
     path = "/api/v1/quizzes/{id}/attempts",
     tag = "exams",
-    description = "Start the caller's own attempt on a published, currently open quiz of a class they are actively enrolled in: the server draws a fresh randomized paper (exact difficulty mix, shuffled question and option order, answer key scrubbed) and stores it as the attempt snapshot. Starting again while an attempt is in progress returns that same attempt instead of a new paper; an in-progress attempt past its deadline is expired first. A student holds one live exam session at a time: an in-progress attempt on another quiz answers 409 QUIZ_ATTEMPT_IN_PROGRESS with details naming that session. A quiz that is not published or outside its window answers 422 QUIZ_NOT_OPEN, an exhausted allowance 409 QUIZ_ATTEMPT_LIMIT_REACHED, a bank that cannot cover the mix 422 QUIZ_QUESTION_BANK_INSUFFICIENT. Practice packs (feature 99): when a published pack covers the subject of a quick quiz, starting charges one credit atomically from the student's earliest-expiring usable entitlement in the same transaction; no usable pack answers 409 PRACTICE_PACK_REQUIRED, an expired one PRACTICE_PACK_EXPIRED and a spent one PRACTICE_PACK_CREDITS_EXHAUSTED, while midterm/final quizzes and subjects without a published pack stay free and past attempts/results are never locked. Requires permission quiz-attempts:create (STUDENT only).",
+    description = "Start the caller's own attempt on a published, currently open quiz of a class they are actively enrolled in: the server draws a fresh randomized paper (exact difficulty mix, shuffled question and option order, answer key scrubbed) and stores it as the attempt snapshot. Starting again while an attempt is in progress returns that same attempt instead of a new paper; an in-progress attempt past its deadline is expired first. A student holds one live exam session at a time: an in-progress attempt on another quiz answers 409 QUIZ_ATTEMPT_IN_PROGRESS with details naming that session. A quiz that is not published or outside its window answers 422 QUIZ_NOT_OPEN, an exhausted allowance 409 QUIZ_ATTEMPT_LIMIT_REACHED, a bank that cannot cover the mix 422 QUIZ_QUESTION_BANK_INSUFFICIENT. Practice packs (feature 99): when a published pack covers the subject of a quick quiz, starting charges one credit atomically from the student's earliest-expiring usable entitlement in the same transaction; no usable pack answers 409 PRACTICE_PACK_REQUIRED, an expired one PRACTICE_PACK_EXPIRED and a spent one PRACTICE_PACK_CREDITS_EXHAUSTED, while midterm/final quizzes and subjects without a published pack stay free and past attempts/results are never locked. Exam OTP (feature 102): when the center policy enables it, starting a midterm/final_module exam consumes one verified exam OTP (see /quizzes/{id}/exam-otp/request + verify) in the start transaction, or answers 403 EXAM_OTP_REQUIRED creating nothing; quick quizzes are never gated and an in-progress attempt is returned without re-verification. Requires permission quiz-attempts:create (STUDENT only).",
     params(("id" = String, Path, description = "Quiz id")),
     security(("bearer_auth" = [])),
     responses((status = 201, description = "Started attempt with its paper", body = Envelope<QuizAttempt>), (status = 200, description = "The in-progress attempt, returned unchanged", body = Envelope<QuizAttempt>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -2648,6 +2648,22 @@ pub async fn start_attempt(
         &center_id,
         caller.user_id(),
         &scope.quiz.subject_id,
+        &scope.quiz.quiz_kind,
+    )
+    .await?;
+    // Exam-entry OTP (feature 102): an important exam
+    // (midterm/final_module) under a center policy that
+    // enables it consumes one verified OTP in this same
+    // transaction, or the start answers EXAM_OTP_REQUIRED
+    // and nothing is created or charged. Quick quizzes and
+    // policy-off centers pass untouched, and returning the
+    // in-progress attempt above never re-gates a student
+    // already inside the exam.
+    crate::modules::anti_abuse::handler::consume_exam_otp_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        &id,
         &scope.quiz.quiz_kind,
     )
     .await?;

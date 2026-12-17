@@ -188,6 +188,16 @@ const MESSAGES: Record<string, string> = {
     'Thiết bị này đã bị thu hồi khỏi tài khoản. Kích hoạt lại thiết bị trong trang Thiết bị & phiên bản app nếu đây là máy của bạn.',
   APP_VERSION_TOO_OLD:
     'Phiên bản ứng dụng đã quá cũ và bị buộc cập nhật vì bản vá bảo mật. Cập nhật ứng dụng rồi đăng nhập lại.',
+  CAPTCHA_REQUIRED:
+    'Trung tâm yêu cầu giải CAPTCHA để tiếp tục. Trả lời câu hỏi xác minh rồi thử lại.',
+  CAPTCHA_INVALID:
+    'Đáp án CAPTCHA chưa đúng hoặc thử thách đã hết hạn. Lấy thử thách mới rồi trả lời lại.',
+  EXAM_OTP_REQUIRED:
+    'Kỳ thi quan trọng này cần xác minh OTP trước khi vào thi. Yêu cầu mã OTP, nhập mã rồi bắt đầu lại.',
+  EXAM_OTP_INVALID:
+    'Mã OTP vào thi chưa đúng hoặc đã hết hạn. Kiểm tra lại mã hoặc yêu cầu mã mới.',
+  EXAM_OTP_RATE_LIMITED:
+    'Bạn yêu cầu mã OTP quá nhanh. Đợi một phút rồi yêu cầu lại.',
   CONTRACT_TEMPLATE_NOT_FOUND:
     'Không tìm thấy mẫu hợp đồng này trong trung tâm của bạn, hoặc mẫu đã bị tắt. Tải lại danh sách mẫu hợp đồng.',
   CONTRACT_TEMPLATE_CODE_ALREADY_EXISTS:

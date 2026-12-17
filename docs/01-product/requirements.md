@@ -864,7 +864,16 @@ và báo cáo quản trị (48) đã có nên không lặp lại.
   thiết bị/chặn giao diện thuộc lát cắt client.
 - **102 CAPTCHA & OTP chống lạm dụng (P1, GĐ9):** CAPTCHA cho đăng ký/
   đăng nhập bất thường, OTP xác minh khi vào thi quan trọng; nhà cung cấp
-  qua adapter, không chặn người dùng thật khi dịch vụ lỗi.
+  qua adapter, không chặn người dùng thật khi dịch vụ lỗi. Đã triển khai
+  phía máy chủ + trang quản trị (issue #174, migration
+  `0060_captcha_exam_otp`): chính sách theo trung tâm do SUPER_ADMIN bật/
+  tắt (mặc định tắt hết, luồng hiện hữu không đổi), CAPTCHA nội bộ dạng
+  câu hỏi tính toán cho đăng ký khi trung tâm chọn và cho đăng nhập sai
+  nhiều lần gần đây (adapter nhà cung cấp ngoài chưa có thông tin xác
+  thực nên tự dự phòng nội bộ — fail-open), OTP 6 số xác minh trước khi
+  vào bài giữa kỳ/cuối kỳ (mã chỉ lưu băm, hết hạn/giới hạn lần thử/gửi
+  lại, tiêu thụ một lần khi bắt đầu lượt thi); kênh gửi OTP thật
+  (SMS/email/Zalo) và nhà cung cấp CAPTCHA ngoài chờ chủ dự án chốt.
 - **103 Phân tích câu hỏi sau thi (P1, GĐ9):** độ khó thực tế, độ phân
   biệt, tỷ lệ chọn từng phương án, thống kê theo đề/lớp; gợi ý sửa/loại
   câu hỏi kém chất lượng, không tự sửa ngân hàng.

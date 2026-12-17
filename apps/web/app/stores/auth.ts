@@ -95,13 +95,21 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
-    async login(email: string, password: string, centerSlug: string | null) {
+    async login(
+      email: string,
+      password: string,
+      centerSlug: string | null,
+      captcha?: { challengeId: string; answer: string } | null,
+    ) {
       this.rememberCenterSlug(centerSlug);
       const tokens = await this.api().post<TokenResponse>('/api/v1/auth/login', {
         email,
         password,
         deviceType: 'pc',
         centerSlug: centerSlug ?? undefined,
+        // Feature 102: only sent after CAPTCHA_REQUIRED.
+        captchaChallengeId: captcha?.challengeId,
+        captchaAnswer: captcha?.answer,
       });
       this.applyTokens(tokens);
       return tokens.user;
