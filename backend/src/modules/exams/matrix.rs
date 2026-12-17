@@ -49,6 +49,7 @@ use crate::modules::exams::handler::{
     subject_not_found, trimmed_optional, KeyReveal, PaperQuestion, PaperRng, SnapshotQuestion,
     DIFFICULTIES, MAX_QUESTIONS_PER_QUIZ, MAX_TOPIC_CHARS, QUESTION_TYPES,
 };
+use crate::modules::exams::organization::{has_share_access, BankTagSummary};
 use crate::modules::teacher::handler::{audit_tx, has_role};
 
 /// Roles that read exam matrix templates of the center.
@@ -107,6 +108,11 @@ pub struct ExamMatrixTemplate {
     /// `active` (can generate) or `archived` (retired).
     pub status: String,
     pub cells: Vec<ExamMatrixCell>,
+    /// Folder the template is filed in (feature 95); null
+    /// when unfiled.
+    pub folder_id: Option<String>,
+    /// Tags attached to the template (feature 95).
+    pub tags: Vec<BankTagSummary>,
     pub total_questions: i64,
     pub total_points: f64,
     /// True when the caller authored the template.
@@ -160,6 +166,10 @@ pub struct ExamMatricesQuery {
     pub status: Option<String>,
     /// Free-text search over the template name.
     pub q: Option<String>,
+    /// Only templates filed in this folder (feature 95).
+    pub folder_id: Option<String>,
+    /// Only templates carrying this tag (feature 95).
+    pub tag_id: Option<String>,
 }
 
 /// The per-cell breakdown of one generated paper: what each
@@ -423,6 +433,14 @@ fn course_not_found() -> ApiError {
 const TEMPLATE_COLUMNS: &str = "t.id::text AS id, t.subject_id::text AS subject_id, \
      s.name AS subject_name, t.course_id::text AS course_id, \
      c.name AS course_name, t.name, t.description, t.status, \
+     t.folder_id::text AS folder_id, \
+     (SELECT COALESCE(json_agg(json_build_object( \
+          'id', tg.id::text, 'name', tg.name) \
+          ORDER BY lower(tg.name)), '[]'::json)::text \
+       FROM matrix_tag_links l \
+       JOIN bank_tags tg ON tg.id = l.tag_id \
+       WHERE l.template_id = t.id AND l.deleted_at IS NULL \
+         AND tg.deleted_at IS NULL) AS tags, \
      t.created_by::text AS created_by, \
      t.created_at::text AS created_at, t.updated_at::text AS updated_at";
 
@@ -452,6 +470,9 @@ fn template_from_row(
         description: row.try_get("description")?,
         status: row.try_get("status")?,
         cells,
+        folder_id: row.try_get("folder_id")?,
+        tags: serde_json::from_str(&row.try_get::<String, _>("tags")?)
+            .map_err(|_| ApiError::internal())?,
         total_questions,
         total_points,
         mine: created_by.as_deref() == Some(caller_id),
@@ -532,16 +553,33 @@ async fn load_template(
 
 /// Write scope for one template: the academic manager for the
 /// whole center, a teacher/examiner only for their own
-/// templates. Outside scope answers not-found.
-fn ensure_template_write_scope(
+/// templates, or a colleague holding an `edit` share on the
+/// template or its folder (feature 95). Outside scope answers
+/// not-found.
+async fn ensure_template_write_scope(
+    state: &AppState,
+    center_id: &str,
+    caller_id: &str,
     template: &ExamMatrixTemplate,
     roles: &[String],
 ) -> Result<(), ApiError> {
     if has_role(roles, &["ACADEMIC_MANAGER"]) || template.mine {
-        Ok(())
-    } else {
-        Err(template_not_found())
+        return Ok(());
     }
+    if has_share_access(
+        state,
+        center_id,
+        caller_id,
+        "matrix",
+        &template.id,
+        template.folder_id.as_deref(),
+        "edit",
+    )
+    .await?
+    {
+        return Ok(());
+    }
+    Err(template_not_found())
 }
 
 /// Checks the subject exists in the center and, when a course
@@ -652,9 +690,11 @@ pub async fn list_exam_matrices(
             Some(_) => None,
         }
     };
-    let (Some(subject_id), Some(course_id)) = (
+    let (Some(subject_id), Some(course_id), Some(folder_id), Some(tag_id)) = (
         uuid_filter(query.subject_id.as_deref()),
         uuid_filter(query.course_id.as_deref()),
+        uuid_filter(query.folder_id.as_deref()),
+        uuid_filter(query.tag_id.as_deref()),
     ) else {
         return Ok(Envelope::paged(
             Vec::new(),
@@ -674,13 +714,20 @@ pub async fn list_exam_matrices(
            AND ($2::uuid IS NULL OR t.subject_id = $2::uuid) \
            AND ($3::uuid IS NULL OR t.course_id = $3::uuid) \
            AND ($4::text IS NULL OR t.status = $4) \
-           AND ($5::text IS NULL OR t.name ILIKE '%' || $5 || '%')",
+           AND ($5::text IS NULL OR t.name ILIKE '%' || $5 || '%') \
+           AND ($6::uuid IS NULL OR t.folder_id = $6::uuid) \
+           AND ($7::uuid IS NULL OR EXISTS ( \
+                SELECT 1 FROM matrix_tag_links l \
+                WHERE l.template_id = t.id AND l.tag_id = $7::uuid \
+                  AND l.deleted_at IS NULL))",
     )
     .bind(&center_id)
     .bind(subject_id.as_deref())
     .bind(course_id.as_deref())
     .bind(query.status.as_deref())
     .bind(search.as_deref())
+    .bind(folder_id.as_deref())
+    .bind(tag_id.as_deref())
     .fetch_one(&state.pool)
     .await?;
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -692,14 +739,21 @@ pub async fn list_exam_matrices(
            AND ($3::uuid IS NULL OR t.course_id = $3::uuid) \
            AND ($4::text IS NULL OR t.status = $4) \
            AND ($5::text IS NULL OR t.name ILIKE '%' || $5 || '%') \
+           AND ($6::uuid IS NULL OR t.folder_id = $6::uuid) \
+           AND ($7::uuid IS NULL OR EXISTS ( \
+                SELECT 1 FROM matrix_tag_links l \
+                WHERE l.template_id = t.id AND l.tag_id = $7::uuid \
+                  AND l.deleted_at IS NULL)) \
          ORDER BY t.created_at DESC, t.id DESC \
-         LIMIT $6 OFFSET $7"
+         LIMIT $8 OFFSET $9"
     )))
     .bind(&center_id)
     .bind(subject_id.as_deref())
     .bind(course_id.as_deref())
     .bind(query.status.as_deref())
     .bind(search.as_deref())
+    .bind(folder_id.as_deref())
+    .bind(tag_id.as_deref())
     .bind(per_page)
     .bind((page - 1) * per_page)
     .fetch_all(&state.pool)
@@ -830,7 +884,7 @@ pub async fn update_exam_matrix(
     )
     .await?;
     let existing = load_template(&state, &center_id, &id, caller.user_id()).await?;
-    ensure_template_write_scope(&existing, &roles)?;
+    ensure_template_write_scope(&state, &center_id, caller.user_id(), &existing, &roles).await?;
     let validated = validate_template(&body)?;
     let course_id = body
         .course_id
@@ -906,7 +960,7 @@ pub async fn delete_exam_matrix(
     )
     .await?;
     let existing = load_template(&state, &center_id, &id, caller.user_id()).await?;
-    ensure_template_write_scope(&existing, &roles)?;
+    ensure_template_write_scope(&state, &center_id, caller.user_id(), &existing, &roles).await?;
     let mut tx = state.pool.begin().await?;
     sqlx::query(
         "UPDATE exam_matrix_templates \

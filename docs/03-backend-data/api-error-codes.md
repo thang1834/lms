@@ -273,6 +273,14 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `QUIZ_QUESTION_BANK_INSUFFICIENT` | 422 | Ngân hàng câu hỏi chưa đủ câu cho cấu trúc đề. | Đọc `details.shortages` (độ khó, số cần, số đang có), bổ sung câu hỏi hoặc giảm số câu rồi thử lại. |
 | `EXAM_MATRIX_NOT_FOUND` | 404 | Không tìm thấy mẫu ma trận đề trong phạm vi của bạn. | Tải lại danh sách mẫu ma trận; mẫu trung tâm khác/của giáo viên khác khi sửa cũng trả mã này. |
 | `EXAM_MATRIX_BANK_INSUFFICIENT` | 422 | Ngân hàng câu hỏi chưa đủ câu cho một số ô của ma trận. | Đọc `details.shortages` (chủ đề, mức độ, dạng câu, số cần, số đang có, số thiếu), bổ sung câu hỏi đúng ô hoặc giảm số câu của ô rồi sinh lại. |
+| `BANK_FOLDER_NOT_FOUND` | 404 | Không tìm thấy thư mục ngân hàng câu hỏi trong phạm vi của bạn. | Tải lại cây thư mục; thư mục trung tâm khác/loại khác cũng trả mã này. |
+| `BANK_TAG_NOT_FOUND` | 404 | Không tìm thấy nhãn trong phạm vi của bạn. | Tải lại danh sách nhãn; nhãn của trung tâm khác cũng trả mã này. |
+| `BANK_SHARE_NOT_FOUND` | 404 | Không tìm thấy lượt chia sẻ trong phạm vi của bạn. | Tải lại danh sách chia sẻ; chỉ người tạo chia sẻ hoặc quản lý đào tạo mới thu hồi được. |
+| `BANK_FOLDER_NAME_TAKEN` | 409 | Đã có thư mục cùng cấp trùng tên. | Đổi tên thư mục khác rồi lưu lại. |
+| `BANK_TAG_NAME_TAKEN` | 409 | Đã có nhãn trùng tên (không phân biệt hoa thường). | Dùng nhãn có sẵn hoặc đổi tên khác. |
+| `BANK_FOLDER_NOT_EMPTY` | 422 | Thư mục còn thư mục con hoặc mục đã xếp vào. | Chuyển thư mục con và mục ra ngoài trước khi xoá. |
+| `BANK_FOLDER_CYCLE` | 422 | Không thể chuyển thư mục vào chính nó hoặc thư mục con của nó. | Chọn thư mục cha khác ngoài cây con của thư mục. |
+| `BANK_FOLDER_TOO_DEEP` | 422 | Thư mục chỉ được lồng tối đa 5 cấp. | Chọn thư mục cha nông hơn hoặc tách cây. |
 | `EXAM_MATRIX_ARCHIVED` | 422 | Mẫu ma trận đã lưu trữ nên không sinh đề được. | Kích hoạt lại mẫu (đưa trạng thái về `active`) hoặc chọn mẫu khác. |
 | `QUIZ_ATTEMPT_EXPIRED` | 422 | Đã hết thời gian làm bài. | Lượt đã chuyển `expired`; học viên bắt đầu lượt mới nếu còn lượt, hoặc liên hệ giáo viên. |
 | `QUIZ_ATTEMPT_IN_PROGRESS` | 409 | Bạn đang có một bài kiểm tra khác đang làm dở. | Đọc `details` (phiên đang dở: lượt, bài, hạn nộp), nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới; một học viên chỉ một phiên thi tại một thời điểm. |

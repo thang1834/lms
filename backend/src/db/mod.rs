@@ -445,6 +445,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            54,
+            Cow::Borrowed("bank_folders_tags_shares"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0054_bank_folders_tags_shares.sql"
+            )),
+            false,
+        ),
     ])
 }
 
