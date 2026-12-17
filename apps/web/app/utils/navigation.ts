@@ -286,6 +286,12 @@ export const NAV_ITEMS: NavItem[] = [
       'PARENT',
     ],
   },
+  {
+    label: 'Thùng rác',
+    icon: 'i-lucide-trash-2',
+    to: '/dashboard/trash',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER'],
+  },
   { label: 'Hồ sơ của tôi', icon: 'i-lucide-user-round', to: '/dashboard/me', roles: [] },
   { label: 'Phiên đăng nhập', icon: 'i-lucide-monitor-smartphone', to: '/dashboard/sessions', roles: [] },
   { label: 'Đổi mật khẩu', icon: 'i-lucide-key-round', to: '/dashboard/change-password', roles: [] },

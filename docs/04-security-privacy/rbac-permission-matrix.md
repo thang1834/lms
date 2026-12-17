@@ -65,6 +65,10 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `website-settings:update` | ● | — | — | — | — | — | — | — | ALL |
 | `audit-logs:read` | ● | ◐ | — | — | — | — | — | — | AM chỉ nhật ký đào tạo thuộc phạm vi, không xem dữ liệu nhạy cảm đã che |
 | `analytics:read` | ● | ● | ◐ | ◐ | — | — | — | — | AM: ALL; CC: CAMPUS/CLASS; TEACHER: lớp mình dạy, không xem tài chính toàn trung tâm |
+| `trash:read/restore` | ● | ● | — | — | — | — | — | — | Thùng rác dữ liệu gốc/ngân hàng đề của trung tâm; khôi phục từng bản ghi, không kéo bản ghi con đã xoá (giả định theo vai trò issue #169) |
+| `trash:purge` | ● | — | — | — | — | — | — | — | Xoá vĩnh viễn chỉ SUPER_ADMIN, gõ lại mã/tên xác nhận, chặn khi còn tham chiếu, audit kèm snapshot |
+
+> Thùng rác & khôi phục (tính năng 97, issue #169, migration `0055_trash_permissions`) thêm hai hàng `trash:*` ở mục 3.1 thành ba quyền lưu trữ `trash:read`/`restore`/`purge`: đọc/khôi phục cấp SUPER_ADMIN + ACADEMIC_MANAGER (vai trò ghi trong issue, giả định chờ chủ dự án chốt — tài liệu yêu cầu cũ từng ghi chỉ Super Admin khôi phục), xoá vĩnh viễn chỉ SUPER_ADMIN. Hạn lưu giả định 90 ngày chỉ hiển thị ngày hết hạn dự kiến, chưa chạy job tự dọn phá huỷ. Domain lịch sử/giao dịch chưa vào thùng rác.
 
 ### 3.2 Môn học, khóa học và nội dung
 

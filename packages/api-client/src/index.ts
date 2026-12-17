@@ -3442,6 +3442,49 @@ export interface NotificationOutboxEntry {
   sentAt: string | null;
 }
 
+/** Trash domains whose soft-deleted records can be restored. */
+export type TrashItemType =
+  | 'campus'
+  | 'room'
+  | 'subject'
+  | 'course'
+  | 'class'
+  | 'question'
+  | 'quiz'
+  | 'exam-matrix'
+  | 'bank-folder'
+  | 'bank-tag';
+
+/** One soft-deleted record in the center trash. */
+export interface TrashItem {
+  type: TrashItemType;
+  id: string;
+  code: string | null;
+  name: string;
+  deletedAt: string;
+  deletedByName: string | null;
+  /** Projected retention expiry; display-only, no auto-purge yet. */
+  expiresAt: string;
+  isExpired: boolean;
+  retentionDays: number;
+  /** Text a permanent purge must type back exactly. */
+  confirmationText: string;
+}
+
+/** Permanent purge confirmation (typed code/name, or id). */
+export interface PurgeTrashRequest {
+  confirmCode: string;
+}
+
+/** Outcome of a restore or a permanent purge. */
+export interface TrashActionResult {
+  type: TrashItemType;
+  id: string;
+  code: string | null;
+  name: string;
+  action: 'restored' | 'purged';
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken: () => string | null;

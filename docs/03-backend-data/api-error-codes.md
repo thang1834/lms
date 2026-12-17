@@ -281,6 +281,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `BANK_FOLDER_NOT_EMPTY` | 422 | Thư mục còn thư mục con hoặc mục đã xếp vào. | Chuyển thư mục con và mục ra ngoài trước khi xoá. |
 | `BANK_FOLDER_CYCLE` | 422 | Không thể chuyển thư mục vào chính nó hoặc thư mục con của nó. | Chọn thư mục cha khác ngoài cây con của thư mục. |
 | `BANK_FOLDER_TOO_DEEP` | 422 | Thư mục chỉ được lồng tối đa 5 cấp. | Chọn thư mục cha nông hơn hoặc tách cây. |
+| `TRASH_ITEM_NOT_FOUND` | 404 | Không tìm thấy bản ghi trong thùng rác của trung tâm. | Bản ghi trung tâm khác, đã khôi phục/xoá vĩnh viễn hoặc loại không hỗ trợ cũng trả mã này; tải lại thùng rác. |
+| `TRASH_RESTORE_CONFLICT` | 409 | Mã/tên đã bị bản ghi đang sống dùng lại. | Đổi mã/tên bản ghi đang sống hoặc xoá nó trước rồi khôi phục lại. |
+| `TRASH_PARENT_DELETED` | 409 | Bản ghi cha vẫn đang bị xoá mềm. | Khôi phục cơ sở/môn/khoá/lớp/thư mục cha trước. |
+| `TRASH_PURGE_BLOCKED` | 409 | Còn bản ghi khác tham chiếu nên chưa xoá vĩnh viễn được. | Đọc `details.references` (bảng, số đang sống, số đã xoá mềm), xử lý các bản ghi đó trước. |
+| `TRASH_CONFIRMATION_MISMATCH` | 422 | Mã/tên xác nhận gõ lại chưa khớp. | Gõ lại chính xác `confirmationText` của bản ghi. |
 | `EXAM_MATRIX_ARCHIVED` | 422 | Mẫu ma trận đã lưu trữ nên không sinh đề được. | Kích hoạt lại mẫu (đưa trạng thái về `active`) hoặc chọn mẫu khác. |
 | `QUIZ_ATTEMPT_EXPIRED` | 422 | Đã hết thời gian làm bài. | Lượt đã chuyển `expired`; học viên bắt đầu lượt mới nếu còn lượt, hoặc liên hệ giáo viên. |
 | `QUIZ_ATTEMPT_IN_PROGRESS` | 409 | Bạn đang có một bài kiểm tra khác đang làm dở. | Đọc `details` (phiên đang dở: lượt, bài, hạn nộp), nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới; một học viên chỉ một phiên thi tại một thời điểm. |
