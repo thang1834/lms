@@ -437,6 +437,23 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             put(coordinator_handler::approve_transfer_request),
         )
         .route(
+            "/api/v1/makeup-sessions/needs",
+            get(coordinator_handler::list_makeup_needs),
+        )
+        .route(
+            "/api/v1/makeup-sessions",
+            post(coordinator_handler::create_makeup_session)
+                .get(coordinator_handler::list_makeup_sessions),
+        )
+        .route(
+            "/api/v1/makeup-sessions/{id}/attend",
+            put(coordinator_handler::attend_makeup_session),
+        )
+        .route(
+            "/api/v1/makeup-sessions/{id}/cancel",
+            put(coordinator_handler::cancel_makeup_session),
+        )
+        .route(
             "/api/v1/classes/{id}/assignments",
             get(assignments_handler::list_assignments).post(assignments_handler::create_assignment),
         )

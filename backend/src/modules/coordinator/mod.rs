@@ -9,6 +9,10 @@
 //! inbox. The student care slice (FR-COORD-CARE-01/02) adds the
 //! computed churn intervention queue and append-only care logs.
 //! The transfer slice (FR-COORD-TRANS-01) adds class transfer and
-//! deferral requests with two-level approval; incidents and
-//! makeup scheduling are later slices of the same issue.
+//! deferral requests with two-level approval. The makeup slice
+//! (FR-MAKEUP-01/02/03) adds the absent-student needs queue with
+//! parallel-class suggestions, parallel-class and one-on-one
+//! makeup scheduling with conflict checks, and outcome
+//! confirmation that syncs the original attendance to `made_up`;
+//! incidents are a later slice of the same issue.
 pub mod handler;

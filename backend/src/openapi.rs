@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, and class transfer/deferral requests with two-level approval. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, and makeup sessions for absent students with parallel-class suggestions. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -213,6 +213,11 @@ impl Modify for SecurityAddon {
         coordinator::create_transfer_request,
         coordinator::list_transfer_requests,
         coordinator::approve_transfer_request,
+        coordinator::list_makeup_needs,
+        coordinator::create_makeup_session,
+        coordinator::list_makeup_sessions,
+        coordinator::attend_makeup_session,
+        coordinator::cancel_makeup_session,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -293,6 +298,9 @@ impl Modify for SecurityAddon {
         Envelope<Vec<coordinator::StudentCareLog>>,
         Envelope<coordinator::TransferRequest>,
         Envelope<Vec<coordinator::TransferRequest>>,
+        Envelope<Vec<coordinator::MakeupNeed>>,
+        Envelope<coordinator::MakeupSession>,
+        Envelope<Vec<coordinator::MakeupSession>>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -452,6 +460,12 @@ impl Modify for SecurityAddon {
         coordinator::CreateTransferRequest,
         coordinator::ApproveTransferRequest,
         coordinator::TransferRequest,
+        coordinator::CreateMakeupSessionRequest,
+        coordinator::AttendMakeupSessionRequest,
+        coordinator::CancelMakeupSessionRequest,
+        coordinator::MakeupSession,
+        coordinator::MakeupParallelSuggestion,
+        coordinator::MakeupNeed,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -466,7 +480,8 @@ impl Modify for SecurityAddon {
         (name = "assignments", description = "Class assignments, student submissions, grading, the weighted gradebook, rubric criteria, examiner assignment and course gradebook weight configuration"),
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
-        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, and class transfer/deferral requests with two-level approval, scoped to the caller's center")
+        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, and class transfer/deferral requests with two-level approval, scoped to the caller's center"),
+        (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center")
     ),
     modifiers(&SecurityAddon)
 )]
@@ -577,6 +592,10 @@ mod tests {
             "/api/v1/coordinator/students/{id}/care-history",
             "/api/v1/coordinator/transfers",
             "/api/v1/coordinator/transfers/{id}/approve",
+            "/api/v1/makeup-sessions/needs",
+            "/api/v1/makeup-sessions",
+            "/api/v1/makeup-sessions/{id}/attend",
+            "/api/v1/makeup-sessions/{id}/cancel",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -584,7 +603,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 144, "health/ready + 142 API operations");
+        assert_eq!(operations, 149, "health/ready + 147 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
