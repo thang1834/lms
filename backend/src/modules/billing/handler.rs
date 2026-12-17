@@ -86,10 +86,11 @@ use crate::modules::teacher::handler::{
 /// Roles that enroll or check out (RBAC matrix 3.7,
 /// `payments:create`): front desk naming the student, the
 /// student themself, or a parent for a linked child.
-const CREATE_ROLES: [&str; 4] = ["SUPER_ADMIN", "CLASS_COORDINATOR", "STUDENT", "PARENT"];
+pub(crate) const CREATE_ROLES: [&str; 4] =
+    ["SUPER_ADMIN", "CLASS_COORDINATOR", "STUDENT", "PARENT"];
 /// Roles that read orders and course enrollments
 /// (`payments:read` adds the academic manager).
-const READ_ROLES: [&str; 5] = [
+pub(crate) const READ_ROLES: [&str; 5] = [
     "SUPER_ADMIN",
     "ACADEMIC_MANAGER",
     "CLASS_COORDINATOR",
@@ -99,12 +100,12 @@ const READ_ROLES: [&str; 5] = [
 /// Staff roles that read every order of the center and name
 /// any student; everyone else is narrowed to themself or a
 /// linked child.
-const STAFF_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
+pub(crate) const STAFF_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
 /// Staff roles that may create an order for a named student.
 const CREATE_STAFF_ROLES: [&str; 2] = ["SUPER_ADMIN", "CLASS_COORDINATOR"];
 
-const ORDER_STATUSES: [&str; 4] = ["pending", "paid", "expired", "cancelled"];
-const MAX_IDEMPOTENCY_KEY_CHARS: usize = 100;
+pub(crate) const ORDER_STATUSES: [&str; 4] = ["pending", "paid", "expired", "cancelled"];
+pub(crate) const MAX_IDEMPOTENCY_KEY_CHARS: usize = 100;
 /// Crockford-style base32 alphabet (no I, L, O, U), shared
 /// with certificate codes: unambiguous in transfer content.
 const CODE_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -247,24 +248,38 @@ pub struct PaymentWebhookAck {
 /// Builds an order code `CRS` + 10 base32 characters from
 /// entropy bytes (256 is a multiple of 32, so the mapping
 /// is unbiased), mirroring certificate codes.
+#[cfg(test)]
 fn order_code(entropy: &[u8; ORDER_CODE_SUFFIX_CHARS]) -> String {
+    prefixed_order_code("CRS", entropy)
+}
+
+/// Builds an order code with the given three-letter prefix
+/// (`CRS` course orders, `PCK` practice-pack orders,
+/// feature 99) plus 10 base32 characters from entropy
+/// bytes; the prefix is how the payment webhook tells the
+/// two order kinds apart from transfer content alone.
+pub(crate) fn prefixed_order_code(prefix: &str, entropy: &[u8; ORDER_CODE_SUFFIX_CHARS]) -> String {
     let suffix: String = entropy
         .iter()
         .map(|byte| char::from(CODE_ALPHABET[usize::from(byte % 32)]))
         .collect();
-    format!("CRS{suffix}")
+    format!("{prefix}{suffix}")
 }
 
 fn fresh_order_code() -> String {
+    fresh_prefixed_order_code("CRS")
+}
+
+pub(crate) fn fresh_prefixed_order_code(prefix: &str) -> String {
     let entropy = *uuid::Uuid::new_v4().as_bytes();
     let mut suffix_entropy = [0u8; ORDER_CODE_SUFFIX_CHARS];
     suffix_entropy.copy_from_slice(&entropy[..ORDER_CODE_SUFFIX_CHARS]);
-    order_code(&suffix_entropy)
+    prefixed_order_code(prefix, &suffix_entropy)
 }
 
 /// Transfer content the payer's bank app pre-fills; the
 /// order code inside it is how the webhook finds the order.
-fn transfer_content(order_code: &str) -> String {
+pub(crate) fn transfer_content(order_code: &str) -> String {
     format!("LMS {order_code}")
 }
 
@@ -273,20 +288,27 @@ fn transfer_content(order_code: &str) -> String {
 /// the content is upper-cased and scanned for `CRS`
 /// followed by 10 code-alphabet characters.
 fn extract_order_code(description: &str) -> Option<String> {
+    extract_prefixed_code(description, "CRS")
+}
+
+/// Extracts an order code with the given prefix from
+/// free-form transfer content, with the same bank-mangling
+/// tolerance as course order codes.
+pub(crate) fn extract_prefixed_code(description: &str, prefix: &str) -> Option<String> {
     let upper = description.to_ascii_uppercase();
     let bytes = upper.as_bytes();
     let mut start = 0;
-    while let Some(found) = upper[start..].find("CRS") {
+    while let Some(found) = upper[start..].find(prefix) {
         let at = start + found;
-        let suffix = &bytes[at + 3..];
+        let suffix = &bytes[at + prefix.len()..];
         if suffix.len() >= ORDER_CODE_SUFFIX_CHARS
             && suffix[..ORDER_CODE_SUFFIX_CHARS]
                 .iter()
                 .all(|byte| CODE_ALPHABET.contains(byte))
         {
-            return Some(upper[at..at + 3 + ORDER_CODE_SUFFIX_CHARS].to_string());
+            return Some(upper[at..at + prefix.len() + ORDER_CODE_SUFFIX_CHARS].to_string());
         }
-        start = at + 3;
+        start = at + prefix.len();
     }
     None
 }
@@ -317,7 +339,12 @@ fn crc16_ccitt_false(data: &str) -> u16 {
 /// bank BIN and account, exact integer-VND amount and the
 /// transfer content as the EMV purpose of transaction.
 /// Service code `QRIBFTTA` is a transfer to an account.
-fn vietqr_payload(bank_bin: &str, account_number: &str, amount_vnd: i64, content: &str) -> String {
+pub(crate) fn vietqr_payload(
+    bank_bin: &str,
+    account_number: &str,
+    amount_vnd: i64,
+    content: &str,
+) -> String {
     let beneficiary = format!("{}{}", tlv("00", bank_bin), tlv("01", account_number));
     let merchant_account = format!(
         "{}{}{}",
@@ -408,14 +435,14 @@ fn webhook_authenticated(headers: &HeaderMap, raw_body: &[u8], secret: &str) -> 
 /// One provider transaction normalized from a Casso
 /// webhook payload; business logic never sees the raw
 /// provider shape beyond this adapter boundary.
-struct ProviderTransaction {
-    transaction_id: String,
-    amount_vnd: i64,
-    description: String,
+pub(crate) struct ProviderTransaction {
+    pub(crate) transaction_id: String,
+    pub(crate) amount_vnd: i64,
+    pub(crate) description: String,
     /// Beneficiary account the provider reports, when it
     /// reports one (`bank_sub_acc_id` / `subAccId`).
-    beneficiary_account: Option<String>,
-    raw: serde_json::Value,
+    pub(crate) beneficiary_account: Option<String>,
+    pub(crate) raw: serde_json::Value,
 }
 
 /// Parses a Casso v2 webhook body
@@ -477,7 +504,7 @@ fn parse_webhook_transactions(raw_body: &[u8]) -> Result<Vec<ProviderTransaction
 /// is the only activating decision. Kept pure so every
 /// money rule is unit-tested without a database.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum WebhookDecision {
+pub(crate) enum WebhookDecision {
     Matched,
     AmountMismatch,
     AccountMismatch,
@@ -488,7 +515,7 @@ enum WebhookDecision {
 }
 
 impl WebhookDecision {
-    fn outcome(self) -> &'static str {
+    pub(crate) fn outcome(self) -> &'static str {
         match self {
             Self::Matched => "matched",
             Self::AmountMismatch => "amount_mismatch",
@@ -504,14 +531,14 @@ impl WebhookDecision {
 /// Facts about the order a transaction names, when it names
 /// one; `payable` already folds status and expiry together
 /// (a pending order past its TTL is not payable).
-struct OrderFacts {
-    status: String,
-    payable: bool,
-    final_amount_vnd: i64,
-    bank_account_number: Option<String>,
+pub(crate) struct OrderFacts {
+    pub(crate) status: String,
+    pub(crate) payable: bool,
+    pub(crate) final_amount_vnd: i64,
+    pub(crate) bank_account_number: Option<String>,
 }
 
-fn decide_webhook(
+pub(crate) fn decide_webhook(
     amount_vnd: i64,
     beneficiary_account: Option<&str>,
     order: Option<&OrderFacts>,
@@ -561,7 +588,7 @@ fn order_not_found() -> ApiError {
     )
 }
 
-fn payment_not_configured() -> ApiError {
+pub(crate) fn payment_not_configured() -> ApiError {
     ApiError::new(
         StatusCode::SERVICE_UNAVAILABLE,
         "PAYMENT_NOT_CONFIGURED",
@@ -571,7 +598,7 @@ fn payment_not_configured() -> ApiError {
 
 /// Requires the given permission, a center scope and one of
 /// the matrix roles; returns caller, center id and roles.
-async fn require_payments(
+pub(crate) async fn require_payments(
     state: &AppState,
     headers: &HeaderMap,
     permission: &str,
@@ -591,7 +618,7 @@ async fn require_payments(
 /// run against the database afterwards (mirrors discount
 /// redeem). Front-desk staff name the student, a student
 /// acts only for themself, a parent names the child.
-fn resolve_student_id(
+pub(crate) fn resolve_student_id(
     roles: &[String],
     caller_id: &str,
     requested: Option<&str>,
@@ -621,10 +648,22 @@ fn resolve_student_id(
 /// only themself, a parent only linked children. Returns
 /// the student filter to apply (`None` = whole center,
 /// staff only) and whether the parent-link join is needed.
-fn read_scope(
+pub(crate) fn read_scope(
     roles: &[String],
     caller_id: &str,
     requested_student: Option<&str>,
+) -> Result<(Option<String>, bool), ApiError> {
+    read_scope_with(roles, caller_id, requested_student, order_not_found)
+}
+
+/// `read_scope` with the caller's own not-found error, so
+/// practice-pack reads answer their pack-order code instead
+/// of the course-order one.
+pub(crate) fn read_scope_with(
+    roles: &[String],
+    caller_id: &str,
+    requested_student: Option<&str>,
+    not_found: fn() -> ApiError,
 ) -> Result<(Option<String>, bool), ApiError> {
     let requested = requested_student
         .map(str::trim)
@@ -652,7 +691,7 @@ fn read_scope(
     // narrows further inside that scope.
     if let Some(student) = requested {
         if uuid::Uuid::parse_str(student).is_err() {
-            return Err(order_not_found());
+            return Err(not_found());
         }
     }
     Ok((requested.map(str::to_string), true))
@@ -1513,7 +1552,7 @@ pub async fn list_course_enrollments(
     post,
     path = "/api/v1/webhooks/payment",
     tag = "billing",
-    description = "Casso balance-change webhook (ADR-0011, FR-CRS-04). No user session: the delivery must carry the configured secret in the Secure-Token header or an HMAC-SHA256 X-Signature over the raw body, compared in constant time before parsing; a wrong or missing secret answers 400 PAYMENT_WEBHOOK_INVALID_SIGNATURE and processes nothing, missing payment configuration 503 PAYMENT_NOT_CONFIGURED. Each transaction is recorded once in the immutable payment log (unique provider transaction id), so a replay answers 200 with outcome duplicate and activates nothing twice. Activation requires the exact final amount, the order code in the transfer content and a still-payable order; wrong amount, expired order, unknown code and non-positive amounts are recorded for reconciliation with their outcome and never activate. The pending-to-paid transition, course enrollment and audit entry commit in one transaction under the order row lock.",
+    description = "Casso balance-change webhook (ADR-0011, FR-CRS-04). No user session: the delivery must carry the configured secret in the Secure-Token header or an HMAC-SHA256 X-Signature over the raw body, compared in constant time before parsing; a wrong or missing secret answers 400 PAYMENT_WEBHOOK_INVALID_SIGNATURE and processes nothing, missing payment configuration 503 PAYMENT_NOT_CONFIGURED. Each transaction is recorded once in the immutable payment log (unique provider transaction id), so a replay answers 200 with outcome duplicate and activates nothing twice. Activation requires the exact final amount, the order code in the transfer content and a still-payable order; wrong amount, expired order, unknown code and non-positive amounts are recorded for reconciliation with their outcome and never activate. The pending-to-paid transition, course enrollment and audit entry commit in one transaction under the order row lock. A transfer naming a PCK practice-pack order code (feature 99) activates that pack order instead, granting one entitlement exactly once under the same rules.",
     responses((status = 200, description = "Delivery recorded with per-transaction outcomes", body = Envelope<PaymentWebhookAck>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
 )]
 pub async fn payment_webhook(
@@ -1553,6 +1592,20 @@ async fn process_webhook_transaction(
     transaction: &ProviderTransaction,
 ) -> Result<PaymentWebhookResult, ApiError> {
     let order_code = extract_order_code(&transaction.description);
+    if order_code.is_none() {
+        // Practice-pack orders (feature 99) carry a `PCK`
+        // code and share this webhook, its secret and the
+        // immutable provider log; only the activation target
+        // differs.
+        if let Some(pack_code) = extract_prefixed_code(&transaction.description, "PCK") {
+            return super::practice_packs::process_pack_webhook_transaction(
+                state,
+                transaction,
+                &pack_code,
+            )
+            .await;
+        }
+    }
     let mut tx = state.pool.begin().await?;
 
     // Lock the named order first: concurrent deliveries for

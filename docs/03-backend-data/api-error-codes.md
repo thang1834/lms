@@ -226,6 +226,12 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `COURSE_IS_FREE` | 422 | Khóa học này miễn phí, đăng ký học ngay không cần thanh toán. | Gọi ghi danh 1-click thay vì checkout. |
 | `COURSE_ALREADY_ENROLLED` | 409 | Học viên đã có quyền học khóa này. | Không tạo đơn mới; hiện trạng thái đã ghi danh. |
 | `ORDER_NOT_FOUND` | 404 | Không tìm thấy đơn mua khóa học này. | Đơn ngoài phạm vi (học viên khác/con chưa liên kết/trung tâm khác) cũng trả mã này. |
+| `PRACTICE_PACK_NOT_FOUND` | 404 | Không tìm thấy gói luyện thi này. | Gói nháp/lưu trữ (với người không quản trị), gói trung tâm khác hoặc đã xoá cũng trả mã này. |
+| `PRACTICE_PACK_CODE_EXISTS` | 409 | Mã gói luyện thi đã được dùng trong trung tâm. | Chọn mã khác hoặc sửa gói hiện có; mã gói đã xoá mềm dùng lại được. |
+| `PRACTICE_PACK_ORDER_NOT_FOUND` | 404 | Không tìm thấy đơn mua gói luyện thi này. | Đơn ngoài phạm vi (học viên khác/con chưa liên kết/trung tâm khác) cũng trả mã này. |
+| `PRACTICE_PACK_REQUIRED` | 409 | Bài luyện này cần gói luyện thi. | Mua gói đang mở bán của môn học rồi bắt đầu lại; bài giữa kỳ/cuối kỳ không bị tính gói. |
+| `PRACTICE_PACK_EXPIRED` | 409 | Gói luyện thi đã hết hạn. | Chỉ chặn lượt luyện mới; kết quả đã làm vẫn xem/nộp được, mua gói mới để luyện tiếp. |
+| `PRACTICE_PACK_CREDITS_EXHAUSTED` | 409 | Gói luyện thi đã hết lượt. | Chỉ chặn lượt luyện mới; kết quả đã làm vẫn xem/nộp được, mua thêm gói để luyện tiếp. |
 | `PAYMENT_NOT_CONFIGURED` | 503 | Thanh toán trực tuyến chưa được cấu hình. | Checkout trả phí và webhook trả mã này khi thiếu cấu hình ngân hàng/bí mật; ghi danh miễn phí vẫn chạy. |
 | `REFUND_NOT_ALLOWED` | 422 | Giao dịch này chưa đủ điều kiện hoàn tiền theo quy định của trung tâm. | Liên hệ trung tâm; không tự tạo giao dịch âm. |
 | `CONTRACT_TEMPLATE_NOT_FOUND` | 404 | Không tìm thấy mẫu hợp đồng này. | Mẫu ngoài trung tâm, đã xoá hoặc đã tắt khi tạo hợp đồng cũng trả mã này. |

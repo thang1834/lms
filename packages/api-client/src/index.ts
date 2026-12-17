@@ -2514,6 +2514,103 @@ export interface CourseOrder {
   createdAt: string;
 }
 
+export type PracticePackStatus = 'draft' | 'published' | 'archived';
+
+/**
+ * One practice-exam pack (feature 99). `subjectId` null
+ * covers every subject; `attemptCredits` null means
+ * unlimited attempts inside `validityDays`.
+ */
+export interface PracticePack {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  subjectId: string | null;
+  subjectName: string | null;
+  priceVnd: number;
+  attemptCredits: number | null;
+  validityDays: number;
+  status: PracticePackStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Create or fully update a pack; code is immutable. */
+export interface PracticePackRequest {
+  code?: string | null;
+  name: string;
+  description?: string | null;
+  subjectId?: string | null;
+  priceVnd: number;
+  attemptCredits?: number | null;
+  validityDays: number;
+  status?: PracticePackStatus | null;
+}
+
+/** Buy a pack; parent/staff name the student. */
+export interface CheckoutPracticePackRequest {
+  studentId?: string | null;
+}
+
+/**
+ * One pack order with its terms snapshot. While pending,
+ * `vietqrPayload` is the dynamic Napas247 payload whose
+ * transfer content carries the PCK order code.
+ */
+export interface PracticePackOrder {
+  id: string;
+  orderCode: string;
+  packId: string;
+  packCode: string;
+  packName: string;
+  subjectId: string | null;
+  subjectName: string | null;
+  studentId: string;
+  studentName: string;
+  status: CourseOrderStatus;
+  amountVnd: number;
+  attemptCredits: number | null;
+  validityDays: number;
+  transferContent: string;
+  bankBin: string | null;
+  bankAccountNumber: string | null;
+  bankAccountName: string | null;
+  vietqrPayload: string | null;
+  expiresAt: string;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export type StudentPracticePackStatus =
+  | 'active'
+  | 'expired'
+  | 'exhausted'
+  | 'revoked';
+
+/**
+ * One granted pack entitlement. `remainingCredits` null
+ * means unlimited inside the validity period; expiry or
+ * exhaustion blocks new attempts only, never past results.
+ */
+export interface StudentPracticePack {
+  id: string;
+  packId: string;
+  packCode: string;
+  packName: string;
+  orderId: string;
+  studentId: string;
+  studentName: string;
+  subjectId: string | null;
+  subjectName: string | null;
+  totalCredits: number | null;
+  remainingCredits: number | null;
+  status: StudentPracticePackStatus;
+  startsAt: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
 export type ContractType =
   | 'TRAINING_COMMITMENT'
   | 'TUITION_INSTALLMENT'

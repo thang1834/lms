@@ -2503,7 +2503,7 @@ async fn load_attempt_for_caller(
     post,
     path = "/api/v1/quizzes/{id}/attempts",
     tag = "exams",
-    description = "Start the caller's own attempt on a published, currently open quiz of a class they are actively enrolled in: the server draws a fresh randomized paper (exact difficulty mix, shuffled question and option order, answer key scrubbed) and stores it as the attempt snapshot. Starting again while an attempt is in progress returns that same attempt instead of a new paper; an in-progress attempt past its deadline is expired first. A student holds one live exam session at a time: an in-progress attempt on another quiz answers 409 QUIZ_ATTEMPT_IN_PROGRESS with details naming that session. A quiz that is not published or outside its window answers 422 QUIZ_NOT_OPEN, an exhausted allowance 409 QUIZ_ATTEMPT_LIMIT_REACHED, a bank that cannot cover the mix 422 QUIZ_QUESTION_BANK_INSUFFICIENT. Requires permission quiz-attempts:create (STUDENT only).",
+    description = "Start the caller's own attempt on a published, currently open quiz of a class they are actively enrolled in: the server draws a fresh randomized paper (exact difficulty mix, shuffled question and option order, answer key scrubbed) and stores it as the attempt snapshot. Starting again while an attempt is in progress returns that same attempt instead of a new paper; an in-progress attempt past its deadline is expired first. A student holds one live exam session at a time: an in-progress attempt on another quiz answers 409 QUIZ_ATTEMPT_IN_PROGRESS with details naming that session. A quiz that is not published or outside its window answers 422 QUIZ_NOT_OPEN, an exhausted allowance 409 QUIZ_ATTEMPT_LIMIT_REACHED, a bank that cannot cover the mix 422 QUIZ_QUESTION_BANK_INSUFFICIENT. Practice packs (feature 99): when a published pack covers the subject of a quick quiz, starting charges one credit atomically from the student's earliest-expiring usable entitlement in the same transaction; no usable pack answers 409 PRACTICE_PACK_REQUIRED, an expired one PRACTICE_PACK_EXPIRED and a spent one PRACTICE_PACK_CREDITS_EXHAUSTED, while midterm/final quizzes and subjects without a published pack stay free and past attempts/results are never locked. Requires permission quiz-attempts:create (STUDENT only).",
     params(("id" = String, Path, description = "Quiz id")),
     security(("bearer_auth" = [])),
     responses((status = 201, description = "Started attempt with its paper", body = Envelope<QuizAttempt>), (status = 200, description = "The in-progress attempt, returned unchanged", body = Envelope<QuizAttempt>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -2634,6 +2634,23 @@ pub async fn start_attempt(
     )
     .map_err(|shortages| insufficient_error(&shortages))?;
     let max_score = round_two_decimals(paper.iter().map(|question| question.points).sum());
+    // Practice packs (feature 99): a quick quiz whose
+    // subject a published pack covers charges one credit
+    // atomically in this transaction; midterm/final exams
+    // and subjects without a published pack stay free.
+    // Charging after paper generation means a bank shortage
+    // never spends a credit, and returning the in-progress
+    // attempt above never charges twice. An expired or
+    // exhausted pack refuses here, before any attempt row
+    // exists, and never locks attempts already produced.
+    let pack_charge = crate::modules::billing::practice_packs::charge_attempt_credit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        &scope.quiz.subject_id,
+        &scope.quiz.quiz_kind,
+    )
+    .await?;
     let attempt_id: String = sqlx::query_scalar(
         "INSERT INTO quiz_attempts \
              (center_id, quiz_id, class_id, student_id, \
@@ -2651,6 +2668,17 @@ pub async fn start_attempt(
     .bind(max_score)
     .fetch_one(&mut *tx)
     .await?;
+    if let Some(charge) = &pack_charge {
+        crate::modules::billing::practice_packs::record_attempt_charge_tx(
+            &mut tx,
+            &center_id,
+            caller.user_id(),
+            &id,
+            &attempt_id,
+            charge,
+        )
+        .await?;
+    }
     audit_tx(
         &mut tx,
         &center_id,

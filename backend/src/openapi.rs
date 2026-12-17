@@ -26,6 +26,7 @@ use crate::modules::assignments::voice_feedback;
 use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
 use crate::modules::billing::handler as billing;
+use crate::modules::billing::practice_packs;
 use crate::modules::campus::handler as campus;
 use crate::modules::capstone::handler as capstone;
 use crate::modules::catalog::handler as catalog;
@@ -354,6 +355,15 @@ impl Modify for SecurityAddon {
         billing::list_course_orders,
         billing::get_course_order,
         billing::list_course_enrollments,
+        practice_packs::list_practice_packs,
+        practice_packs::create_practice_pack,
+        practice_packs::get_practice_pack,
+        practice_packs::update_practice_pack,
+        practice_packs::delete_practice_pack,
+        practice_packs::checkout_practice_pack,
+        practice_packs::list_practice_pack_orders,
+        practice_packs::get_practice_pack_order,
+        practice_packs::list_student_practice_packs,
         billing::payment_webhook,
         contracts::list_contract_templates,
         contracts::create_contract_template,
@@ -570,6 +580,11 @@ impl Modify for SecurityAddon {
         Envelope<billing::CourseOrder>,
         Envelope<Vec<billing::CourseOrder>>,
         Envelope<billing::PaymentWebhookAck>,
+        Envelope<Vec<practice_packs::PracticePack>>,
+        Envelope<practice_packs::PracticePack>,
+        Envelope<Vec<practice_packs::PracticePackOrder>>,
+        Envelope<practice_packs::PracticePackOrder>,
+        Envelope<Vec<practice_packs::StudentPracticePack>>,
         Envelope<Vec<contracts::ContractTemplate>>,
         Envelope<contracts::ContractTemplate>,
         Envelope<Vec<contracts::Contract>>,
@@ -888,6 +903,11 @@ impl Modify for SecurityAddon {
         billing::CheckoutCourseRequest,
         billing::PaymentWebhookAck,
         billing::PaymentWebhookResult,
+        practice_packs::PracticePack,
+        practice_packs::PracticePackRequest,
+        practice_packs::CheckoutPracticePackRequest,
+        practice_packs::PracticePackOrder,
+        practice_packs::StudentPracticePack,
         contracts::ContractTemplate,
         contracts::ContractTemplateRequest,
         contracts::Contract,
@@ -1177,7 +1197,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 331, "health/ready + 329 API operations");
+        assert_eq!(operations, 340, "health/ready + 338 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

@@ -154,6 +154,18 @@ const MESSAGES: Record<string, string> = {
     'Thanh toán trực tuyến chưa được cấu hình. Liên hệ trung tâm để được hỗ trợ ghi danh.',
   IDEMPOTENCY_KEY_CONFLICT:
     'Yêu cầu này trùng khoá chống gửi lặp của một đơn khác. Tải lại trang rồi thử lại.',
+  PRACTICE_PACK_NOT_FOUND:
+    'Không tìm thấy gói luyện thi này trong trung tâm của bạn, hoặc gói chưa mở bán. Tải lại danh sách gói.',
+  PRACTICE_PACK_CODE_EXISTS:
+    'Mã này đã được dùng cho một gói luyện thi còn hiệu lực trong trung tâm. Chọn mã khác.',
+  PRACTICE_PACK_ORDER_NOT_FOUND:
+    'Không tìm thấy đơn mua gói luyện thi này trong phạm vi của bạn. Tải lại danh sách đơn.',
+  PRACTICE_PACK_REQUIRED:
+    'Bài luyện này cần gói luyện thi. Hãy mua gói ở trang Gói luyện thi rồi bắt đầu lại.',
+  PRACTICE_PACK_EXPIRED:
+    'Gói luyện thi của bạn đã hết hạn. Kết quả đã làm vẫn xem được; mua gói mới để luyện tiếp.',
+  PRACTICE_PACK_CREDITS_EXHAUSTED:
+    'Gói luyện thi của bạn đã hết lượt. Kết quả đã làm vẫn xem được; mua thêm gói để luyện tiếp.',
   CONTRACT_TEMPLATE_NOT_FOUND:
     'Không tìm thấy mẫu hợp đồng này trong trung tâm của bạn, hoặc mẫu đã bị tắt. Tải lại danh sách mẫu hợp đồng.',
   CONTRACT_TEMPLATE_CODE_ALREADY_EXISTS:
