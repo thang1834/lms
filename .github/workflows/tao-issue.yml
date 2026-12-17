@@ -1,0 +1,27 @@
+name: Tao issue tinh nang
+# Creates GitHub issues for features listed in .github/issue-catalog/features.json
+# that do not have one yet (idempotent by feature number in the issue title).
+# Runs automatically when the catalog lands on main, and on manual dispatch.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/issue-catalog/features.json'
+      - 'scripts/create_feature_issues.py'
+      - '.github/workflows/tao-issue.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: tao-issue
+  cancel-in-progress: false
+jobs:
+  tao-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create missing feature issues
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
+        run: python3 scripts/create_feature_issues.py

@@ -800,3 +800,53 @@ kinh doanh cấu hình lại tên/giá/giới hạn trong quản trị nền t�
   không khoá dữ liệu đột ngột.
 - Ngân sách kiểm thử xâm nhập độc lập và ASVS Level 3 là chi phí nội bộ của
   công ty chủ quản, **không tính riêng vào giá bán** cho khách hàng.
+
+## 10. Tính năng bổ sung 92–103 (tham khảo hệ GEO, 17/12/2026)
+
+Rà soát bốn repo GEO (Guardian Exam Online) của chủ dự án — ứng dụng thi
+desktop chống gian lận (DLL/loader), API quản trị thi và giao diện quản trị —
+rút ra các tính năng LMS chưa có. Chỉ lấy ý tưởng tính năng, không sao chép
+mã nguồn hay dữ liệu. Đối chiếu danh mục 1–91 để tránh trùng: chống gian lận
+web (44), phúc khảo (44), kênh Zalo/SMS/email (35), quản lý phát hành (87)
+và báo cáo quản trị (48) đã có nên không lặp lại.
+
+- **92 Ứng dụng thi an toàn desktop (P1, Desktop/GĐ9):** chế độ thi khoá
+  máy trong app Tauri — chặn chuyển ứng dụng, chụp màn hình, clipboard,
+  phím tắt hệ thống trong phạm vi hệ điều hành cho phép; kiểm tra trước
+  giờ thi (âm thanh, phông chữ, mạng, phiên bản app); nhật ký sự kiện gửi
+  về máy chủ. Vai trò: STUDENT thi, TEACHER/EXAMINER giám sát.
+- **93 Giám sát phòng thi thời gian thực (P1, GĐ9):** bảng giám sát lượt
+  thi đang diễn ra theo lớp/đề, cảnh báo sự kiện toàn vẹn, tạm dừng lượt,
+  giao lại lượt mới, buộc nộp kèm lý do; mọi thao tác ghi kiểm toán.
+- **94 Ma trận đề thi (P1, GĐ7 bổ sung):** mẫu ma trận theo
+  chương/chủ đề × mức độ × dạng câu, sinh đề đúng ma trận, cảnh báo ô
+  thiếu câu hỏi, tái dùng mẫu giữa các kỳ.
+- **95 Thư mục/nhãn/chia sẻ ngân hàng (P1, GĐ7 bổ sung):** tổ chức câu
+  hỏi và đề theo thư mục/nhãn, chia sẻ cho giáo viên/nhóm/trung tâm khác
+  theo quyền đọc/dùng/sửa, thu hồi chia sẻ.
+- **96 Nhóm giáo viên & lớp dùng chung (P1, GĐ9):** nhóm bộ môn, mời và
+  duyệt yêu cầu tham gia, lớp dùng chung nhiều giáo viên với quyền theo
+  lớp (xem/chấm/quản trị), rời nhóm không mất dữ liệu lớp.
+- **97 Thùng rác & khôi phục (P1, GĐ9):** danh sách bản ghi đã xoá mềm
+  (lớp, đề, câu hỏi, khoá học) theo trung tâm, khôi phục trong hạn lưu
+  cấu hình được, xoá vĩnh viễn chỉ SUPER_ADMIN và ghi kiểm toán.
+- **98 Thông báo thời gian thực trong ứng dụng (P1, GĐ9):** kênh
+  WebSocket đẩy sự kiện điểm mới, trả lời Q&A, cảnh báo vắng, sự cố buổi
+  học tới web/desktop/mobile đang đăng nhập; bổ sung cho Zalo/SMS/email
+  (35), có trạng thái đã đọc và giới hạn kết nối theo phiên.
+- **99 Gói luyện thi trả phí (P2, GĐ8 bổ sung):** bán gói lượt thi/thời
+  hạn truy cập ngân hàng đề qua luồng thanh toán hiện có, trừ lượt nguyên
+  tử, hết hạn không khoá dữ liệu đã làm.
+- **100 In đề giấy & gói đề offline (P1, Desktop/GĐ9):** xuất đề giấy
+  nhiều mã đề kèm đáp án tách rời; gói đề mã hoá tải trước cho phòng máy
+  không mạng, làm bài offline và đồng bộ bài nộp khi có mạng, chống sửa
+  bài sau nộp bằng mã băm.
+- **101 Kích hoạt thiết bị & ép phiên bản (P1, Desktop/Mobile):** đăng ký
+  thiết bị theo tài khoản, thu hồi thiết bị lạ, phiên bản app tối thiểu
+  theo nền tảng, cập nhật bắt buộc khi có bản vá bảo mật.
+- **102 CAPTCHA & OTP chống lạm dụng (P1, GĐ9):** CAPTCHA cho đăng ký/
+  đăng nhập bất thường, OTP xác minh khi vào thi quan trọng; nhà cung cấp
+  qua adapter, không chặn người dùng thật khi dịch vụ lỗi.
+- **103 Phân tích câu hỏi sau thi (P1, GĐ9):** độ khó thực tế, độ phân
+  biệt, tỷ lệ chọn từng phương án, thống kê theo đề/lớp; gợi ý sửa/loại
+  câu hỏi kém chất lượng, không tự sửa ngân hàng.
