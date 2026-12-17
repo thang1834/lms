@@ -344,6 +344,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            41,
+            Cow::Borrowed("voice_feedback"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0041_voice_feedback.sql")),
+            false,
+        ),
     ])
 }
 
