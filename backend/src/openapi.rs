@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, and the substitute teacher marketplace. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, and the weekly teacher availability calendar. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -31,6 +31,7 @@ use crate::modules::lessons::handler as lessons;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::settings::handler as settings;
+use crate::modules::teacher::availability;
 use crate::modules::teacher::handler as teacher;
 use crate::modules::teacher::substitute;
 
@@ -250,6 +251,10 @@ impl Modify for SecurityAddon {
         substitute::approve_substitute_request,
         substitute::reject_substitute_request,
         substitute::cancel_substitute_request,
+        availability::get_my_availability,
+        availability::replace_my_availability,
+        availability::list_teachers_availability,
+        availability::get_teacher_availability,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -351,6 +356,8 @@ impl Modify for SecurityAddon {
         Envelope<teacher::MiniPoll>,
         Envelope<substitute::SubstituteRequest>,
         Envelope<Vec<substitute::SubstituteRequest>>,
+        Envelope<availability::TeacherAvailability>,
+        Envelope<Vec<availability::TeacherAvailabilitySummary>>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -551,6 +558,11 @@ impl Modify for SecurityAddon {
         substitute::SubstituteRequest,
         substitute::CreateSubstituteRequest,
         substitute::DecideSubstituteRequest,
+        availability::AvailabilitySlot,
+        availability::TeacherAvailability,
+        availability::AvailabilitySlotInput,
+        availability::ReplaceAvailabilityRequest,
+        availability::TeacherAvailabilitySummary,
         substitute::SubstituteListQuery,
     )),
     tags(
@@ -720,7 +732,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 179, "health/ready + 177 API operations");
+        assert_eq!(operations, 183, "health/ready + 181 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

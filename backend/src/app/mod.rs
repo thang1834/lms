@@ -29,6 +29,7 @@ use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::settings::handler as settings_handler;
+use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
 use crate::modules::teacher::substitute as substitute_handler;
 
@@ -574,6 +575,19 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/teacher/substitute-requests/{id}/cancel",
             put(substitute_handler::cancel_substitute_request),
+        )
+        .route(
+            "/api/v1/teacher/availability/me",
+            get(availability_handler::get_my_availability)
+                .put(availability_handler::replace_my_availability),
+        )
+        .route(
+            "/api/v1/teacher/availability/teachers",
+            get(availability_handler::list_teachers_availability),
+        )
+        .route(
+            "/api/v1/teacher/availability/teachers/{teacherId}",
+            get(availability_handler::get_teacher_availability),
         )
         .route(
             "/api/v1/classes/{id}/assignments",

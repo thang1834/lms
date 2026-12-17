@@ -33,11 +33,16 @@
 //! managers read and decide for the whole center, `TEACHER`
 //! posts for their own sessions, claims peers' open requests and
 //! cancels their own; `TA`/`EXAMINER`/`STUDENT`/`PARENT` get
-//! nothing. FR-SUB-01 weekly availability, automatic
-//! same-subject matching and push notification to free teachers
-//! are later slices: the marketplace list is the matching
-//! surface for now, with the caller's own schedule conflict
-//! flagged on every open row.
+//! nothing. Since the FR-SUB-01 slice every row also flags
+//! `callerAvailability` from the caller's declared weekly
+//! calendar (`available`/`busy`/`undeclared` for the session
+//! window): a warning only, claiming is never blocked by an
+//! undeclared or busy declaration -- the schedule-conflict
+//! guard stays the only hard stop. Automatic same-subject
+//! matching and push notification to free teachers are later
+//! slices: the marketplace list is the matching surface for
+//! now, with the caller's own schedule conflict flagged on
+//! every open row.
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -115,6 +120,12 @@ pub struct SubstituteRequest {
     /// the caller already teaches or assists; only meaningful
     /// for a peer looking at an open request.
     pub caller_has_conflict: bool,
+    /// The caller's declared weekly availability (FR-SUB-01)
+    /// for this session's local window: `available` (a declared
+    /// free slot covers it), `busy` (a declared busy slot
+    /// overlaps it) or `undeclared`. Warning only: it never
+    /// blocks claiming.
+    pub caller_availability: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -340,6 +351,11 @@ async fn require_substitute(
 /// computed against the caller's own effective teaching and
 /// assisting assignments (session assignment, falling back to
 /// the class assignment), overlapping in time and not cancelled.
+/// `caller_availability` classifies the session's local window
+/// (weekday and minute range in `Asia/Ho_Chi_Minh`, the
+/// `AVAILABILITY_TIMEZONE` of the availability module; a
+/// session running past local midnight is capped at the day
+/// end) against the caller's declared weekly slots.
 const REQUEST_SELECT: &str = "SELECT r.id::text AS id, \
      r.session_id::text AS session_id, r.class_id::text AS class_id, \
      c.code AS class_code, c.name AS class_name, \
@@ -371,7 +387,26 @@ const REQUEST_SELECT: &str = "SELECT r.id::text AS id, \
            AND mine.ends_at > s.starts_at \
            AND (COALESCE(mine.teacher_id, mc.teacher_id) = $2::uuid \
              OR COALESCE(mine.assistant_id, mc.assistant_id) = $2::uuid) \
-     ) AS caller_has_conflict \
+     ) AS caller_has_conflict, \
+     CASE \
+         WHEN EXISTS ( \
+             SELECT 1 FROM teacher_availability_slots a \
+             WHERE a.center_id = r.center_id \
+               AND a.teacher_id = $2::uuid AND a.deleted_at IS NULL \
+               AND a.weekday = win.weekday AND a.kind = 'unavailable' \
+               AND a.start_minute < win.end_minute \
+               AND a.end_minute > win.start_minute) \
+         THEN 'busy' \
+         WHEN EXISTS ( \
+             SELECT 1 FROM teacher_availability_slots a \
+             WHERE a.center_id = r.center_id \
+               AND a.teacher_id = $2::uuid AND a.deleted_at IS NULL \
+               AND a.weekday = win.weekday AND a.kind = 'available' \
+               AND a.start_minute <= win.start_minute \
+               AND a.end_minute >= win.end_minute) \
+         THEN 'available' \
+         ELSE 'undeclared' \
+     END AS caller_availability \
      FROM substitute_requests r \
      JOIN class_sessions s ON s.id = r.session_id \
      JOIN classes c ON c.id = r.class_id \
@@ -382,6 +417,23 @@ const REQUEST_SELECT: &str = "SELECT r.id::text AS id, \
      LEFT JOIN users st ON st.id = r.substitute_teacher_id \
      LEFT JOIN users db ON db.id = r.decided_by \
      LEFT JOIN users cb ON cb.id = r.cancelled_by \
+     CROSS JOIN LATERAL ( \
+         SELECT extract(isodow FROM \
+                    (s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh'))::int \
+                    AS weekday, \
+             (extract(hour FROM \
+                  (s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) * 60 \
+              + extract(minute FROM \
+                  (s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh')))::int \
+                    AS start_minute, \
+             least(1440, \
+                 (extract(hour FROM \
+                      (s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) * 60 \
+                  + extract(minute FROM \
+                      (s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) \
+                  + ceil(extract(epoch FROM (s.ends_at - s.starts_at)) \
+                         / 60))::int) AS end_minute \
+     ) win \
      WHERE r.center_id = $1::uuid AND r.deleted_at IS NULL \
        AND s.deleted_at IS NULL AND c.deleted_at IS NULL";
 
@@ -431,6 +483,7 @@ fn row_to_request(
         cancelled_at: row.try_get("cancelled_at")?,
         caller_relation: caller_relation.to_string(),
         caller_has_conflict: row.try_get("caller_has_conflict")?,
+        caller_availability: row.try_get("caller_availability")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -707,7 +760,7 @@ pub async fn create_substitute_request(
     get,
     path = "/api/v1/teacher/substitute-requests",
     tag = "teacher",
-    description = "List substitute teacher requests (FR-SUB-02), paginated page/perPage (default 20, max 100), soonest session first. scope=open (default) is the marketplace: open requests posted by other teachers for future scheduled sessions, each row flagging callerHasConflict when claiming would overlap a session the caller already teaches or assists. scope=mine lists requests the caller posted or claimed, any status. scope=all lists the whole center and is manager-only (a teacher asking for it answers PERMISSION_DENIED). Optional status filter for mine/all. Requires permission substitute:read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR whole center, TEACHER marketplace plus own).",
+    description = "List substitute teacher requests (FR-SUB-02), paginated page/perPage (default 20, max 100), soonest session first. scope=open (default) is the marketplace: open requests posted by other teachers for future scheduled sessions, each row flagging callerHasConflict when claiming would overlap a session the caller already teaches or assists, and callerAvailability (available/busy/undeclared) from the caller's declared weekly calendar (FR-SUB-01) for the session window -- a warning only, claiming is never blocked by it. scope=mine lists requests the caller posted or claimed, any status. scope=all lists the whole center and is manager-only (a teacher asking for it answers PERMISSION_DENIED). Optional status filter for mine/all. Requires permission substitute:read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR whole center, TEACHER marketplace plus own).",
     params(SubstituteListQuery),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Page of substitute requests", body = Envelope<Vec<SubstituteRequest>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))

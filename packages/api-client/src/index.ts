@@ -1444,8 +1444,69 @@ export interface SubstituteRequest {
   callerRelation: SubstituteCallerRelation;
   /** Claiming would overlap a session the caller teaches/assists. */
   callerHasConflict: boolean;
+  /**
+   * Caller's declared weekly availability (FR-SUB-01) for the
+   * session window; warning only, never blocks claiming.
+   */
+  callerAvailability: AvailabilityStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Declared weekly slot kind (FR-SUB-01). */
+export type AvailabilityKind = 'available' | 'unavailable';
+
+/** Classification of a teacher for one concrete time window. */
+export type AvailabilityStatus = 'available' | 'busy' | 'undeclared';
+
+/** One recurring weekly availability slot, local HH:MM times. */
+export interface AvailabilitySlot {
+  id: string;
+  /** ISO weekday, 1 = Monday .. 7 = Sunday. */
+  weekday: number;
+  startTime: string;
+  endTime: string;
+  kind: AvailabilityKind;
+  note: string | null;
+}
+
+/** One teacher's declared week; empty slots = not declared yet. */
+export interface TeacherAvailability {
+  teacherId: string;
+  teacherName: string | null;
+  /** Timezone the slot wall-clock times resolve in. */
+  timezone: string;
+  slots: AvailabilitySlot[];
+}
+
+export interface AvailabilitySlotInput {
+  /** ISO weekday, 1 = Monday .. 7 = Sunday. */
+  weekday: number;
+  /** Local start time HH:MM. */
+  startTime: string;
+  /** Local end time HH:MM after the start; 24:00 ends the day. */
+  endTime: string;
+  kind: AvailabilityKind;
+  /** At most 200 characters. */
+  note?: string | null;
+}
+
+/** Replace-whole-week body; an empty list clears the declaration. */
+export interface ReplaceAvailabilityRequest {
+  slots: AvailabilitySlotInput[];
+}
+
+/** One teacher classified for a queried window (manager view). */
+export interface TeacherAvailabilitySummary {
+  teacherId: string;
+  teacherName: string;
+  status: AvailabilityStatus;
+  /** An overlapping teaching/assisting session makes them busy. */
+  hasTeachingConflict: boolean;
+  /** Declared slots in the whole week; 0 = not declared yet. */
+  declaredSlotCount: number;
+  /** Declared slots overlapping the window. */
+  windowSlots: AvailabilitySlot[];
 }
 
 export interface CreateSubstituteRequest {
