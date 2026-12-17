@@ -392,6 +392,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0046_capstone_defense.sql")),
             false,
         ),
+        Migration::new(
+            47,
+            Cow::Borrowed("certificates"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0047_certificates.sql")),
+            false,
+        ),
     ])
 }
 

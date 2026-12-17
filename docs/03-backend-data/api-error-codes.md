@@ -256,8 +256,9 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `CAPSTONE_COUNCIL_ALREADY_ASSIGNED` | 409 | Người này đã ở trong hội đồng của vòng bảo vệ hiện tại. | Không phân công lại; gỡ ghế hiện tại trước nếu cần đổi người. |
 | `CAPSTONE_COUNCIL_EMPTY` | 409 | Chưa có thành viên hội đồng nào cho vòng bảo vệ này. | Phân công ít nhất một giám khảo/giáo viên trước khi xếp lịch bảo vệ. |
 | `CAPSTONE_DEFENSE_NOT_SCHEDULED` | 409 | Buổi bảo vệ chưa được xếp lịch nên chưa chấm được. | Chờ quản lý xếp lịch bảo vệ rồi mới nộp phiếu chấm. |
-| `CERTIFICATE_NOT_ELIGIBLE` | 422 | Học viên chưa đủ điều kiện cấp chứng chỉ. | Hiện điều kiện còn thiếu thuộc phạm vi quản lý. |
-| `CERTIFICATE_REVOKED` | 422 | Chứng chỉ này đã bị thu hồi. | Trang xác thực hiện trạng thái thu hồi tối thiểu, không lộ lý do nội bộ. |
+| `CERTIFICATE_NOT_ELIGIBLE` | 422 | Học viên chưa đủ điều kiện cấp chứng chỉ. | Đọc `details.missingConditions` (`completed_enrollment`/`passed_capstone`) cùng trạng thái ghi danh/đồ án hiện tại, hiện điều kiện còn thiếu thuộc phạm vi quản lý. |
+| `CERTIFICATE_ALREADY_ISSUED` | 409 | Học viên đã có chứng chỉ còn hiệu lực cho khoá học này. | Đọc `details.certificateCode` của chứng chỉ hiện tại; thu hồi chứng chỉ đó trước nếu cần cấp lại. |
+| `CERTIFICATE_REVOKED` | 422 | Chứng chỉ này đã bị thu hồi. | Thu hồi lần hai bị từ chối mã này; trang xác thực công khai vẫn trả 200 với trạng thái `revoked` tối thiểu, không lộ lý do nội bộ. |
 | `VIDEO_SEEK_NOT_ALLOWED` | 422 | Bạn cần xem hết phần đã học trước khi tua tới đoạn này. | Đưa trình phát về mốc xem xa nhất máy chủ ghi nhận. |
 | `FEEDBACK_ALREADY_SUBMITTED` | 409 | Bạn đã đánh giá buổi học này. | Hiện đánh giá đã gửi của mình. |
 | `FEEDBACK_NOT_ATTENDED` | 422 | Chỉ học viên có mặt trong buổi học mới đánh giá được buổi này. | Hiện trạng thái điểm danh của chính học viên; liên hệ trung tâm nếu điểm danh chưa đúng. |

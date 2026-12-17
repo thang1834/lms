@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, the weekly teacher availability calendar, the internal pedagogy notebook with the personal exercise template bank, voice-note feedback on graded submissions, the Vue-native digital whiteboard of a class session, grading-assistant draft suggestions a grader approves, edits or rejects before the student sees them, and the question bank with randomized quiz generation, auto-graded student attempts whose answer key stays scrubbed until the reveal rules allow it, exam scores synced into the class gradebook, the basic attempt integrity log (one live session, tab-switch and late-submission records), and the capstone defense council (project submission, council assignment, defense scheduling and independent rubric evaluations). Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, the weekly teacher availability calendar, the internal pedagogy notebook with the personal exercise template bank, voice-note feedback on graded submissions, the Vue-native digital whiteboard of a class session, grading-assistant draft suggestions a grader approves, edits or rejects before the student sees them, and the question bank with randomized quiz generation, auto-graded student attempts whose answer key stays scrubbed until the reveal rules allow it, exam scores synced into the class gradebook, the basic attempt integrity log (one live session, tab-switch and late-submission records), the capstone defense council (project submission, council assignment, defense scheduling and independent rubric evaluations), and digital certificates (manager issuance with eligibility, revocation with an internal reason, and public verification by code returning only minimal fields). Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -28,6 +28,7 @@ use crate::modules::auth::handler as auth;
 use crate::modules::campus::handler as campus;
 use crate::modules::capstone::handler as capstone;
 use crate::modules::catalog::handler as catalog;
+use crate::modules::certificates::handler as certificates;
 use crate::modules::coordinator::handler as coordinator;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::exams::handler as exams;
@@ -307,6 +308,11 @@ impl Modify for SecurityAddon {
         capstone::remove_council_member,
         capstone::schedule_defense,
         capstone::create_capstone_evaluation,
+        certificates::list_certificates,
+        certificates::issue_certificate,
+        certificates::get_certificate,
+        certificates::revoke_certificate,
+        certificates::verify_certificate,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -433,6 +439,9 @@ impl Modify for SecurityAddon {
         Envelope<Vec<capstone::CapstoneProject>>,
         Envelope<capstone::CapstoneProjectDetail>,
         Envelope<Vec<capstone::CapstoneCouncilCandidate>>,
+        Envelope<Vec<certificates::Certificate>>,
+        Envelope<certificates::Certificate>,
+        Envelope<certificates::PublicCertificateVerification>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -684,6 +693,10 @@ impl Modify for SecurityAddon {
         capstone::CapstoneCouncilCandidate,
         capstone::ScheduleDefenseRequest,
         capstone::CreateCapstoneEvaluationRequest,
+        certificates::Certificate,
+        certificates::PublicCertificateVerification,
+        certificates::IssueCertificateRequest,
+        certificates::RevokeCertificateRequest,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -703,6 +716,7 @@ impl Modify for SecurityAddon {
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
         (name = "exams", description = "Question bank per subject and difficulty, randomized quiz generation with shuffled question and option order, auto-graded student attempts whose answer key is scrubbed until the reveal rules allow it, one live exam session per student and the attempt integrity log, scoped to the caller's center"),
         (name = "capstone", description = "Capstone defense council: project submission with review links, council assignment, defense scheduling and independent rubric evaluations, scoped to the caller's center"),
+        (name = "certificates", description = "Digital certificates: manager issuance with eligibility, revocation with an internal reason, scoped reads and public verification by code with minimal fields"),
     ),
     modifiers(&SecurityAddon)
 )]
@@ -876,6 +890,10 @@ mod tests {
             "/api/v1/capstone/projects/{id}/council/{examinerUserId}",
             "/api/v1/capstone/projects/{id}/schedule",
             "/api/v1/capstone/projects/{id}/evaluations",
+            "/api/v1/certificates",
+            "/api/v1/certificates/{id}",
+            "/api/v1/certificates/{id}/revoke",
+            "/api/v1/verify/{certificateCode}",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -883,7 +901,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 229, "health/ready + 227 API operations");
+        assert_eq!(operations, 234, "health/ready + 232 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
