@@ -92,6 +92,18 @@ const MESSAGES: Record<string, string> = {
     'Bạn đang có một bài kiểm tra khác đang làm dở. Nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới.',
   QUIZ_ATTEMPT_EXPIRED:
     'Đã hết thời gian làm bài nên lượt này không nộp được nữa. Liên hệ giáo viên nếu cần làm lại.',
+  CAPSTONE_PROJECT_NOT_FOUND:
+    'Không tìm thấy đồ án này trong phạm vi của bạn. Tải lại danh sách đồ án.',
+  CAPSTONE_PROJECT_EXISTS:
+    'Học viên đã có một đồ án trong lớp này. Mở đồ án hiện có để cập nhật.',
+  CAPSTONE_COUNCIL_ALREADY_ASSIGNED:
+    'Người này đã ở trong hội đồng của vòng bảo vệ hiện tại.',
+  CAPSTONE_COUNCIL_EMPTY:
+    'Chưa có thành viên hội đồng nào. Phân công ít nhất một giám khảo trước khi xếp lịch bảo vệ.',
+  CAPSTONE_DEFENSE_NOT_SCHEDULED:
+    'Buổi bảo vệ chưa được xếp lịch nên chưa chấm được. Chờ quản lý xếp lịch bảo vệ.',
+  CAPSTONE_ALREADY_EVALUATED:
+    'Bạn đã nộp phiếu chấm cho đồ án này ở vòng bảo vệ hiện tại.',
   GRADING_SUGGESTION_NOT_FOUND:
     'Không tìm thấy gợi ý chấm này trong phạm vi của bạn. Tải lại danh sách bài nộp.',
   GRADING_SUGGESTION_NOT_DRAFT:

@@ -295,6 +295,7 @@ Phục vụ các khóa học chuyên sâu (nhất là CNTT và Ngoại ngữ nâ
     - *Tính sáng tạo & Khả năng ứng dụng thực tế (20%).*
   - Nhập nhận xét độc lập (Điểm mạnh, Điểm yếu cần cải thiện, Định hướng nghề nghiệp).
   - Điểm tổng hợp của Hội đồng được tính trung bình tự động và đồng bộ vào Sổ điểm tổng kết của lớp học.
+  - Đã triển khai GĐ7 (issue #11, migration `0046_capstone_defense`): học viên nộp một đồ án cá nhân cho lớp đang ghi danh kèm link GitHub/demo/slide/video (quản lý đào tạo nộp hộ được), SUPER_ADMIN/ACADEMIC_MANAGER phân công hội đồng gồm tài khoản `EXAMINER`/`TEACHER` và xếp lịch bảo vệ (phòng và/hoặc link họp trực tuyến), từng thành viên nộp một phiếu chấm độc lập mỗi vòng theo rubric 30/25/25/20 kèm nhận xét, đủ phiếu thì hệ thống chốt điểm trung bình hội đồng — từ 50 `passed`, dưới 50 `revision_required` và học viên nộp lại mở vòng bảo vệ mới (ngưỡng 50 là giả định tường minh chờ chủ dự án xác nhận); phiếu chấm ẩn với học viên/phụ huynh tới khi vòng chốt. Điểm hội đồng chưa gộp vào trung bình Sổ điểm lớp vì trọng số thành phần khoá học chưa có công thức thành phần (migration `0029`); chưa đồ án nhóm, chưa thông báo lịch qua Zalo/email/push.
 
 ---
 

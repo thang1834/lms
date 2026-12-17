@@ -1992,6 +1992,122 @@ export interface SubmitAttemptRequest {
   answers: AttemptAnswer[];
 }
 
+export type CapstoneProjectStatus =
+  | 'submitted'
+  | 'defense_scheduled'
+  | 'passed'
+  | 'revision_required';
+
+/** One capstone project with its defense state. */
+export interface CapstoneProject {
+  id: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  courseName: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  title: string;
+  description: string | null;
+  githubUrl: string | null;
+  demoUrl: string | null;
+  slideUrl: string | null;
+  videoUrl: string | null;
+  status: CapstoneProjectStatus;
+  /** Current defense round, starting at 1. */
+  defenseRound: number;
+  defenseAt: string | null;
+  defenseLocation: string | null;
+  defenseOnlineUrl: string | null;
+  /** Council aggregate once the round finalized; null before. */
+  finalScore: number | null;
+  councilCount: number;
+  evaluationCount: number;
+  myEvaluationSubmitted: boolean;
+  submittedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One council seat of the current defense round. */
+export interface CapstoneCouncilMember {
+  examinerUserId: string;
+  examinerName: string;
+  examinerEmail: string;
+  roles: string[];
+  assignedAt: string;
+  evaluated: boolean;
+}
+
+/**
+ * One member's independent rubric evaluation (0-100 per
+ * criterion; finalScore weighted 30/25/25/20 by the server).
+ */
+export interface CapstoneEvaluation {
+  id: string;
+  projectId: string;
+  defenseRound: number;
+  examinerUserId: string;
+  examinerName: string;
+  scoreCompletion: number;
+  scoreArchitecture: number;
+  scorePresentation: number;
+  scoreCreativity: number;
+  finalScore: number;
+  comment: string;
+  createdAt: string;
+}
+
+/** Project plus current council and visible evaluations. */
+export interface CapstoneProjectDetail extends CapstoneProject {
+  council: CapstoneCouncilMember[];
+  evaluations: CapstoneEvaluation[];
+}
+
+export interface CreateCapstoneProjectRequest {
+  classId: string;
+  /** Required when a manager submits on behalf of a student. */
+  studentId?: string | null;
+  title: string;
+  description?: string | null;
+  githubUrl?: string | null;
+  demoUrl?: string | null;
+  slideUrl?: string | null;
+  videoUrl?: string | null;
+}
+
+export interface UpdateCapstoneProjectRequest {
+  title: string;
+  description?: string | null;
+  githubUrl?: string | null;
+  demoUrl?: string | null;
+  slideUrl?: string | null;
+  videoUrl?: string | null;
+}
+
+/** One active EXAMINER/TEACHER account offered for a seat. */
+export interface CapstoneCouncilCandidate {
+  userId: string;
+  fullName: string;
+  email: string;
+  roles: string[];
+}
+
+export interface ScheduleDefenseRequest {
+  defenseAt: string;
+  defenseLocation?: string | null;
+  defenseOnlineUrl?: string | null;
+}
+
+export interface CreateCapstoneEvaluationRequest {
+  scoreCompletion: number;
+  scoreArchitecture: number;
+  scorePresentation: number;
+  scoreCreativity: number;
+  comment: string;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */
