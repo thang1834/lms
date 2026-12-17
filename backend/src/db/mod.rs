@@ -500,6 +500,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0060_captcha_exam_otp.sql")),
             false,
         ),
+        Migration::new(
+            61,
+            Cow::Borrowed("item_analysis"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0061_item_analysis.sql")),
+            false,
+        ),
     ])
 }
 

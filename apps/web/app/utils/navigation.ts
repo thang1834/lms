@@ -240,6 +240,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['ACADEMIC_MANAGER', 'TEACHER', 'EXAMINER'],
   },
   {
+    label: 'Phân tích câu hỏi sau thi',
+    icon: 'i-lucide-list-checks',
+    to: '/dashboard/item-analysis',
+    roles: ['ACADEMIC_MANAGER', 'TEACHER', 'EXAMINER'],
+  },
+  {
     label: 'Thiết bị & phiên bản app',
     icon: 'i-lucide-smartphone',
     to: '/dashboard/devices',

@@ -8,8 +8,10 @@
 //! and colleague sharing for the bank and exams (feature 95,
 //! issue #167) live in `organization`. Paper exam export
 //! and encrypted offline packages (feature 100, issue
-//! #172) live in `offline`.
+//! #172) live in `offline`. Post-exam item analysis
+//! (feature 103, issue #175) lives in `item_analysis`.
 pub mod handler;
+pub mod item_analysis;
 pub mod matrix;
 pub mod offline;
 pub mod organization;

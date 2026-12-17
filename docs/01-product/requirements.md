@@ -876,4 +876,12 @@ và báo cáo quản trị (48) đã có nên không lặp lại.
   (SMS/email/Zalo) và nhà cung cấp CAPTCHA ngoài chờ chủ dự án chốt.
 - **103 Phân tích câu hỏi sau thi (P1, GĐ9):** độ khó thực tế, độ phân
   biệt, tỷ lệ chọn từng phương án, thống kê theo đề/lớp; gợi ý sửa/loại
-  câu hỏi kém chất lượng, không tự sửa ngân hàng.
+  câu hỏi kém chất lượng, không tự sửa ngân hàng. Đã triển khai phía máy
+  chủ + trang quản trị (issue #175, migration `0061_item_analysis` chỉ
+  cấp quyền, không thêm bảng): tính khi đọc từ snapshot đề + bài nộp đã
+  chấm (độ khó `p`, độ phân biệt nhóm trên/dưới 27% `D`, tương quan
+  point-biserial, tỷ lệ chọn từng phương án, phân phối điểm theo
+  đề/lớp/toàn trung tâm), gắn cờ chất lượng + gợi ý giữ/sửa/loại khi câu
+  hỏi xuất hiện ít nhất 20 lượt; TEACHER chỉ xem lớp mình dạy,
+  EXAMINER/ACADEMIC_MANAGER xem toàn trung tâm, gợi ý chỉ tham khảo —
+  không tự sửa/lưu trữ câu hỏi trong ngân hàng.

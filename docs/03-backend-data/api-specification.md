@@ -739,6 +739,19 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 
 > Đếm lại danh mục khi thêm mục này: 367 → 372 hàng endpoint (363 → 368 method+path duy nhất; 4 hàng trùng chéo mục như đã ghi ở mục 2.33), OpenAPI 357 → 362 operation.
 
+### 2.37 Phân Tích Câu Hỏi Sau Thi (`item-analysis`) — 4 endpoint
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/item-analysis/overview` | Tổng quan: phân phối điểm, đếm gợi ý/cờ chất lượng, độ khó thực tế theo khai báo, 10 câu tệ nhất (lọc `subjectId`/`classId`) |
+| `GET` | `/api/v1/item-analysis/questions` | Thống kê từng câu hỏi, tệ nhất trước (lọc môn/độ khó khai báo/gợi ý/cờ/số lượt tối thiểu, phân trang) |
+| `GET` | `/api/v1/item-analysis/quizzes/{quizId}` | Phân tích một đề: phân phối điểm + mọi câu hỏi trong đề |
+| `GET` | `/api/v1/item-analysis/classes/{classId}` | Phân tích một lớp: phân phối điểm, từng đề của lớp, câu tệ nhất |
+
+Đã triển khai (GĐ9, tính năng 103, issue #175, migration `0061_item_analysis` chỉ cấp quyền `item-analysis:read`, không thêm bảng; module `exams::item_analysis`): tính khi đọc từ snapshot đề + đáp án của lượt thi `submitted`, chấm lại bằng đúng quy tắc lúc nộp nên không lệch điểm đã lưu và sửa ngân hàng sau thi không viết lại lịch sử. Mỗi câu hỏi: độ khó thực tế `p` (tỷ lệ đúng), độ phân biệt `D` nhóm trên/dưới 27% theo tổng điểm, tương quan point-biserial, tỷ lệ chọn từng phương án (kèm đánh dấu đáp án đúng), tỷ lệ bỏ trống, số đề/lớp đã xuất hiện và trạng thái hiện tại trong ngân hàng. Cờ chất lượng (`too_easy` p>0,90, `too_hard` p<0,20, `negative_discrimination`, `low_discrimination` D/r<0,10, `dead_distractor` phương án nhiễu <5%, `distractor_outperforms_key`, `high_unanswered` >30%, `difficulty_mismatch` lệch khai báo) và gợi ý `keep`/`revise`/`retire_candidate` chỉ khi câu hỏi xuất hiện ít nhất 20 lượt, dưới ngưỡng là `insufficient_data` không gắn cờ; gợi ý chỉ tham khảo — không tự sửa/lưu trữ/xoá câu hỏi. Phân phối điểm (trung bình/trung vị/độ lệch/min/max, %) theo đề, theo lớp và tổng quan toàn trung tâm kèm dải độ khó khai báo EASY/MEDIUM/HARD so với thực tế. Giới hạn an toàn 20.000 lượt nộp gần nhất mỗi lần phân tích, vượt thì cờ `truncated`. Quyền: ACADEMIC_MANAGER/EXAMINER toàn trung tâm, TEACHER chỉ lớp mình dạy (đề/lớp ngoài phạm vi trả `QUIZ_NOT_FOUND`/`CLASS_NOT_FOUND`), SUPER_ADMIN/PLATFORM_ADMIN không nhận quyền theo vai trò issue. Frontend trang `/dashboard/item-analysis` (thẻ tổng quan, bảng câu cần chú ý kèm phương án, lọc gợi ý, xem theo đề/lớp) + menu ACADEMIC_MANAGER/TEACHER/EXAMINER; type `ItemQuestionStat`/`QuizItemAnalysis`/`ClassItemAnalysis`/`ItemAnalysisOverview` vào `packages/api-client`. Danh mục API 372 → 376 hàng (368 → 372 duy nhất; mục 2.37 mới 4 endpoint), OpenAPI 362 → 366 operation. **Giả định chờ chủ dự án chốt:** ngưỡng gắn cờ (20 lượt, các mốc p/D/r) là quy ước phân tích câu hỏi thông dụng, chưa có ngưỡng riêng của trung tâm; chưa deploy, chưa kiểm chứng PostgreSQL thật/trình duyệt thật.
+
+> Đếm lại danh mục khi thêm mục này: 372 → 376 hàng endpoint (368 → 372 method+path duy nhất; 4 hàng trùng chéo mục như đã ghi ở mục 2.33), OpenAPI 362 → 366 operation.
+
 ---
 
 ## 3. Bổ Sung Endpoint Theo Giai Đoạn

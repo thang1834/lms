@@ -2864,6 +2864,134 @@ export interface ExamOtpVerified {
   validForSeconds: number;
 }
 
+/** Advisory recommendation for one analyzed question (feature 103). */
+export type ItemRecommendation =
+  | 'keep'
+  | 'revise'
+  | 'retire_candidate'
+  | 'insufficient_data';
+
+/** How often one option was picked in item analysis. */
+export interface ItemOptionStat {
+  optionId: string;
+  label: string;
+  isCorrect: boolean;
+  selectedCount: number;
+  /** Share of presentations selecting it (0..1). */
+  selectionRate: number;
+}
+
+/**
+ * Post-exam statistics of one bank question (feature 103):
+ * actual difficulty, discrimination, per-option rates,
+ * quality flags and an advisory recommendation. The bank
+ * is never changed automatically.
+ */
+export interface ItemQuestionStat {
+  questionId: string;
+  subjectId: string;
+  subjectName: string;
+  content: string;
+  topic: string | null;
+  declaredDifficulty: 'EASY' | 'MEDIUM' | 'HARD';
+  questionType: string;
+  bankStatus: string | null;
+  quizCount: number;
+  classCount: number;
+  presentedCount: number;
+  answeredCount: number;
+  unansweredCount: number;
+  unansweredRate: number;
+  correctCount: number;
+  /** Actual difficulty p: correct share (0..1). */
+  difficultyIndex: number | null;
+  /** Upper/lower-27% discrimination D (-1..1). */
+  discriminationIndex: number | null;
+  pointBiserial: number | null;
+  options: ItemOptionStat[];
+  qualityFlags: string[];
+  recommendation: ItemRecommendation;
+}
+
+/** Score distribution of submitted attempts, in percent. */
+export interface ScoreSummary {
+  attemptCount: number;
+  studentCount: number;
+  meanScorePercent: number | null;
+  medianScorePercent: number | null;
+  stdDevScorePercent: number | null;
+  minScorePercent: number | null;
+  maxScorePercent: number | null;
+}
+
+/** Item analysis of one quiz (exam), questions worst first. */
+export interface QuizItemAnalysis {
+  quizId: string;
+  title: string;
+  quizKind: string;
+  status: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  summary: ScoreSummary;
+  questions: ItemQuestionStat[];
+  attemptsAnalyzed: number;
+  truncated: boolean;
+}
+
+/** One quiz row inside the per-class item analysis. */
+export interface QuizAnalysisSummary {
+  quizId: string;
+  title: string;
+  quizKind: string;
+  status: string;
+  summary: ScoreSummary;
+  questionCount: number;
+  flaggedQuestionCount: number;
+}
+
+/** Item analysis of one class. */
+export interface ClassItemAnalysis {
+  classId: string;
+  classCode: string;
+  className: string;
+  summary: ScoreSummary;
+  quizzes: QuizAnalysisSummary[];
+  worstQuestions: ItemQuestionStat[];
+  attemptsAnalyzed: number;
+  truncated: boolean;
+}
+
+export interface CountByKey {
+  key: string;
+  count: number;
+}
+
+/** Declared-difficulty band versus actual performance. */
+export interface DeclaredDifficultyStat {
+  declaredDifficulty: string;
+  questionCount: number;
+  presentedCount: number;
+  meanDifficultyIndex: number | null;
+}
+
+/** Center item-analysis overview (feature 103). */
+export interface ItemAnalysisOverview {
+  summary: ScoreSummary;
+  quizCount: number;
+  classCount: number;
+  questionCount: number;
+  flaggedQuestionCount: number;
+  recommendationCounts: CountByKey[];
+  flagCounts: CountByKey[];
+  difficultyBands: DeclaredDifficultyStat[];
+  worstQuestions: ItemQuestionStat[];
+  attemptsAnalyzed: number;
+  truncated: boolean;
+}
+
 export type ContractType =
   | 'TRAINING_COMMITMENT'
   | 'TUITION_INSTALLMENT'
