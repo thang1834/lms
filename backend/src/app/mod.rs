@@ -24,6 +24,7 @@ use crate::modules::assignments::voice_feedback as voice_feedback_handler;
 use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::billing::handler as billing_handler;
+use crate::modules::billing::practice_packs as practice_packs_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
@@ -867,6 +868,33 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/course-enrollments",
             get(billing_handler::list_course_enrollments),
+        )
+        .route(
+            "/api/v1/practice-packs",
+            get(practice_packs_handler::list_practice_packs)
+                .post(practice_packs_handler::create_practice_pack),
+        )
+        .route(
+            "/api/v1/practice-packs/{id}",
+            get(practice_packs_handler::get_practice_pack)
+                .put(practice_packs_handler::update_practice_pack)
+                .delete(practice_packs_handler::delete_practice_pack),
+        )
+        .route(
+            "/api/v1/practice-packs/{id}/checkout",
+            post(practice_packs_handler::checkout_practice_pack),
+        )
+        .route(
+            "/api/v1/practice-pack-orders",
+            get(practice_packs_handler::list_practice_pack_orders),
+        )
+        .route(
+            "/api/v1/practice-pack-orders/{id}",
+            get(practice_packs_handler::get_practice_pack_order),
+        )
+        .route(
+            "/api/v1/student-practice-packs",
+            get(practice_packs_handler::list_student_practice_packs),
         )
         .route(
             "/api/v1/webhooks/payment",

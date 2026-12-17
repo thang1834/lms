@@ -836,7 +836,11 @@ và báo cáo quản trị (48) đã có nên không lặp lại.
   (35), có trạng thái đã đọc và giới hạn kết nối theo phiên.
 - **99 Gói luyện thi trả phí (P2, GĐ8 bổ sung):** bán gói lượt thi/thời
   hạn truy cập ngân hàng đề qua luồng thanh toán hiện có, trừ lượt nguyên
-  tử, hết hạn không khoá dữ liệu đã làm.
+  tử, hết hạn không khoá dữ liệu đã làm. Đã triển khai (issue #171,
+  migration `0057_practice_packs`): SUPER_ADMIN/ACADEMIC_MANAGER cấu hình
+  gói theo môn/mọi môn, STUDENT/PARENT mua qua VietQR dùng chung, bài
+  luyện nhanh của môn có gói mở bán trừ lượt nguyên tử, hết hạn/hết lượt
+  chỉ chặn lượt mới.
 - **100 In đề giấy & gói đề offline (P1, Desktop/GĐ9):** xuất đề giấy
   nhiều mã đề kèm đáp án tách rời; gói đề mã hoá tải trước cho phòng máy
   không mạng, làm bài offline và đồng bộ bài nộp khi có mạng, chống sửa
