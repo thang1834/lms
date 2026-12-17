@@ -436,6 +436,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            53,
+            Cow::Borrowed("exam_matrix_templates"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0053_exam_matrix_templates.sql"
+            )),
+            false,
+        ),
     ])
 }
 

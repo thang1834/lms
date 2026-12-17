@@ -33,6 +33,7 @@ use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
+use crate::modules::exams::matrix as exam_matrix_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::payroll::handler as payroll_handler;
@@ -690,6 +691,21 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(exams_handler::get_question)
                 .put(exams_handler::update_question)
                 .delete(exams_handler::delete_question),
+        )
+        .route(
+            "/api/v1/exam-matrices",
+            get(exam_matrix_handler::list_exam_matrices)
+                .post(exam_matrix_handler::create_exam_matrix),
+        )
+        .route(
+            "/api/v1/exam-matrices/{id}",
+            get(exam_matrix_handler::get_exam_matrix)
+                .put(exam_matrix_handler::update_exam_matrix)
+                .delete(exam_matrix_handler::delete_exam_matrix),
+        )
+        .route(
+            "/api/v1/exam-matrices/{id}/generate",
+            post(exam_matrix_handler::generate_matrix_paper_handler),
         )
         .route(
             "/api/v1/quizzes",
