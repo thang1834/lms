@@ -34,6 +34,7 @@ use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
 use crate::modules::lessons::handler as lessons_handler;
+use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
@@ -845,6 +846,46 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/contracts/{id}/print",
             get(contracts_handler::print_contract),
+        )
+        .route(
+            "/api/v1/notification-templates",
+            get(notifications_handler::list_notification_templates)
+                .post(notifications_handler::create_notification_template),
+        )
+        .route(
+            "/api/v1/notification-templates/{id}",
+            get(notifications_handler::get_notification_template)
+                .put(notifications_handler::update_notification_template)
+                .delete(notifications_handler::delete_notification_template),
+        )
+        .route(
+            "/api/v1/notifications/send",
+            post(notifications_handler::send_notification),
+        )
+        .route(
+            "/api/v1/notifications",
+            get(notifications_handler::list_notifications),
+        )
+        .route(
+            "/api/v1/notifications/read-all",
+            put(notifications_handler::mark_all_notifications_read),
+        )
+        .route(
+            "/api/v1/notifications/preferences",
+            get(notifications_handler::get_notification_preferences)
+                .put(notifications_handler::update_notification_preferences),
+        )
+        .route(
+            "/api/v1/notifications/outbox",
+            get(notifications_handler::list_notification_outbox),
+        )
+        .route(
+            "/api/v1/notifications/outbox/{id}/retry",
+            put(notifications_handler::retry_notification_outbox),
+        )
+        .route(
+            "/api/v1/notifications/{id}/read",
+            put(notifications_handler::mark_notification_read),
         )
         .route(
             "/api/v1/salary-grades",
