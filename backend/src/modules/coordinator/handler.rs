@@ -1255,6 +1255,775 @@ pub async fn mark_broadcast_read(
     }))
 }
 
+// ---------------------------------------------------------------------
+// Student care logs and churn intervention queue (FR-COORD-CARE-01/02)
+// ---------------------------------------------------------------------
+
+/// Roles that work the churn queue and care logs for the whole
+/// center (RBAC matrix section 3.4 care-logs rows); same
+/// matrix-role precedence as the today board and broadcasts.
+/// TEACHER class-scope care notes and PARENT shared content wait
+/// for their own slices.
+const CARE_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
+/// Note/agreed-action caps, mirrored by the CHECK constraints in
+/// migration 0032 so a stored care log stays readable in the
+/// history list.
+const MAX_CARE_NOTE_CHARS: usize = 2000;
+const MAX_CARE_AGREED_ACTION_CHARS: usize = 1000;
+/// Churn radar thresholds (FR-COORD-CARE-01): this many consecutive
+/// unexcused absences among the most recent marked sessions, or
+/// this many overdue published assignments without a submission,
+/// puts an actively enrolled student in the intervention queue at
+/// CRITICAL severity. Named constants, not per-center
+/// configuration: no operations settings table exists yet, like
+/// the watchdog threshold.
+const CHURN_CONSECUTIVE_ABSENCE_THRESHOLD: i64 = 2;
+const CHURN_MISSING_ASSIGNMENT_THRESHOLD: i64 = 3;
+
+/// Who the coordinator actually reached during outreach.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ContactedParty {
+    Student,
+    Parent,
+}
+
+impl ContactedParty {
+    fn as_str(self) -> &'static str {
+        match self {
+            ContactedParty::Student => "student",
+            ContactedParty::Parent => "parent",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "student" => Ok(ContactedParty::Student),
+            "parent" => Ok(ContactedParty::Parent),
+            _ => Err(ApiError::validation(
+                "contactedParty must be student or parent.",
+            )),
+        }
+    }
+}
+
+/// Classified reason behind the churn risk, as reported during
+/// outreach; `other` is the free-form fallback explained in the
+/// note.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum CareReasonCategory {
+    Illness,
+    ExamBusy,
+    PaceTooFast,
+    WorkShift,
+    Other,
+}
+
+impl CareReasonCategory {
+    fn as_str(self) -> &'static str {
+        match self {
+            CareReasonCategory::Illness => "illness",
+            CareReasonCategory::ExamBusy => "exam_busy",
+            CareReasonCategory::PaceTooFast => "pace_too_fast",
+            CareReasonCategory::WorkShift => "work_shift",
+            CareReasonCategory::Other => "other",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "illness" => Ok(CareReasonCategory::Illness),
+            "exam_busy" => Ok(CareReasonCategory::ExamBusy),
+            "pace_too_fast" => Ok(CareReasonCategory::PaceTooFast),
+            "work_shift" => Ok(CareReasonCategory::WorkShift),
+            "other" => Ok(CareReasonCategory::Other),
+            _ => Err(ApiError::validation(
+                "reasonCategory must be illness, exam_busy, pace_too_fast, \
+                 work_shift or other.",
+            )),
+        }
+    }
+}
+
+/// One validated care log ready to store: parsed enums plus
+/// trimmed, non-empty, length-capped note and agreed action and an
+/// optional follow-up timestamp.
+struct ValidatedCareLog {
+    contacted_party: ContactedParty,
+    reason_category: CareReasonCategory,
+    note: String,
+    agreed_action: String,
+    next_follow_up_at: Option<String>,
+}
+
+fn validate_care_log(
+    contacted_party: &str,
+    reason_category: &str,
+    note: &str,
+    agreed_action: &str,
+    next_follow_up_at: Option<&str>,
+) -> Result<ValidatedCareLog, ApiError> {
+    let contacted_party = ContactedParty::parse(contacted_party)?;
+    let reason_category = CareReasonCategory::parse(reason_category)?;
+    let note = note.trim();
+    if note.is_empty() || note.chars().count() > MAX_CARE_NOTE_CHARS {
+        return Err(ApiError::validation(
+            "note must be between 1 and 2000 characters.",
+        ));
+    }
+    let agreed_action = agreed_action.trim();
+    if agreed_action.is_empty() || agreed_action.chars().count() > MAX_CARE_AGREED_ACTION_CHARS {
+        return Err(ApiError::validation(
+            "agreedAction must be between 1 and 1000 characters.",
+        ));
+    }
+    // An empty follow-up means "no appointment" (form convenience);
+    // a present one must carry an offset so the reminder moment is
+    // unambiguous. PostgreSQL parses it for storage; this shape
+    // check only keeps a malformed value a validation error
+    // instead of a database error.
+    let next_follow_up_at = match next_follow_up_at.map(str::trim) {
+        None | Some("") => None,
+        Some(value) if is_iso_timestamp(value) => Some(value.to_string()),
+        Some(_) => {
+            return Err(ApiError::validation(
+                "nextFollowUpAt must be an ISO-8601 timestamp with offset.",
+            ))
+        }
+    };
+    Ok(ValidatedCareLog {
+        contacted_party,
+        reason_category,
+        note: note.to_string(),
+        agreed_action: agreed_action.to_string(),
+        next_follow_up_at,
+    })
+}
+
+/// Shape check for an ISO-8601 timestamp with offset
+/// (`2026-12-20T09:00:00+07:00` or `...Z`), same rule as the
+/// assignment deadline validator.
+fn is_iso_timestamp(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    // YYYY-MM-DDTHH:MM with optional :SS, then Z or +HH:MM / -HH:MM.
+    if bytes.len() < 17 {
+        return false;
+    }
+    let digit = |index: usize| bytes.get(index).is_some_and(u8::is_ascii_digit);
+    let shape = digit(0)
+        && digit(1)
+        && digit(2)
+        && digit(3)
+        && bytes.get(4) == Some(&b'-')
+        && digit(5)
+        && digit(6)
+        && bytes.get(7) == Some(&b'-')
+        && digit(8)
+        && digit(9)
+        && bytes.get(10) == Some(&b'T')
+        && digit(11)
+        && digit(12)
+        && bytes.get(13) == Some(&b':')
+        && digit(14)
+        && digit(15);
+    if !shape {
+        return false;
+    }
+    let rest = &value[16..];
+    let rest = rest.strip_prefix(':').map_or(rest, |after_colon| {
+        // Optional seconds: exactly two digits before the offset.
+        if after_colon.len() >= 2 && after_colon.as_bytes()[..2].iter().all(u8::is_ascii_digit) {
+            &after_colon[2..]
+        } else {
+            rest
+        }
+    });
+    if rest == "Z" {
+        return true;
+    }
+    let offset = rest.as_bytes();
+    offset.len() == 6
+        && matches!(offset.first(), Some(b'+' | b'-'))
+        && offset.get(1).is_some_and(u8::is_ascii_digit)
+        && offset.get(2).is_some_and(u8::is_ascii_digit)
+        && offset.get(3) == Some(&b':')
+        && offset.get(4).is_some_and(u8::is_ascii_digit)
+        && offset.get(5).is_some_and(u8::is_ascii_digit)
+}
+
+/// Why a student is in the churn intervention queue. A student can
+/// carry both reasons at once; either one alone is already
+/// CRITICAL (FR-COORD-CARE-01 red flag).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ChurnReason {
+    ConsecutiveAbsences,
+    MissingAssignments,
+}
+
+impl ChurnReason {
+    fn as_str(self) -> &'static str {
+        match self {
+            ChurnReason::ConsecutiveAbsences => "consecutive_absences",
+            ChurnReason::MissingAssignments => "missing_assignments",
+        }
+    }
+}
+
+/// Pure churn classification over the two radar metrics: the
+/// leading run of unexcused absences among the most recent marked
+/// sessions and the count of overdue published assignments without
+/// a submission. Thresholds are inclusive; below both, the student
+/// stays out of the queue.
+fn churn_reasons(
+    consecutive_absence_count: i64,
+    missing_assignment_count: i64,
+) -> Vec<ChurnReason> {
+    let mut reasons = Vec::new();
+    if consecutive_absence_count >= CHURN_CONSECUTIVE_ABSENCE_THRESHOLD {
+        reasons.push(ChurnReason::ConsecutiveAbsences);
+    }
+    if missing_assignment_count >= CHURN_MISSING_ASSIGNMENT_THRESHOLD {
+        reasons.push(ChurnReason::MissingAssignments);
+    }
+    reasons
+}
+
+/// Whether the caller holds a care role at all.
+fn can_work_care(roles: &[String]) -> bool {
+    roles.iter().any(|role| CARE_ROLES.contains(&role.as_str()))
+}
+
+/// Record-care-log request body.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateCareLogRequest {
+    /// Student the outreach was about; must be an active STUDENT
+    /// account of the caller's center.
+    pub student_id: String,
+    /// `student` or `parent`.
+    pub contacted_party: String,
+    /// `illness`, `exam_busy`, `pace_too_fast`, `work_shift` or
+    /// `other`.
+    pub reason_category: String,
+    /// What was learned during outreach, 1-2000 characters after
+    /// trimming.
+    pub note: String,
+    /// The agreed next step, 1-1000 characters after trimming.
+    pub agreed_action: String,
+    /// Optional follow-up appointment, ISO-8601 with offset.
+    pub next_follow_up_at: Option<String>,
+}
+
+/// One recorded care log, as the coordinator side sees it.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct StudentCareLog {
+    pub id: String,
+    pub student_id: String,
+    pub student_name: String,
+    /// `student` or `parent`.
+    pub contacted_party: String,
+    /// `illness`, `exam_busy`, `pace_too_fast`, `work_shift` or
+    /// `other`.
+    pub reason_category: String,
+    pub note: String,
+    pub agreed_action: String,
+    /// Follow-up appointment; null when none was agreed.
+    pub next_follow_up_at: Option<String>,
+    pub created_by: Option<String>,
+    pub created_by_name: Option<String>,
+    pub created_at: String,
+}
+
+/// One actively enrolled class of a queue student.
+#[derive(Serialize, Deserialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CareQueueClass {
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+}
+
+/// One student in the churn intervention queue, computed on read:
+/// the reasons that flagged them, the underlying radar metrics and
+/// the latest care log with its follow-up appointment.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CareQueueItem {
+    pub student_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    /// Planned/ongoing classes the student is actively enrolled in.
+    pub classes: Vec<CareQueueClass>,
+    /// Always `CRITICAL` in this slice: either radar reason alone
+    /// is the red flag of FR-COORD-CARE-01.
+    pub severity: String,
+    /// `consecutive_absences` and/or `missing_assignments`.
+    pub reasons: Vec<String>,
+    /// Leading run of unexcused absences among the most recent
+    /// marked sessions of actively enrolled classes (present, late
+    /// or excused breaks the run; unmarked sessions do not count).
+    pub consecutive_absence_count: i64,
+    /// Published assignments of actively enrolled classes whose
+    /// deadline passed after enrollment without a live submission.
+    pub missing_assignment_count: i64,
+    /// Start of the most recent marked session when it was an
+    /// unexcused absence; null otherwise.
+    pub last_absent_session_at: Option<String>,
+    /// Earliest deadline among the missing assignments; null when
+    /// none are missing.
+    pub oldest_missing_assignment_due_at: Option<String>,
+    /// Latest care log time; null when outreach was never recorded.
+    pub last_care_log_at: Option<String>,
+    /// Who the latest care log contacted; null with no care log.
+    pub last_contacted_party: Option<String>,
+    /// Reason category of the latest care log; null with no log.
+    pub last_reason_category: Option<String>,
+    /// Follow-up appointment of the latest care log; null when
+    /// none was agreed.
+    pub next_follow_up_at: Option<String>,
+    /// True when that follow-up appointment is already past.
+    pub follow_up_overdue: bool,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct CarePageQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+}
+
+fn student_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "STUDENT_NOT_FOUND",
+        "Student not found.",
+    )
+}
+
+/// Requires the given care permission, a center scope and a care
+/// matrix role; returns the caller and their center id.
+async fn require_care(
+    state: &AppState,
+    headers: &HeaderMap,
+    permission: &str,
+) -> Result<(Authorized, String), ApiError> {
+    let caller = rbac::require_permission(state, headers, permission).await?;
+    let center_id = require_center(&caller)?;
+    if !can_work_care(&caller_roles(state, &caller).await?) {
+        return Err(permission_denied());
+    }
+    Ok((caller, center_id))
+}
+
+/// `POST /api/v1/coordinator/care-logs` — record one outreach in
+/// the student's care history, with the audit row in the same
+/// transaction.
+#[utoipa::path(
+    post,
+    path = "/api/v1/coordinator/care-logs",
+    tag = "coordinator",
+    description = "Record a student care log after outreach (FR-COORD-CARE-02): contactedParty student/parent, reasonCategory illness/exam_busy/pace_too_fast/work_shift/other, note 1-2000 and agreedAction 1-1000 characters after trimming, optional nextFollowUpAt ISO-8601 with offset. The student must be an active STUDENT account of the caller's center; a missing or other-center student answers STUDENT_NOT_FOUND, a same-center account that is not an active student VALIDATION_FAILED. No Zalo/SMS follow-up reminder is sent yet (phase-9 channel); the appointment surfaces in the care queue. Requires permission coordinator:care-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    request_body = CreateCareLogRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Recorded care log", body = Envelope<StudentCareLog>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_care_log(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<CreateCareLogRequest>,
+) -> Result<Json<Envelope<StudentCareLog>>, ApiError> {
+    let (caller, center_id) = require_care(&state, &headers, "coordinator:care-write").await?;
+    let validated = validate_care_log(
+        &body.contacted_party,
+        &body.reason_category,
+        &body.note,
+        &body.agreed_action,
+        body.next_follow_up_at.as_deref(),
+    )?;
+    let student_id = body.student_id.trim();
+    if uuid::Uuid::parse_str(student_id).is_err() {
+        return Err(student_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Same student rule as enrollment: a missing or other-center
+    // account answers STUDENT_NOT_FOUND like a missing record,
+    // while a same-center account that is not an active student is
+    // a plain validation error. FOR SHARE keeps the account row
+    // stable until the log is written.
+    let student = sqlx::query(
+        "SELECT u.full_name, u.status, EXISTS( \
+             SELECT 1 FROM user_roles ur \
+             JOIN roles r ON r.id = ur.role_id \
+             WHERE ur.user_id = u.id AND r.code = 'STUDENT') AS is_student \
+         FROM users u \
+         WHERE u.id = $1::uuid AND u.center_id = $2::uuid \
+         FOR SHARE OF u",
+    )
+    .bind(student_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(student) = student else {
+        return Err(student_not_found());
+    };
+    let student_name: String = student.try_get("full_name")?;
+    let student_status: String = student.try_get("status")?;
+    let is_student: bool = student.try_get("is_student")?;
+    if student_status != "active" || !is_student {
+        return Err(ApiError::validation(
+            "studentId must be an active student of this center.",
+        ));
+    }
+    let log = sqlx::query(
+        "INSERT INTO student_care_logs \
+             (center_id, student_id, contacted_party, reason_category, \
+              note, agreed_action, next_follow_up_at, \
+              created_by, updated_by) \
+         VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, \
+                 $7::timestamptz, $8::uuid, $8::uuid) \
+         RETURNING id::text AS id, created_at::text AS created_at, \
+             next_follow_up_at::text AS next_follow_up_at",
+    )
+    .bind(&center_id)
+    .bind(student_id)
+    .bind(validated.contacted_party.as_str())
+    .bind(validated.reason_category.as_str())
+    .bind(&validated.note)
+    .bind(&validated.agreed_action)
+    .bind(&validated.next_follow_up_at)
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    let log_id: String = log.try_get("id")?;
+    let created_at: String = log.try_get("created_at")?;
+    let next_follow_up_at: Option<String> = log.try_get("next_follow_up_at")?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.care_log_created",
+        "student_care_log",
+        &log_id,
+    )
+    .await?;
+    let created_by_name: String =
+        sqlx::query_scalar("SELECT full_name FROM users WHERE id = $1::uuid")
+            .bind(caller.user_id())
+            .fetch_one(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(StudentCareLog {
+        id: log_id,
+        student_id: student_id.to_string(),
+        student_name,
+        contacted_party: validated.contacted_party.as_str().to_string(),
+        reason_category: validated.reason_category.as_str().to_string(),
+        note: validated.note,
+        agreed_action: validated.agreed_action,
+        next_follow_up_at,
+        created_by: Some(caller.user_id().to_string()),
+        created_by_name: Some(created_by_name),
+        created_at,
+    }))
+}
+
+/// `GET /api/v1/coordinator/students/{id}/care-history` — the
+/// student's care history, newest first, paginated 20 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/students/{id}/care-history",
+    tag = "coordinator",
+    description = "Care history of one student of the caller's center, newest first; paginated page/perPage (default 20, max 100). A student of another center, without the STUDENT role, or missing answers STUDENT_NOT_FOUND; history stays readable after the account is deactivated. Requires permission coordinator:care-read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Student user id"), CarePageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Care history page", body = Envelope<Vec<StudentCareLog>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_care_history(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(student_id): Path<String>,
+    Query(query): Query<CarePageQuery>,
+) -> Result<Json<Envelope<Vec<StudentCareLog>>>, ApiError> {
+    let (_caller, center_id) = require_care(&state, &headers, "coordinator:care-read").await?;
+    let student_id = student_id.trim();
+    if uuid::Uuid::parse_str(student_id).is_err() {
+        return Err(student_not_found());
+    }
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users u \
+         JOIN user_roles ur ON ur.user_id = u.id \
+         JOIN roles r ON r.id = ur.role_id AND r.code = 'STUDENT' \
+         WHERE u.id = $1::uuid AND u.center_id = $2::uuid)",
+    )
+    .bind(student_id)
+    .bind(&center_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if !exists {
+        return Err(student_not_found());
+    }
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM student_care_logs \
+         WHERE student_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(student_id)
+    .bind(&center_id)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(
+        "SELECT cl.id::text AS id, cl.student_id::text AS student_id, \
+             s.full_name AS student_name, cl.contacted_party, \
+             cl.reason_category, cl.note, cl.agreed_action, \
+             cl.next_follow_up_at::text AS next_follow_up_at, \
+             cl.created_by::text AS created_by, \
+             cb.full_name AS created_by_name, \
+             cl.created_at::text AS created_at \
+         FROM student_care_logs cl \
+         JOIN users s ON s.id = cl.student_id \
+         LEFT JOIN users cb ON cb.id = cl.created_by \
+         WHERE cl.student_id = $1::uuid AND cl.center_id = $2::uuid \
+           AND cl.deleted_at IS NULL \
+         ORDER BY cl.created_at DESC, cl.id DESC \
+         LIMIT $3 OFFSET $4",
+    )
+    .bind(student_id)
+    .bind(&center_id)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(StudentCareLog {
+            id: row.try_get("id")?,
+            student_id: row.try_get("student_id")?,
+            student_name: row.try_get("student_name")?,
+            contacted_party: row.try_get("contacted_party")?,
+            reason_category: row.try_get("reason_category")?,
+            note: row.try_get("note")?,
+            agreed_action: row.try_get("agreed_action")?,
+            next_follow_up_at: row.try_get("next_follow_up_at")?,
+            created_by: row.try_get("created_by")?,
+            created_by_name: row.try_get("created_by_name")?,
+            created_at: row.try_get("created_at")?,
+        });
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// Shared churn-queue read model: actively enrolled students of
+/// planned/ongoing classes with their two radar metrics, latest
+/// care log and class list, filtered to the CRITICAL thresholds.
+/// Parameters: $1 center id, $2 absence threshold, $3 missing
+/// assignment threshold. The absence streak counts the leading
+/// unexcused absences among the most recent marked sessions that
+/// already started (cancelled sessions excluded; present, late or
+/// excused breaks the run; a session nobody marked does not count
+/// either way). Missing assignments are published, past their
+/// deadline, due after the student enrolled, and without a live
+/// submission.
+const CARE_QUEUE_CTE: &str = "WITH candidates AS ( \
+         SELECT DISTINCT u.id AS student_id, \
+             u.full_name AS student_name, u.email AS student_email \
+         FROM users u \
+         JOIN enrollments e ON e.student_id = u.id \
+             AND e.center_id = $1::uuid AND e.status = 'active' \
+             AND e.deleted_at IS NULL \
+         JOIN classes c ON c.id = e.class_id \
+             AND c.center_id = $1::uuid AND c.deleted_at IS NULL \
+             AND c.status IN ('planned', 'ongoing') \
+         JOIN user_roles ur ON ur.user_id = u.id \
+         JOIN roles r ON r.id = ur.role_id AND r.code = 'STUDENT' \
+         WHERE u.center_id = $1::uuid AND u.status = 'active' \
+     ), metrics AS ( \
+         SELECT cand.student_id, cand.student_name, cand.student_email, \
+             att.consecutive_absence_count, att.last_absent_session_at, \
+             miss.missing_assignment_count, \
+             miss.oldest_missing_assignment_due_at, \
+             care.last_care_log_at, care.last_contacted_party, \
+             care.last_reason_category, care.next_follow_up_at, \
+             care.follow_up_overdue, cls.classes \
+         FROM candidates cand \
+         LEFT JOIN LATERAL ( \
+             WITH ranked AS ( \
+                 SELECT sa.status, s.starts_at, \
+                     row_number() OVER ( \
+                         ORDER BY s.starts_at DESC, sa.marked_at DESC, \
+                             sa.id DESC) AS rn \
+                 FROM student_attendance sa \
+                 JOIN class_sessions s ON s.id = sa.session_id \
+                     AND s.center_id = $1::uuid \
+                     AND s.deleted_at IS NULL \
+                     AND s.status <> 'cancelled' \
+                     AND s.starts_at <= now() \
+                 JOIN enrollments e ON e.class_id = sa.class_id \
+                     AND e.student_id = sa.student_id \
+                     AND e.center_id = $1::uuid \
+                     AND e.status = 'active' AND e.deleted_at IS NULL \
+                 JOIN classes c ON c.id = sa.class_id \
+                     AND c.center_id = $1::uuid \
+                     AND c.deleted_at IS NULL \
+                     AND c.status IN ('planned', 'ongoing') \
+                 WHERE sa.student_id = cand.student_id \
+                   AND sa.center_id = $1::uuid \
+                   AND sa.deleted_at IS NULL \
+             ) \
+             SELECT COALESCE( \
+                     (SELECT min(rn) - 1 FROM ranked \
+                      WHERE status <> 'absent'), \
+                     (SELECT count(*) FROM ranked)) \
+                     AS consecutive_absence_count, \
+                 (SELECT starts_at FROM ranked \
+                  WHERE rn = 1 AND status = 'absent') \
+                     AS last_absent_session_at \
+         ) att ON true \
+         LEFT JOIN LATERAL ( \
+             SELECT count(*) AS missing_assignment_count, \
+                 min(a.due_at) AS oldest_missing_assignment_due_at \
+             FROM assignments a \
+             JOIN enrollments e ON e.class_id = a.class_id \
+                 AND e.student_id = cand.student_id \
+                 AND e.center_id = $1::uuid \
+                 AND e.status = 'active' AND e.deleted_at IS NULL \
+             JOIN classes c ON c.id = a.class_id \
+                 AND c.center_id = $1::uuid \
+                 AND c.deleted_at IS NULL \
+                 AND c.status IN ('planned', 'ongoing') \
+             WHERE a.center_id = $1::uuid AND a.deleted_at IS NULL \
+               AND a.status = 'published' \
+               AND a.due_at IS NOT NULL AND a.due_at < now() \
+               AND a.due_at >= e.enrolled_at \
+               AND NOT EXISTS ( \
+                   SELECT 1 FROM assignment_submissions sub \
+                   WHERE sub.assignment_id = a.id \
+                     AND sub.student_id = cand.student_id \
+                     AND sub.center_id = $1::uuid \
+                     AND sub.deleted_at IS NULL) \
+         ) miss ON true \
+         LEFT JOIN LATERAL ( \
+             SELECT cl.created_at AS last_care_log_at, \
+                 cl.contacted_party AS last_contacted_party, \
+                 cl.reason_category AS last_reason_category, \
+                 cl.next_follow_up_at, \
+                 (cl.next_follow_up_at IS NOT NULL \
+                     AND cl.next_follow_up_at < now()) \
+                     AS follow_up_overdue \
+             FROM student_care_logs cl \
+             WHERE cl.student_id = cand.student_id \
+               AND cl.center_id = $1::uuid \
+               AND cl.deleted_at IS NULL \
+             ORDER BY cl.created_at DESC, cl.id DESC \
+             LIMIT 1 \
+         ) care ON true \
+         LEFT JOIN LATERAL ( \
+             SELECT COALESCE(jsonb_agg( \
+                     jsonb_build_object( \
+                         'classId', c.id::text, \
+                         'classCode', c.code, \
+                         'className', c.name) \
+                     ORDER BY c.code), '[]'::jsonb) AS classes \
+             FROM enrollments e \
+             JOIN classes c ON c.id = e.class_id \
+                 AND c.center_id = $1::uuid \
+                 AND c.deleted_at IS NULL \
+                 AND c.status IN ('planned', 'ongoing') \
+             WHERE e.student_id = cand.student_id \
+               AND e.center_id = $1::uuid \
+               AND e.status = 'active' AND e.deleted_at IS NULL \
+         ) cls ON true \
+     ), queue AS ( \
+         SELECT * FROM metrics \
+         WHERE consecutive_absence_count >= $2 \
+            OR missing_assignment_count >= $3 \
+     ) ";
+
+/// `GET /api/v1/coordinator/care-queue` — the churn intervention
+/// queue, computed on read, paginated 20 by default. Students with
+/// both reasons come first, then overdue follow-ups, then the
+/// largest missing-assignment and absence counts.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/care-queue",
+    tag = "coordinator",
+    description = "Churn intervention queue computed on read (FR-COORD-CARE-01): actively enrolled students of planned/ongoing classes flagged CRITICAL when the leading run of unexcused absences among their most recent marked sessions reaches 2 (cancelled sessions excluded; present, late or excused breaks the run; unmarked sessions do not count) and/or at least 3 published assignments are past deadline (due after enrollment) without a live submission. Each item carries the reasons, both metrics, the latest care log and its follow-up appointment with an overdue flag; no queue state is stored and no Zalo/SMS reminder is sent yet. Sorted both-reasons first, then overdue follow-ups, missing count and absence streak; paginated page/perPage (default 20, max 100). Requires permission coordinator:care-read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(CarePageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Care queue page", body = Envelope<Vec<CareQueueItem>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_care_queue(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<CarePageQuery>,
+) -> Result<Json<Envelope<Vec<CareQueueItem>>>, ApiError> {
+    let (_caller, center_id) = require_care(&state, &headers, "coordinator:care-read").await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{CARE_QUEUE_CTE}SELECT count(*) FROM queue"
+    )))
+    .bind(&center_id)
+    .bind(CHURN_CONSECUTIVE_ABSENCE_THRESHOLD)
+    .bind(CHURN_MISSING_ASSIGNMENT_THRESHOLD)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{CARE_QUEUE_CTE}SELECT student_id::text AS student_id, \
+             student_name, student_email, classes::text AS classes, \
+             consecutive_absence_count, missing_assignment_count, \
+             last_absent_session_at::text AS last_absent_session_at, \
+             oldest_missing_assignment_due_at::text \
+                 AS oldest_missing_assignment_due_at, \
+             last_care_log_at::text AS last_care_log_at, \
+             last_contacted_party, last_reason_category, \
+             next_follow_up_at::text AS next_follow_up_at, \
+             COALESCE(follow_up_overdue, false) AS follow_up_overdue \
+         FROM queue \
+         ORDER BY ((consecutive_absence_count >= $2)::int \
+                 + (missing_assignment_count >= $3)::int) DESC, \
+             follow_up_overdue DESC NULLS LAST, \
+             missing_assignment_count DESC, \
+             consecutive_absence_count DESC, \
+             next_follow_up_at ASC NULLS LAST, student_name \
+         LIMIT $4 OFFSET $5"
+    )))
+    .bind(&center_id)
+    .bind(CHURN_CONSECUTIVE_ABSENCE_THRESHOLD)
+    .bind(CHURN_MISSING_ASSIGNMENT_THRESHOLD)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let consecutive_absence_count: i64 = row.try_get("consecutive_absence_count")?;
+        let missing_assignment_count: i64 = row.try_get("missing_assignment_count")?;
+        let classes: String = row.try_get("classes")?;
+        items.push(CareQueueItem {
+            student_id: row.try_get("student_id")?,
+            student_name: row.try_get("student_name")?,
+            student_email: row.try_get("student_email")?,
+            classes: serde_json::from_str(&classes).unwrap_or_default(),
+            severity: "CRITICAL".to_string(),
+            reasons: churn_reasons(consecutive_absence_count, missing_assignment_count)
+                .iter()
+                .map(|reason| reason.as_str().to_string())
+                .collect(),
+            consecutive_absence_count,
+            missing_assignment_count,
+            last_absent_session_at: row.try_get("last_absent_session_at")?,
+            oldest_missing_assignment_due_at: row.try_get("oldest_missing_assignment_due_at")?,
+            last_care_log_at: row.try_get("last_care_log_at")?,
+            last_contacted_party: row.try_get("last_contacted_party")?,
+            last_reason_category: row.try_get("last_reason_category")?,
+            next_follow_up_at: row.try_get("next_follow_up_at")?,
+            follow_up_overdue: row.try_get("follow_up_overdue")?,
+        });
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1538,5 +2307,153 @@ mod tests {
             assert!(!can_send_broadcast(&roles(&[role])), "{role} cannot send");
         }
         assert!(!can_send_broadcast(&roles(&[])), "no role, no send");
+    }
+
+    #[test]
+    fn care_enums_parse_known_values_only() {
+        for (raw, expected) in [
+            ("student", ContactedParty::Student),
+            (" Parent ", ContactedParty::Parent),
+        ] {
+            assert_eq!(ContactedParty::parse(raw).unwrap(), expected, "{raw}");
+            assert_eq!(expected.as_str(), raw.trim().to_lowercase());
+        }
+        for invalid in ["", "teacher", "guardian"] {
+            assert!(
+                ContactedParty::parse(invalid).is_err(),
+                "{invalid} rejected"
+            );
+        }
+        for (raw, expected) in [
+            ("illness", CareReasonCategory::Illness),
+            (" Exam_Busy ", CareReasonCategory::ExamBusy),
+            ("pace_too_fast", CareReasonCategory::PaceTooFast),
+            ("work_shift", CareReasonCategory::WorkShift),
+            ("other", CareReasonCategory::Other),
+        ] {
+            assert_eq!(CareReasonCategory::parse(raw).unwrap(), expected, "{raw}");
+            assert_eq!(expected.as_str(), raw.trim().to_lowercase());
+        }
+        for invalid in ["", "sick", "too-fast", "tuition"] {
+            assert!(
+                CareReasonCategory::parse(invalid).is_err(),
+                "{invalid} rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn care_log_validation_trims_and_caps_note_and_action() {
+        let validated = validate_care_log(
+            "parent",
+            "illness",
+            "  Mẹ báo bé sốt, nghỉ thêm một buổi.  ",
+            "  Xếp học bù tối thứ Năm.  ",
+            Some("2026-12-20T09:00:00+07:00"),
+        )
+        .unwrap();
+        assert_eq!(validated.contacted_party, ContactedParty::Parent);
+        assert_eq!(validated.reason_category, CareReasonCategory::Illness);
+        assert_eq!(validated.note, "Mẹ báo bé sốt, nghỉ thêm một buổi.");
+        assert_eq!(validated.agreed_action, "Xếp học bù tối thứ Năm.");
+        assert_eq!(
+            validated.next_follow_up_at.as_deref(),
+            Some("2026-12-20T09:00:00+07:00")
+        );
+        // No follow-up and an empty follow-up both mean no appointment.
+        for follow_up in [None, Some(""), Some("   ")] {
+            let validated =
+                validate_care_log("student", "other", "Đã gọi.", "Theo dõi thêm.", follow_up)
+                    .unwrap();
+            assert_eq!(validated.next_follow_up_at, None, "{follow_up:?}");
+        }
+        // Boundary lengths pass, one past the cap fails, blank fails.
+        assert!(validate_care_log(
+            "student",
+            "other",
+            &"a".repeat(2000),
+            &"b".repeat(1000),
+            None
+        )
+        .is_ok());
+        assert!(validate_care_log("student", "other", &"a".repeat(2001), "ok", None).is_err());
+        assert!(validate_care_log("student", "other", "ok", &"b".repeat(1001), None).is_err());
+        assert!(validate_care_log("student", "other", "   ", "ok", None).is_err());
+        assert!(validate_care_log("student", "other", "ok", "", None).is_err());
+        assert!(validate_care_log("teacher", "other", "ok", "ok", None).is_err());
+        assert!(validate_care_log("student", "sick", "ok", "ok", None).is_err());
+        // Follow-up needs an offset; a bare local time is ambiguous.
+        for invalid in [
+            "2026-12-20",
+            "2026-12-20T09:00:00",
+            "20/12/2026 09:00",
+            "2026-12-20 09:00:00+07:00",
+        ] {
+            assert!(
+                validate_care_log("student", "other", "ok", "ok", Some(invalid)).is_err(),
+                "{invalid} rejected"
+            );
+        }
+        assert!(
+            validate_care_log("student", "other", "ok", "ok", Some("2026-12-20T02:00Z")).is_ok()
+        );
+    }
+
+    #[test]
+    fn churn_reasons_flag_at_the_radar_thresholds() {
+        // Below both thresholds the student stays out of the queue.
+        assert_eq!(churn_reasons(0, 0), Vec::<ChurnReason>::new());
+        assert_eq!(
+            churn_reasons(1, 2),
+            Vec::<ChurnReason>::new(),
+            "one under each threshold"
+        );
+        // Each reason flags on its own at the threshold.
+        assert_eq!(
+            churn_reasons(2, 0),
+            vec![ChurnReason::ConsecutiveAbsences],
+            "two consecutive absences"
+        );
+        assert_eq!(
+            churn_reasons(0, 3),
+            vec![ChurnReason::MissingAssignments],
+            "three missing assignments"
+        );
+        // Past the thresholds both reasons ride together, absence
+        // first, matching the queue order.
+        assert_eq!(
+            churn_reasons(5, 4),
+            vec![
+                ChurnReason::ConsecutiveAbsences,
+                ChurnReason::MissingAssignments
+            ]
+        );
+        assert_eq!(
+            ChurnReason::ConsecutiveAbsences.as_str(),
+            "consecutive_absences"
+        );
+        assert_eq!(
+            ChurnReason::MissingAssignments.as_str(),
+            "missing_assignments"
+        );
+    }
+
+    #[test]
+    fn care_roles_are_the_center_managers_and_coordinator() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"] {
+            assert!(can_work_care(&roles(&[role])), "{role} works care");
+        }
+        for role in [
+            "TEACHER",
+            "TA",
+            "EXAMINER",
+            "STUDENT",
+            "PARENT",
+            "PLATFORM_ADMIN",
+        ] {
+            assert!(!can_work_care(&roles(&[role])), "{role} cannot work care");
+        }
+        assert!(!can_work_care(&roles(&[])), "no role, no care");
     }
 }
