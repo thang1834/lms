@@ -15,11 +15,18 @@
 //! poll stores one question with 2-6 options per session that
 //! enrolled students vote in (changeable while open, results
 //! hidden from a student until they vote or the poll closes).
-//! Results refresh by client polling in this slice: the
+//! The internal pedagogy notebook and personal exercise
+//! template bank (FR-PEDAGOGY-01 + FR-ASG-BANK-01,
+//! `pedagogy`) are the fourth slice: teaching staff
+//! responsible for a student share a private per-student
+//! notebook (oversight managers read-only), and each teacher
+//! or TA keeps a personal template bank whose templates clone
+//! into real assignments of a taught class. Results refresh by client polling in this slice: the
 //! WebSocket hub and the digital whiteboard (FR-COCKPIT-03,
 //! deferred) join later, as does automatic Zoom/Meet link
 //! creation, so the meeting link is pasted once at start and
 //! stored on the session.
 pub mod availability;
 pub mod handler;
+pub mod pedagogy;
 pub mod substitute;

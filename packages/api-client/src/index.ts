@@ -1509,6 +1509,111 @@ export interface TeacherAvailabilitySummary {
   windowSlots: AvailabilitySlot[];
 }
 
+/** Pedagogy note category (internal notebook). */
+export type PedagogyNoteCategory = 'progress' | 'habit' | 'difficulty' | 'behavior' | 'other';
+
+/** Pedagogy note attention level. */
+export type PedagogyAttentionLevel = 'normal' | 'watch' | 'urgent';
+
+/** One student whose pedagogy notebook the caller may open. */
+export interface PedagogyStudent {
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  noteCount: number;
+  attentionNoteCount: number;
+  lastNoteAt: string | null;
+  responsibleClassCodes: string[];
+}
+
+/** One internal pedagogy note; mine = editable by the caller. */
+export interface PedagogyNote {
+  id: string;
+  studentId: string;
+  studentName: string;
+  authorId: string;
+  authorName: string;
+  classId: string | null;
+  classCode: string | null;
+  category: PedagogyNoteCategory;
+  attentionLevel: PedagogyAttentionLevel;
+  title: string | null;
+  content: string;
+  pinned: boolean;
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Create/update pedagogy note body; update replaces the note. */
+export interface PedagogyNoteRequest {
+  classId?: string | null;
+  category?: PedagogyNoteCategory;
+  attentionLevel?: PedagogyAttentionLevel;
+  /** At most 200 characters. */
+  title?: string | null;
+  /** 1-5000 characters, internal only. */
+  content: string;
+  pinned?: boolean;
+}
+
+/** One personal exercise template of the caller. */
+export interface ExerciseTemplate {
+  id: string;
+  title: string;
+  description: string | null;
+  /** Kept in the bank; not copied to students yet. */
+  starterCode: string | null;
+  /** Kept in the bank; never shown to students. */
+  testCases: string | null;
+  category: string | null;
+  maxScore: number;
+  weight: number;
+  allowLate: boolean;
+  cloneCount: number;
+  lastClonedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Create/update exercise template body; update replaces it. */
+export interface ExerciseTemplateRequest {
+  /** 1-200 characters, unique in the owner's bank. */
+  title: string;
+  description?: string | null;
+  starterCode?: string | null;
+  testCases?: string | null;
+  category?: string | null;
+  maxScore?: number;
+  weight?: number;
+  allowLate?: boolean;
+}
+
+/** Clone a template into a class the caller teaches. */
+export interface CloneExerciseTemplateRequest {
+  classId: string;
+  dueAt?: string | null;
+  /** Default draft. */
+  status?: 'draft' | 'published';
+  title?: string | null;
+}
+
+/** The assignment created by cloning a template. */
+export interface ClonedAssignment {
+  assignmentId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  title: string;
+  status: 'draft' | 'published';
+  maxScore: number;
+  weight: number;
+  dueAt: string | null;
+  allowLate: boolean;
+  sourceTemplateId: string;
+  templateCloneCount: number;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */

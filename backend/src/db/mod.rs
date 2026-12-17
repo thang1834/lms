@@ -335,6 +335,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            40,
+            Cow::Borrowed("pedagogy_notes_exercise_templates"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0040_pedagogy_notes_exercise_templates.sql"
+            )),
+            false,
+        ),
     ])
 }
 

@@ -192,6 +192,9 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `SUBSTITUTE_SCHEDULE_CONFLICT` | 409 | Giáo viên dạy thay đã có buổi dạy/trợ giảng trùng giờ. | Đọc `details.conflicts` để biết buổi trùng; chọn ca khác hoặc quản lý xử lý trùng lịch trước khi duyệt. |
 | `TEACHER_NOT_FOUND` | 404 | Không tìm thấy giáo viên. | Tải lại danh sách giáo viên; tài khoản không phải giáo viên active của trung tâm cũng trả mã này. |
 | `AVAILABILITY_SLOT_OVERLAP` | 409 | Khung giờ rảnh/bận chồng lấn trong cùng một ngày. | Điều chỉnh giờ bắt đầu/kết thúc các khung cùng thứ (khung chạm nhau thì được) rồi lưu lại. |
+| `PEDAGOGY_NOTE_NOT_FOUND` | 404 | Không tìm thấy ghi chú sư phạm. | Tải lại sổ sư phạm; ghi chú của người khác hoặc học viên không còn phụ trách cũng trả mã này. |
+| `EXERCISE_TEMPLATE_NOT_FOUND` | 404 | Không tìm thấy bài tập mẫu. | Tải lại ngân hàng bài tập; mẫu của giáo viên khác cũng trả mã này. |
+| `EXERCISE_TEMPLATE_TITLE_TAKEN` | 409 | Ngân hàng cá nhân đã có bài tập mẫu trùng tiêu đề. | Đổi tiêu đề khác (không phân biệt hoa thường) rồi lưu lại. |
 | `MATERIAL_ALREADY_ISSUED` | 409 | Học viên đã được chuẩn bị hoặc đã nhận học liệu này. | Tải lại danh sách cấp phát; thu hồi trước nếu muốn cấp lại. |
 | `VERSION_CONFLICT` | 409 | Dữ liệu đã được người khác cập nhật. Vui lòng tải lại trước khi lưu. | Tải bản mới, cho người dùng so sánh/gộp thay đổi; không ghi đè mù. |
 | `INVALID_STATE_TRANSITION` | 422 | Thao tác không phù hợp với trạng thái hiện tại. | Tải lại trạng thái, ẩn thao tác không còn hợp lệ. |
