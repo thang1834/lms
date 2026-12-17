@@ -46,6 +46,12 @@ const MESSAGES: Record<string, string> = {
   TRANSFER_REQUEST_NOT_FOUND: 'Không tìm thấy đơn chuyển lớp/bảo lưu trong trung tâm của bạn.',
   MAKEUP_SESSION_NOT_FOUND: 'Không tìm thấy buổi học bù trong trung tâm của bạn.',
   INCIDENT_NOT_FOUND: 'Không tìm thấy sự cố buổi học trong trung tâm của bạn.',
+  DIGEST_NOT_FOUND: 'Không tìm thấy báo cáo buổi học trong trung tâm của bạn.',
+  DIGEST_NO_RECIPIENTS:
+    'Chưa có phụ huynh nào liên kết với học viên của lớp nên báo cáo chưa gửi được. Liên kết tài khoản phụ huynh trước rồi công bố lại.',
+  MATERIAL_NOT_FOUND: 'Không tìm thấy phiếu cấp phát học liệu trong trung tâm của bạn.',
+  MATERIAL_ALREADY_ISSUED:
+    'Học viên đã được chuẩn bị hoặc đã nhận học liệu này. Tải lại danh sách cấp phát để kiểm tra.',
   MAKEUP_SESSION_CONFLICT:
     'Lịch học bù bị trùng với lịch hiện có của học viên, giáo viên hoặc phòng. Tải lại lịch rồi chọn buổi khác.',
   CLASS_CODE_ALREADY_EXISTS: 'Mã lớp này đã được sử dụng.',

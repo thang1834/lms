@@ -301,6 +301,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0035_session_incidents.sql")),
             false,
         ),
+        Migration::new(
+            36,
+            Cow::Borrowed("parent_digest_materials"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0036_parent_digest_materials.sql"
+            )),
+            false,
+        ),
     ])
 }
 

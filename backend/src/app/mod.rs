@@ -453,6 +453,58 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             put(coordinator_handler::update_session_incident),
         )
         .route(
+            "/api/v1/coordinator/digest-templates",
+            get(coordinator_handler::list_digest_templates),
+        )
+        .route(
+            "/api/v1/coordinator/sessions/{id}/digest",
+            post(coordinator_handler::create_session_digest),
+        )
+        .route(
+            "/api/v1/coordinator/digests",
+            get(coordinator_handler::list_session_digests),
+        )
+        .route(
+            "/api/v1/coordinator/digests/inbox",
+            get(coordinator_handler::list_digest_inbox),
+        )
+        .route(
+            "/api/v1/coordinator/digests/{id}",
+            put(coordinator_handler::update_session_digest),
+        )
+        .route(
+            "/api/v1/coordinator/digests/{id}/publish",
+            post(coordinator_handler::publish_session_digest),
+        )
+        .route(
+            "/api/v1/coordinator/digests/{id}/read",
+            put(coordinator_handler::mark_digest_read),
+        )
+        .route(
+            "/api/v1/coordinator/students/{id}/progress-report",
+            get(coordinator_handler::student_progress_report),
+        )
+        .route(
+            "/api/v1/coordinator/classes/{id}/materials",
+            get(coordinator_handler::list_class_materials),
+        )
+        .route(
+            "/api/v1/coordinator/materials",
+            post(coordinator_handler::create_material_issuance),
+        )
+        .route(
+            "/api/v1/coordinator/materials/not-received",
+            get(coordinator_handler::list_materials_not_received),
+        )
+        .route(
+            "/api/v1/coordinator/materials/{id}/deliver",
+            put(coordinator_handler::deliver_material),
+        )
+        .route(
+            "/api/v1/coordinator/materials/{id}/return",
+            put(coordinator_handler::return_material),
+        )
+        .route(
             "/api/v1/makeup-sessions/needs",
             get(coordinator_handler::list_makeup_needs),
         )

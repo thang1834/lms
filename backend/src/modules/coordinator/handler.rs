@@ -5751,6 +5751,2049 @@ pub async fn incident_summary(
     Ok(Envelope::ok(summarize_incidents(&grouped)))
 }
 
+// ---------------------------------------------------------------------
+// Parent digest and student materials tracker
+// (FR-COORD-DIGEST-01/02, FR-COORD-MAT-01)
+// ---------------------------------------------------------------------
+
+/// Roles that draft/publish digests and run the materials tracker
+/// for the whole center (RBAC matrix section 3.3); same matrix-role
+/// precedence as the other coordinator slices.
+const DIGEST_COORDINATOR_ROLES: [&str; 3] =
+    ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
+/// Roles that may read digests/progress at all; PARENT is narrowed
+/// in the handler to digests snapshotted to the caller for a
+/// still-linked child and to a linked child's progress report.
+const DIGEST_READ_ROLES: [&str; 4] = [
+    "SUPER_ADMIN",
+    "ACADEMIC_MANAGER",
+    "CLASS_COORDINATOR",
+    "PARENT",
+];
+/// Title/summary/note caps, mirrored by the CHECK constraints in
+/// migration 0036 so a stored digest stays readable in the inbox.
+const MAX_DIGEST_TITLE_CHARS: usize = 160;
+const MAX_DIGEST_SUMMARY_CHARS: usize = 2000;
+const MAX_DIGEST_NOTE_CHARS: usize = 1000;
+const MAX_MATERIAL_NOTE_CHARS: usize = 500;
+
+/// Built-in digest template kinds (FR-COORD-DIGEST-01): the
+/// coordinator picks one, edits the prefilled text, then publishes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum DigestTemplateKind {
+    LessonSummary,
+    Praise,
+    HomeworkReminder,
+    Custom,
+}
+
+impl DigestTemplateKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            DigestTemplateKind::LessonSummary => "lesson_summary",
+            DigestTemplateKind::Praise => "praise",
+            DigestTemplateKind::HomeworkReminder => "homework_reminder",
+            DigestTemplateKind::Custom => "custom",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<DigestTemplateKind, ApiError> {
+        match raw.trim() {
+            "lesson_summary" => Ok(DigestTemplateKind::LessonSummary),
+            "praise" => Ok(DigestTemplateKind::Praise),
+            "homework_reminder" => Ok(DigestTemplateKind::HomeworkReminder),
+            "custom" => Ok(DigestTemplateKind::Custom),
+            _ => Err(ApiError::validation(
+                "templateKind must be lesson_summary, praise, homework_reminder or custom.",
+            )),
+        }
+    }
+}
+
+/// One validated digest body: template kind plus trimmed text
+/// fields and the optional target student.
+struct ValidatedDigest {
+    template_kind: DigestTemplateKind,
+    title: String,
+    lesson_summary: String,
+    praise_note: Option<String>,
+    homework_reminder: Option<String>,
+    student_id: Option<String>,
+}
+
+fn validate_digest(
+    template_kind: Option<&str>,
+    title: &str,
+    lesson_summary: &str,
+    praise_note: Option<&str>,
+    homework_reminder: Option<&str>,
+    student_id: Option<&str>,
+) -> Result<ValidatedDigest, ApiError> {
+    let template_kind = match template_kind
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        None => DigestTemplateKind::LessonSummary,
+        Some(value) => DigestTemplateKind::parse(value)?,
+    };
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > MAX_DIGEST_TITLE_CHARS {
+        return Err(ApiError::validation(
+            "title must be between 1 and 160 characters.",
+        ));
+    }
+    let lesson_summary = lesson_summary.trim();
+    if lesson_summary.is_empty() || lesson_summary.chars().count() > MAX_DIGEST_SUMMARY_CHARS {
+        return Err(ApiError::validation(
+            "lessonSummary must be between 1 and 2000 characters.",
+        ));
+    }
+    let optional_note = |raw: Option<&str>, field: &'static str| match raw.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(value) if value.chars().count() <= MAX_DIGEST_NOTE_CHARS => {
+            Ok(Some(value.to_string()))
+        }
+        Some(_) => Err(ApiError::validation(field)),
+    };
+    let praise_note = optional_note(praise_note, "praiseNote must be at most 1000 characters.")?;
+    let homework_reminder = optional_note(
+        homework_reminder,
+        "homeworkReminder must be at most 1000 characters.",
+    )?;
+    let student_id = match student_id.map(str::trim).filter(|value| !value.is_empty()) {
+        None => None,
+        Some(value) if uuid::Uuid::parse_str(value).is_ok() => Some(value.to_string()),
+        Some(_) => return Err(student_not_found()),
+    };
+    Ok(ValidatedDigest {
+        template_kind,
+        title: title.to_string(),
+        lesson_summary: lesson_summary.to_string(),
+        praise_note,
+        homework_reminder,
+        student_id,
+    })
+}
+
+/// Material item kinds of the welcome kit (FR-COORD-MAT-01); only
+/// the uniform carries a size.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum MaterialItemType {
+    Uniform,
+    Notebook,
+    Backpack,
+    TextbookKit,
+}
+
+impl MaterialItemType {
+    const ALL: [MaterialItemType; 4] = [
+        MaterialItemType::Uniform,
+        MaterialItemType::Notebook,
+        MaterialItemType::Backpack,
+        MaterialItemType::TextbookKit,
+    ];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            MaterialItemType::Uniform => "uniform",
+            MaterialItemType::Notebook => "notebook",
+            MaterialItemType::Backpack => "backpack",
+            MaterialItemType::TextbookKit => "textbook_kit",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<MaterialItemType, ApiError> {
+        match raw.trim() {
+            "uniform" => Ok(MaterialItemType::Uniform),
+            "notebook" => Ok(MaterialItemType::Notebook),
+            "backpack" => Ok(MaterialItemType::Backpack),
+            "textbook_kit" => Ok(MaterialItemType::TextbookKit),
+            _ => Err(ApiError::validation(
+                "itemType must be uniform, notebook, backpack or textbook_kit.",
+            )),
+        }
+    }
+}
+
+/// One validated material preparation: item, uniform size and note.
+struct ValidatedMaterial {
+    item_type: MaterialItemType,
+    size: Option<String>,
+    note: Option<String>,
+}
+
+fn validate_material(
+    item_type: &str,
+    size: Option<&str>,
+    note: Option<&str>,
+) -> Result<ValidatedMaterial, ApiError> {
+    let item_type = MaterialItemType::parse(item_type)?;
+    let size = match size.map(str::trim).filter(|value| !value.is_empty()) {
+        None => None,
+        Some(value @ ("S" | "M" | "L" | "XL")) => Some(value.to_string()),
+        Some(_) => return Err(ApiError::validation("size must be S, M, L or XL.")),
+    };
+    // The uniform needs a size; every other item must not carry one
+    // (mirrored by the CHECK in migration 0036).
+    if item_type == MaterialItemType::Uniform && size.is_none() {
+        return Err(ApiError::validation("size is required for the uniform."));
+    }
+    if item_type != MaterialItemType::Uniform && size.is_some() {
+        return Err(ApiError::validation("size only applies to the uniform."));
+    }
+    let note = match note.map(str::trim) {
+        None | Some("") => None,
+        Some(value) if value.chars().count() <= MAX_MATERIAL_NOTE_CHARS => Some(value.to_string()),
+        Some(_) => return Err(ApiError::validation("note must be at most 500 characters.")),
+    };
+    Ok(ValidatedMaterial {
+        item_type,
+        size,
+        note,
+    })
+}
+
+fn has_digest_role(roles: &[String], allowed: &[&str]) -> bool {
+    roles.iter().any(|role| allowed.contains(&role.as_str()))
+}
+
+/// Whether the caller works digests/materials for the whole center
+/// instead of the parent child scope.
+fn digest_whole_center(roles: &[String]) -> bool {
+    has_digest_role(roles, &DIGEST_COORDINATOR_ROLES)
+}
+
+/// Percentage rounded to one decimal; `None` when there is nothing
+/// to divide by, so an empty period never reports a fake 0%.
+fn percent(part: i64, whole: i64) -> Option<f64> {
+    if whole <= 0 {
+        return None;
+    }
+    let part = f64::from(u32::try_from(part).unwrap_or(u32::MAX));
+    let whole = f64::from(u32::try_from(whole).unwrap_or(u32::MAX));
+    let value = part * 100.0 / whole;
+    Some((value * 10.0).round() / 10.0)
+}
+
+/// One built-in digest template with prefilled Vietnamese text the
+/// coordinator edits before publishing.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DigestTemplate {
+    /// `lesson_summary`, `praise`, `homework_reminder` or `custom`.
+    pub kind: String,
+    pub title: String,
+    pub lesson_summary: String,
+    pub praise_note: Option<String>,
+    pub homework_reminder: Option<String>,
+}
+
+/// The built-in template catalog; static content, no stored state.
+fn digest_templates() -> Vec<DigestTemplate> {
+    vec![
+        DigestTemplate {
+            kind: DigestTemplateKind::LessonSummary.as_str().to_string(),
+            title: "Tóm tắt buổi học".to_string(),
+            lesson_summary:
+                "Buổi học hôm nay các con đã học: …\nNội dung chính: …\nKỹ năng luyện tập: …"
+                    .to_string(),
+            praise_note: None,
+            homework_reminder: None,
+        },
+        DigestTemplate {
+            kind: DigestTemplateKind::Praise.as_str().to_string(),
+            title: "Tuyên dương học viên".to_string(),
+            lesson_summary: "Buổi học hôm nay các con đã học: …".to_string(),
+            praise_note: Some(
+                "Trung tâm tuyên dương các con có thành tích nổi bật trong buổi học: …".to_string(),
+            ),
+            homework_reminder: None,
+        },
+        DigestTemplate {
+            kind: DigestTemplateKind::HomeworkReminder.as_str().to_string(),
+            title: "Nhắc bài tập về nhà".to_string(),
+            lesson_summary: "Buổi học hôm nay các con đã học: …".to_string(),
+            praise_note: None,
+            homework_reminder: Some(
+                "Phụ huynh nhắc con hoàn thành bài tập về nhà trước buổi học tiếp theo: …"
+                    .to_string(),
+            ),
+        },
+        DigestTemplate {
+            kind: DigestTemplateKind::Custom.as_str().to_string(),
+            title: String::new(),
+            lesson_summary: String::new(),
+            praise_note: None,
+            homework_reminder: None,
+        },
+    ]
+}
+
+/// Create-digest request body; the session comes from the path.
+/// Without `studentId` the digest addresses the whole class, with
+/// it only that student's linked parents.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateDigestRequest {
+    /// `lesson_summary` (default), `praise`, `homework_reminder`
+    /// or `custom`.
+    pub template_kind: Option<String>,
+    /// 1-160 characters after trimming.
+    pub title: String,
+    /// 1-2000 characters after trimming.
+    pub lesson_summary: String,
+    /// At most 1000 characters.
+    pub praise_note: Option<String>,
+    /// At most 1000 characters.
+    pub homework_reminder: Option<String>,
+    /// Optional target student actively enrolled in the class.
+    pub student_id: Option<String>,
+}
+
+/// Update-digest request body (drafts only, full replacement).
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDigestRequest {
+    pub template_kind: Option<String>,
+    pub title: String,
+    pub lesson_summary: String,
+    pub praise_note: Option<String>,
+    pub homework_reminder: Option<String>,
+    pub student_id: Option<String>,
+}
+
+/// One session digest with its session/class resolved for display
+/// and, once published, the in-app recipient/read counts.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionDigest {
+    pub id: String,
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub session_starts_at: String,
+    pub session_topic: Option<String>,
+    /// Target student; null addresses the whole class.
+    pub student_id: Option<String>,
+    pub student_name: Option<String>,
+    /// `lesson_summary`, `praise`, `homework_reminder` or `custom`.
+    pub template_kind: String,
+    pub title: String,
+    pub lesson_summary: String,
+    pub praise_note: Option<String>,
+    pub homework_reminder: Option<String>,
+    /// `draft` or `published`.
+    pub status: String,
+    pub published_at: Option<String>,
+    pub published_by_name: Option<String>,
+    /// Parents snapshotted at publish; 0 while drafting.
+    pub recipient_count: i64,
+    pub read_count: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// One published digest in the calling parent's inbox, for one
+/// linked child.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxDigest {
+    pub id: String,
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub session_starts_at: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub template_kind: String,
+    pub title: String,
+    pub lesson_summary: String,
+    pub praise_note: Option<String>,
+    pub homework_reminder: Option<String>,
+    pub published_at: Option<String>,
+    /// Null until the parent marks this digest read.
+    pub read_at: Option<String>,
+}
+
+/// Read receipt of one inbox digest.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DigestReadReceipt {
+    pub id: String,
+    pub read_at: String,
+}
+
+/// Attendance part of the periodic progress report, computed on
+/// read from marked rows of non-cancelled sessions.
+#[derive(Serialize, ToSchema, Clone, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AttendanceProgress {
+    pub marked_sessions: i64,
+    pub present: i64,
+    pub late: i64,
+    pub made_up: i64,
+    pub absent: i64,
+    pub excused: i64,
+    /// (`present` + `late` + `made_up`) / marked, one decimal; null
+    /// when nothing was marked in the window.
+    pub attendance_percent: Option<f64>,
+}
+
+/// Homework part of the periodic progress report, computed on
+/// read from published assignments and their submissions. Only
+/// published grades count towards the average, so an unpublished
+/// score never reaches a parent through this report.
+#[derive(Serialize, ToSchema, Clone, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AssignmentProgress {
+    pub total_assignments: i64,
+    pub submitted: i64,
+    /// Past-due published assignments without a submission.
+    pub missing: i64,
+    pub graded_published: i64,
+    /// Mean of score/maxScore over published grades, one decimal;
+    /// null when no grade is published yet.
+    pub average_percent: Option<f64>,
+}
+
+/// Periodic student progress report (FR-COORD-DIGEST-02),
+/// computed on read from real attendance/assignment data. Quiz
+/// averages and the tuition reminder stay explicitly unavailable
+/// until the quiz and tuition modules exist; no figure is
+/// invented for them.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct StudentProgressReport {
+    pub student_id: String,
+    pub student_name: String,
+    /// Window bounds as requested (ISO-8601 with offset); null
+    /// means unbounded on that side.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub attendance: AttendanceProgress,
+    pub assignments: AssignmentProgress,
+    /// False until a quiz module exists.
+    pub quiz_available: bool,
+    pub quiz_average_percent: Option<f64>,
+    /// False until a tuition module exists (no `VietQR` reminder).
+    pub tuition_reminder_available: bool,
+    /// Vietnamese notes explaining the unavailable parts.
+    pub notes: Vec<String>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct DigestPageQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional `draft` / `published` filter.
+    pub status: Option<String>,
+    /// Optional session filter.
+    pub session_id: Option<String>,
+    /// Optional class filter.
+    pub class_id: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct DigestInboxQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Keep only unread digests when true.
+    pub unread_only: Option<bool>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressReportQuery {
+    /// Optional window lower bound, ISO-8601 with offset.
+    pub from: Option<String>,
+    /// Optional window upper bound, ISO-8601 with offset.
+    pub to: Option<String>,
+}
+
+fn digest_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "DIGEST_NOT_FOUND",
+        "Session digest not found.",
+    )
+}
+
+fn material_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "MATERIAL_NOT_FOUND",
+        "Material issuance not found.",
+    )
+}
+
+/// Requires the given digest/materials permission, a center scope
+/// and one of the allowed matrix roles; returns the caller, their
+/// center id and their role codes.
+async fn require_digest(
+    state: &AppState,
+    headers: &HeaderMap,
+    permission: &str,
+    allowed_roles: &[&str],
+) -> Result<(Authorized, String, Vec<String>), ApiError> {
+    let caller = rbac::require_permission(state, headers, permission).await?;
+    let center_id = require_center(&caller)?;
+    let roles = caller_roles(state, &caller).await?;
+    if !has_digest_role(&roles, allowed_roles) {
+        return Err(permission_denied());
+    }
+    Ok((caller, center_id, roles))
+}
+
+const DIGEST_SELECT: &str = "SELECT d.id::text AS id, d.session_id::text AS session_id, \
+     d.class_id::text AS class_id, c.code AS class_code, \
+     c.name AS class_name, s.starts_at::text AS session_starts_at, \
+     s.topic AS session_topic, d.student_id::text AS student_id, \
+     stu.full_name AS student_name, d.template_kind, d.title, \
+     d.lesson_summary, d.praise_note, d.homework_reminder, d.status, \
+     d.published_at::text AS published_at, \
+     pub.full_name AS published_by_name, \
+     d.created_at::text AS created_at, d.updated_at::text AS updated_at, \
+     counts.recipient_count, counts.read_count \
+ FROM session_digests d \
+ JOIN classes c ON c.id = d.class_id \
+ JOIN class_sessions s ON s.id = d.session_id \
+ LEFT JOIN users stu ON stu.id = d.student_id \
+ LEFT JOIN users pub ON pub.id = d.published_by \
+ LEFT JOIN LATERAL ( \
+     SELECT count(*) AS recipient_count, \
+         count(*) FILTER (WHERE r.read_at IS NOT NULL) AS read_count \
+     FROM digest_recipients r \
+     WHERE r.digest_id = d.id AND r.deleted_at IS NULL \
+ ) counts ON true";
+
+fn digest_from_row(row: &sqlx::postgres::PgRow) -> Result<SessionDigest, ApiError> {
+    Ok(SessionDigest {
+        id: row.try_get("id")?,
+        session_id: row.try_get("session_id")?,
+        class_id: row.try_get("class_id")?,
+        class_code: row.try_get("class_code")?,
+        class_name: row.try_get("class_name")?,
+        session_starts_at: row.try_get("session_starts_at")?,
+        session_topic: row.try_get("session_topic")?,
+        student_id: row.try_get("student_id")?,
+        student_name: row.try_get("student_name")?,
+        template_kind: row.try_get("template_kind")?,
+        title: row.try_get("title")?,
+        lesson_summary: row.try_get("lesson_summary")?,
+        praise_note: row.try_get("praise_note")?,
+        homework_reminder: row.try_get("homework_reminder")?,
+        status: row.try_get("status")?,
+        published_at: row.try_get("published_at")?,
+        published_by_name: row.try_get("published_by_name")?,
+        recipient_count: row.try_get("recipient_count")?,
+        read_count: row.try_get("read_count")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+async fn load_digest(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    digest_id: &str,
+) -> Result<Option<SessionDigest>, ApiError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{DIGEST_SELECT} WHERE d.id = $1::uuid \
+           AND d.center_id = $2::uuid AND d.deleted_at IS NULL"
+    )))
+    .bind(digest_id)
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?;
+    row.as_ref().map(digest_from_row).transpose()
+}
+
+/// Checks the optional target student is actively enrolled in the
+/// class; anything else answers `STUDENT_NOT_FOUND` so probing other
+/// centers reveals nothing.
+async fn require_enrolled_student(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    class_id: &str,
+    student_id: &str,
+) -> Result<(), ApiError> {
+    let enrolled: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM enrollments e \
+         JOIN users u ON u.id = e.student_id \
+         WHERE e.class_id = $1::uuid AND e.center_id = $2::uuid \
+           AND e.student_id = $3::uuid AND e.status = 'active' \
+           AND e.deleted_at IS NULL \
+           AND u.center_id = $2::uuid AND u.status = 'active')",
+    )
+    .bind(class_id)
+    .bind(center_id)
+    .bind(student_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if enrolled {
+        Ok(())
+    } else {
+        Err(student_not_found())
+    }
+}
+
+/// `GET /api/v1/coordinator/digest-templates` — the built-in
+/// session digest templates (lesson summary, praise, homework
+/// reminder, custom) with prefilled text to edit.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/digest-templates",
+    tag = "coordinator",
+    description = "Built-in session digest templates (FR-COORD-DIGEST-01): lesson_summary, praise, homework_reminder and custom, each with prefilled Vietnamese title/summary/note text the coordinator edits before drafting. Static catalog, no stored state. Requires permission coordinator:digest-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Digest template catalog", body = Envelope<Vec<DigestTemplate>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_digest_templates(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Envelope<Vec<DigestTemplate>>>, ApiError> {
+    let (_caller, _center_id, _roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:digest-write",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    Ok(Envelope::ok(digest_templates()))
+}
+
+/// `POST /api/v1/coordinator/sessions/{id}/digest` — draft one
+/// session digest from a template, for the whole class or one
+/// target student. Drafts reach nobody until published.
+#[utoipa::path(
+    post,
+    path = "/api/v1/coordinator/sessions/{id}/digest",
+    tag = "coordinator",
+    description = "Draft a session digest for parents (FR-COORD-DIGEST-01): templateKind lesson_summary/praise/homework_reminder/custom (default lesson_summary), title 1-160, lessonSummary 1-2000, praiseNote/homeworkReminder at most 1000 characters after trimming. Without studentId the digest addresses the whole class; with studentId only that actively enrolled student's linked parents (otherwise STUDENT_NOT_FOUND). The draft reaches nobody until POST /api/v1/coordinator/digests/{id}/publish. A session of another center answers SESSION_NOT_FOUND, a cancelled session SESSION_CANCELLED. Requires permission coordinator:digest-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Class session id")),
+    request_body = CreateDigestRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Drafted session digest", body = Envelope<SessionDigest>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_session_digest(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    Json(body): Json<CreateDigestRequest>,
+) -> Result<Json<Envelope<SessionDigest>>, ApiError> {
+    let (caller, center_id, _roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:digest-write",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    let validated = validate_digest(
+        body.template_kind.as_deref(),
+        &body.title,
+        &body.lesson_summary,
+        body.praise_note.as_deref(),
+        body.homework_reminder.as_deref(),
+        body.student_id.as_deref(),
+    )?;
+    if uuid::Uuid::parse_str(session_id.trim()).is_err() {
+        return Err(session_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    let session = sqlx::query(
+        "SELECT s.class_id::text AS class_id, s.status \
+         FROM class_sessions s \
+         JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL \
+         WHERE s.id = $1::uuid AND s.center_id = $2::uuid \
+           AND s.deleted_at IS NULL \
+         FOR UPDATE OF s",
+    )
+    .bind(session_id.trim())
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(session) = session else {
+        return Err(session_not_found());
+    };
+    if session.try_get::<String, _>("status")? == "cancelled" {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "SESSION_CANCELLED",
+            "Class session has been cancelled.",
+        ));
+    }
+    let class_id: String = session.try_get("class_id")?;
+    if let Some(student_id) = &validated.student_id {
+        require_enrolled_student(&mut tx, &center_id, &class_id, student_id).await?;
+    }
+    let digest_id: String = sqlx::query_scalar(
+        "INSERT INTO session_digests \
+             (center_id, session_id, class_id, student_id, \
+              template_kind, title, lesson_summary, praise_note, \
+              homework_reminder, created_by, updated_by) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, \
+                 $7, $8, $9, $10::uuid, $10::uuid) \
+         RETURNING id::text",
+    )
+    .bind(&center_id)
+    .bind(session_id.trim())
+    .bind(&class_id)
+    .bind(validated.student_id.as_deref())
+    .bind(validated.template_kind.as_str())
+    .bind(&validated.title)
+    .bind(&validated.lesson_summary)
+    .bind(validated.praise_note.as_deref())
+    .bind(validated.homework_reminder.as_deref())
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.digest_created",
+        "session_digest",
+        &digest_id,
+    )
+    .await?;
+    tx.commit().await?;
+    let digest = load_digest(&state.pool, &center_id, &digest_id)
+        .await?
+        .ok_or_else(digest_not_found)?;
+    Ok(Envelope::ok(digest))
+}
+
+/// `GET /api/v1/coordinator/digests` — coordinator digest list
+/// (drafts and published), newest first, paginated 20 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/digests",
+    tag = "coordinator",
+    description = "Session digest list for coordinators (FR-COORD-DIGEST-01), newest first, with recipient/read counts once published; optional status draft/published, sessionId and classId filters; paginated page/perPage (default 20, max 100). Parents use GET /api/v1/coordinator/digests/inbox instead. Requires permission coordinator:digest-read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(DigestPageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Session digest page", body = Envelope<Vec<SessionDigest>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_session_digests(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<DigestPageQuery>,
+) -> Result<Json<Envelope<Vec<SessionDigest>>>, ApiError> {
+    let (_caller, center_id, _roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:digest-read",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    let status = match query
+        .status
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        None => None,
+        Some(value @ ("draft" | "published")) => Some(value.to_string()),
+        Some(_) => return Err(ApiError::validation("status must be draft or published.")),
+    };
+    let uuid_filter = |raw: Option<&str>| -> Option<String> {
+        raw.map(str::trim)
+            .filter(|value| uuid::Uuid::parse_str(value).is_ok())
+            .map(str::to_string)
+    };
+    let session_filter = uuid_filter(query.session_id.as_deref());
+    let class_filter = uuid_filter(query.class_id.as_deref());
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM session_digests d \
+         WHERE d.center_id = $1::uuid AND d.deleted_at IS NULL \
+           AND ($2::text IS NULL OR d.status = $2) \
+           AND ($3::uuid IS NULL OR d.session_id = $3::uuid) \
+           AND ($4::uuid IS NULL OR d.class_id = $4::uuid)",
+    )
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(session_filter.as_deref())
+    .bind(class_filter.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{DIGEST_SELECT} WHERE d.center_id = $1::uuid \
+           AND d.deleted_at IS NULL \
+           AND ($2::text IS NULL OR d.status = $2) \
+           AND ($3::uuid IS NULL OR d.session_id = $3::uuid) \
+           AND ($4::uuid IS NULL OR d.class_id = $4::uuid) \
+         ORDER BY d.created_at DESC, d.id DESC \
+         LIMIT $5 OFFSET $6"
+    )))
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(session_filter.as_deref())
+    .bind(class_filter.as_deref())
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(digest_from_row(row)?);
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `PUT /api/v1/coordinator/digests/{id}` — edit one draft digest;
+/// published digests are immutable so parents never see text change
+/// under a read receipt.
+#[utoipa::path(
+    put,
+    path = "/api/v1/coordinator/digests/{id}",
+    tag = "coordinator",
+    description = "Edit a draft session digest (full replacement, same validation as create). A published digest answers INVALID_STATE_TRANSITION; a digest of another center DIGEST_NOT_FOUND. Requires permission coordinator:digest-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Session digest id")),
+    request_body = UpdateDigestRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Updated draft digest", body = Envelope<SessionDigest>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn update_session_digest(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(digest_id): Path<String>,
+    Json(body): Json<UpdateDigestRequest>,
+) -> Result<Json<Envelope<SessionDigest>>, ApiError> {
+    let (caller, center_id, _roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:digest-write",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    let validated = validate_digest(
+        body.template_kind.as_deref(),
+        &body.title,
+        &body.lesson_summary,
+        body.praise_note.as_deref(),
+        body.homework_reminder.as_deref(),
+        body.student_id.as_deref(),
+    )?;
+    if uuid::Uuid::parse_str(digest_id.trim()).is_err() {
+        return Err(digest_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    let existing = sqlx::query(
+        "SELECT class_id::text AS class_id, status \
+         FROM session_digests \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL \
+         FOR UPDATE",
+    )
+    .bind(digest_id.trim())
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(existing) = existing else {
+        return Err(digest_not_found());
+    };
+    if existing.try_get::<String, _>("status")? != "draft" {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "Only a draft digest can be edited.",
+        ));
+    }
+    let class_id: String = existing.try_get("class_id")?;
+    if let Some(student_id) = &validated.student_id {
+        require_enrolled_student(&mut tx, &center_id, &class_id, student_id).await?;
+    }
+    sqlx::query(
+        "UPDATE session_digests \
+         SET template_kind = $3, title = $4, lesson_summary = $5, \
+             praise_note = $6, homework_reminder = $7, \
+             student_id = $8::uuid, updated_at = now(), \
+             updated_by = $9::uuid \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL AND status = 'draft'",
+    )
+    .bind(digest_id.trim())
+    .bind(&center_id)
+    .bind(validated.template_kind.as_str())
+    .bind(&validated.title)
+    .bind(&validated.lesson_summary)
+    .bind(validated.praise_note.as_deref())
+    .bind(validated.homework_reminder.as_deref())
+    .bind(validated.student_id.as_deref())
+    .bind(caller.user_id())
+    .execute(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.digest_updated",
+        "session_digest",
+        digest_id.trim(),
+    )
+    .await?;
+    tx.commit().await?;
+    let digest = load_digest(&state.pool, &center_id, digest_id.trim())
+        .await?
+        .ok_or_else(digest_not_found)?;
+    Ok(Envelope::ok(digest))
+}
+
+/// `POST /api/v1/coordinator/digests/{id}/publish` — publish one
+/// draft to the in-app inbox of the linked parents. Delivery is
+/// in-app only in this slice; no Zalo/email/SMS message is sent.
+#[utoipa::path(
+    post,
+    path = "/api/v1/coordinator/digests/{id}/publish",
+    tag = "coordinator",
+    description = "Publish a draft session digest (FR-COORD-DIGEST-01): recipients are snapshotted at publish time as the actively linked parents (active accounts, same center) of the actively enrolled students of the class, or of the target student when set. Delivery is the in-app parent inbox only in this slice; no Zalo ZNS/email/SMS message is sent or claimed until the phase-9 notification channel exists. Publishing with no linked parent answers DIGEST_NO_RECIPIENTS, publishing twice INVALID_STATE_TRANSITION, another center's digest DIGEST_NOT_FOUND. Requires permission coordinator:digest-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Session digest id")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Published digest with recipient count", body = Envelope<SessionDigest>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn publish_session_digest(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(digest_id): Path<String>,
+) -> Result<Json<Envelope<SessionDigest>>, ApiError> {
+    let (caller, center_id, _roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:digest-write",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    if uuid::Uuid::parse_str(digest_id.trim()).is_err() {
+        return Err(digest_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    let existing = sqlx::query(
+        "SELECT class_id::text AS class_id, \
+             student_id::text AS student_id, status \
+         FROM session_digests \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL \
+         FOR UPDATE",
+    )
+    .bind(digest_id.trim())
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(existing) = existing else {
+        return Err(digest_not_found());
+    };
+    if existing.try_get::<String, _>("status")? != "draft" {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "Only a draft digest can be published.",
+        ));
+    }
+    let class_id: String = existing.try_get("class_id")?;
+    let target_student: Option<String> = existing.try_get("student_id")?;
+    // Recipient snapshot: actively linked parents of actively
+    // enrolled students (narrowed to the target student when set).
+    let recipient_rows = sqlx::query(
+        "SELECT l.parent_user_id::text AS parent_user_id, \
+             l.student_user_id::text AS student_id \
+         FROM parent_student_links l \
+         JOIN enrollments e ON e.student_id = l.student_user_id \
+           AND e.class_id = $1::uuid AND e.center_id = $2::uuid \
+           AND e.status = 'active' AND e.deleted_at IS NULL \
+         JOIN users u ON u.id = l.parent_user_id \
+         WHERE l.center_id = $2::uuid AND l.deleted_at IS NULL \
+           AND u.center_id = $2::uuid AND u.status = 'active' \
+           AND ($3::uuid IS NULL OR l.student_user_id = $3::uuid)",
+    )
+    .bind(&class_id)
+    .bind(&center_id)
+    .bind(target_student.as_deref())
+    .fetch_all(&mut *tx)
+    .await?;
+    if recipient_rows.is_empty() {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "DIGEST_NO_RECIPIENTS",
+            "No linked parent would receive this digest.",
+        ));
+    }
+    for row in &recipient_rows {
+        let parent_user_id: String = row.try_get("parent_user_id")?;
+        let student_id: String = row.try_get("student_id")?;
+        sqlx::query(
+            "INSERT INTO digest_recipients \
+                 (center_id, digest_id, parent_user_id, student_id, \
+                  created_by, updated_by) \
+             VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, \
+                     $5::uuid, $5::uuid)",
+        )
+        .bind(&center_id)
+        .bind(digest_id.trim())
+        .bind(&parent_user_id)
+        .bind(&student_id)
+        .bind(caller.user_id())
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE session_digests \
+         SET status = 'published', published_at = now(), \
+             published_by = $3::uuid, updated_at = now(), \
+             updated_by = $3::uuid \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL AND status = 'draft'",
+    )
+    .bind(digest_id.trim())
+    .bind(&center_id)
+    .bind(caller.user_id())
+    .execute(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.digest_published",
+        "session_digest",
+        digest_id.trim(),
+    )
+    .await?;
+    tx.commit().await?;
+    let digest = load_digest(&state.pool, &center_id, digest_id.trim())
+        .await?
+        .ok_or_else(digest_not_found)?;
+    Ok(Envelope::ok(digest))
+}
+
+/// `GET /api/v1/coordinator/digests/inbox` — the calling parent's
+/// digest inbox, only for children still actively linked.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/digests/inbox",
+    tag = "coordinator",
+    description = "The calling parent's session digest inbox (FR-COORD-DIGEST-01): only digests snapshotted to the caller for a child whose parent link is still active, newest first; optional unreadOnly=true keeps unread ones; paginated page/perPage (default 20, max 100). Accounts without the PARENT role receive an empty page. Requires permission coordinator:digest-read.",
+    params(DigestInboxQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Digest inbox page", body = Envelope<Vec<InboxDigest>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_digest_inbox(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<DigestInboxQuery>,
+) -> Result<Json<Envelope<Vec<InboxDigest>>>, ApiError> {
+    let (caller, center_id, roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:digest-read",
+        &DIGEST_READ_ROLES,
+    )
+    .await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    if !roles.iter().any(|role| role == "PARENT") {
+        return Ok(Envelope::paged(Vec::new(), page_meta(page, per_page, 0)));
+    }
+    let unread_only = query.unread_only.unwrap_or(false);
+    // The still-active link check is the authorization record:
+    // unlinking a child hides their older digests too.
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM digest_recipients r \
+         JOIN session_digests d ON d.id = r.digest_id \
+             AND d.deleted_at IS NULL AND d.status = 'published' \
+         JOIN parent_student_links l \
+           ON l.parent_user_id = r.parent_user_id \
+           AND l.student_user_id = r.student_id \
+           AND l.center_id = $2::uuid AND l.deleted_at IS NULL \
+         WHERE r.parent_user_id = $1::uuid \
+           AND r.center_id = $2::uuid AND r.deleted_at IS NULL \
+           AND (NOT $3 OR r.read_at IS NULL)",
+    )
+    .bind(caller.user_id())
+    .bind(&center_id)
+    .bind(unread_only)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(
+        "SELECT d.id::text AS id, d.session_id::text AS session_id, \
+             d.class_id::text AS class_id, c.code AS class_code, \
+             c.name AS class_name, s.starts_at::text AS session_starts_at, \
+             r.student_id::text AS student_id, \
+             stu.full_name AS student_name, d.template_kind, d.title, \
+             d.lesson_summary, d.praise_note, d.homework_reminder, \
+             d.published_at::text AS published_at, \
+             r.read_at::text AS read_at \
+         FROM digest_recipients r \
+         JOIN session_digests d ON d.id = r.digest_id \
+             AND d.deleted_at IS NULL AND d.status = 'published' \
+         JOIN classes c ON c.id = d.class_id \
+         JOIN class_sessions s ON s.id = d.session_id \
+         JOIN users stu ON stu.id = r.student_id \
+         JOIN parent_student_links l \
+           ON l.parent_user_id = r.parent_user_id \
+           AND l.student_user_id = r.student_id \
+           AND l.center_id = $2::uuid AND l.deleted_at IS NULL \
+         WHERE r.parent_user_id = $1::uuid \
+           AND r.center_id = $2::uuid AND r.deleted_at IS NULL \
+           AND (NOT $3 OR r.read_at IS NULL) \
+         ORDER BY d.published_at DESC, d.id DESC \
+         LIMIT $4 OFFSET $5",
+    )
+    .bind(caller.user_id())
+    .bind(&center_id)
+    .bind(unread_only)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(InboxDigest {
+            id: row.try_get("id")?,
+            session_id: row.try_get("session_id")?,
+            class_id: row.try_get("class_id")?,
+            class_code: row.try_get("class_code")?,
+            class_name: row.try_get("class_name")?,
+            session_starts_at: row.try_get("session_starts_at")?,
+            student_id: row.try_get("student_id")?,
+            student_name: row.try_get("student_name")?,
+            template_kind: row.try_get("template_kind")?,
+            title: row.try_get("title")?,
+            lesson_summary: row.try_get("lesson_summary")?,
+            praise_note: row.try_get("praise_note")?,
+            homework_reminder: row.try_get("homework_reminder")?,
+            published_at: row.try_get("published_at")?,
+            read_at: row.try_get("read_at")?,
+        });
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `PUT /api/v1/coordinator/digests/{id}/read` — mark one inbox
+/// digest read; idempotent, the first read time wins.
+#[utoipa::path(
+    put,
+    path = "/api/v1/coordinator/digests/{id}/read",
+    tag = "coordinator",
+    description = "Mark one digest in the calling parent's inbox as read; idempotent (the first read time is kept). A digest not snapshotted to the caller, or for a child no longer linked, answers DIGEST_NOT_FOUND. Requires permission coordinator:digest-read (PARENT).",
+    params(("id" = String, Path, description = "Session digest id")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Read receipt", body = Envelope<DigestReadReceipt>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn mark_digest_read(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(digest_id): Path<String>,
+) -> Result<Json<Envelope<DigestReadReceipt>>, ApiError> {
+    let (caller, center_id, roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:digest-read",
+        &DIGEST_READ_ROLES,
+    )
+    .await?;
+    if !roles.iter().any(|role| role == "PARENT")
+        || uuid::Uuid::parse_str(digest_id.trim()).is_err()
+    {
+        return Err(digest_not_found());
+    }
+    let read_at: Option<String> = sqlx::query_scalar(
+        "UPDATE digest_recipients r \
+         SET read_at = COALESCE(r.read_at, now()), \
+             updated_at = now(), updated_by = $1::uuid \
+         FROM session_digests d \
+         WHERE d.id = r.digest_id AND d.deleted_at IS NULL \
+           AND d.status = 'published' \
+           AND r.digest_id = $2::uuid \
+           AND r.parent_user_id = $1::uuid \
+           AND r.center_id = $3::uuid AND r.deleted_at IS NULL \
+           AND EXISTS (SELECT 1 FROM parent_student_links l \
+               WHERE l.parent_user_id = r.parent_user_id \
+                 AND l.student_user_id = r.student_id \
+                 AND l.center_id = $3::uuid \
+                 AND l.deleted_at IS NULL) \
+         RETURNING r.read_at::text",
+    )
+    .bind(caller.user_id())
+    .bind(digest_id.trim())
+    .bind(&center_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(read_at) = read_at else {
+        return Err(digest_not_found());
+    };
+    Ok(Envelope::ok(DigestReadReceipt {
+        id: digest_id.trim().to_string(),
+        read_at,
+    }))
+}
+
+/// `GET /api/v1/coordinator/students/{id}/progress-report` — the
+/// periodic progress report computed on read from attendance and
+/// published homework grades; quiz/tuition parts stay explicitly
+/// unavailable until those modules exist.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/students/{id}/progress-report",
+    tag = "coordinator",
+    description = "Periodic student progress report (FR-COORD-DIGEST-02), computed on read over the optional from/to window (ISO-8601 with offset): attendance counts and percent (present + late + made_up over marked rows of non-cancelled sessions), published-assignment totals, submitted/missing counts and the average percent of published grades only. Quiz average and the tuition/VietQR reminder are explicitly unavailable (quizAvailable/tuitionReminderAvailable false with explanatory notes) until the quiz and tuition modules exist; no figure is invented. Coordinators read any student of the center; a PARENT only a still-linked child, otherwise STUDENT_NOT_FOUND. Requires permission coordinator:digest-read.",
+    params(("id" = String, Path, description = "Student user id"), ProgressReportQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Student progress report", body = Envelope<StudentProgressReport>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn student_progress_report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(student_id): Path<String>,
+    Query(query): Query<ProgressReportQuery>,
+) -> Result<Json<Envelope<StudentProgressReport>>, ApiError> {
+    let (caller, center_id, roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:digest-read",
+        &DIGEST_READ_ROLES,
+    )
+    .await?;
+    let (from, to) = validate_incident_window(query.from.as_deref(), query.to.as_deref())?;
+    if uuid::Uuid::parse_str(student_id.trim()).is_err() {
+        return Err(student_not_found());
+    }
+    // Coordinators read the whole center; a parent only a child
+    // with a still-active link (CHILD scope).
+    let student_name: Option<String> = sqlx::query_scalar(
+        "SELECT u.full_name FROM users u \
+         WHERE u.id = $1::uuid AND u.center_id = $2::uuid \
+           AND ($3 OR EXISTS (SELECT 1 FROM parent_student_links l \
+               WHERE l.parent_user_id = $4::uuid \
+                 AND l.student_user_id = u.id \
+                 AND l.center_id = $2::uuid \
+                 AND l.deleted_at IS NULL))",
+    )
+    .bind(student_id.trim())
+    .bind(&center_id)
+    .bind(digest_whole_center(&roles))
+    .bind(caller.user_id())
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(student_name) = student_name else {
+        return Err(student_not_found());
+    };
+    let attendance_row = sqlx::query(
+        "SELECT count(*) AS marked, \
+             count(*) FILTER (WHERE a.status = 'present') AS present, \
+             count(*) FILTER (WHERE a.status = 'late') AS late, \
+             count(*) FILTER (WHERE a.status = 'made_up') AS made_up, \
+             count(*) FILTER (WHERE a.status = 'absent') AS absent, \
+             count(*) FILTER (WHERE a.status = 'excused') AS excused \
+         FROM student_attendance a \
+         JOIN class_sessions s ON s.id = a.session_id \
+             AND s.status <> 'cancelled' AND s.deleted_at IS NULL \
+         WHERE a.student_id = $1::uuid AND a.center_id = $2::uuid \
+           AND a.deleted_at IS NULL \
+           AND ($3::timestamptz IS NULL OR s.starts_at >= $3::timestamptz) \
+           AND ($4::timestamptz IS NULL OR s.starts_at <= $4::timestamptz)",
+    )
+    .bind(student_id.trim())
+    .bind(&center_id)
+    .bind(from.as_deref())
+    .bind(to.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+    let marked: i64 = attendance_row.try_get("marked")?;
+    let present: i64 = attendance_row.try_get("present")?;
+    let late: i64 = attendance_row.try_get("late")?;
+    let made_up: i64 = attendance_row.try_get("made_up")?;
+    let attendance = AttendanceProgress {
+        marked_sessions: marked,
+        present,
+        late,
+        made_up,
+        absent: attendance_row.try_get("absent")?,
+        excused: attendance_row.try_get("excused")?,
+        attendance_percent: percent(present + late + made_up, marked),
+    };
+    let assignment_row = sqlx::query(
+        "SELECT count(*) AS total, \
+             count(sub.id) AS submitted, \
+             count(*) FILTER (WHERE sub.id IS NULL \
+                 AND a.due_at IS NOT NULL AND a.due_at < now()) AS missing, \
+             count(*) FILTER (WHERE a.grades_published \
+                 AND sub.score IS NOT NULL) AS graded_published, \
+             (avg(sub.score / a.max_score * 100) FILTER \
+                 (WHERE a.grades_published \
+                     AND sub.score IS NOT NULL))::float8 AS average_percent \
+         FROM assignments a \
+         JOIN enrollments e ON e.class_id = a.class_id \
+           AND e.center_id = $2::uuid AND e.student_id = $1::uuid \
+           AND e.status IN ('active', 'completed') \
+           AND e.deleted_at IS NULL \
+         LEFT JOIN assignment_submissions sub \
+           ON sub.assignment_id = a.id \
+           AND sub.student_id = $1::uuid AND sub.deleted_at IS NULL \
+         WHERE a.center_id = $2::uuid AND a.deleted_at IS NULL \
+           AND a.status = 'published' \
+           AND ($3::timestamptz IS NULL \
+               OR COALESCE(a.due_at, a.created_at) >= $3::timestamptz) \
+           AND ($4::timestamptz IS NULL \
+               OR COALESCE(a.due_at, a.created_at) <= $4::timestamptz)",
+    )
+    .bind(student_id.trim())
+    .bind(&center_id)
+    .bind(from.as_deref())
+    .bind(to.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+    let average_percent: Option<f64> = assignment_row.try_get("average_percent")?;
+    let assignments = AssignmentProgress {
+        total_assignments: assignment_row.try_get("total")?,
+        submitted: assignment_row.try_get("submitted")?,
+        missing: assignment_row.try_get("missing")?,
+        graded_published: assignment_row.try_get("graded_published")?,
+        average_percent: average_percent.map(|value| (value * 10.0).round() / 10.0),
+    };
+    Ok(Envelope::ok(StudentProgressReport {
+        student_id: student_id.trim().to_string(),
+        student_name,
+        from,
+        to,
+        attendance,
+        assignments,
+        quiz_available: false,
+        quiz_average_percent: None,
+        tuition_reminder_available: false,
+        notes: vec![
+            "Chưa có phân hệ thi trắc nghiệm (quiz) nên chưa tính điểm quiz trung bình."
+                .to_string(),
+            "Chưa có phân hệ học phí nên chưa gửi nhắc học phí kèm mã VietQR.".to_string(),
+            "Báo cáo chỉ công bố trong ứng dụng; chưa gửi qua Zalo/email.".to_string(),
+        ],
+    }))
+}
+
+/// Create-material request body: prepare one welcome-kit item for
+/// one actively enrolled student (status `pending` until the
+/// deliver confirmation).
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateMaterialRequest {
+    pub class_id: String,
+    pub student_id: String,
+    /// `uniform`, `notebook`, `backpack` or `textbook_kit`.
+    pub item_type: String,
+    /// `S`, `M`, `L` or `XL`; required for the uniform only.
+    pub size: Option<String>,
+    /// At most 500 characters.
+    pub note: Option<String>,
+}
+
+/// One material issuance row with class/student resolved.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct MaterialIssuance {
+    pub id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub student_id: String,
+    pub student_name: String,
+    /// `uniform`, `notebook`, `backpack` or `textbook_kit`.
+    pub item_type: String,
+    /// Uniform size; null for other items.
+    pub size: Option<String>,
+    /// `pending`, `issued` or `returned`.
+    pub status: String,
+    pub note: Option<String>,
+    pub issued_at: Option<String>,
+    pub issued_by_name: Option<String>,
+    pub returned_at: Option<String>,
+    pub returned_by_name: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// One welcome-kit item state of one student in the class roster.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct StudentMaterialItem {
+    pub item_type: String,
+    /// `not_received`, `pending`, `issued` or `returned` (the
+    /// latest row when the item was taken back).
+    pub status: String,
+    pub size: Option<String>,
+    pub issuance_id: Option<String>,
+    pub issued_at: Option<String>,
+    pub returned_at: Option<String>,
+}
+
+/// One actively enrolled student with every welcome-kit item state.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassMaterialStudent {
+    pub student_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    pub items: Vec<StudentMaterialItem>,
+}
+
+/// Per-item counts over the whole class roster.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct MaterialItemSummary {
+    pub item_type: String,
+    pub issued: i64,
+    pub pending: i64,
+    /// No live pending/issued row (never prepared or returned).
+    pub not_received: i64,
+}
+
+/// Class materials roster page payload: per-item summary over the
+/// whole roster plus one page of students (meta carries paging).
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassMaterials {
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub summary: Vec<MaterialItemSummary>,
+    pub students: Vec<ClassMaterialStudent>,
+}
+
+/// One student still missing one welcome-kit item.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct NotReceivedMaterial {
+    pub student_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub item_type: String,
+    /// `not_received` (nothing prepared) or `pending` (prepared,
+    /// not handed over yet).
+    pub status: String,
+    pub size: Option<String>,
+    pub issuance_id: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct MaterialPageQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct NotReceivedQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional class filter.
+    pub class_id: Option<String>,
+    /// Optional item filter.
+    pub item_type: Option<String>,
+}
+
+const MATERIAL_SELECT: &str = "SELECT m.id::text AS id, \
+     m.class_id::text AS class_id, c.code AS class_code, \
+     c.name AS class_name, m.student_id::text AS student_id, \
+     stu.full_name AS student_name, m.item_type, m.size, m.status, \
+     m.note, m.issued_at::text AS issued_at, \
+     iss.full_name AS issued_by_name, \
+     m.returned_at::text AS returned_at, \
+     ret.full_name AS returned_by_name, \
+     m.created_at::text AS created_at, \
+     m.updated_at::text AS updated_at \
+ FROM material_issuances m \
+ JOIN classes c ON c.id = m.class_id \
+ JOIN users stu ON stu.id = m.student_id \
+ LEFT JOIN users iss ON iss.id = m.issued_by \
+ LEFT JOIN users ret ON ret.id = m.returned_by";
+
+fn material_from_row(row: &sqlx::postgres::PgRow) -> Result<MaterialIssuance, ApiError> {
+    Ok(MaterialIssuance {
+        id: row.try_get("id")?,
+        class_id: row.try_get("class_id")?,
+        class_code: row.try_get("class_code")?,
+        class_name: row.try_get("class_name")?,
+        student_id: row.try_get("student_id")?,
+        student_name: row.try_get("student_name")?,
+        item_type: row.try_get("item_type")?,
+        size: row.try_get("size")?,
+        status: row.try_get("status")?,
+        note: row.try_get("note")?,
+        issued_at: row.try_get("issued_at")?,
+        issued_by_name: row.try_get("issued_by_name")?,
+        returned_at: row.try_get("returned_at")?,
+        returned_by_name: row.try_get("returned_by_name")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+async fn load_material(
+    pool: &sqlx::PgPool,
+    center_id: &str,
+    material_id: &str,
+) -> Result<Option<MaterialIssuance>, ApiError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{MATERIAL_SELECT} WHERE m.id = $1::uuid \
+           AND m.center_id = $2::uuid AND m.deleted_at IS NULL"
+    )))
+    .bind(material_id)
+    .bind(center_id)
+    .fetch_optional(pool)
+    .await?;
+    row.as_ref().map(material_from_row).transpose()
+}
+
+/// Roster x item catalog minus issued rows; the latest live row
+/// tells pending apart from never-prepared/returned. Shared by the
+/// count and page queries of the not-received list (binds: center,
+/// class filter, item filter).
+const NOT_RECEIVED_FROM: &str = "FROM enrollments e \
+         JOIN classes c ON c.id = e.class_id AND c.deleted_at IS NULL \
+         JOIN users u ON u.id = e.student_id \
+         CROSS JOIN (VALUES ('uniform'), ('notebook'), \
+             ('backpack'), ('textbook_kit')) AS items(item_type) \
+         LEFT JOIN LATERAL ( \
+             SELECT m.id, m.status, m.size FROM material_issuances m \
+             WHERE m.center_id = $1::uuid AND m.deleted_at IS NULL \
+               AND m.student_id = e.student_id \
+               AND m.item_type = items.item_type \
+             ORDER BY m.created_at DESC, m.id DESC LIMIT 1 \
+         ) latest ON true \
+         WHERE e.center_id = $1::uuid AND e.status = 'active' \
+           AND e.deleted_at IS NULL \
+           AND u.center_id = $1::uuid AND u.status = 'active' \
+           AND ($2::uuid IS NULL OR e.class_id = $2::uuid) \
+           AND ($3::text IS NULL OR items.item_type = $3) \
+           AND (latest.status IS NULL OR latest.status <> 'issued')";
+
+fn material_already_issued() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "MATERIAL_ALREADY_ISSUED",
+        "Student already has this material prepared or issued.",
+    )
+}
+
+/// `POST /api/v1/coordinator/materials` — prepare one welcome-kit
+/// item for one student (pending until handed over).
+#[utoipa::path(
+    post,
+    path = "/api/v1/coordinator/materials",
+    tag = "coordinator",
+    description = "Prepare one student material (FR-COORD-MAT-01): itemType uniform/notebook/backpack/textbook_kit, size S/M/L/XL required for the uniform and rejected for other items, note at most 500 characters. The student must be actively enrolled in the class (otherwise STUDENT_NOT_FOUND; unknown class CLASS_NOT_FOUND). One live pending/issued row per student and item: preparing a duplicate answers MATERIAL_ALREADY_ISSUED. The row starts pending; PUT /api/v1/coordinator/materials/{id}/deliver confirms the hand-over. Requires permission coordinator:materials-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    request_body = CreateMaterialRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Prepared material issuance", body = Envelope<MaterialIssuance>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_material_issuance(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<CreateMaterialRequest>,
+) -> Result<Json<Envelope<MaterialIssuance>>, ApiError> {
+    let (caller, center_id, _roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:materials-write",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    let validated = validate_material(&body.item_type, body.size.as_deref(), body.note.as_deref())?;
+    if uuid::Uuid::parse_str(body.class_id.trim()).is_err() {
+        return Err(class_not_found());
+    }
+    if uuid::Uuid::parse_str(body.student_id.trim()).is_err() {
+        return Err(student_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    let class_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM classes \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL)",
+    )
+    .bind(body.class_id.trim())
+    .bind(&center_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !class_exists {
+        return Err(class_not_found());
+    }
+    require_enrolled_student(
+        &mut tx,
+        &center_id,
+        body.class_id.trim(),
+        body.student_id.trim(),
+    )
+    .await?;
+    let duplicate: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM material_issuances \
+         WHERE center_id = $1::uuid AND student_id = $2::uuid \
+           AND item_type = $3 AND deleted_at IS NULL \
+           AND status IN ('pending', 'issued'))",
+    )
+    .bind(&center_id)
+    .bind(body.student_id.trim())
+    .bind(validated.item_type.as_str())
+    .fetch_one(&mut *tx)
+    .await?;
+    if duplicate {
+        return Err(material_already_issued());
+    }
+    let inserted = sqlx::query_scalar::<_, String>(
+        "INSERT INTO material_issuances \
+             (center_id, class_id, student_id, item_type, size, \
+              note, created_by, updated_by) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, \
+                 $7::uuid, $7::uuid) \
+         RETURNING id::text",
+    )
+    .bind(&center_id)
+    .bind(body.class_id.trim())
+    .bind(body.student_id.trim())
+    .bind(validated.item_type.as_str())
+    .bind(validated.size.as_deref())
+    .bind(validated.note.as_deref())
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await;
+    let material_id = match inserted {
+        Ok(id) => id,
+        // A concurrent preparation won the partial unique index.
+        Err(sqlx::Error::Database(db)) if db.code().as_deref() == Some("23505") => {
+            return Err(material_already_issued());
+        }
+        Err(error) => return Err(error.into()),
+    };
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.material_prepared",
+        "material_issuance",
+        &material_id,
+    )
+    .await?;
+    tx.commit().await?;
+    let material = load_material(&state.pool, &center_id, &material_id)
+        .await?
+        .ok_or_else(material_not_found)?;
+    Ok(Envelope::ok(material))
+}
+
+/// Shared pending -> issued / issued -> returned transition with
+/// the audit entry in the same transaction.
+async fn transition_material(
+    state: &AppState,
+    headers: &HeaderMap,
+    material_id: &str,
+    from_status: &str,
+    to_status: &str,
+    audit_action: &str,
+) -> Result<MaterialIssuance, ApiError> {
+    let (caller, center_id, _roles) = require_digest(
+        state,
+        headers,
+        "coordinator:materials-write",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    if uuid::Uuid::parse_str(material_id.trim()).is_err() {
+        return Err(material_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT status FROM material_issuances \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL \
+         FOR UPDATE",
+    )
+    .bind(material_id.trim())
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(status) = existing else {
+        return Err(material_not_found());
+    };
+    if status != from_status {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "Material issuance is not in the expected state.",
+        ));
+    }
+    // issued stamps issued_at/by, returned stamps returned_at/by;
+    // the CHECK in migration 0036 keeps the pairing true.
+    let stamp = if to_status == "issued" {
+        "issued_at = now(), issued_by = $4::uuid"
+    } else {
+        "returned_at = now(), returned_by = $4::uuid"
+    };
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE material_issuances \
+         SET status = $3, {stamp}, updated_at = now(), \
+             updated_by = $4::uuid \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL"
+    )))
+    .bind(material_id.trim())
+    .bind(&center_id)
+    .bind(to_status)
+    .bind(caller.user_id())
+    .execute(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        audit_action,
+        "material_issuance",
+        material_id.trim(),
+    )
+    .await?;
+    tx.commit().await?;
+    load_material(&state.pool, &center_id, material_id.trim())
+        .await?
+        .ok_or_else(material_not_found)
+}
+
+/// `PUT /api/v1/coordinator/materials/{id}/deliver` — confirm the
+/// hand-over of one prepared item.
+#[utoipa::path(
+    put,
+    path = "/api/v1/coordinator/materials/{id}/deliver",
+    tag = "coordinator",
+    description = "Confirm handing over one prepared material (FR-COORD-MAT-01): pending -> issued, stamping issuedAt/issuedBy. Any other state answers INVALID_STATE_TRANSITION, another center's row MATERIAL_NOT_FOUND. Requires permission coordinator:materials-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Material issuance id")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Delivered material issuance", body = Envelope<MaterialIssuance>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn deliver_material(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(material_id): Path<String>,
+) -> Result<Json<Envelope<MaterialIssuance>>, ApiError> {
+    let material = transition_material(
+        &state,
+        &headers,
+        &material_id,
+        "pending",
+        "issued",
+        "coordinator.material_delivered",
+    )
+    .await?;
+    Ok(Envelope::ok(material))
+}
+
+/// `PUT /api/v1/coordinator/materials/{id}/return` — take back one
+/// issued item; it can be prepared again afterwards.
+#[utoipa::path(
+    put,
+    path = "/api/v1/coordinator/materials/{id}/return",
+    tag = "coordinator",
+    description = "Take back one issued material (FR-COORD-MAT-01): issued -> returned, stamping returnedAt/returnedBy; the item can be prepared again as a new row afterwards. Any other state answers INVALID_STATE_TRANSITION, another center's row MATERIAL_NOT_FOUND. Requires permission coordinator:materials-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Material issuance id")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Returned material issuance", body = Envelope<MaterialIssuance>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn return_material(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(material_id): Path<String>,
+) -> Result<Json<Envelope<MaterialIssuance>>, ApiError> {
+    let material = transition_material(
+        &state,
+        &headers,
+        &material_id,
+        "issued",
+        "returned",
+        "coordinator.material_returned",
+    )
+    .await?;
+    Ok(Envelope::ok(material))
+}
+
+/// `GET /api/v1/coordinator/classes/{id}/materials` — the class
+/// roster with every welcome-kit item state per student, plus
+/// per-item counts over the whole roster.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/classes/{id}/materials",
+    tag = "coordinator",
+    description = "Class materials roster (FR-COORD-MAT-01): actively enrolled students (paginated page/perPage, default 20, max 100) each with the state of uniform/notebook/backpack/textbook_kit (not_received, pending, issued or returned from the latest row), plus per-item issued/pending/not-received counts over the whole roster. A class of another center answers CLASS_NOT_FOUND. Requires permission coordinator:materials-read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Class id"), MaterialPageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Class materials roster page", body = Envelope<ClassMaterials>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_class_materials(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(class_id): Path<String>,
+    Query(query): Query<MaterialPageQuery>,
+) -> Result<Json<Envelope<ClassMaterials>>, ApiError> {
+    let (_caller, center_id, _roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:materials-read",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    if uuid::Uuid::parse_str(class_id.trim()).is_err() {
+        return Err(class_not_found());
+    }
+    let class = sqlx::query(
+        "SELECT code, name FROM classes \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(class_id.trim())
+    .bind(&center_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(class) = class else {
+        return Err(class_not_found());
+    };
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM enrollments e \
+         JOIN users u ON u.id = e.student_id \
+         WHERE e.class_id = $1::uuid AND e.center_id = $2::uuid \
+           AND e.status = 'active' AND e.deleted_at IS NULL \
+           AND u.center_id = $2::uuid AND u.status = 'active'",
+    )
+    .bind(class_id.trim())
+    .bind(&center_id)
+    .fetch_one(&state.pool)
+    .await?;
+    // Per-item summary over the whole roster: latest live row per
+    // student/item decides issued/pending, the rest not received.
+    let summary_rows = sqlx::query(
+        "WITH roster AS ( \
+             SELECT e.student_id FROM enrollments e \
+             JOIN users u ON u.id = e.student_id \
+             WHERE e.class_id = $1::uuid AND e.center_id = $2::uuid \
+               AND e.status = 'active' AND e.deleted_at IS NULL \
+               AND u.center_id = $2::uuid AND u.status = 'active' \
+         ), latest AS ( \
+             SELECT DISTINCT ON (m.student_id, m.item_type) \
+                 m.student_id, m.item_type, m.status \
+             FROM material_issuances m \
+             JOIN roster r ON r.student_id = m.student_id \
+             WHERE m.center_id = $2::uuid AND m.deleted_at IS NULL \
+             ORDER BY m.student_id, m.item_type, m.created_at DESC, \
+                 m.id DESC \
+         ) \
+         SELECT item_type, \
+             count(*) FILTER (WHERE status = 'issued') AS issued, \
+             count(*) FILTER (WHERE status = 'pending') AS pending \
+         FROM latest GROUP BY item_type",
+    )
+    .bind(class_id.trim())
+    .bind(&center_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut summary: Vec<MaterialItemSummary> = MaterialItemType::ALL
+        .iter()
+        .map(|item| MaterialItemSummary {
+            item_type: item.as_str().to_string(),
+            issued: 0,
+            pending: 0,
+            not_received: total,
+        })
+        .collect();
+    for row in &summary_rows {
+        let item_type: String = row.try_get("item_type")?;
+        if let Some(slot) = summary.iter_mut().find(|slot| slot.item_type == item_type) {
+            slot.issued = row.try_get("issued")?;
+            slot.pending = row.try_get("pending")?;
+            slot.not_received = total - slot.issued - slot.pending;
+        }
+    }
+    let student_rows = sqlx::query(
+        "SELECT e.student_id::text AS student_id, \
+             u.full_name AS student_name, u.email AS student_email \
+         FROM enrollments e \
+         JOIN users u ON u.id = e.student_id \
+         WHERE e.class_id = $1::uuid AND e.center_id = $2::uuid \
+           AND e.status = 'active' AND e.deleted_at IS NULL \
+           AND u.center_id = $2::uuid AND u.status = 'active' \
+         ORDER BY u.full_name, e.student_id \
+         LIMIT $3 OFFSET $4",
+    )
+    .bind(class_id.trim())
+    .bind(&center_id)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let student_ids: Vec<String> = student_rows
+        .iter()
+        .map(|row| row.try_get::<String, _>("student_id"))
+        .collect::<Result<_, _>>()?;
+    // Latest issuance row per (student, item) for this page.
+    let item_rows = if student_ids.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query(
+            "SELECT DISTINCT ON (m.student_id, m.item_type) \
+                 m.student_id::text AS student_id, m.item_type, \
+                 m.status, m.size, m.id::text AS issuance_id, \
+                 m.issued_at::text AS issued_at, \
+                 m.returned_at::text AS returned_at \
+             FROM material_issuances m \
+             WHERE m.center_id = $1::uuid AND m.deleted_at IS NULL \
+               AND m.student_id = ANY($2::uuid[]) \
+             ORDER BY m.student_id, m.item_type, m.created_at DESC, \
+                 m.id DESC",
+        )
+        .bind(&center_id)
+        .bind(&student_ids)
+        .fetch_all(&state.pool)
+        .await?
+    };
+    let mut students = Vec::with_capacity(student_rows.len());
+    for row in &student_rows {
+        let student_id: String = row.try_get("student_id")?;
+        let mut items = Vec::with_capacity(MaterialItemType::ALL.len());
+        for item_type in MaterialItemType::ALL {
+            let found = item_rows.iter().find(|item_row| {
+                item_row.try_get::<String, _>("student_id").ok().as_deref()
+                    == Some(student_id.as_str())
+                    && item_row.try_get::<String, _>("item_type").ok().as_deref()
+                        == Some(item_type.as_str())
+            });
+            items.push(match found {
+                Some(item_row) => StudentMaterialItem {
+                    item_type: item_type.as_str().to_string(),
+                    status: item_row.try_get("status")?,
+                    size: item_row.try_get("size")?,
+                    issuance_id: item_row.try_get("issuance_id")?,
+                    issued_at: item_row.try_get("issued_at")?,
+                    returned_at: item_row.try_get("returned_at")?,
+                },
+                None => StudentMaterialItem {
+                    item_type: item_type.as_str().to_string(),
+                    status: "not_received".to_string(),
+                    size: None,
+                    issuance_id: None,
+                    issued_at: None,
+                    returned_at: None,
+                },
+            });
+        }
+        students.push(ClassMaterialStudent {
+            student_id,
+            student_name: row.try_get("student_name")?,
+            student_email: row.try_get("student_email")?,
+            items,
+        });
+    }
+    Ok(Envelope::paged(
+        ClassMaterials {
+            class_id: class_id.trim().to_string(),
+            class_code: class.try_get("code")?,
+            class_name: class.try_get("name")?,
+            summary,
+            students,
+        },
+        page_meta(page, per_page, total),
+    ))
+}
+
+/// `GET /api/v1/coordinator/materials/not-received` — students
+/// still missing a welcome-kit item, so nobody is skipped in the
+/// first week.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/materials/not-received",
+    tag = "coordinator",
+    description = "Students still missing a welcome-kit item (FR-COORD-MAT-01): one row per actively enrolled student and item without an issued row, status not_received (nothing prepared, or taken back) or pending (prepared, not handed over yet); optional classId and itemType filters; paginated page/perPage (default 20, max 100). Requires permission coordinator:materials-read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(NotReceivedQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Not-received materials page", body = Envelope<Vec<NotReceivedMaterial>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_materials_not_received(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<NotReceivedQuery>,
+) -> Result<Json<Envelope<Vec<NotReceivedMaterial>>>, ApiError> {
+    let (_caller, center_id, _roles) = require_digest(
+        &state,
+        &headers,
+        "coordinator:materials-read",
+        &DIGEST_COORDINATOR_ROLES,
+    )
+    .await?;
+    let class_filter = query
+        .class_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| uuid::Uuid::parse_str(value).is_ok())
+        .map(str::to_string);
+    let item_filter = match query
+        .item_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        None => None,
+        Some(value) => Some(MaterialItemType::parse(value)?.as_str().to_string()),
+    };
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) {NOT_RECEIVED_FROM}"
+    )))
+    .bind(&center_id)
+    .bind(class_filter.as_deref())
+    .bind(item_filter.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT e.student_id::text AS student_id, \
+             u.full_name AS student_name, u.email AS student_email, \
+             e.class_id::text AS class_id, c.code AS class_code, \
+             c.name AS class_name, items.item_type, \
+             CASE WHEN latest.status = 'pending' THEN 'pending' \
+                  ELSE 'not_received' END AS status, \
+             latest.size, latest.id::text AS issuance_id \
+         {NOT_RECEIVED_FROM} \
+         ORDER BY c.code, u.full_name, items.item_type \
+         LIMIT $4 OFFSET $5"
+    )))
+    .bind(&center_id)
+    .bind(class_filter.as_deref())
+    .bind(item_filter.as_deref())
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(NotReceivedMaterial {
+            student_id: row.try_get("student_id")?,
+            student_name: row.try_get("student_name")?,
+            student_email: row.try_get("student_email")?,
+            class_id: row.try_get("class_id")?,
+            class_code: row.try_get("class_code")?,
+            class_name: row.try_get("class_name")?,
+            item_type: row.try_get("item_type")?,
+            status: row.try_get("status")?,
+            size: row.try_get("size")?,
+            issuance_id: row.try_get("issuance_id")?,
+        });
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6716,5 +8759,121 @@ mod tests {
         assert!(validate_incident_filters(None, Some("urgent"), None).is_err());
         assert!(validate_incident_window(Some("2026-12-01T00:00:00+07:00"), None).is_ok());
         assert!(validate_incident_window(None, Some("tomorrow")).is_err());
+    }
+
+    #[test]
+    fn digest_validation_trims_and_checks_template_and_caps() {
+        let ok = validate_digest(
+            Some("praise"),
+            "  Tuyên dương  ",
+            "  Đã học vòng lặp  ",
+            Some("  Xuất sắc  "),
+            Some("   "),
+            None,
+        )
+        .unwrap();
+        assert_eq!(ok.template_kind, DigestTemplateKind::Praise);
+        assert_eq!(ok.title, "Tuyên dương");
+        assert_eq!(ok.lesson_summary, "Đã học vòng lặp");
+        assert_eq!(ok.praise_note.as_deref(), Some("Xuất sắc"));
+        assert_eq!(ok.homework_reminder, None);
+        // Default template kind and a valid target student.
+        let defaulted = validate_digest(
+            None,
+            "Tóm tắt",
+            "Nội dung",
+            None,
+            None,
+            Some("11111111-1111-4111-8111-111111111111"),
+        )
+        .unwrap();
+        assert_eq!(defaulted.template_kind, DigestTemplateKind::LessonSummary);
+        assert!(defaulted.student_id.is_some());
+        assert!(validate_digest(Some("zalo"), "T", "N", None, None, None).is_err());
+        assert!(validate_digest(None, "  ", "N", None, None, None).is_err());
+        assert!(validate_digest(None, "T", "  ", None, None, None).is_err());
+        assert!(validate_digest(
+            None,
+            &"x".repeat(MAX_DIGEST_TITLE_CHARS + 1),
+            "N",
+            None,
+            None,
+            None
+        )
+        .is_err());
+        assert!(validate_digest(
+            None,
+            "T",
+            "N",
+            Some(&"x".repeat(MAX_DIGEST_NOTE_CHARS + 1)),
+            None,
+            None
+        )
+        .is_err());
+        // A malformed target student hides behind STUDENT_NOT_FOUND.
+        let err = validate_digest(None, "T", "N", None, None, Some("nope"))
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "STUDENT_NOT_FOUND");
+        // Every template kind is in the built-in catalog.
+        let templates = digest_templates();
+        assert_eq!(templates.len(), 4);
+        for kind in [
+            DigestTemplateKind::LessonSummary,
+            DigestTemplateKind::Praise,
+            DigestTemplateKind::HomeworkReminder,
+            DigestTemplateKind::Custom,
+        ] {
+            assert!(templates.iter().any(|t| t.kind == kind.as_str()));
+        }
+    }
+
+    #[test]
+    fn material_validation_requires_uniform_size_only() {
+        let uniform = validate_material("uniform", Some("M"), Some("  ghi chú ")).unwrap();
+        assert_eq!(uniform.item_type, MaterialItemType::Uniform);
+        assert_eq!(uniform.size.as_deref(), Some("M"));
+        assert_eq!(uniform.note.as_deref(), Some("ghi chú"));
+        for size in ["S", "M", "L", "XL"] {
+            assert!(validate_material("uniform", Some(size), None).is_ok());
+        }
+        assert!(validate_material("uniform", None, None).is_err());
+        assert!(validate_material("uniform", Some("XXL"), None).is_err());
+        for item in ["notebook", "backpack", "textbook_kit"] {
+            assert!(validate_material(item, None, None).is_ok());
+            assert!(validate_material(item, Some("M"), None).is_err());
+        }
+        assert!(validate_material("laptop", None, None).is_err());
+        assert!(validate_material(
+            "notebook",
+            None,
+            Some(&"x".repeat(MAX_MATERIAL_NOTE_CHARS + 1))
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn digest_roles_and_percent_follow_the_matrix() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"] {
+            assert!(has_digest_role(&roles(&[role]), &DIGEST_READ_ROLES));
+            assert!(has_digest_role(&roles(&[role]), &DIGEST_COORDINATOR_ROLES));
+            assert!(digest_whole_center(&roles(&[role])));
+        }
+        // Parent reads only the child scope, never the whole center.
+        assert!(has_digest_role(&roles(&["PARENT"]), &DIGEST_READ_ROLES));
+        assert!(!has_digest_role(
+            &roles(&["PARENT"]),
+            &DIGEST_COORDINATOR_ROLES
+        ));
+        assert!(!digest_whole_center(&roles(&["PARENT"])));
+        for role in ["TEACHER", "TA", "STUDENT", "EXAMINER", "PLATFORM_ADMIN"] {
+            assert!(!has_digest_role(&roles(&[role]), &DIGEST_READ_ROLES));
+        }
+        assert_eq!(percent(3, 4), Some(75.0));
+        assert_eq!(percent(1, 3), Some(33.3));
+        assert_eq!(percent(0, 5), Some(0.0));
+        // Nothing marked yet is unknown, not a fake 0%.
+        assert_eq!(percent(0, 0), None);
     }
 }

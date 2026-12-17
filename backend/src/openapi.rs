@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, and session incident reports with severity and resolution tracking. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -222,6 +222,19 @@ impl Modify for SecurityAddon {
         coordinator::list_session_incidents,
         coordinator::update_session_incident,
         coordinator::incident_summary,
+        coordinator::list_digest_templates,
+        coordinator::create_session_digest,
+        coordinator::list_session_digests,
+        coordinator::update_session_digest,
+        coordinator::publish_session_digest,
+        coordinator::list_digest_inbox,
+        coordinator::mark_digest_read,
+        coordinator::student_progress_report,
+        coordinator::create_material_issuance,
+        coordinator::deliver_material,
+        coordinator::return_material,
+        coordinator::list_class_materials,
+        coordinator::list_materials_not_received,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -308,6 +321,15 @@ impl Modify for SecurityAddon {
         Envelope<coordinator::SessionIncident>,
         Envelope<Vec<coordinator::SessionIncident>>,
         Envelope<coordinator::IncidentSummary>,
+        Envelope<Vec<coordinator::DigestTemplate>>,
+        Envelope<coordinator::SessionDigest>,
+        Envelope<Vec<coordinator::SessionDigest>>,
+        Envelope<Vec<coordinator::InboxDigest>>,
+        Envelope<coordinator::DigestReadReceipt>,
+        Envelope<coordinator::StudentProgressReport>,
+        Envelope<coordinator::MaterialIssuance>,
+        Envelope<coordinator::ClassMaterials>,
+        Envelope<Vec<coordinator::NotReceivedMaterial>>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -478,6 +500,22 @@ impl Modify for SecurityAddon {
         coordinator::SessionIncident,
         coordinator::IncidentCount,
         coordinator::IncidentSummary,
+        coordinator::DigestTemplate,
+        coordinator::CreateDigestRequest,
+        coordinator::UpdateDigestRequest,
+        coordinator::SessionDigest,
+        coordinator::InboxDigest,
+        coordinator::DigestReadReceipt,
+        coordinator::AttendanceProgress,
+        coordinator::AssignmentProgress,
+        coordinator::StudentProgressReport,
+        coordinator::CreateMaterialRequest,
+        coordinator::MaterialIssuance,
+        coordinator::StudentMaterialItem,
+        coordinator::ClassMaterialStudent,
+        coordinator::MaterialItemSummary,
+        coordinator::ClassMaterials,
+        coordinator::NotReceivedMaterial,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -492,7 +530,7 @@ impl Modify for SecurityAddon {
         (name = "assignments", description = "Class assignments, student submissions, grading, the weighted gradebook, rubric criteria, examiner assignment and course gradebook weight configuration"),
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
-        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, and session incident reports with the board/technical summary, scoped to the caller's center"),
+        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, and the student materials tracker, scoped to the caller's center"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center")
     ),
     modifiers(&SecurityAddon)
@@ -612,6 +650,19 @@ mod tests {
             "/api/v1/coordinator/incidents",
             "/api/v1/coordinator/incidents/summary",
             "/api/v1/coordinator/incidents/{id}",
+            "/api/v1/coordinator/digest-templates",
+            "/api/v1/coordinator/sessions/{id}/digest",
+            "/api/v1/coordinator/digests",
+            "/api/v1/coordinator/digests/inbox",
+            "/api/v1/coordinator/digests/{id}",
+            "/api/v1/coordinator/digests/{id}/publish",
+            "/api/v1/coordinator/digests/{id}/read",
+            "/api/v1/coordinator/students/{id}/progress-report",
+            "/api/v1/coordinator/classes/{id}/materials",
+            "/api/v1/coordinator/materials",
+            "/api/v1/coordinator/materials/not-received",
+            "/api/v1/coordinator/materials/{id}/deliver",
+            "/api/v1/coordinator/materials/{id}/return",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -619,7 +670,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 153, "health/ready + 151 API operations");
+        assert_eq!(operations, 166, "health/ready + 164 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
