@@ -18,3 +18,9 @@ schedule), enrollment, attendance, learning/grading, finance, notification,
 reporting, platform-admin. Ranh giới module và quy tắc phụ thuộc ở
 `backend-rules.md`; chi tiết lớp/hàm cụ thể viết trong doc comment khi code,
 không dựng class diagram giả trước khi có code.
+
+Module dự kiến cho tính năng 92–103 (17/12/2026): `exam_client` (phiên thi
+desktop/offline), `quiz_monitor`, `paper_matrix`, `question_library`
+(thư mục/nhãn/chia sẻ), `teacher_group`, `trash`, `realtime`
+(WebSocket), `exam_package`, `device`, `question_analytics`. Mỗi module
+theo cùng ranh giới handler → service → repository, cách ly `center_id`.

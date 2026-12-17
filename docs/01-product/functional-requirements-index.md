@@ -1,6 +1,6 @@
 # Chỉ Mục Truy Vết Yêu Cầu Chức Năng — LMS Center Platform
 
-> Chỉ mục ánh xạ 90 tính năng tới giai đoạn, ưu tiên, nhóm API và loại kiểm
+> Chỉ mục ánh xạ 103 tính năng tới giai đoạn, ưu tiên, nhóm API và loại kiểm
 > thử. Chi tiết yêu cầu nằm ở [`requirements.md`](../01-product/requirements.md) (31 phân
 > hệ gốc và mục 5 tính năng bổ sung), trạng thái thực thi ở GitHub Project
 > #12 và các issue; danh mục endpoint ở
@@ -11,7 +11,7 @@
 > [`security-testing-plan.md`](../04-security-privacy/security-testing-plan.md). Tài liệu này không
 > sao chép toàn bộ SRS, chỉ phục vụ truy vết và lập kế hoạch kiểm thử.
 > Ghi chú: `GĐ9*`/`P0*` là phần thông báo tối thiểu kéo sớm vào MVP.
-> Cập nhật: 16/12/2026.
+> Cập nhật: 17/12/2026 (bổ sung tính năng 91–103; 92–103 rút ý tưởng từ hệ thi trực tuyến GEO của chủ dự án, chỉ lấy ý tưởng tính năng, không sao chép mã nguồn).
 
 | # | Tính năng | Giai đoạn | Ưu tiên | Nhóm API liên quan | Loại kiểm thử chính |
 | --- | --- | --- | --- | --- | --- |
@@ -105,6 +105,19 @@
 | 88 | Đo lường sản phẩm | GĐ9 | P1 | analytics | Nghiệp vụ, phân quyền, UAT theo vai trò |
 | 89 | Quản trị chi phí vận hành | GĐ9 | P1 | analytics | Nghiệp vụ, phân quyền, UAT theo vai trò |
 | 90 | Quản lý tài khoản học viên & tạo hàng loạt theo lớp | GĐ2 | P0 | auth, system/admin | Nghiệp vụ, phân quyền, UAT theo vai trò |
+| 91 | Quản trị nền tảng & gói dịch vụ cho công ty chủ quản | GĐ1 | P0 | platform | Cách ly tenant, giới hạn gói |
+| 92 | Ứng dụng thi an toàn trên desktop (khoá ứng dụng/chụp màn hình/clipboard, kiểm tra trước giờ thi) | Desktop/GĐ9 | P1 | exam-client, quiz | Chống gian lận, UAT phòng máy |
+| 93 | Giám sát phòng thi thời gian thực (tạm dừng/giao lại/buộc nộp lượt thi) | GĐ9 | P1 | quiz, realtime | Thời gian thực, phân quyền |
+| 94 | Ma trận đề thi theo chương/chủ đề/mức độ & mẫu ma trận tái dùng | GĐ7 bổ sung | P1 | quiz | Nghiệp vụ sinh đề |
+| 95 | Thư mục, nhãn & chia sẻ ngân hàng câu hỏi/đề thi | GĐ7 bổ sung | P1 | quiz | Phân quyền chia sẻ |
+| 96 | Nhóm giáo viên & lớp dùng chung (mời, yêu cầu tham gia, quyền trong lớp) | GĐ9 | P1 | teacher-group, class | Phân quyền, workflow |
+| 97 | Thùng rác & khôi phục dữ liệu đã xoá mềm | GĐ9 | P1 | system/admin | Nghiệp vụ, kiểm toán |
+| 98 | Thông báo thời gian thực trong ứng dụng (WebSocket) | GĐ9 | P1 | notification, realtime | Thời gian thực, tải |
+| 99 | Gói luyện thi trả phí theo lượt/thời hạn | GĐ8 bổ sung | P2 | billing, quiz | Nghiệp vụ, thanh toán |
+| 100 | In đề giấy & gói đề offline mã hoá cho phòng máy không mạng | Desktop/GĐ9 | P1 | quiz, exam-client | Đồng bộ, chống lộ đề |
+| 101 | Kích hoạt thiết bị & ép phiên bản tối thiểu desktop/mobile | Desktop/Mobile | P1 | device, auth | Bảo mật phiên, phát hành |
+| 102 | CAPTCHA & xác minh OTP khi đăng ký/vào thi | GĐ9 | P1 | auth | Chống lạm dụng |
+| 103 | Phân tích câu hỏi sau thi (độ khó thực tế, độ phân biệt, thống kê đề) | GĐ9 | P1 | quiz, analytics | Nghiệp vụ, số liệu |
 
 ## Cách dùng chỉ mục
 
