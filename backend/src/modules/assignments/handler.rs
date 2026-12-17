@@ -52,6 +52,19 @@
 //! scope: only rows of actively linked, actively enrolled children
 //! and only published scores, exactly like the student's own row.
 //!
+//! The gradebook-configure slice (migration 0029) adds the
+//! course-level component weights of RBAC matrix 3.6
+//! (attendance/homework/midterm/final project, integer percents
+//! summing to 100, defaults 10/30/20/40): a TEACHER proposes
+//! weights for a course of a class they teach or assist, an
+//! `ACADEMIC_MANAGER`/`SUPER_ADMIN` approves (applying them as the
+//! course configuration) or rejects with a reason, the proposer
+//! never reviews their own proposal, and one pending proposal per
+//! course blocks the next with 409. The class gradebook itself
+//! keeps averaging assignment cells by `assignments.weight`;
+//! attendance/midterm/final component scores do not exist yet, so
+//! no component formula is invented here.
+//!
 //! A student submits text and/or a link (file upload and the code
 //! editor are later slices). One live submission per
 //! (assignment, student): resubmitting updates the row, increments
@@ -386,6 +399,87 @@ pub struct ListExaminerCandidatesQuery {
     pub search: Option<String>,
 }
 
+/// Approved gradebook component weights of one course, in integer
+/// percents summing to exactly 100. A course nobody configured yet
+/// reads as the defaults (attendance 10, homework 30, midterm 20,
+/// final project 40) with `isDefault` true and no updater.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GradebookConfig {
+    pub course_id: String,
+    pub course_code: String,
+    pub course_name: String,
+    pub attendance_weight: i32,
+    pub homework_weight: i32,
+    pub midterm_weight: i32,
+    pub final_project_weight: i32,
+    /// Always 100: the four component weights sum to it.
+    pub total_weight: i32,
+    /// True when no proposal was ever approved for the course and
+    /// the returned weights are the built-in defaults.
+    pub is_default: bool,
+    pub updated_by_name: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+/// One proposed set of gradebook component weights for a course.
+/// `pending` waits for an `ACADEMIC_MANAGER`/`SUPER_ADMIN` review (the
+/// proposer never reviews their own proposal); `approved` was
+/// applied as the course configuration; `rejected` kept the
+/// previous configuration and carries the rejection reason.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GradebookConfigProposal {
+    pub id: String,
+    pub course_id: String,
+    pub attendance_weight: i32,
+    pub homework_weight: i32,
+    pub midterm_weight: i32,
+    pub final_project_weight: i32,
+    /// Always 100: the four component weights sum to it.
+    pub total_weight: i32,
+    /// `pending`, `approved` or `rejected`.
+    pub status: String,
+    pub proposed_by_user_id: String,
+    pub proposed_by_name: String,
+    pub proposed_at: String,
+    pub reviewed_by_name: Option<String>,
+    pub reviewed_at: Option<String>,
+    /// Mandatory reason stored when the proposal was rejected.
+    pub rejection_reason: Option<String>,
+}
+
+/// Propose new gradebook component weights for a course: integer
+/// percents between 0 and 100 summing to exactly 100.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateGradebookConfigProposalRequest {
+    pub attendance_weight: i32,
+    pub homework_weight: i32,
+    pub midterm_weight: i32,
+    pub final_project_weight: i32,
+}
+
+/// Reject a pending gradebook weight proposal with a reason the
+/// proposer can read.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RejectGradebookConfigProposalRequest {
+    /// Why the proposal is rejected (required, at most 1000
+    /// characters).
+    pub reason: String,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ListGradebookConfigProposalsQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional `pending`/`approved`/`rejected` filter.
+    pub status: Option<String>,
+}
+
 // ---------------------------------------------------------------------
 // Pure validation and scope decisions
 // ---------------------------------------------------------------------
@@ -511,6 +605,105 @@ fn examiner_manager_reach(roles: &[String], assignment: CallerAssignment) -> Opt
     } else {
         None
     }
+}
+
+/// Whether the caller teaches (or assists) a live class of the
+/// course, as a two-variant enum instead of a bool flag.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum CallerCourseTeaching {
+    Teaches,
+    DoesNotTeach,
+}
+
+/// How far a caller reaches into one course's gradebook weight
+/// configuration (`gradebook:configure`, RBAC matrix 3.6).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum GradebookConfigReach {
+    /// `SUPER_ADMIN`/`ACADEMIC_MANAGER`: the whole center, proposes
+    /// and reviews.
+    Manager,
+    /// TEACHER of a class of the course: reads and proposes,
+    /// never reviews.
+    Teacher,
+}
+
+/// Gradebook-configure scope: managers reach every course of the
+/// center, a teacher only a course of a class they teach or
+/// assist. Every other role (`CLASS_COORDINATOR`, TA, `EXAMINER`,
+/// `STUDENT`, `PARENT`, `PLATFORM_ADMIN`) reaches nothing here; the
+/// permission grant already refuses them, and this keeps the
+/// handler correct even for a mixed-role account.
+fn gradebook_config_reach(
+    roles: &[String],
+    teaching: CallerCourseTeaching,
+) -> Option<GradebookConfigReach> {
+    if roles
+        .iter()
+        .any(|role| matches!(role.as_str(), "SUPER_ADMIN" | "ACADEMIC_MANAGER"))
+    {
+        Some(GradebookConfigReach::Manager)
+    } else if teaching == CallerCourseTeaching::Teaches
+        && roles.iter().any(|role| role == "TEACHER")
+    {
+        Some(GradebookConfigReach::Teacher)
+    } else {
+        None
+    }
+}
+
+/// Who may review (approve/reject) one proposal: a manager who is
+/// not the proposer. Four eyes: a TEACHER never reviews, and a
+/// manager who proposed the weights waits for another manager.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ProposalReview {
+    Allowed,
+    /// TEACHER scope proposes but never reviews.
+    NotManager,
+    /// The proposer cannot review their own proposal.
+    SelfReview,
+}
+
+/// Whether the caller proposed the weights under review, as a
+/// two-variant enum instead of a bool flag.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ProposerRelation {
+    IsProposer,
+    IsNotProposer,
+}
+
+fn proposal_review(reach: GradebookConfigReach, proposer: ProposerRelation) -> ProposalReview {
+    match (reach, proposer) {
+        (GradebookConfigReach::Teacher, _) => ProposalReview::NotManager,
+        (GradebookConfigReach::Manager, ProposerRelation::IsProposer) => ProposalReview::SelfReview,
+        (GradebookConfigReach::Manager, ProposerRelation::IsNotProposer) => ProposalReview::Allowed,
+    }
+}
+
+/// Default component weights of an unconfigured course
+/// (architecture section 12): attendance, homework, midterm,
+/// final project.
+const DEFAULT_GRADEBOOK_WEIGHTS: [i32; 4] = [10, 30, 20, 40];
+const MAX_REJECTION_REASON_CHARS: usize = 1000;
+
+/// Component weights are integer percents between 0 and 100
+/// summing to exactly 100; the database CHECKs repeat both rules.
+/// A wrong total answers its own 422 code (like the rubric total)
+/// so the client can show the current sum, an out-of-range part
+/// is a plain validation error.
+fn validate_gradebook_weights(weights: [i32; 4]) -> Result<[i32; 4], ApiError> {
+    if weights.iter().any(|weight| !(0..=100).contains(weight)) {
+        return Err(ApiError::validation(
+            "each gradebook weight must be an integer percent between 0 and 100.",
+        ));
+    }
+    if weights.iter().sum::<i32>() != 100 {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "GRADEBOOK_CONFIG_WEIGHTS_TOTAL_MISMATCH",
+            "Gradebook component weights must sum to exactly 100 percent.",
+        ));
+    }
+    Ok(weights)
 }
 
 fn clean_text(
@@ -3615,6 +3808,607 @@ pub async fn remove_examiner(
     Ok(Envelope::ok(examiner))
 }
 
+// ---------------------------------------------------------------------
+// Course gradebook weight configuration (gradebook:configure)
+// ---------------------------------------------------------------------
+
+fn course_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "COURSE_NOT_FOUND",
+        "Course was not found.",
+    )
+}
+
+fn gradebook_proposal_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "GRADEBOOK_CONFIG_PROPOSAL_NOT_FOUND",
+        "Gradebook configuration proposal was not found.",
+    )
+}
+
+fn gradebook_proposal_pending() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "GRADEBOOK_CONFIG_PROPOSAL_PENDING",
+        "A gradebook configuration proposal is already pending for this course.",
+    )
+}
+
+fn gradebook_proposal_not_pending() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "GRADEBOOK_CONFIG_PROPOSAL_NOT_PENDING",
+        "The gradebook configuration proposal was already reviewed.",
+    )
+}
+
+/// One live course of the center plus the caller's
+/// `gradebook:configure` reach into it. Another center's course,
+/// a soft-deleted course and a course the teacher does not teach
+/// all answer the same `COURSE_NOT_FOUND`.
+struct GradebookCourseScope {
+    course_id: String,
+    course_code: String,
+    course_name: String,
+    reach: GradebookConfigReach,
+}
+
+async fn load_gradebook_course_scope(
+    state: &AppState,
+    center_id: &str,
+    course_id: &str,
+    caller: &Authorized,
+) -> Result<GradebookCourseScope, ApiError> {
+    if uuid::Uuid::parse_str(course_id).is_err() {
+        return Err(course_not_found());
+    }
+    let row = sqlx::query(
+        "SELECT c.id::text AS course_id, c.code AS course_code, \
+             c.name AS course_name, \
+             EXISTS( \
+                 SELECT 1 FROM classes cl \
+                 WHERE cl.course_id = c.id AND cl.center_id = c.center_id \
+                   AND cl.deleted_at IS NULL \
+                   AND (cl.teacher_id = $3::uuid \
+                        OR cl.assistant_id = $3::uuid)) \
+                 AS caller_teaches \
+         FROM courses c \
+         WHERE c.id = $1::uuid AND c.center_id = $2::uuid \
+           AND c.deleted_at IS NULL",
+    )
+    .bind(course_id)
+    .bind(center_id)
+    .bind(caller.user_id())
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(row) = row else {
+        return Err(course_not_found());
+    };
+    let roles = caller_roles(state, caller).await?;
+    let teaching = if row.try_get::<bool, _>("caller_teaches")? {
+        CallerCourseTeaching::Teaches
+    } else {
+        CallerCourseTeaching::DoesNotTeach
+    };
+    let Some(reach) = gradebook_config_reach(&roles, teaching) else {
+        return Err(course_not_found());
+    };
+    Ok(GradebookCourseScope {
+        course_id: row.try_get("course_id")?,
+        course_code: row.try_get("course_code")?,
+        course_name: row.try_get("course_name")?,
+        reach,
+    })
+}
+
+fn gradebook_proposal_from_row(
+    row: &sqlx::postgres::PgRow,
+) -> Result<GradebookConfigProposal, ApiError> {
+    let weights: [i32; 4] = [
+        row.try_get("attendance_weight")?,
+        row.try_get("homework_weight")?,
+        row.try_get("midterm_weight")?,
+        row.try_get("final_project_weight")?,
+    ];
+    Ok(GradebookConfigProposal {
+        id: row.try_get("id")?,
+        course_id: row.try_get("course_id")?,
+        attendance_weight: weights[0],
+        homework_weight: weights[1],
+        midterm_weight: weights[2],
+        final_project_weight: weights[3],
+        total_weight: weights.iter().sum(),
+        status: row.try_get("status")?,
+        proposed_by_user_id: row.try_get("proposed_by_user_id")?,
+        proposed_by_name: row.try_get("proposed_by_name")?,
+        proposed_at: row.try_get("proposed_at")?,
+        reviewed_by_name: row.try_get("reviewed_by_name")?,
+        reviewed_at: row.try_get("reviewed_at")?,
+        rejection_reason: row.try_get("rejection_reason")?,
+    })
+}
+
+const GRADEBOOK_PROPOSAL_SELECT: &str = "SELECT p.id::text AS id, \
+     p.course_id::text AS course_id, p.attendance_weight, \
+     p.homework_weight, p.midterm_weight, p.final_project_weight, \
+     p.status, p.proposed_by::text AS proposed_by_user_id, \
+     u.full_name AS proposed_by_name, \
+     p.created_at::text AS proposed_at, \
+     r.full_name AS reviewed_by_name, \
+     p.reviewed_at::text AS reviewed_at, p.rejection_reason \
+     FROM gradebook_config_proposals p \
+     JOIN users u ON u.id = p.proposed_by \
+     LEFT JOIN users r ON r.id = p.reviewed_by";
+
+/// `GET /api/v1/courses/{id}/gradebook-config` — approved
+/// component weights of one course, or the 10/30/20/40 defaults
+/// flagged `isDefault` when no proposal was ever approved.
+#[utoipa::path(
+    get,
+    path = "/api/v1/courses/{id}/gradebook-config",
+    tag = "assignments",
+    description = "Approved gradebook component weights of one course (attendance/homework/midterm/final project, integer percents summing to 100); a course never configured answers the defaults 10/30/20/40 with isDefault true. SUPER_ADMIN/ACADEMIC_MANAGER whole center, TEACHER only courses of classes they teach or assist; another center's course answers COURSE_NOT_FOUND. Requires permission gradebook:configure.",
+    params(("id" = String, Path, description = "Course id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Course gradebook configuration", body = Envelope<GradebookConfig>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn get_gradebook_config(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(course_id): Path<String>,
+) -> Result<Json<Envelope<GradebookConfig>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "gradebook:configure").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_gradebook_course_scope(&state, &center_id, &course_id, &caller).await?;
+    let row = sqlx::query(
+        "SELECT g.attendance_weight, g.homework_weight, \
+             g.midterm_weight, g.final_project_weight, \
+             u.full_name AS updated_by_name, \
+             g.updated_at::text AS updated_at \
+         FROM gradebook_configs g \
+         LEFT JOIN users u ON u.id = g.updated_by \
+         WHERE g.course_id = $1::uuid AND g.center_id = $2::uuid \
+           AND g.deleted_at IS NULL",
+    )
+    .bind(&scope.course_id)
+    .bind(&center_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let config = match row {
+        Some(row) => {
+            let weights: [i32; 4] = [
+                row.try_get("attendance_weight")?,
+                row.try_get("homework_weight")?,
+                row.try_get("midterm_weight")?,
+                row.try_get("final_project_weight")?,
+            ];
+            GradebookConfig {
+                course_id: scope.course_id,
+                course_code: scope.course_code,
+                course_name: scope.course_name,
+                attendance_weight: weights[0],
+                homework_weight: weights[1],
+                midterm_weight: weights[2],
+                final_project_weight: weights[3],
+                total_weight: weights.iter().sum(),
+                is_default: false,
+                updated_by_name: row.try_get("updated_by_name")?,
+                updated_at: row.try_get("updated_at")?,
+            }
+        }
+        None => GradebookConfig {
+            course_id: scope.course_id,
+            course_code: scope.course_code,
+            course_name: scope.course_name,
+            attendance_weight: DEFAULT_GRADEBOOK_WEIGHTS[0],
+            homework_weight: DEFAULT_GRADEBOOK_WEIGHTS[1],
+            midterm_weight: DEFAULT_GRADEBOOK_WEIGHTS[2],
+            final_project_weight: DEFAULT_GRADEBOOK_WEIGHTS[3],
+            total_weight: DEFAULT_GRADEBOOK_WEIGHTS.iter().sum(),
+            is_default: true,
+            updated_by_name: None,
+            updated_at: None,
+        },
+    };
+    Ok(Envelope::ok(config))
+}
+
+/// `GET /api/v1/courses/{id}/gradebook-config/proposals` —
+/// pending proposal and review history of one course, newest
+/// first.
+#[utoipa::path(
+    get,
+    path = "/api/v1/courses/{id}/gradebook-config/proposals",
+    tag = "assignments",
+    description = "Gradebook weight proposals of one course (pending plus approved/rejected history), newest first, paginated (default 20 per page), optional status filter. SUPER_ADMIN/ACADEMIC_MANAGER whole center, TEACHER only courses of classes they teach or assist. Requires permission gradebook:configure.",
+    params(("id" = String, Path, description = "Course id (UUID)"), ListGradebookConfigProposalsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of gradebook configuration proposals", body = Envelope<Vec<GradebookConfigProposal>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_gradebook_config_proposals(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(course_id): Path<String>,
+    Query(query): Query<ListGradebookConfigProposalsQuery>,
+) -> Result<Json<Envelope<Vec<GradebookConfigProposal>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "gradebook:configure").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_gradebook_course_scope(&state, &center_id, &course_id, &caller).await?;
+    let status = match query.status.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(status @ ("pending" | "approved" | "rejected")) => Some(status.to_string()),
+        Some(_) => {
+            return Err(ApiError::validation(
+                "status must be pending, approved or rejected.",
+            ))
+        }
+    };
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM gradebook_config_proposals \
+         WHERE course_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL \
+           AND ($3::text IS NULL OR status = $3)",
+    )
+    .bind(&scope.course_id)
+    .bind(&center_id)
+    .bind(&status)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{GRADEBOOK_PROPOSAL_SELECT} \
+         WHERE p.course_id = $1::uuid AND p.center_id = $2::uuid \
+           AND p.deleted_at IS NULL \
+           AND ($3::text IS NULL OR p.status = $3) \
+         ORDER BY p.created_at DESC, p.id DESC \
+         LIMIT $4 OFFSET $5"
+    )))
+    .bind(&scope.course_id)
+    .bind(&center_id)
+    .bind(&status)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(gradebook_proposal_from_row(row)?);
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `POST /api/v1/courses/{id}/gradebook-config/proposals` —
+/// propose new component weights. One pending proposal per
+/// course: a second proposal while one waits answers 409 and
+/// never replaces the pending one.
+#[utoipa::path(
+    post,
+    path = "/api/v1/courses/{id}/gradebook-config/proposals",
+    tag = "assignments",
+    description = "Propose gradebook component weights for one course (integer percents 0-100 summing to exactly 100; a wrong total answers 422 GRADEBOOK_CONFIG_WEIGHTS_TOTAL_MISMATCH). TEACHER only courses of classes they teach or assist, SUPER_ADMIN/ACADEMIC_MANAGER whole center. One pending proposal per course: a second one answers 409 GRADEBOOK_CONFIG_PROPOSAL_PENDING. Requires permission gradebook:configure.",
+    params(("id" = String, Path, description = "Course id (UUID)")),
+    request_body = CreateGradebookConfigProposalRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Created pending proposal", body = Envelope<GradebookConfigProposal>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_gradebook_config_proposal(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(course_id): Path<String>,
+    Json(request): Json<CreateGradebookConfigProposalRequest>,
+) -> Result<Json<Envelope<GradebookConfigProposal>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "gradebook:configure").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_gradebook_course_scope(&state, &center_id, &course_id, &caller).await?;
+    let weights = validate_gradebook_weights([
+        request.attendance_weight,
+        request.homework_weight,
+        request.midterm_weight,
+        request.final_project_weight,
+    ])?;
+    let mut tx = state.pool.begin().await?;
+    // Serialize proposals/reviews of the same course so the
+    // one-pending check cannot race a concurrent insert or
+    // approval.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("gradebook-config:{}", scope.course_id))
+        .execute(&mut *tx)
+        .await?;
+    let pending_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS( \
+             SELECT 1 FROM gradebook_config_proposals \
+             WHERE course_id = $1::uuid AND center_id = $2::uuid \
+               AND status = 'pending' AND deleted_at IS NULL)",
+    )
+    .bind(&scope.course_id)
+    .bind(&center_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if pending_exists {
+        return Err(gradebook_proposal_pending());
+    }
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH inserted AS ( \
+             INSERT INTO gradebook_config_proposals \
+                 (center_id, course_id, attendance_weight, \
+                  homework_weight, midterm_weight, \
+                  final_project_weight, proposed_by) \
+             VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::uuid) \
+             RETURNING id) \
+         {GRADEBOOK_PROPOSAL_SELECT} \
+         WHERE p.id = (SELECT id FROM inserted)"
+    )))
+    .bind(&center_id)
+    .bind(&scope.course_id)
+    .bind(weights[0])
+    .bind(weights[1])
+    .bind(weights[2])
+    .bind(weights[3])
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| match &error {
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => {
+            gradebook_proposal_pending()
+        }
+        _ => ApiError::from(error),
+    })?;
+    let proposal = gradebook_proposal_from_row(&row)?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "gradebook_config.proposed",
+        "gradebook_config_proposal",
+        &proposal.id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(proposal))
+}
+
+/// Shared review gate for approve/reject: the course and proposal
+/// must be inside the caller's scope (404 otherwise), only a
+/// manager reviews, and never their own proposal.
+async fn load_gradebook_proposal_for_review(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    scope: &GradebookCourseScope,
+    proposal_id: &str,
+    caller: &Authorized,
+) -> Result<GradebookConfigProposal, ApiError> {
+    if uuid::Uuid::parse_str(proposal_id).is_err() {
+        return Err(gradebook_proposal_not_found());
+    }
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{GRADEBOOK_PROPOSAL_SELECT} \
+         WHERE p.id = $1::uuid AND p.course_id = $2::uuid \
+           AND p.center_id = $3::uuid AND p.deleted_at IS NULL"
+    )))
+    .bind(proposal_id)
+    .bind(&scope.course_id)
+    .bind(center_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(gradebook_proposal_not_found());
+    };
+    let proposal = gradebook_proposal_from_row(&row)?;
+    let proposer = if proposal.proposed_by_user_id == caller.user_id() {
+        ProposerRelation::IsProposer
+    } else {
+        ProposerRelation::IsNotProposer
+    };
+    match proposal_review(scope.reach, proposer) {
+        ProposalReview::Allowed => Ok(proposal),
+        ProposalReview::NotManager => Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "PERMISSION_DENIED",
+            "You do not have permission to perform this action.",
+        )),
+        ProposalReview::SelfReview => Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "GRADEBOOK_CONFIG_SELF_REVIEW",
+            "The proposer cannot review their own gradebook configuration proposal.",
+        )),
+    }
+}
+
+/// `POST /api/v1/courses/{id}/gradebook-config/proposals/{proposalId}/approve`
+/// — approve a pending proposal and apply it as the course
+/// configuration in the same transaction.
+#[utoipa::path(
+    post,
+    path = "/api/v1/courses/{id}/gradebook-config/proposals/{proposalId}/approve",
+    tag = "assignments",
+    description = "Approve a pending gradebook weight proposal and apply it as the course configuration in the same transaction. Only SUPER_ADMIN/ACADEMIC_MANAGER review, and never their own proposal (403 GRADEBOOK_CONFIG_SELF_REVIEW); an already reviewed proposal answers 409 GRADEBOOK_CONFIG_PROPOSAL_NOT_PENDING. Requires permission gradebook:configure.",
+    params(("id" = String, Path, description = "Course id (UUID)"), ("proposalId" = String, Path, description = "Proposal id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Approved proposal", body = Envelope<GradebookConfigProposal>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn approve_gradebook_config_proposal(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((course_id, proposal_id)): Path<(String, String)>,
+) -> Result<Json<Envelope<GradebookConfigProposal>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "gradebook:configure").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_gradebook_course_scope(&state, &center_id, &course_id, &caller).await?;
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("gradebook-config:{}", scope.course_id))
+        .execute(&mut *tx)
+        .await?;
+    let proposal =
+        load_gradebook_proposal_for_review(&mut tx, &center_id, &scope, &proposal_id, &caller)
+            .await?;
+    if proposal.status != "pending" {
+        return Err(gradebook_proposal_not_pending());
+    }
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH reviewed AS ( \
+             UPDATE gradebook_config_proposals \
+             SET status = 'approved', reviewed_by = $2::uuid, \
+                 reviewed_at = now(), updated_at = now() \
+             WHERE id = $1::uuid AND status = 'pending' \
+               AND deleted_at IS NULL \
+             RETURNING id) \
+         {GRADEBOOK_PROPOSAL_SELECT} \
+         WHERE p.id = (SELECT id FROM reviewed)"
+    )))
+    .bind(&proposal.id)
+    .bind(caller.user_id())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(gradebook_proposal_not_pending());
+    };
+    let approved = gradebook_proposal_from_row(&row)?;
+    // Apply the approved weights as the course configuration:
+    // update the live row, or create it on first approval. The
+    // advisory lock above serializes this per course.
+    let updated_config_id: Option<String> = sqlx::query_scalar(
+        "UPDATE gradebook_configs \
+         SET attendance_weight = $3, homework_weight = $4, \
+             midterm_weight = $5, final_project_weight = $6, \
+             source_proposal_id = $7::uuid, updated_by = $8::uuid, \
+             updated_at = now() \
+         WHERE course_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL \
+         RETURNING id::text",
+    )
+    .bind(&scope.course_id)
+    .bind(&center_id)
+    .bind(approved.attendance_weight)
+    .bind(approved.homework_weight)
+    .bind(approved.midterm_weight)
+    .bind(approved.final_project_weight)
+    .bind(&approved.id)
+    .bind(caller.user_id())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let config_id = match updated_config_id {
+        Some(id) => id,
+        None => {
+            sqlx::query_scalar(
+                "INSERT INTO gradebook_configs \
+                     (center_id, course_id, attendance_weight, \
+                      homework_weight, midterm_weight, \
+                      final_project_weight, source_proposal_id, \
+                      updated_by) \
+                 VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, \
+                         $7::uuid, $8::uuid) \
+                 RETURNING id::text",
+            )
+            .bind(&center_id)
+            .bind(&scope.course_id)
+            .bind(approved.attendance_weight)
+            .bind(approved.homework_weight)
+            .bind(approved.midterm_weight)
+            .bind(approved.final_project_weight)
+            .bind(&approved.id)
+            .bind(caller.user_id())
+            .fetch_one(&mut *tx)
+            .await?
+        }
+    };
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "gradebook_config.approved",
+        "gradebook_config_proposal",
+        &approved.id,
+    )
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "gradebook_config.updated",
+        "gradebook_config",
+        &config_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(approved))
+}
+
+/// `POST /api/v1/courses/{id}/gradebook-config/proposals/{proposalId}/reject`
+/// — reject a pending proposal with a mandatory reason; the
+/// current configuration stays untouched.
+#[utoipa::path(
+    post,
+    path = "/api/v1/courses/{id}/gradebook-config/proposals/{proposalId}/reject",
+    tag = "assignments",
+    description = "Reject a pending gradebook weight proposal with a mandatory reason; the current course configuration stays untouched. Only SUPER_ADMIN/ACADEMIC_MANAGER review, and never their own proposal (403 GRADEBOOK_CONFIG_SELF_REVIEW); an already reviewed proposal answers 409 GRADEBOOK_CONFIG_PROPOSAL_NOT_PENDING. Requires permission gradebook:configure.",
+    params(("id" = String, Path, description = "Course id (UUID)"), ("proposalId" = String, Path, description = "Proposal id (UUID)")),
+    request_body = RejectGradebookConfigProposalRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Rejected proposal", body = Envelope<GradebookConfigProposal>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn reject_gradebook_config_proposal(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((course_id, proposal_id)): Path<(String, String)>,
+    Json(request): Json<RejectGradebookConfigProposalRequest>,
+) -> Result<Json<Envelope<GradebookConfigProposal>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "gradebook:configure").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_gradebook_course_scope(&state, &center_id, &course_id, &caller).await?;
+    let reason = clean_text(
+        Some(request.reason),
+        MAX_REJECTION_REASON_CHARS,
+        "reason must be between 1 and 1000 characters.",
+    )?
+    .ok_or_else(|| ApiError::validation("reason must be between 1 and 1000 characters."))?;
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("gradebook-config:{}", scope.course_id))
+        .execute(&mut *tx)
+        .await?;
+    let proposal =
+        load_gradebook_proposal_for_review(&mut tx, &center_id, &scope, &proposal_id, &caller)
+            .await?;
+    if proposal.status != "pending" {
+        return Err(gradebook_proposal_not_pending());
+    }
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH reviewed AS ( \
+             UPDATE gradebook_config_proposals \
+             SET status = 'rejected', reviewed_by = $2::uuid, \
+                 reviewed_at = now(), rejection_reason = $3, \
+                 updated_at = now() \
+             WHERE id = $1::uuid AND status = 'pending' \
+               AND deleted_at IS NULL \
+             RETURNING id) \
+         {GRADEBOOK_PROPOSAL_SELECT} \
+         WHERE p.id = (SELECT id FROM reviewed)"
+    )))
+    .bind(&proposal.id)
+    .bind(caller.user_id())
+    .bind(&reason)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(gradebook_proposal_not_pending());
+    };
+    let rejected = gradebook_proposal_from_row(&row)?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "gradebook_config.rejected",
+        "gradebook_config_proposal",
+        &rejected.id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(rejected))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4249,6 +5043,102 @@ mod tests {
                 Linked
             ),
             Some(GradebookViewer::Staff)
+        );
+    }
+
+    #[test]
+    fn gradebook_weights_must_be_percents_summing_to_100() {
+        // The architecture defaults and an even split pass.
+        assert_eq!(
+            validate_gradebook_weights(DEFAULT_GRADEBOOK_WEIGHTS).expect("defaults sum to 100"),
+            [10, 30, 20, 40]
+        );
+        assert_eq!(
+            validate_gradebook_weights([25, 25, 25, 25]).expect("even split sums to 100"),
+            [25, 25, 25, 25]
+        );
+        // A component may be zero, and one component may take all.
+        assert!(validate_gradebook_weights([0, 0, 0, 100]).is_ok());
+        // A wrong total is its own 422, never normalized away.
+        for weights in [[10, 30, 20, 39], [10, 30, 20, 41], [0, 0, 0, 0]] {
+            let error = validate_gradebook_weights(weights).expect_err("total must be 100");
+            assert_eq!(error.code, "GRADEBOOK_CONFIG_WEIGHTS_TOTAL_MISMATCH");
+            assert_eq!(error.status, StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        // Out-of-range parts are validation errors even when the
+        // arithmetic total happens to be 100.
+        for weights in [[-10, 30, 20, 60], [110, 0, 0, -10], [101, 0, 0, 0]] {
+            let error = validate_gradebook_weights(weights).expect_err("part out of range");
+            assert_eq!(error.code, "VALIDATION_FAILED");
+        }
+    }
+
+    #[test]
+    fn gradebook_config_scope_is_manager_or_teaching_teacher() {
+        use CallerCourseTeaching::{DoesNotTeach, Teaches};
+        // Managers reach every course of the center.
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER"] {
+            assert_eq!(
+                gradebook_config_reach(&roles(&[role]), DoesNotTeach),
+                Some(GradebookConfigReach::Manager)
+            );
+        }
+        // A teacher only a course of a class they teach/assist.
+        assert_eq!(
+            gradebook_config_reach(&roles(&["TEACHER"]), Teaches),
+            Some(GradebookConfigReach::Teacher)
+        );
+        assert_eq!(
+            gradebook_config_reach(&roles(&["TEACHER"]), DoesNotTeach),
+            None
+        );
+        // Teaching a class opens nothing for other roles, and the
+        // platform account reaches no tenant configuration.
+        for role in [
+            "CLASS_COORDINATOR",
+            "TA",
+            "EXAMINER",
+            "STUDENT",
+            "PARENT",
+            "PLATFORM_ADMIN",
+        ] {
+            assert_eq!(gradebook_config_reach(&roles(&[role]), Teaches), None);
+        }
+        // Manager reach wins on a mixed-role account.
+        assert_eq!(
+            gradebook_config_reach(&roles(&["TEACHER", "ACADEMIC_MANAGER"]), DoesNotTeach),
+            Some(GradebookConfigReach::Manager)
+        );
+    }
+
+    #[test]
+    fn proposal_review_is_four_eyes_manager_only() {
+        // A manager reviews another proposer's weights.
+        assert_eq!(
+            proposal_review(
+                GradebookConfigReach::Manager,
+                ProposerRelation::IsNotProposer
+            ),
+            ProposalReview::Allowed
+        );
+        // The proposer never reviews their own proposal, manager
+        // or not.
+        assert_eq!(
+            proposal_review(GradebookConfigReach::Manager, ProposerRelation::IsProposer),
+            ProposalReview::SelfReview
+        );
+        // A teacher proposes but never reviews, even a colleague's
+        // proposal for a course they also teach.
+        assert_eq!(
+            proposal_review(
+                GradebookConfigReach::Teacher,
+                ProposerRelation::IsNotProposer
+            ),
+            ProposalReview::NotManager
+        );
+        assert_eq!(
+            proposal_review(GradebookConfigReach::Teacher, ProposerRelation::IsProposer),
+            ProposalReview::NotManager
         );
     }
 }

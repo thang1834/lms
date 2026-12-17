@@ -248,6 +248,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            29,
+            Cow::Borrowed("gradebook_config_proposals"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0029_gradebook_config_proposals.sql"
+            )),
+            false,
+        ),
     ])
 }
 
