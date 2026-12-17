@@ -310,6 +310,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            37,
+            Cow::Borrowed("live_cockpit_polls"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0037_live_cockpit_polls.sql")),
+            false,
+        ),
     ])
 }
 

@@ -1251,6 +1251,152 @@ export interface NotReceivedMaterial {
   issuanceId: string | null;
 }
 
+/** How the caller relates to a cockpit session. */
+export type CockpitRelation = 'manager' | 'teacher' | 'assistant' | 'student';
+
+/** One row of the cockpit today list. */
+export interface CockpitTodaySession {
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  courseName: string;
+  campusName: string;
+  roomCode: string | null;
+  roomName: string | null;
+  teacherName: string | null;
+  assistantName: string | null;
+  startsAt: string;
+  endsAt: string;
+  topic: string | null;
+  /** `scheduled`, `completed` or `cancelled`. */
+  sessionStatus: string;
+  /** `upcoming`, `in_progress`, `ended` or `cancelled`. */
+  boardStatus: string;
+  callerRelation: CockpitRelation;
+  teacherCheckedIn: boolean;
+  hasOpenPoll: boolean;
+}
+
+/** The caller's sessions for one day, in start order. */
+export interface CockpitToday {
+  /** `YYYY-MM-DD` in `timezone`. */
+  date: string;
+  timezone: string;
+  sessions: CockpitTodaySession[];
+}
+
+/** Quick attendance counts of one session (no student names). */
+export interface CockpitAttendanceSummary {
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  excusedCount: number;
+  unmarkedCount: number;
+}
+
+/** One mini-poll option; counts null while results are hidden. */
+export interface MiniPollOption {
+  id: string;
+  label: string;
+  sortOrder: number;
+  voteCount: number | null;
+  /** Share of all votes, 0-100 with one decimal. */
+  percent: number | null;
+}
+
+/**
+ * One mini poll of a class session. Staff always see results; a
+ * student only after voting or once the poll closes
+ * (`resultsVisible` false keeps counts null until then).
+ */
+export interface MiniPoll {
+  id: string;
+  sessionId: string;
+  classId: string;
+  question: string;
+  /** Effective status: `open` accepts votes, `closed` is final. */
+  status: 'open' | 'closed';
+  /** True when the poll closed by running out of time. */
+  expired: boolean;
+  durationSeconds: number;
+  expiresAt: string;
+  secondsRemaining: number;
+  closedAt: string | null;
+  createdAt: string;
+  createdByName: string | null;
+  resultsVisible: boolean;
+  totalVotes: number | null;
+  myOptionId: string | null;
+  options: MiniPollOption[];
+}
+
+/** The live cockpit of one session. */
+export interface LiveCockpit {
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  courseName: string;
+  campusName: string;
+  roomId: string | null;
+  roomCode: string | null;
+  roomName: string | null;
+  meetingUrl: string | null;
+  teacherId: string | null;
+  teacherName: string | null;
+  assistantId: string | null;
+  assistantName: string | null;
+  startsAt: string;
+  endsAt: string;
+  topic: string | null;
+  sessionStatus: string;
+  boardStatus: string;
+  callerRelation: CockpitRelation;
+  capacity: number;
+  enrolledCount: number;
+  attendance: CockpitAttendanceSummary;
+  teacherCheckedIn: boolean;
+  teacherCheckInAt: string | null;
+  /** `on_time` or `late`; null until check-in. */
+  teacherCheckInStatus: string | null;
+  teacherLateMinutes: number | null;
+  assistantCheckedIn: boolean;
+  assistantCheckInAt: string | null;
+  /** Latest mini poll of the session, open or closed. */
+  poll: MiniPoll | null;
+}
+
+/** Start request: omitted keeps the link, empty clears it. */
+export interface StartCockpitRequest {
+  meetingUrl?: string | null;
+}
+
+/** One-click start result with the recorded check-in. */
+export interface StartCockpitResult {
+  alreadyStarted: boolean;
+  checkedInStaffUserId: string;
+  /** `teacher` or `assistant`. */
+  checkedInStaffRole: string;
+  checkInAt: string;
+  /** `on_time` or `late`. */
+  checkInStatus: string;
+  lateMinutes: number;
+  cockpit: LiveCockpit;
+}
+
+export interface CreatePollRequest {
+  question: string;
+  /** 2-6 distinct labels. */
+  options: string[];
+  /** 10-1800 seconds; defaults to 120. */
+  durationSeconds?: number | null;
+}
+
+export interface VotePollRequest {
+  optionId: string;
+}
+
 /** The caller's own submission; score/feedback null until published. */
 export interface MySubmission {
   id: string;

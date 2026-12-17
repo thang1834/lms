@@ -50,6 +50,11 @@ const MESSAGES: Record<string, string> = {
   DIGEST_NO_RECIPIENTS:
     'Chưa có phụ huynh nào liên kết với học viên của lớp nên báo cáo chưa gửi được. Liên kết tài khoản phụ huynh trước rồi công bố lại.',
   MATERIAL_NOT_FOUND: 'Không tìm thấy phiếu cấp phát học liệu trong trung tâm của bạn.',
+  POLL_NOT_FOUND: 'Không tìm thấy bình chọn nhanh trong buổi học của bạn.',
+  POLL_OPTION_NOT_FOUND: 'Lựa chọn bình chọn không còn hợp lệ. Tải lại bình chọn rồi chọn lại.',
+  POLL_ALREADY_OPEN:
+    'Buổi học đang có một bình chọn đang mở. Đóng bình chọn hiện tại trước khi tạo câu hỏi mới.',
+  POLL_CLOSED: 'Bình chọn đã đóng hoặc đã hết thời gian, không nhận phiếu nữa.',
   MATERIAL_ALREADY_ISSUED:
     'Học viên đã được chuẩn bị hoặc đã nhận học liệu này. Tải lại danh sách cấp phát để kiểm tra.',
   MAKEUP_SESSION_CONFLICT:
