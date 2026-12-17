@@ -2169,6 +2169,114 @@ export interface RevokeCertificateRequest {
   reason: string;
 }
 
+export type DiscountType = 'PERCENT' | 'FIXED';
+
+/** One course a discount code is restricted to. */
+export interface DiscountCourse {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/**
+ * One discount code as seen by center staff. `courses`
+ * empty means the code applies to every course/order of
+ * the center; `remainingUses` is null when unlimited and
+ * never appears in a validate answer.
+ */
+export interface Discount {
+  id: string;
+  /** Upper-case code, unique among live codes of the center. */
+  code: string;
+  name: string;
+  description: string | null;
+  discountType: DiscountType;
+  /** Whole percent 1-100 for PERCENT, integer VND for FIXED. */
+  discountValue: number;
+  /** Cap for PERCENT codes; always null for FIXED. */
+  maxDiscountAmountVnd: number | null;
+  minOrderAmountVnd: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  usageLimit: number | null;
+  perStudentLimit: number | null;
+  usedCount: number;
+  remainingUses: number | null;
+  isActive: boolean;
+  courses: DiscountCourse[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Create or fully update a discount code. On update omit
+ * `code` or repeat the current one; once the code has
+ * redemptions its value terms are frozen server-side.
+ */
+export interface DiscountRequest {
+  code?: string | null;
+  name: string;
+  description?: string | null;
+  discountType: DiscountType;
+  discountValue: number;
+  maxDiscountAmountVnd?: number | null;
+  minOrderAmountVnd?: number | null;
+  /** RFC 3339 timestamp; null means no lower bound. */
+  startsAt?: string | null;
+  /** RFC 3339 timestamp, exclusive; null means no expiry. */
+  endsAt?: string | null;
+  usageLimit?: number | null;
+  perStudentLimit?: number | null;
+  isActive?: boolean;
+  /** Course scope; omitted or empty means every course/order. */
+  courseIds?: string[];
+}
+
+/**
+ * Validate or redeem one code for one order. With a
+ * `courseId` the server prices the order from the course
+ * tuition and ignores `orderAmountVnd`.
+ */
+export interface ApplyDiscountRequest {
+  code: string;
+  orderAmountVnd?: number | null;
+  courseId?: string | null;
+  studentId?: string | null;
+  /** Redeem only: caller order/invoice reference, unique per center. */
+  reference?: string | null;
+}
+
+/** Server-computed amounts; no internal limits are exposed. */
+export interface DiscountQuote {
+  code: string;
+  name: string;
+  discountType: DiscountType;
+  discountValue: number;
+  courseId: string | null;
+  studentId: string | null;
+  orderAmountVnd: number;
+  discountAmountVnd: number;
+  finalAmountVnd: number;
+}
+
+/** One spent use of a code with its amount snapshot. */
+export interface DiscountRedemption {
+  id: string;
+  discountId: string;
+  code: string;
+  studentId: string;
+  studentName: string;
+  courseId: string | null;
+  courseName: string | null;
+  orderAmountVnd: number;
+  discountAmountVnd: number;
+  finalAmountVnd: number;
+  reference: string | null;
+  redeemedById: string;
+  redeemedByName: string;
+  redeemedAt: string;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */

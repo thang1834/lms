@@ -28,6 +28,7 @@ use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::certificates::handler as certificates_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
+use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
 use crate::modules::lessons::handler as lessons_handler;
@@ -760,6 +761,28 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/verify/{certificateCode}",
             get(certificates_handler::verify_certificate),
+        )
+        .route(
+            "/api/v1/discounts",
+            get(discounts_handler::list_discounts).post(discounts_handler::create_discount),
+        )
+        .route(
+            "/api/v1/discounts/validate",
+            post(discounts_handler::validate_discount),
+        )
+        .route(
+            "/api/v1/discounts/redeem",
+            post(discounts_handler::redeem_discount),
+        )
+        .route(
+            "/api/v1/discounts/{id}",
+            get(discounts_handler::get_discount)
+                .put(discounts_handler::update_discount)
+                .delete(discounts_handler::delete_discount),
+        )
+        .route(
+            "/api/v1/discounts/{id}/redemptions",
+            get(discounts_handler::list_discount_redemptions),
         )
         .route(
             "/api/v1/assignments/{id}/publish-grades",

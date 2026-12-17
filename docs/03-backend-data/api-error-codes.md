@@ -216,10 +216,12 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `PAYMENT_ALREADY_PROCESSED` | 409 | Giao dịch này đã được ghi nhận. | Tải lại hóa đơn/biên lai; không tạo giao dịch thứ hai. |
 | `PAYMENT_WEBHOOK_INVALID_SIGNATURE` | 400 | Chữ ký webhook không hợp lệ. | Chỉ dành cho hệ thống gọi webhook; không hiển thị cho người dùng cuối, ghi log cảnh báo máy chủ. |
 | `PAYMENT_PROVIDER_UNAVAILABLE` | 503 | Cổng thanh toán tạm thời chưa sẵn sàng. Vui lòng thử lại sau. | Giữ đơn/hóa đơn ở trạng thái chờ, thử lại có giãn cách với cùng khóa chống trùng. |
-| `DISCOUNT_CODE_INVALID` | 422 | Mã giảm giá không hợp lệ hoặc đã hết hạn. | Xóa mã khỏi đơn, tính lại tổng tiền ở máy chủ; không nói rõ mã không tồn tại hay hết lượt. |
-| `DISCOUNT_NOT_APPLICABLE` | 422 | Mã giảm giá không áp dụng cho khóa học/đơn này. | Hiện điều kiện áp dụng công khai, chọn mã khác. |
-| `DISCOUNT_USAGE_LIMIT_REACHED` | 409 | Mã giảm giá đã hết lượt sử dụng. | Tính lại đơn không có mã hoặc chọn mã khác. |
-| `DISCOUNT_ALREADY_APPLIED` | 409 | Mã giảm giá đã được áp dụng cho đơn này. | Tải lại đơn, không áp mã lần hai. |
+| `DISCOUNT_NOT_FOUND` | 404 | Không tìm thấy mã giảm giá này. | Chỉ dùng cho quản trị mã theo id; mã của trung tâm khác cũng trả mã này. Kiểm tra mã tại thanh toán dùng `DISCOUNT_CODE_INVALID`. |
+| `DISCOUNT_CODE_ALREADY_EXISTS` | 409 | Mã này đã được dùng trong trung tâm. | Chọn mã khác; mã đã xoá mềm thì tạo lại được. |
+| `DISCOUNT_CODE_INVALID` | 422 | Mã giảm giá không hợp lệ hoặc đã hết hạn. | Xóa mã khỏi đơn, tính lại tổng tiền ở máy chủ; không nói rõ mã không tồn tại, đang tắt, chưa bắt đầu hay hết hạn. |
+| `DISCOUNT_NOT_APPLICABLE` | 422 | Mã giảm giá không áp dụng cho khóa học/đơn này. | Hiện điều kiện áp dụng công khai, chọn mã khác; đơn dưới tối thiểu kèm `details.minOrderAmountVnd`. |
+| `DISCOUNT_USAGE_LIMIT_REACHED` | 409 | Mã giảm giá đã hết lượt sử dụng. | Tính lại đơn không có mã hoặc chọn mã khác; `details.limitScope` là `total` hoặc `perStudent`, không kèm số lượt còn lại. |
+| `DISCOUNT_ALREADY_APPLIED` | 409 | Mã giảm giá đã được áp dụng cho đơn này. | Tải lại đơn, không áp mã lần hai; áp lại cùng `reference` của đơn/hoá đơn trả mã này thay vì trừ thêm lượt. |
 | `REFUND_NOT_ALLOWED` | 422 | Giao dịch này chưa đủ điều kiện hoàn tiền theo quy định của trung tâm. | Liên hệ trung tâm; không tự tạo giao dịch âm. |
 | `CONTRACT_NOT_SIGNED` | 422 | Cần ký hợp đồng đào tạo trước khi tiếp tục. | Dẫn tới bước ký hợp đồng của đúng bên ký kết. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Yêu cầu thanh toán/ghi danh cần khóa chống trùng. | Client sinh `Idempotency-Key` cho thao tác và dùng lại khi gửi lại cùng ý định. |

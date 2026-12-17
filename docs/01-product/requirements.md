@@ -341,6 +341,7 @@ Hỗ trợ các chiến dịch marketing, ưu đãi tuyển sinh và bán khóa 
   - Hệ thống kiểm tra hợp lệ tức thì: Còn hạn sử dụng, chưa vượt số lượt tối đa, đạt giá trị đơn tối thiểu.
   - Tự động tính toán số tiền giảm (`discountAmount`) và số tiền thực trả (`finalAmount`).
   - Sinh mã VietQR Napas247 động với đúng số tiền đã giảm để học viên thanh toán ngay.
+  - Đã triển khai GĐ8 lát cắt đầu (issue #12, migration `0048_discount_codes`): quản trị mã theo trung tâm (phần trăm nguyên có trần hoặc số tiền cố định, đơn tối thiểu, cửa sổ hiệu lực, giới hạn tổng lượt/mỗi học viên, phạm vi khoá học, bật/tắt, xoá mềm), kiểm tra mã tính tiền phía máy chủ không trừ lượt và áp mã thật trừ đúng một lượt dưới khoá dòng kèm lịch sử lượt dùng + kiểm toán. Giả định tường minh chờ chủ dự án chốt: phần trăm nguyên làm tròn xuống tới đồng, một đơn một mã (không cộng dồn), phạm vi chỉ theo khoá học (chưa theo môn học). Luồng mua khoá học/hoá đơn/VietQR gọi áp mã để lát cắt GĐ8 sau.
 
 ---
 

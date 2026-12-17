@@ -111,6 +111,18 @@ const MESSAGES: Record<string, string> = {
   CERTIFICATE_ALREADY_ISSUED:
     'Học viên đã có một chứng chỉ còn hiệu lực cho khoá học này. Thu hồi chứng chỉ hiện tại trước nếu cần cấp lại.',
   CERTIFICATE_REVOKED: 'Chứng chỉ này đã bị thu hồi nên không còn hiệu lực.',
+  DISCOUNT_NOT_FOUND:
+    'Không tìm thấy mã giảm giá này trong trung tâm của bạn. Tải lại danh sách mã giảm giá.',
+  DISCOUNT_CODE_ALREADY_EXISTS:
+    'Mã này đã được dùng cho một mã giảm giá còn hiệu lực trong trung tâm. Chọn mã khác.',
+  DISCOUNT_CODE_INVALID:
+    'Mã giảm giá không hợp lệ hoặc đã hết hạn. Kiểm tra lại mã đã nhập hoặc bỏ mã khỏi đơn.',
+  DISCOUNT_NOT_APPLICABLE:
+    'Mã giảm giá không áp dụng cho khoá học hoặc giá trị đơn này. Kiểm tra điều kiện áp dụng của mã.',
+  DISCOUNT_USAGE_LIMIT_REACHED:
+    'Mã giảm giá đã hết lượt sử dụng. Bỏ mã khỏi đơn hoặc chọn mã khác.',
+  DISCOUNT_ALREADY_APPLIED:
+    'Đơn này đã được áp một mã giảm giá rồi. Tải lại đơn để kiểm tra, không áp mã lần hai.',
   GRADING_SUGGESTION_NOT_FOUND:
     'Không tìm thấy gợi ý chấm này trong phạm vi của bạn. Tải lại danh sách bài nộp.',
   GRADING_SUGGESTION_NOT_DRAFT:
