@@ -15,6 +15,7 @@ pub mod discounts;
 pub mod discussions;
 pub mod exams;
 pub mod lessons;
+pub mod notifications;
 pub mod payroll;
 pub mod platform;
 pub mod scheduling;

@@ -163,6 +163,14 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy bảng lương này trong phạm vi của bạn. Tải lại danh sách bảng lương.',
   PAYROLL_ALREADY_GENERATED:
     'Tháng này đã có bảng lương rồi. Xoá bản nháp hiện tại nếu muốn tổng hợp lại từ đầu.',
+  NOTIFICATION_TEMPLATE_NOT_FOUND:
+    'Không tìm thấy mẫu thông báo này trong trung tâm của bạn. Tải lại danh sách mẫu thông báo.',
+  NOTIFICATION_TEMPLATE_CODE_ALREADY_EXISTS:
+    'Mã này đã được dùng cho một mẫu thông báo còn hiệu lực trong trung tâm. Chọn mã khác.',
+  NOTIFICATION_NOT_FOUND:
+    'Không tìm thấy thông báo này trong hộp thư của bạn. Tải lại hộp thư thông báo.',
+  NOTIFICATION_OUTBOX_NOT_FOUND:
+    'Không tìm thấy lượt gửi này trong hàng đợi. Tải lại hàng đợi gửi thông báo.',
   PAYROLL_SELF_APPROVAL:
     'Người tổng hợp bảng lương không tự duyệt hoặc tự chi trả được. Nhờ một quản lý khác duyệt.',
   GRADING_SUGGESTION_NOT_FOUND:

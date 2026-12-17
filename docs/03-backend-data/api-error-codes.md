@@ -241,6 +241,10 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `PAYROLL_NOT_FOUND` | 404 | Không tìm thấy bảng lương này. | Bảng ngoài phạm vi (trung tâm khác, bản nháp với giáo viên, không có dòng của mình) cũng trả mã này. |
 | `PAYROLL_ALREADY_GENERATED` | 409 | Tháng này đã có bảng lương. | Xem bảng hiện có; muốn tổng hợp lại thì xoá bản nháp trước. |
 | `PAYROLL_SELF_APPROVAL` | 403 | Người tổng hợp bảng lương không tự duyệt hoặc tự chi trả được. | Nhờ một quản lý khác duyệt/chi trả (tách nhiệm vụ bốn mắt). |
+| `NOTIFICATION_TEMPLATE_NOT_FOUND` | 404 | Không tìm thấy mẫu thông báo. | Mẫu của trung tâm khác hoặc đã xoá cũng trả mã này; tải lại danh sách mẫu. |
+| `NOTIFICATION_TEMPLATE_CODE_ALREADY_EXISTS` | 409 | Mã mẫu thông báo đã được dùng trong trung tâm. | Chọn mã khác hoặc sửa mẫu hiện có. |
+| `NOTIFICATION_NOT_FOUND` | 404 | Không tìm thấy thông báo trong hộp thư của bạn. | Thông báo gửi cho người khác cũng trả mã này; tải lại hộp thư. |
+| `NOTIFICATION_OUTBOX_NOT_FOUND` | 404 | Không tìm thấy lượt gửi trong hàng đợi. | Lượt gửi của trung tâm khác cũng trả mã này; tải lại hàng đợi. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Yêu cầu thanh toán/ghi danh cần khóa chống trùng. | Client sinh `Idempotency-Key` cho thao tác và dùng lại khi gửi lại cùng ý định. |
 | `IDEMPOTENCY_KEY_CONFLICT` | 409 | Khóa chống trùng đã dùng cho nội dung khác. Vui lòng tải lại và thử lại. | Không dùng lại khóa cho payload khác; kiểm tra kết quả thao tác trước. |
 

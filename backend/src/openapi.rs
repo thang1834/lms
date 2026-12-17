@@ -37,6 +37,7 @@ use crate::modules::discussions::handler as discussions;
 use crate::modules::exams::handler as exams;
 use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::lessons::handler as lessons;
+use crate::modules::notifications::handler as notifications;
 use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
@@ -366,6 +367,19 @@ impl Modify for SecurityAddon {
         payroll::pay_payroll,
         payroll::delete_payroll,
         payroll::print_payslip,
+        notifications::list_notification_templates,
+        notifications::create_notification_template,
+        notifications::get_notification_template,
+        notifications::update_notification_template,
+        notifications::delete_notification_template,
+        notifications::send_notification,
+        notifications::list_notifications,
+        notifications::mark_notification_read,
+        notifications::mark_all_notifications_read,
+        notifications::get_notification_preferences,
+        notifications::update_notification_preferences,
+        notifications::list_notification_outbox,
+        notifications::retry_notification_outbox,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -521,6 +535,14 @@ impl Modify for SecurityAddon {
         Envelope<payroll::PayrollRun>,
         Envelope<payroll::PayrollRunDetail>,
         Envelope<Vec<payroll::PayrollLine>>,
+        Envelope<Vec<notifications::NotificationTemplate>>,
+        Envelope<notifications::NotificationTemplate>,
+        Envelope<notifications::SendNotificationResult>,
+        Envelope<Vec<notifications::Notification>>,
+        Envelope<notifications::Notification>,
+        Envelope<Vec<notifications::NotificationPreference>>,
+        Envelope<Vec<notifications::NotificationOutboxEntry>>,
+        Envelope<notifications::NotificationOutboxEntry>,
         Envelope<payroll::PrintablePayslip>,
         ErrorEnvelope,
         ErrorBody,
@@ -814,6 +836,14 @@ impl Modify for SecurityAddon {
         payroll::GeneratePayrollRequest,
         payroll::AdjustAllowanceRequest,
         payroll::PrintablePayslip,
+        notifications::NotificationTemplate,
+        notifications::NotificationTemplateRequest,
+        notifications::Notification,
+        notifications::SendNotificationRequest,
+        notifications::SendNotificationResult,
+        notifications::NotificationPreference,
+        notifications::UpdatePreferencesRequest,
+        notifications::NotificationOutboxEntry,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -837,6 +867,7 @@ impl Modify for SecurityAddon {
         (name = "discounts", description = "Discount codes and promotions: manager CRUD with course scope and usage limits, checkout validation without consuming a use, and redemption under a row lock, scoped to the caller's center"),
         (name = "billing", description = "Course store checkout: free one-click enrollment, paid orders with discount redemption and a dynamic VietQR Napas247 payload, scoped order/enrollment reads, and the secret-authenticated Casso payment webhook that activates access exactly once"),
         (name = "contracts", description = "Electronic training contracts: staff templates, draft creation for a student, issuing with an immutable content snapshot and SHA-256 digest, in-app signing by the student or a linked parent exactly once, voiding, and the printable HTML document, scoped to the caller's center"),
+        (name = "notifications", description = "Notification center: centrally managed message templates with placeholder rendering, staff sending to named recipients respecting per-category channel preferences, the unified in-app inbox, and the external-delivery outbox queued for later Zalo/email/SMS/push provider workers, scoped to the caller's center"),
         (name = "payroll", description = "Teacher salary grades and monthly payroll: manager grade configuration and assignment, monthly run generation from the timesheet with per-session traceability, draft allowance adjustment, four-eyes approval and payment, own published payslips and the printable payslip HTML, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -1036,7 +1067,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 282, "health/ready + 280 API operations");
+        assert_eq!(operations, 295, "health/ready + 293 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

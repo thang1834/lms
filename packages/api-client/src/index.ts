@@ -3246,6 +3246,104 @@ interface Envelope<T> {
   meta?: PageMeta;
 }
 
+
+/** Notification category (phase 9, issue #13). */
+export type NotificationCategory =
+  | 'GENERAL'
+  | 'SCHEDULE'
+  | 'ATTENDANCE'
+  | 'LEARNING'
+  | 'BILLING'
+  | 'SYSTEM';
+
+/** Delivery channel; external channels queue in the outbox. */
+export type NotificationChannel = 'IN_APP' | 'EMAIL' | 'ZALO' | 'SMS' | 'PUSH';
+
+/** One centrally managed message template. */
+export interface NotificationTemplate {
+  id: string;
+  code: string;
+  name: string;
+  category: NotificationCategory;
+  titleTemplate: string;
+  bodyTemplate: string;
+  defaultChannels: NotificationChannel[];
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Create or fully update a template. */
+export interface NotificationTemplateRequest {
+  code?: string | null;
+  name: string;
+  category?: NotificationCategory | null;
+  titleTemplate: string;
+  bodyTemplate: string;
+  defaultChannels?: NotificationChannel[] | null;
+  isActive?: boolean | null;
+}
+
+/** One inbox notification of the caller. */
+export interface AppNotification {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  linkPath: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  senderName: string | null;
+  createdAt: string;
+}
+
+/** Send one message from a template or ad-hoc title/body. */
+export interface SendNotificationRequest {
+  templateId?: string | null;
+  title?: string | null;
+  body?: string | null;
+  category?: NotificationCategory | null;
+  linkPath?: string | null;
+  channels?: NotificationChannel[] | null;
+  recipientUserIds: string[];
+  variables?: Record<string, string> | null;
+}
+
+/** Outcome counts of one send. */
+export interface SendNotificationResult {
+  category: NotificationCategory;
+  title: string;
+  recipientCount: number;
+  inboxCount: number;
+  queuedCount: number;
+  skippedCount: number;
+}
+
+/** Channel switches for one category. */
+export interface NotificationPreference {
+  category: NotificationCategory;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+  zaloEnabled: boolean;
+  smsEnabled: boolean;
+  pushEnabled: boolean;
+}
+
+/** One queued external delivery. */
+export interface NotificationOutboxEntry {
+  id: string;
+  notificationId: string;
+  recipientUserId: string;
+  recipientName: string;
+  channel: Exclude<NotificationChannel, 'IN_APP'>;
+  status: 'QUEUED' | 'SENDING' | 'SENT' | 'FAILED';
+  attempts: number;
+  lastError: string | null;
+  title: string;
+  createdAt: string;
+  sentAt: string | null;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken: () => string | null;
