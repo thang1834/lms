@@ -1043,6 +1043,214 @@ export interface IncidentSummary {
   byStatus: IncidentCount[];
 }
 
+/** Built-in session digest template kind (phase 5, issue #9). */
+export type DigestTemplateKind =
+  | 'lesson_summary'
+  | 'praise'
+  | 'homework_reminder'
+  | 'custom';
+
+/** One built-in digest template with prefilled text to edit. */
+export interface DigestTemplate {
+  kind: DigestTemplateKind;
+  title: string;
+  lessonSummary: string;
+  praiseNote: string | null;
+  homeworkReminder: string | null;
+}
+
+/**
+ * Draft a session digest; without studentId it addresses the whole
+ * class, with studentId only that student's linked parents.
+ */
+export interface CreateDigestRequest {
+  templateKind?: DigestTemplateKind | null;
+  /** 1-160 characters. */
+  title: string;
+  /** 1-2000 characters. */
+  lessonSummary: string;
+  /** At most 1000 characters. */
+  praiseNote?: string | null;
+  /** At most 1000 characters. */
+  homeworkReminder?: string | null;
+  studentId?: string | null;
+}
+
+/** Edit a draft digest (full replacement; published is immutable). */
+export type UpdateDigestRequest = CreateDigestRequest;
+
+/** One session digest with recipient/read counts once published. */
+export interface SessionDigest {
+  id: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  sessionStartsAt: string;
+  sessionTopic: string | null;
+  studentId: string | null;
+  studentName: string | null;
+  templateKind: DigestTemplateKind;
+  title: string;
+  lessonSummary: string;
+  praiseNote: string | null;
+  homeworkReminder: string | null;
+  status: 'draft' | 'published';
+  publishedAt: string | null;
+  publishedByName: string | null;
+  recipientCount: number;
+  readCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One published digest in the calling parent's in-app inbox. */
+export interface InboxDigest {
+  id: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  sessionStartsAt: string;
+  studentId: string;
+  studentName: string;
+  templateKind: DigestTemplateKind;
+  title: string;
+  lessonSummary: string;
+  praiseNote: string | null;
+  homeworkReminder: string | null;
+  publishedAt: string | null;
+  readAt: string | null;
+}
+
+/** Read receipt of one inbox digest. */
+export interface DigestReadReceipt {
+  id: string;
+  readAt: string;
+}
+
+/** Attendance part of the periodic progress report. */
+export interface AttendanceProgress {
+  markedSessions: number;
+  present: number;
+  late: number;
+  madeUp: number;
+  absent: number;
+  excused: number;
+  /** Null when nothing was marked in the window. */
+  attendancePercent: number | null;
+}
+
+/** Homework part of the periodic progress report. */
+export interface AssignmentProgress {
+  totalAssignments: number;
+  submitted: number;
+  missing: number;
+  gradedPublished: number;
+  /** Mean published score percent; null until a grade publishes. */
+  averagePercent: number | null;
+}
+
+/**
+ * Periodic progress report computed on read. Quiz and tuition
+ * parts stay explicitly unavailable until those modules exist.
+ */
+export interface StudentProgressReport {
+  studentId: string;
+  studentName: string;
+  from: string | null;
+  to: string | null;
+  attendance: AttendanceProgress;
+  assignments: AssignmentProgress;
+  quizAvailable: boolean;
+  quizAveragePercent: number | null;
+  tuitionReminderAvailable: boolean;
+  notes: string[];
+}
+
+/** Welcome-kit item kind; only the uniform carries a size. */
+export type MaterialItemType = 'uniform' | 'notebook' | 'backpack' | 'textbook_kit';
+
+/** Prepare one material for one actively enrolled student. */
+export interface CreateMaterialRequest {
+  classId: string;
+  studentId: string;
+  itemType: MaterialItemType;
+  /** S/M/L/XL, required for the uniform only. */
+  size?: string | null;
+  /** At most 500 characters. */
+  note?: string | null;
+}
+
+/** One material issuance: pending -> issued -> returned. */
+export interface MaterialIssuance {
+  id: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  studentId: string;
+  studentName: string;
+  itemType: MaterialItemType;
+  size: string | null;
+  status: 'pending' | 'issued' | 'returned';
+  note: string | null;
+  issuedAt: string | null;
+  issuedByName: string | null;
+  returnedAt: string | null;
+  returnedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One welcome-kit item state of one student. */
+export interface StudentMaterialItem {
+  itemType: MaterialItemType;
+  status: 'not_received' | 'pending' | 'issued' | 'returned';
+  size: string | null;
+  issuanceId: string | null;
+  issuedAt: string | null;
+  returnedAt: string | null;
+}
+
+/** One roster student with every item state. */
+export interface ClassMaterialStudent {
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  items: StudentMaterialItem[];
+}
+
+/** Per-item counts over the whole class roster. */
+export interface MaterialItemSummary {
+  itemType: MaterialItemType;
+  issued: number;
+  pending: number;
+  notReceived: number;
+}
+
+/** Class materials roster page payload (meta carries paging). */
+export interface ClassMaterials {
+  classId: string;
+  classCode: string;
+  className: string;
+  summary: MaterialItemSummary[];
+  students: ClassMaterialStudent[];
+}
+
+/** One student still missing one welcome-kit item. */
+export interface NotReceivedMaterial {
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  itemType: MaterialItemType;
+  status: 'not_received' | 'pending';
+  size: string | null;
+  issuanceId: string | null;
+}
+
 /** The caller's own submission; score/feedback null until published. */
 export interface MySubmission {
   id: string;

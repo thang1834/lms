@@ -17,5 +17,10 @@
 //! The incident slice (FR-COORD-INCIDENT-01) adds the session
 //! incident log with category/severity, the immediate action taken,
 //! coordinator handling through `open`/`in_progress`/`resolved`/`closed`,
-//! and the summary counts for the board/technical report.
+//! and the summary counts for the board/technical report. The
+//! parent digest slice (FR-COORD-DIGEST-01/02, FR-COORD-MAT-01)
+//! adds template-based session digests drafted per session/class
+//! and published to the in-app inbox of linked parents, the
+//! computed-on-read student progress report, and the welcome-kit
+//! materials tracker (prepare/deliver/return, not-received list).
 pub mod handler;
