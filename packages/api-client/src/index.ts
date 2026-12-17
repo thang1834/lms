@@ -1397,6 +1397,67 @@ export interface VotePollRequest {
   optionId: string;
 }
 
+/** One freehand whiteboard stroke (FR-COCKPIT-03). */
+export interface WhiteboardStroke {
+  /** Client-generated id, unique inside the scene. */
+  id: string;
+  tool: 'pen' | 'eraser';
+  /** `#RRGGBB` hex color. */
+  color: string;
+  /** Line width in logical pixels, 1-64. */
+  width: number;
+  /** `[x, y]` points inside the logical canvas, replayed in order. */
+  points: [number, number][];
+}
+
+/**
+ * Stored whiteboard scene (`lms-whiteboard` version 1): strokes
+ * on a logical canvas (1600x900 from the web client), replayed
+ * in array order so eraser passes and undo are exact.
+ */
+export interface WhiteboardScene {
+  type: 'lms-whiteboard';
+  version: 1;
+  width: number;
+  height: number;
+  /** `#RRGGBB` canvas background. */
+  background: string;
+  strokes: WhiteboardStroke[];
+}
+
+/**
+ * The whiteboard of one session. Before the first save `id` is
+ * null, `sceneVersion` is 0 and `scene` is the empty board.
+ */
+export interface SessionWhiteboard {
+  id: string | null;
+  sessionId: string;
+  classId: string;
+  title: string | null;
+  scene: WhiteboardScene;
+  /** Optimistic-concurrency counter; send back as `baseVersion`. */
+  sceneVersion: number;
+  /** Whether the caller may draw right now (students never). */
+  canWrite: boolean;
+  callerRelation: CockpitRelation;
+  /** Null until the PDF export endpoint lands. */
+  exportPdfUrl: string | null;
+  updatedAt: string | null;
+  updatedByName: string | null;
+}
+
+export interface SaveWhiteboardRequest {
+  /** Omitted keeps the stored title, empty string clears it. */
+  title?: string | null;
+  /**
+   * `sceneVersion` the drawing was based on (0 before the first
+   * save); stale answers `VERSION_CONFLICT`, omitted is
+   * last-write-wins.
+   */
+  baseVersion?: number | null;
+  scene: WhiteboardScene;
+}
+
 /** Why a teacher asks for a substitute (FR-SUB-02). */
 export type SubstituteReasonCategory = 'sick' | 'business_trip' | 'family' | 'other';
 

@@ -16,7 +16,10 @@ import type {
 // the room/meeting link), watch the quick attendance summary,
 // and run the two-minute mini poll. Students of the class open
 // the same page to vote; result counts stay hidden from them
-// until they vote or the poll closes. Results refresh by
+// until they vote or the poll closes. The digital whiteboard
+// (FR-COCKPIT-03) sits below: teaching staff draw on a plain
+// Canvas board, enrolled students replay it read-only. Results
+// refresh by
 // polling every few seconds in this slice: there is no
 // WebSocket push yet, and the page says so instead of claiming
 // realtime.
@@ -296,8 +299,9 @@ onUnmounted(stopPolling);
       <h1 class="text-2xl font-semibold tracking-tight">Khoang lái lớp học</h1>
       <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
         Điều hành buổi học trực tiếp: bắt đầu ca một chạm kèm check-in giáo viên tự động, xem
-        sĩ số và điểm danh nhanh, phát bình chọn nhanh 2 phút kiểm tra độ hiểu bài. Kết quả
-        bình chọn cập nhật bằng cách tải lại mỗi vài giây, chưa phải realtime qua WebSocket.
+        sĩ số và điểm danh nhanh, phát bình chọn nhanh 2 phút kiểm tra độ hiểu bài, vẽ bảng
+        trắng kỹ thuật số cho học viên xem lại. Kết quả bình chọn và bảng vẽ cập nhật bằng cách
+        tải lại mỗi vài giây, chưa phải realtime qua WebSocket.
       </p>
     </div>
 
@@ -624,6 +628,8 @@ onUnmounted(stopPolling);
           </div>
         </UCard>
       </div>
+
+      <SessionWhiteboard :session-id="cockpit.sessionId" />
     </template>
   </div>
 </template>

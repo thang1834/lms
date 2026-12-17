@@ -55,6 +55,10 @@ const MESSAGES: Record<string, string> = {
   POLL_ALREADY_OPEN:
     'Buổi học đang có một bình chọn đang mở. Đóng bình chọn hiện tại trước khi tạo câu hỏi mới.',
   POLL_CLOSED: 'Bình chọn đã đóng hoặc đã hết thời gian, không nhận phiếu nữa.',
+  WHITEBOARD_SCENE_TOO_LARGE:
+    'Bảng trắng đã quá lớn để lưu (tối đa 1 MB nét vẽ). Xoá bớt nét cũ hoặc chia sang buổi khác rồi lưu lại.',
+  VERSION_CONFLICT:
+    'Bảng trắng vừa được người khác cập nhật. Bản mới nhất đã được tải lại, kiểm tra rồi vẽ tiếp.',
   SUBSTITUTE_REQUEST_NOT_FOUND:
     'Không tìm thấy yêu cầu dạy thay trong trung tâm của bạn. Tải lại danh sách chợ dạy thay.',
   SUBSTITUTE_REQUEST_ALREADY_EXISTS:

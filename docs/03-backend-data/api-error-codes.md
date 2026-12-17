@@ -186,6 +186,7 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `POLL_OPTION_NOT_FOUND` | 404 | Lựa chọn bình chọn không tồn tại. | Tải lại bình chọn rồi chọn một lựa chọn đang hiển thị. |
 | `POLL_ALREADY_OPEN` | 409 | Buổi học đang có bình chọn đang mở. | Đóng bình chọn hiện tại (hoặc chờ hết thời gian) trước khi phát câu hỏi mới. |
 | `POLL_CLOSED` | 409 | Bình chọn đã đóng hoặc đã hết thời gian. | Hiện kết quả cuối; không nhận phiếu nữa, kể cả đổi phiếu. |
+| `WHITEBOARD_SCENE_TOO_LARGE` | 413 | Bảng trắng vượt quá dung lượng scene cho phép. | Hiện giới hạn từ `details.maxSizeBytes` (1 MiB), xoá bớt nét cũ hoặc chia sang buổi khác rồi lưu lại. |
 | `SUBSTITUTE_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu dạy thay. | Tải lại chợ dạy thay; yêu cầu trung tâm khác hoặc của đồng nghiệp khi huỷ cũng trả mã này. |
 | `SUBSTITUTE_REQUEST_ALREADY_EXISTS` | 409 | Buổi học đã có yêu cầu dạy thay đang mở/chờ duyệt. | Theo dõi yêu cầu hiện tại; chỉ đăng lại sau khi yêu cầu cũ bị từ chối hoặc huỷ. |
 | `SUBSTITUTE_ALREADY_CLAIMED` | 409 | Yêu cầu dạy thay đã được đồng nghiệp khác nhận. | Tải lại chợ dạy thay để xem ca còn mở. |

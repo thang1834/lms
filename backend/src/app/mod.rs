@@ -34,6 +34,7 @@ use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
 use crate::modules::teacher::pedagogy as pedagogy_handler;
 use crate::modules::teacher::substitute as substitute_handler;
+use crate::modules::teacher::whiteboard as whiteboard_handler;
 
 /// Shared state handed to every handler: the connection pool and the
 /// validated runtime configuration (including auth secrets).
@@ -553,6 +554,10 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/teacher/cockpit/polls/{pollId}/close",
             put(teacher_handler::close_poll),
+        )
+        .route(
+            "/api/v1/teacher/cockpit/{sessionId}/whiteboard",
+            get(whiteboard_handler::get_whiteboard).post(whiteboard_handler::save_whiteboard),
         )
         .route(
             "/api/v1/teacher/sessions/{sessionId}/substitute-request",
