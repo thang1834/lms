@@ -290,7 +290,7 @@ struct DiscountTerms {
 /// Normalizes a presented code: trimmed and upper-cased,
 /// then shape-checked (`A-Z`, `0-9`, `-`, `_`, 3-50
 /// characters, starting alphanumeric).
-fn normalize_code(raw: &str) -> Option<String> {
+pub(crate) fn normalize_code(raw: &str) -> Option<String> {
     let code = raw.trim().to_ascii_uppercase();
     let mut chars = code.chars();
     let first_ok = chars.next().is_some_and(|ch| ch.is_ascii_alphanumeric());
@@ -576,7 +576,7 @@ fn compute_discount_amount(
 /// Why a code cannot apply to one order; mapped to the
 /// stable error codes of api-error-codes.md section 6.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum DiscountRejection {
+pub(crate) enum DiscountRejection {
     /// Unknown, inactive, not yet started or expired: one
     /// generic answer, never which one.
     Invalid,
@@ -594,28 +594,28 @@ enum DiscountRejection {
 
 /// Facts about one stored code that the pure evaluation
 /// needs; the window flags and counts come from the row.
-struct StoredDiscount {
-    id: String,
-    code: String,
-    name: String,
-    discount_type: String,
-    discount_value: i64,
-    max_discount_amount_vnd: Option<i64>,
-    min_order_amount_vnd: i64,
-    usage_limit: Option<i32>,
-    per_student_limit: Option<i32>,
-    used_count: i32,
-    is_active: bool,
-    started: bool,
-    not_ended: bool,
-    course_ids: Vec<String>,
+pub(crate) struct StoredDiscount {
+    pub(crate) id: String,
+    pub(crate) code: String,
+    pub(crate) name: String,
+    pub(crate) discount_type: String,
+    pub(crate) discount_value: i64,
+    pub(crate) max_discount_amount_vnd: Option<i64>,
+    pub(crate) min_order_amount_vnd: i64,
+    pub(crate) usage_limit: Option<i32>,
+    pub(crate) per_student_limit: Option<i32>,
+    pub(crate) used_count: i32,
+    pub(crate) is_active: bool,
+    pub(crate) started: bool,
+    pub(crate) not_ended: bool,
+    pub(crate) course_ids: Vec<String>,
 }
 
 /// Checks one code against one order and returns the
 /// discount amount. `student_used_count` is `None` when no
 /// student is named (staff validation), which skips the
 /// per-student limit.
-fn evaluate_discount(
+pub(crate) fn evaluate_discount(
     discount: &StoredDiscount,
     order_amount_vnd: i64,
     course_id: Option<&str>,
@@ -731,7 +731,7 @@ fn code_already_exists() -> ApiError {
     )
 }
 
-fn rejection_error(rejection: DiscountRejection, discount: &StoredDiscount) -> ApiError {
+pub(crate) fn rejection_error(rejection: DiscountRejection, discount: &StoredDiscount) -> ApiError {
     match rejection {
         DiscountRejection::Invalid => ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -880,7 +880,7 @@ async fn load_discount(
 
 /// Stored-code facts for validate/redeem, including the
 /// window flags evaluated by the database clock.
-const STORED_COLUMNS: &str = "d.id::text AS id, d.code, d.name, d.discount_type, \
+pub(crate) const STORED_COLUMNS: &str = "d.id::text AS id, d.code, d.name, d.discount_type, \
      d.discount_value, d.max_discount_amount_vnd, d.min_order_amount_vnd, \
      d.usage_limit, d.per_student_limit, d.used_count, d.is_active, \
      (d.starts_at IS NULL OR d.starts_at <= now()) AS started, \
@@ -891,7 +891,7 @@ const STORED_COLUMNS: &str = "d.id::text AS id, d.code, d.name, d.discount_type,
          WHERE dc.discount_id = d.id AND dc.deleted_at IS NULL \
            AND co.deleted_at IS NULL), '{}'::text[]) AS course_ids";
 
-fn stored_from_row(row: &sqlx::postgres::PgRow) -> Result<StoredDiscount, ApiError> {
+pub(crate) fn stored_from_row(row: &sqlx::postgres::PgRow) -> Result<StoredDiscount, ApiError> {
     Ok(StoredDiscount {
         id: row.try_get("id")?,
         code: row.try_get("code")?,
@@ -978,7 +978,7 @@ async fn replace_course_scope(
 
 /// Verifies the named student exists in the center with the
 /// STUDENT role, and that a parent caller is linked to them.
-async fn verify_student(
+pub(crate) async fn verify_student(
     state: &AppState,
     center_id: &str,
     caller: &Authorized,

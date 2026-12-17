@@ -96,9 +96,13 @@ giá trị thật, và `.env` thật không bao giờ commit.
 ### 2.3. Tích hợp bên ngoài
 
 Tên biến theo nhà cung cấp được chốt trong
-[external-integrations.md](../03-backend-data/external-integrations.md); ví dụ nhóm biến dự kiến:
-`PAYMENT_PROVIDER`, `PAYMENT_WEBHOOK_SECRET`, `VIETQR_BANK_CODE`,
-`VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME`, `ZALO_OA_ACCESS_TOKEN`,
+[external-integrations.md](../03-backend-data/external-integrations.md). Thanh toán
+VietQR/Casso đã triển khai GĐ8 dùng `PAYMENT_BANK_BIN` (BIN Napas 6 số),
+`PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_ACCOUNT_NAME`, `PAYMENT_WEBHOOK_SECRET` (bốn
+biến đi cùng nhau hoặc không đặt biến nào: chưa đặt thì checkout trả phí và
+webhook trả `503 PAYMENT_NOT_CONFIGURED`, đặt nửa vời máy chủ từ chối khởi động)
+và `PAYMENT_ORDER_TTL_MINUTES` tuỳ chọn (mặc định 30). Nhóm biến dự kiến còn lại:
+`ZALO_OA_ACCESS_TOKEN`,
 `ZALO_OA_SECRET_KEY`, `SMS_PROVIDER_API_KEY`, `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `FCM_*`, `APNS_*`,
 `ZOOM_*` / `GOOGLE_*`, `EINVOICE_*`, `AI_PROVIDER_API_KEY`,

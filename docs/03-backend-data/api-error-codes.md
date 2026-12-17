@@ -222,6 +222,11 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `DISCOUNT_NOT_APPLICABLE` | 422 | Mã giảm giá không áp dụng cho khóa học/đơn này. | Hiện điều kiện áp dụng công khai, chọn mã khác; đơn dưới tối thiểu kèm `details.minOrderAmountVnd`. |
 | `DISCOUNT_USAGE_LIMIT_REACHED` | 409 | Mã giảm giá đã hết lượt sử dụng. | Tính lại đơn không có mã hoặc chọn mã khác; `details.limitScope` là `total` hoặc `perStudent`, không kèm số lượt còn lại. |
 | `DISCOUNT_ALREADY_APPLIED` | 409 | Mã giảm giá đã được áp dụng cho đơn này. | Tải lại đơn, không áp mã lần hai; áp lại cùng `reference` của đơn/hoá đơn trả mã này thay vì trừ thêm lượt. |
+| `COURSE_REQUIRES_PAYMENT` | 422 | Khóa học này có học phí, cần thanh toán để ghi danh. | Chuyển sang checkout VietQR; ghi danh 1-click chỉ cho khóa miễn phí. |
+| `COURSE_IS_FREE` | 422 | Khóa học này miễn phí, đăng ký học ngay không cần thanh toán. | Gọi ghi danh 1-click thay vì checkout. |
+| `COURSE_ALREADY_ENROLLED` | 409 | Học viên đã có quyền học khóa này. | Không tạo đơn mới; hiện trạng thái đã ghi danh. |
+| `ORDER_NOT_FOUND` | 404 | Không tìm thấy đơn mua khóa học này. | Đơn ngoài phạm vi (học viên khác/con chưa liên kết/trung tâm khác) cũng trả mã này. |
+| `PAYMENT_NOT_CONFIGURED` | 503 | Thanh toán trực tuyến chưa được cấu hình. | Checkout trả phí và webhook trả mã này khi thiếu cấu hình ngân hàng/bí mật; ghi danh miễn phí vẫn chạy. |
 | `REFUND_NOT_ALLOWED` | 422 | Giao dịch này chưa đủ điều kiện hoàn tiền theo quy định của trung tâm. | Liên hệ trung tâm; không tự tạo giao dịch âm. |
 | `CONTRACT_NOT_SIGNED` | 422 | Cần ký hợp đồng đào tạo trước khi tiếp tục. | Dẫn tới bước ký hợp đồng của đúng bên ký kết. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Yêu cầu thanh toán/ghi danh cần khóa chống trùng. | Client sinh `Idempotency-Key` cho thao tác và dùng lại khi gửi lại cùng ý định. |

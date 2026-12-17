@@ -406,6 +406,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0048_discount_codes.sql")),
             false,
         ),
+        Migration::new(
+            49,
+            Cow::Borrowed("course_checkout"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0049_course_checkout.sql")),
+            false,
+        ),
     ])
 }
 

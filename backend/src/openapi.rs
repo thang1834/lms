@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, the weekly teacher availability calendar, the internal pedagogy notebook with the personal exercise template bank, voice-note feedback on graded submissions, the Vue-native digital whiteboard of a class session, grading-assistant draft suggestions a grader approves, edits or rejects before the student sees them, and the question bank with randomized quiz generation, auto-graded student attempts whose answer key stays scrubbed until the reveal rules allow it, exam scores synced into the class gradebook, the basic attempt integrity log (one live session, tab-switch and late-submission records), the capstone defense council (project submission, council assignment, defense scheduling and independent rubric evaluations), digital certificates (manager issuance with eligibility, revocation with an internal reason, and public verification by code returning only minimal fields), and discount codes (manager CRUD with course scope, checkout validation without consuming a use, and redemption under a row lock so the last use cannot be spent twice). Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, the weekly teacher availability calendar, the internal pedagogy notebook with the personal exercise template bank, voice-note feedback on graded submissions, the Vue-native digital whiteboard of a class session, grading-assistant draft suggestions a grader approves, edits or rejects before the student sees them, and the question bank with randomized quiz generation, auto-graded student attempts whose answer key stays scrubbed until the reveal rules allow it, exam scores synced into the class gradebook, the basic attempt integrity log (one live session, tab-switch and late-submission records), the capstone defense council (project submission, council assignment, defense scheduling and independent rubric evaluations), digital certificates (manager issuance with eligibility, revocation with an internal reason, and public verification by code returning only minimal fields), discount codes (manager CRUD with course scope, checkout validation without consuming a use, and redemption under a row lock so the last use cannot be spent twice), and the course store checkout (free one-click enrollment, paid orders redeeming a discount code in the order transaction with a dynamic `VietQR` `Napas247` payload, and the secret-authenticated Casso payment webhook activating access exactly once). Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -25,6 +25,7 @@ use crate::modules::assignments::handler as assignments;
 use crate::modules::assignments::voice_feedback;
 use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
+use crate::modules::billing::handler as billing;
 use crate::modules::campus::handler as campus;
 use crate::modules::capstone::handler as capstone;
 use crate::modules::catalog::handler as catalog;
@@ -322,6 +323,12 @@ impl Modify for SecurityAddon {
         discounts::list_discount_redemptions,
         discounts::validate_discount,
         discounts::redeem_discount,
+        billing::enroll_free_course,
+        billing::checkout_course,
+        billing::list_course_orders,
+        billing::get_course_order,
+        billing::list_course_enrollments,
+        billing::payment_webhook,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -456,6 +463,11 @@ impl Modify for SecurityAddon {
         Envelope<Vec<discounts::DiscountRedemption>>,
         Envelope<discounts::DiscountQuote>,
         Envelope<discounts::DiscountRedemption>,
+        Envelope<billing::CourseEnrollment>,
+        Envelope<Vec<billing::CourseEnrollment>>,
+        Envelope<billing::CourseOrder>,
+        Envelope<Vec<billing::CourseOrder>>,
+        Envelope<billing::PaymentWebhookAck>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -717,6 +729,12 @@ impl Modify for SecurityAddon {
         discounts::DiscountRedemption,
         discounts::DiscountRequest,
         discounts::ApplyDiscountRequest,
+        billing::CourseEnrollment,
+        billing::CourseOrder,
+        billing::EnrollCourseRequest,
+        billing::CheckoutCourseRequest,
+        billing::PaymentWebhookAck,
+        billing::PaymentWebhookResult,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -738,6 +756,7 @@ impl Modify for SecurityAddon {
         (name = "capstone", description = "Capstone defense council: project submission with review links, council assignment, defense scheduling and independent rubric evaluations, scoped to the caller's center"),
         (name = "certificates", description = "Digital certificates: manager issuance with eligibility, revocation with an internal reason, scoped reads and public verification by code with minimal fields"),
         (name = "discounts", description = "Discount codes and promotions: manager CRUD with course scope and usage limits, checkout validation without consuming a use, and redemption under a row lock, scoped to the caller's center"),
+        (name = "billing", description = "Course store checkout: free one-click enrollment, paid orders with discount redemption and a dynamic VietQR Napas247 payload, scoped order/enrollment reads, and the secret-authenticated Casso payment webhook that activates access exactly once"),
     ),
     modifiers(&SecurityAddon)
 )]
@@ -920,6 +939,12 @@ mod tests {
             "/api/v1/discounts/redeem",
             "/api/v1/discounts/{id}",
             "/api/v1/discounts/{id}/redemptions",
+            "/api/v1/courses/{id}/enroll",
+            "/api/v1/courses/{id}/checkout",
+            "/api/v1/course-orders",
+            "/api/v1/course-orders/{id}",
+            "/api/v1/course-enrollments",
+            "/api/v1/webhooks/payment",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -927,7 +952,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 242, "health/ready + 240 API operations");
+        assert_eq!(operations, 248, "health/ready + 246 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

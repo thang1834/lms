@@ -23,6 +23,7 @@ use crate::modules::assignments::handler as assignments_handler;
 use crate::modules::assignments::voice_feedback as voice_feedback_handler;
 use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
+use crate::modules::billing::handler as billing_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
@@ -785,6 +786,30 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(discounts_handler::list_discount_redemptions),
         )
         .route(
+            "/api/v1/courses/{id}/enroll",
+            post(billing_handler::enroll_free_course),
+        )
+        .route(
+            "/api/v1/courses/{id}/checkout",
+            post(billing_handler::checkout_course),
+        )
+        .route(
+            "/api/v1/course-orders",
+            get(billing_handler::list_course_orders),
+        )
+        .route(
+            "/api/v1/course-orders/{id}",
+            get(billing_handler::get_course_order),
+        )
+        .route(
+            "/api/v1/course-enrollments",
+            get(billing_handler::list_course_enrollments),
+        )
+        .route(
+            "/api/v1/webhooks/payment",
+            post(billing_handler::payment_webhook),
+        )
+        .route(
             "/api/v1/assignments/{id}/publish-grades",
             post(assignments_handler::publish_grades),
         )
@@ -1005,6 +1030,7 @@ mod tests {
             seed_demo_password: None,
             voice_feedback_storage_dir: None,
             voice_feedback_retention_days: 180,
+            payment: None,
         };
         router(pool, config)
     }
