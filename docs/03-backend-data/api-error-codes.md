@@ -232,6 +232,14 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `PRACTICE_PACK_REQUIRED` | 409 | Bài luyện này cần gói luyện thi. | Mua gói đang mở bán của môn học rồi bắt đầu lại; bài giữa kỳ/cuối kỳ không bị tính gói. |
 | `PRACTICE_PACK_EXPIRED` | 409 | Gói luyện thi đã hết hạn. | Chỉ chặn lượt luyện mới; kết quả đã làm vẫn xem/nộp được, mua gói mới để luyện tiếp. |
 | `PRACTICE_PACK_CREDITS_EXHAUSTED` | 409 | Gói luyện thi đã hết lượt. | Chỉ chặn lượt luyện mới; kết quả đã làm vẫn xem/nộp được, mua thêm gói để luyện tiếp. |
+| `OFFLINE_PACKAGE_NOT_FOUND` | 404 | Không tìm thấy gói đề giấy/offline trong phạm vi của người gọi. | Tải lại danh sách gói đề; TEACHER chỉ thấy gói của lớp mình dạy. |
+| `OFFLINE_VARIANT_NOT_FOUND` | 404 | Mã đề không thuộc gói đề đang chọn. | Chọn lại mã đề trong `variantCodes` của gói. |
+| `OFFLINE_PACKAGE_CODE_TAKEN` | 409 | Mã gói đề đã được dùng trong trung tâm. | Chọn mã gói khác hoặc để hệ thống tự sinh. |
+| `OFFLINE_PACKAGE_REVOKED` | 409 | Gói đề đã bị thu hồi. | Không in/tải/đồng bộ được nữa; tạo gói mới nếu cần thi lại, bài đã đồng bộ vẫn đọc được. |
+| `OFFLINE_PACKAGE_EXPIRED` | 409 | Gói đề đã hết hạn hoặc thời điểm hoàn thành bài ngoài cửa sổ hiệu lực. | Tạo gói mới cho ca thi tiếp theo; đồng bộ sau hạn vẫn nhận nếu bài hoàn thành trong hạn. |
+| `OFFLINE_SUBMISSION_HASH_MISMATCH` | 422 | Mã băm bài nộp không khớp nội dung bài làm. | Bài có thể đã bị sửa sau khi nộp; kiểm tra thiết bị phòng máy, không sửa tay mã băm. |
+| `OFFLINE_SUBMISSION_CONFLICT` | 409 | Học viên đã có bài nộp khác được đồng bộ cho gói đề này. | Bài đầu tiên được giữ nguyên; liên hệ quản lý đào tạo nếu cần xử lý ngoại lệ. |
+| `OFFLINE_STUDENT_NOT_ENROLLED` | 422 | Học viên không còn ghi danh hoạt động trong lớp của gói đề. | Kiểm tra ghi danh lớp trước khi đồng bộ lại. |
 | `PAYMENT_NOT_CONFIGURED` | 503 | Thanh toán trực tuyến chưa được cấu hình. | Checkout trả phí và webhook trả mã này khi thiếu cấu hình ngân hàng/bí mật; ghi danh miễn phí vẫn chạy. |
 | `REFUND_NOT_ALLOWED` | 422 | Giao dịch này chưa đủ điều kiện hoàn tiền theo quy định của trung tâm. | Liên hệ trung tâm; không tự tạo giao dịch âm. |
 | `CONTRACT_TEMPLATE_NOT_FOUND` | 404 | Không tìm thấy mẫu hợp đồng này. | Mẫu ngoài trung tâm, đã xoá hoặc đã tắt khi tạo hợp đồng cũng trả mã này. |

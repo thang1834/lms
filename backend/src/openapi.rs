@@ -37,6 +37,7 @@ use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::exams::handler as exams;
 use crate::modules::exams::matrix as exam_matrix;
+use crate::modules::exams::offline as offline_exams;
 use crate::modules::exams::organization as bank_organization;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::notifications::handler as notifications;
@@ -328,6 +329,15 @@ impl Modify for SecurityAddon {
         bank_organization::create_bank_share,
         bank_organization::delete_bank_share,
         bank_organization::list_bank_share_candidates,
+        offline_exams::create_offline_package,
+        offline_exams::list_offline_packages,
+        offline_exams::get_offline_package,
+        offline_exams::get_offline_paper,
+        offline_exams::get_offline_answer_key,
+        offline_exams::download_offline_package,
+        offline_exams::revoke_offline_package,
+        offline_exams::sync_offline_submission,
+        offline_exams::list_offline_submissions,
         capstone::list_capstone_projects,
         capstone::create_capstone_project,
         capstone::list_council_candidates,
@@ -553,6 +563,14 @@ impl Modify for SecurityAddon {
         Envelope<Vec<exams::QuizAttemptSummary>>,
         Envelope<exams::QuizAttemptEvent>,
         Envelope<Vec<exams::QuizAttemptEvent>>,
+        Envelope<offline_exams::OfflinePackageCreated>,
+        Envelope<offline_exams::OfflineExamPackage>,
+        Envelope<Vec<offline_exams::OfflineExamPackage>>,
+        Envelope<offline_exams::PaperExamExport>,
+        Envelope<offline_exams::AnswerKeyExport>,
+        Envelope<offline_exams::OfflinePackageDownload>,
+        Envelope<offline_exams::OfflineExamSubmission>,
+        Envelope<Vec<offline_exams::OfflineExamSubmission>>,
         Envelope<Vec<exam_matrix::ExamMatrixTemplate>>,
         Envelope<exam_matrix::ExamMatrixTemplate>,
         Envelope<exam_matrix::MatrixGeneratedPaper>,
@@ -861,6 +879,15 @@ impl Modify for SecurityAddon {
         exams::SubmitAttemptRequest,
         exams::QuizAttemptEvent,
         exams::ReportAttemptEventRequest,
+        offline_exams::OfflineExamPackage,
+        offline_exams::OfflinePackageRequest,
+        offline_exams::OfflinePackageCreated,
+        offline_exams::OfflinePackageDownload,
+        offline_exams::PaperExamExport,
+        offline_exams::AnswerKeyEntry,
+        offline_exams::AnswerKeyExport,
+        offline_exams::OfflineExamSubmission,
+        offline_exams::OfflineSubmissionRequest,
         exam_matrix::ExamMatrixCell,
         exam_matrix::ExamMatrixTemplate,
         exam_matrix::ExamMatrixTemplateRequest,
@@ -1197,7 +1224,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 340, "health/ready + 338 API operations");
+        assert_eq!(operations, 349, "health/ready + 347 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

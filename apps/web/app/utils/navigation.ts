@@ -234,6 +234,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'STUDENT', 'PARENT'],
   },
   {
+    label: 'Đề giấy & offline',
+    icon: 'i-lucide-printer',
+    to: '/dashboard/offline-exams',
+    roles: ['ACADEMIC_MANAGER', 'TEACHER', 'EXAMINER'],
+  },
+  {
     label: 'Mã giảm giá',
     icon: 'i-lucide-ticket-percent',
     to: '/dashboard/discounts',

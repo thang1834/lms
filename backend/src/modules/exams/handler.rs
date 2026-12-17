@@ -792,7 +792,7 @@ pub(crate) fn production_rng() -> PaperRng {
 /// One difficulty the bank cannot cover, for the
 /// `QUIZ_QUESTION_BANK_INSUFFICIENT` error details.
 #[derive(Debug)]
-struct Shortage {
+pub(crate) struct Shortage {
     difficulty: &'static str,
     requested: i64,
     available: i64,
@@ -803,7 +803,7 @@ struct Shortage {
 /// shuffles the question order and each question's options.
 /// Returns every shortage instead of a partial paper when the
 /// bank cannot cover the mix.
-fn generate_paper(
+pub(crate) fn generate_paper(
     candidates: &[SnapshotQuestion],
     easy_count: i64,
     medium_count: i64,
@@ -846,7 +846,7 @@ fn generate_paper(
     Ok(paper)
 }
 
-fn insufficient_error(shortages: &[Shortage]) -> ApiError {
+pub(crate) fn insufficient_error(shortages: &[Shortage]) -> ApiError {
     let mut error = ApiError::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         "QUIZ_QUESTION_BANK_INSUFFICIENT",
@@ -869,7 +869,7 @@ fn insufficient_error(shortages: &[Shortage]) -> ApiError {
 /// questions need the exact correct set (no partial credit);
 /// short answers match any accepted answer after
 /// normalization. A missing answer is wrong.
-fn grade_answer(question: &SnapshotQuestion, answer: Option<&AttemptAnswer>) -> bool {
+pub(crate) fn grade_answer(question: &SnapshotQuestion, answer: Option<&AttemptAnswer>) -> bool {
     let Some(answer) = answer else {
         return false;
     };

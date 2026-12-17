@@ -35,6 +35,7 @@ use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
 use crate::modules::exams::matrix as exam_matrix_handler;
+use crate::modules::exams::offline as offline_exams_handler;
 use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::notifications::handler as notifications_handler;
@@ -895,6 +896,39 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/student-practice-packs",
             get(practice_packs_handler::list_student_practice_packs),
+        )
+        .route(
+            "/api/v1/quizzes/{quizId}/offline-packages",
+            post(offline_exams_handler::create_offline_package),
+        )
+        .route(
+            "/api/v1/offline-packages",
+            get(offline_exams_handler::list_offline_packages),
+        )
+        .route(
+            "/api/v1/offline-packages/{id}",
+            get(offline_exams_handler::get_offline_package),
+        )
+        .route(
+            "/api/v1/offline-packages/{id}/paper",
+            get(offline_exams_handler::get_offline_paper),
+        )
+        .route(
+            "/api/v1/offline-packages/{id}/answer-key",
+            get(offline_exams_handler::get_offline_answer_key),
+        )
+        .route(
+            "/api/v1/offline-packages/{id}/download",
+            get(offline_exams_handler::download_offline_package),
+        )
+        .route(
+            "/api/v1/offline-packages/{id}/revoke",
+            post(offline_exams_handler::revoke_offline_package),
+        )
+        .route(
+            "/api/v1/offline-packages/{id}/submissions",
+            get(offline_exams_handler::list_offline_submissions)
+                .post(offline_exams_handler::sync_offline_submission),
         )
         .route(
             "/api/v1/webhooks/payment",

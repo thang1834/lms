@@ -2611,6 +2611,125 @@ export interface StudentPracticePack {
   createdAt: string;
 }
 
+export type OfflinePackageStatus = 'sealed' | 'revoked';
+
+/**
+ * One paper/offline exam package (feature 100): several
+ * shuffled paper exam codes (ma de) drawn from one quiz,
+ * sealed for a computer room without network. The sealed
+ * payload and answer key have their own endpoints.
+ */
+export interface OfflineExamPackage {
+  id: string;
+  quizId: string;
+  quizTitle: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  code: string;
+  title: string;
+  variantCount: number;
+  variantCodes: string[];
+  totalQuestions: number;
+  maxScore: number;
+  durationMinutes: number;
+  status: OfflinePackageStatus;
+  /** SHA-256 hex of the sealed payload bytes. */
+  manifestHash: string;
+  /** SHA-256 hex fingerprint of the per-package key. */
+  keyFingerprint: string;
+  expiresAt: string;
+  submissionCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OfflinePackageRequest {
+  code?: string | null;
+  title?: string | null;
+  /** Paper exam codes to generate, 1-20 (default 4). */
+  variantCount?: number | null;
+  /** Package validity in hours, 1-720 (default 72). */
+  validityHours?: number | null;
+}
+
+/** Creation result; the key is shown exactly once. */
+export interface OfflinePackageCreated {
+  package: OfflineExamPackage;
+  packageKeyHex: string;
+}
+
+/** Sealed package a room preloads before going offline. */
+export interface OfflinePackageDownload {
+  packageId: string;
+  code: string;
+  title: string;
+  variantCodes: string[];
+  totalQuestions: number;
+  durationMinutes: number;
+  expiresAt: string;
+  algorithm: string;
+  sealedPayloadHex: string;
+  manifestHash: string;
+  keyFingerprint: string;
+}
+
+/** Printable student paper of one variant, key scrubbed. */
+export interface PaperExamExport {
+  packageId: string;
+  packageCode: string;
+  title: string;
+  variantCode: string;
+  classCode: string;
+  className: string;
+  subjectName: string;
+  durationMinutes: number;
+  totalQuestions: number;
+  maxScore: number;
+  questions: PaperQuestion[];
+}
+
+export interface AnswerKeyEntry {
+  position: number;
+  questionId: string;
+  questionType: string;
+  correctLabels: string[];
+  correctOptionIds: string[];
+  acceptedAnswers: string[];
+  explanation: string | null;
+  points: number;
+}
+
+/** Answer key of one variant, separate from the paper. */
+export interface AnswerKeyExport {
+  packageId: string;
+  packageCode: string;
+  title: string;
+  variantCode: string;
+  totalQuestions: number;
+  maxScore: number;
+  entries: AnswerKeyEntry[];
+}
+
+/** One synced offline submission with its graded result. */
+export interface OfflineExamSubmission {
+  id: string;
+  packageId: string;
+  variantCode: string;
+  studentId: string;
+  studentName: string;
+  clientSubmissionId: string;
+  submissionHash: string;
+  score: number;
+  maxScore: number;
+  correctCount: number;
+  totalQuestions: number;
+  submittedAt: string;
+  syncedAt: string;
+}
+
 export type ContractType =
   | 'TRAINING_COMMITMENT'
   | 'TUITION_INSTALLMENT'

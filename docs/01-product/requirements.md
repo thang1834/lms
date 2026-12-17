@@ -844,7 +844,13 @@ và báo cáo quản trị (48) đã có nên không lặp lại.
 - **100 In đề giấy & gói đề offline (P1, Desktop/GĐ9):** xuất đề giấy
   nhiều mã đề kèm đáp án tách rời; gói đề mã hoá tải trước cho phòng máy
   không mạng, làm bài offline và đồng bộ bài nộp khi có mạng, chống sửa
-  bài sau nộp bằng mã băm.
+  bài sau nộp bằng mã băm. Đã triển khai phía máy chủ + trang quản trị
+  (issue #172, migration `0058_offline_exam_packages`):
+  ACADEMIC_MANAGER/TEACHER/EXAMINER tạo gói 1–20 mã đề xáo trộn tất định,
+  đề học viên và đáp án là hai tài liệu tách riêng, gói AES-256-GCM chỉ
+  chứa đề học viên (khoá cấp một lần qua kênh riêng), đồng bộ bài nộp
+  kiểm tra mã băm SHA-256, gửi lặp y hệt trả kết quả cũ; ứng dụng thi
+  desktop giải mã/làm bài offline thuộc tính năng 92.
 - **101 Kích hoạt thiết bị & ép phiên bản (P1, Desktop/Mobile):** đăng ký
   thiết bị theo tài khoản, thu hồi thiết bị lạ, phiên bản app tối thiểu
   theo nền tảng, cập nhật bắt buộc khi có bản vá bảo mật.

@@ -166,6 +166,22 @@ const MESSAGES: Record<string, string> = {
     'Gói luyện thi của bạn đã hết hạn. Kết quả đã làm vẫn xem được; mua gói mới để luyện tiếp.',
   PRACTICE_PACK_CREDITS_EXHAUSTED:
     'Gói luyện thi của bạn đã hết lượt. Kết quả đã làm vẫn xem được; mua thêm gói để luyện tiếp.',
+  OFFLINE_PACKAGE_NOT_FOUND:
+    'Không tìm thấy gói đề giấy/offline này trong phạm vi của bạn. Tải lại danh sách gói đề.',
+  OFFLINE_VARIANT_NOT_FOUND:
+    'Mã đề này không thuộc gói đề đang chọn. Chọn lại mã đề trong danh sách.',
+  OFFLINE_PACKAGE_CODE_TAKEN:
+    'Mã gói đề này đã được dùng trong trung tâm. Chọn mã khác.',
+  OFFLINE_PACKAGE_REVOKED:
+    'Gói đề này đã bị thu hồi nên không in, tải hay đồng bộ bài được nữa. Tạo gói đề mới nếu cần thi lại.',
+  OFFLINE_PACKAGE_EXPIRED:
+    'Gói đề đã hết hạn hiệu lực. Tạo gói đề mới cho ca thi tiếp theo.',
+  OFFLINE_SUBMISSION_HASH_MISMATCH:
+    'Mã băm bài nộp không khớp nội dung bài làm, bài có thể đã bị sửa sau khi nộp. Kiểm tra lại thiết bị phòng máy.',
+  OFFLINE_SUBMISSION_CONFLICT:
+    'Học viên này đã có một bài nộp khác được đồng bộ cho gói đề. Bài đầu tiên được giữ nguyên.',
+  OFFLINE_STUDENT_NOT_ENROLLED:
+    'Học viên không còn ghi danh hoạt động trong lớp của gói đề nên bài chưa được nhận.',
   CONTRACT_TEMPLATE_NOT_FOUND:
     'Không tìm thấy mẫu hợp đồng này trong trung tâm của bạn, hoặc mẫu đã bị tắt. Tải lại danh sách mẫu hợp đồng.',
   CONTRACT_TEMPLATE_CODE_ALREADY_EXISTS:
