@@ -96,6 +96,10 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `SNIPPET_NOT_FOUND` | 404 | Không tìm thấy câu trả lời mẫu. | Tải lại kho câu trả lời mẫu; mẫu của trung tâm khác/đã xoá cũng trả mã này. |
 | `SNIPPET_TITLE_ALREADY_EXISTS` | 409 | Đã có câu trả lời mẫu trùng tiêu đề trong trung tâm. | Đổi tiêu đề khác rồi lưu lại. |
 | `EXAMINER_ALREADY_ASSIGNED` | 409 | Giám khảo đã được phân công chấm bài tập này. | Không phân công lại; gỡ phân công hiện tại trước nếu cần đổi người. |
+| `GRADEBOOK_CONFIG_PROPOSAL_NOT_FOUND` | 404 | Không tìm thấy đề xuất trọng số sổ điểm của khoá này. | Tải lại lịch sử đề xuất của khoá; không suy luận đề xuất của khoá khác. |
+| `GRADEBOOK_CONFIG_PROPOSAL_PENDING` | 409 | Khoá đang có một đề xuất trọng số chờ duyệt. | Chờ quản lý duyệt/từ chối đề xuất hiện tại rồi mới đề xuất tiếp. |
+| `GRADEBOOK_CONFIG_PROPOSAL_NOT_PENDING` | 409 | Đề xuất trọng số này đã được duyệt hoặc từ chối. | Tải lại lịch sử đề xuất để xem kết quả xử lý. |
+| `GRADEBOOK_CONFIG_SELF_REVIEW` | 403 | Người đề xuất không tự duyệt/từ chối đề xuất trọng số của mình. | Nhờ một quản lý khác duyệt hoặc từ chối. |
 | `LESSON_NOT_FOUND` | 404 | Không tìm thấy bài giảng. | Tải lại danh sách bài giảng của khoá; bài giảng trung tâm khác/chưa xuất bản với học viên cũng trả mã này. |
 | `QUESTION_CLOSED` | 422 | Câu hỏi đã đóng. | Không trả lời/sửa/chấp nhận được nữa; liên hệ giáo viên nếu cần mở lại. |
 | `FILE_NOT_FOUND` | 404 | Không tìm thấy tệp. | Tải lại danh sách tài liệu; không thử đoán đường dẫn file. |
@@ -214,6 +218,7 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `GRADE_OUT_OF_RANGE` | 422 | Điểm chưa nằm trong thang điểm cho phép. | Đánh dấu trường điểm, hiện thang điểm. |
 | `RUBRIC_TOTAL_MISMATCH` | 422 | Tổng điểm tối đa các tiêu chí phải bằng thang điểm của bài tập. | Hiện tổng hiện tại so thang điểm, sửa điểm tối đa từng tiêu chí. |
 | `RUBRIC_CRITERION_IN_USE` | 422 | Tiêu chí đã có điểm chấm nên không xoá được. | Giữ tiêu chí đó, hoặc chấm lại bài để thay đổi điểm theo tiêu chí. |
+| `GRADEBOOK_CONFIG_WEIGHTS_TOTAL_MISMATCH` | 422 | Tổng bốn trọng số thành phần phải đúng 100%. | Hiện tổng hiện tại, sửa từng trọng số cho đủ 100%. |
 | `QUIZ_NOT_OPEN` | 422 | Bài kiểm tra chưa mở hoặc đã đóng. | Hiện thời gian mở/đóng thuộc phạm vi. |
 | `QUIZ_ATTEMPT_LIMIT_REACHED` | 409 | Bạn đã hết lượt làm bài kiểm tra này. | Xem kết quả lượt đã làm nếu đã công bố. |
 | `QUIZ_ATTEMPT_ALREADY_SUBMITTED` | 409 | Lượt làm bài đã được nộp. | Tải lại kết quả/trạng thái lượt làm. |

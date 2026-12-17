@@ -443,6 +443,23 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(assignments_handler::list_examiner_candidates),
         )
         .route(
+            "/api/v1/courses/{id}/gradebook-config",
+            get(assignments_handler::get_gradebook_config),
+        )
+        .route(
+            "/api/v1/courses/{id}/gradebook-config/proposals",
+            get(assignments_handler::list_gradebook_config_proposals)
+                .post(assignments_handler::create_gradebook_config_proposal),
+        )
+        .route(
+            "/api/v1/courses/{id}/gradebook-config/proposals/{proposalId}/approve",
+            post(assignments_handler::approve_gradebook_config_proposal),
+        )
+        .route(
+            "/api/v1/courses/{id}/gradebook-config/proposals/{proposalId}/reject",
+            post(assignments_handler::reject_gradebook_config_proposal),
+        )
+        .route(
             "/api/v1/classes/{id}/questions",
             get(discussions_handler::list_questions).post(discussions_handler::create_question),
         )

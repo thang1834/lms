@@ -7,6 +7,8 @@ import type {
   Class,
   ClassGradebook,
   ExaminerCandidate,
+  GradebookConfig,
+  GradebookConfigProposal,
   SubmissionEntry,
   SubmissionRubricGrade,
 } from '@lms/api-client';
@@ -24,8 +26,12 @@ import type {
 // children's classes; an examiner sees only assignments they are
 // assigned to grade, grades them like a TA, and never publishes
 // grades or reads the class gradebook. Whoever may update an
-// assignment manages its examiners. File upload and the code
-// editor are later slices.
+// assignment manages its examiners. Course gradebook component
+// weights (attendance/homework/midterm/final project) follow the
+// gradebook:configure flow: a teacher proposes weights for the
+// course of a class they teach, a manager approves or rejects,
+// and the proposer never reviews their own proposal. File upload
+// and the code editor are later slices.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -50,6 +56,17 @@ const canGrade = computed(() =>
 );
 const canPublish = computed(() =>
   ['ACADEMIC_MANAGER', 'TEACHER'].some((role) => auth.roles.includes(role)),
+);
+// gradebook:configure (RBAC matrix 3.6): SUPER_ADMIN and
+// ACADEMIC_MANAGER propose and review for the whole center,
+// TEACHER proposes for courses of classes they teach or assist.
+const canConfigureGradebook = computed(() =>
+  ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'TEACHER'].some((role) =>
+    auth.roles.includes(role),
+  ),
+);
+const canReviewGradebookConfig = computed(() =>
+  ['SUPER_ADMIN', 'ACADEMIC_MANAGER'].some((role) => auth.roles.includes(role)),
 );
 
 function formatDateTime(value: string | null): string {
@@ -591,11 +608,140 @@ async function loadGradebook() {
   }
 }
 
+// --- Course gradebook weight configuration ---------------------------
+const gradebookConfig = ref<GradebookConfig | null>(null);
+const gradebookProposals = ref<GradebookConfigProposal[]>([]);
+const gradebookConfigLoading = ref(false);
+const gradebookConfigError = ref<string | null>(null);
+const proposingWeights = ref(false);
+const reviewingProposalId = ref('');
+const rejectionReason = ref('');
+const weightForm = reactive({
+  attendanceWeight: 10,
+  homeworkWeight: 30,
+  midtermWeight: 20,
+  finalProjectWeight: 40,
+});
+const selectedCourseId = computed(
+  () => classes.value.find((item) => item.id === selectedClassId.value)?.courseId ?? '',
+);
+const pendingProposal = computed(
+  () => gradebookProposals.value.find((proposal) => proposal.status === 'pending') ?? null,
+);
+const weightFormTotal = computed(
+  () =>
+    (Number(weightForm.attendanceWeight) || 0) +
+    (Number(weightForm.homeworkWeight) || 0) +
+    (Number(weightForm.midtermWeight) || 0) +
+    (Number(weightForm.finalProjectWeight) || 0),
+);
+const weightFormValid = computed(
+  () =>
+    weightFormTotal.value === 100 &&
+    [
+      weightForm.attendanceWeight,
+      weightForm.homeworkWeight,
+      weightForm.midtermWeight,
+      weightForm.finalProjectWeight,
+    ].every((weight) => Number.isInteger(Number(weight)) && Number(weight) >= 0 && Number(weight) <= 100),
+);
+
+async function loadGradebookConfig() {
+  gradebookConfig.value = null;
+  gradebookProposals.value = [];
+  gradebookConfigError.value = null;
+  rejectionReason.value = '';
+  if (!selectedCourseId.value || !canConfigureGradebook.value) return;
+  gradebookConfigLoading.value = true;
+  try {
+    const [config, proposals] = await Promise.all([
+      api.get<GradebookConfig>(
+        `/api/v1/courses/${selectedCourseId.value}/gradebook-config`,
+      ),
+      api.getPage<GradebookConfigProposal>(
+        `/api/v1/courses/${selectedCourseId.value}/gradebook-config/proposals?page=1&perPage=20`,
+      ),
+    ]);
+    gradebookConfig.value = config;
+    gradebookProposals.value = proposals.items;
+    Object.assign(weightForm, {
+      attendanceWeight: config.attendanceWeight,
+      homeworkWeight: config.homeworkWeight,
+      midtermWeight: config.midtermWeight,
+      finalProjectWeight: config.finalProjectWeight,
+    });
+  } catch (error) {
+    gradebookConfigError.value = errorMessage(error);
+  } finally {
+    gradebookConfigLoading.value = false;
+  }
+}
+
+async function proposeWeights() {
+  if (!selectedCourseId.value || !weightFormValid.value) return;
+  proposingWeights.value = true;
+  try {
+    await api.post<GradebookConfigProposal>(
+      `/api/v1/courses/${selectedCourseId.value}/gradebook-config/proposals`,
+      {
+        attendanceWeight: Number(weightForm.attendanceWeight),
+        homeworkWeight: Number(weightForm.homeworkWeight),
+        midtermWeight: Number(weightForm.midtermWeight),
+        finalProjectWeight: Number(weightForm.finalProjectWeight),
+      },
+    );
+    toast.add({
+      title: 'Đã gửi đề xuất trọng số, chờ quản lý duyệt.',
+      color: 'success',
+    });
+    await loadGradebookConfig();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    proposingWeights.value = false;
+  }
+}
+
+async function reviewProposal(proposal: GradebookConfigProposal, approved: boolean) {
+  if (!selectedCourseId.value) return;
+  if (!approved && !rejectionReason.value.trim()) {
+    toast.add({ title: 'Vui lòng nhập lý do từ chối.', color: 'error' });
+    return;
+  }
+  reviewingProposalId.value = proposal.id;
+  try {
+    await api.post<GradebookConfigProposal>(
+      `/api/v1/courses/${selectedCourseId.value}/gradebook-config/proposals/${proposal.id}/${
+        approved ? 'approve' : 'reject'
+      }`,
+      approved ? {} : { reason: rejectionReason.value.trim() },
+    );
+    toast.add({
+      title: approved
+        ? 'Đã duyệt và áp dụng trọng số mới cho khoá học.'
+        : 'Đã từ chối đề xuất, trọng số hiện hành không đổi.',
+      color: 'success',
+    });
+    await loadGradebookConfig();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    reviewingProposalId.value = '';
+  }
+}
+
+function proposalStatusLabel(status: string): string {
+  if (status === 'pending') return 'Chờ duyệt';
+  if (status === 'approved') return 'Đã duyệt';
+  return 'Đã từ chối';
+}
+
 watch(selectedClassId, async () => {
   assignmentPage.value = 1;
   selectedAssignmentId.value = '';
   await loadAssignments();
   await loadGradebook();
+  await loadGradebookConfig();
 });
 watch([assignmentPage, assignmentPerPage], loadAssignments);
 watch(selectedAssignmentId, async () => {
@@ -1459,6 +1605,234 @@ onMounted(loadClasses);
             :items-per-page="gradebookPerPage"
           />
         </div>
+      </section>
+
+      <!-- Course gradebook weight configuration (gradebook:configure) -->
+      <section v-if="canConfigureGradebook" class="space-y-3">
+        <div>
+          <h2 class="text-lg font-semibold">Trọng số sổ điểm theo khoá học</h2>
+          <p class="text-sm text-neutral-500 dark:text-neutral-400">
+            Giáo viên đề xuất trọng số chuyên cần / bài tập / giữa kỳ / đồ án cuối kỳ cho
+            khoá mình dạy, quản lý đào tạo duyệt mới áp dụng; người đề xuất không tự duyệt
+            đề xuất của mình. Tổng bốn trọng số phải đúng 100%.
+          </p>
+        </div>
+        <UAlert
+          v-if="gradebookConfigError"
+          color="error"
+          variant="soft"
+          icon="i-lucide-circle-alert"
+          :title="gradebookConfigError"
+        />
+        <div v-else-if="gradebookConfigLoading" class="space-y-2" aria-busy="true">
+          <USkeleton class="h-24" />
+        </div>
+        <template v-else-if="gradebookConfig">
+          <UCard>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-medium">
+                {{ gradebookConfig.courseCode }} — {{ gradebookConfig.courseName }}
+              </span>
+              <UBadge v-if="gradebookConfig.isDefault" color="warning" variant="soft">
+                Mặc định (chưa cấu hình)
+              </UBadge>
+              <UBadge v-else color="success" variant="soft">Đã cấu hình</UBadge>
+            </div>
+            <p class="mt-2 text-sm">
+              Hiện hành: chuyên cần {{ gradebookConfig.attendanceWeight }}% · bài tập
+              {{ gradebookConfig.homeworkWeight }}% · giữa kỳ
+              {{ gradebookConfig.midtermWeight }}% · đồ án/cuối kỳ
+              {{ gradebookConfig.finalProjectWeight }}% · tổng
+              {{ gradebookConfig.totalWeight }}%
+            </p>
+            <p
+              v-if="gradebookConfig.updatedByName"
+              class="mt-1 text-sm text-neutral-500 dark:text-neutral-400"
+            >
+              Cập nhật bởi {{ gradebookConfig.updatedByName }} ·
+              {{ formatDateTime(gradebookConfig.updatedAt) }}
+            </p>
+          </UCard>
+
+          <UCard v-if="pendingProposal">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-medium">Đề xuất đang chờ duyệt</span>
+              <UBadge color="warning" variant="soft">Chờ duyệt</UBadge>
+            </div>
+            <p class="mt-2 text-sm">
+              Chuyên cần {{ pendingProposal.attendanceWeight }}% · bài tập
+              {{ pendingProposal.homeworkWeight }}% · giữa kỳ
+              {{ pendingProposal.midtermWeight }}% · đồ án/cuối kỳ
+              {{ pendingProposal.finalProjectWeight }}% · tổng
+              {{ pendingProposal.totalWeight }}%
+            </p>
+            <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+              {{ pendingProposal.proposedByName }} đề xuất ·
+              {{ formatDateTime(pendingProposal.proposedAt) }}
+            </p>
+            <template
+              v-if="canReviewGradebookConfig && pendingProposal.proposedByUserId !== auth.user?.id"
+            >
+              <div class="mt-3 flex flex-wrap items-end gap-3">
+                <UButton
+                  icon="i-lucide-check"
+                  :loading="reviewingProposalId === pendingProposal.id"
+                  @click="reviewProposal(pendingProposal, true)"
+                >
+                  Duyệt và áp dụng
+                </UButton>
+                <UFormField label="Lý do từ chối (bắt buộc khi từ chối)" class="min-w-64 flex-1">
+                  <UInput v-model="rejectionReason" class="w-full" />
+                </UFormField>
+                <UButton
+                  color="error"
+                  variant="soft"
+                  icon="i-lucide-x"
+                  :loading="reviewingProposalId === pendingProposal.id"
+                  @click="reviewProposal(pendingProposal, false)"
+                >
+                  Từ chối
+                </UButton>
+              </div>
+            </template>
+            <p
+              v-else-if="canReviewGradebookConfig"
+              class="mt-2 text-sm text-neutral-500 dark:text-neutral-400"
+            >
+              Đây là đề xuất của bạn nên cần một quản lý khác duyệt.
+            </p>
+          </UCard>
+
+          <form v-else class="space-y-3" @submit.prevent="proposeWeights">
+            <div class="grid gap-3 sm:grid-cols-4">
+              <UFormField label="Chuyên cần (%)">
+                <UInput
+                  v-model="weightForm.attendanceWeight"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  required
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Bài tập (%)">
+                <UInput
+                  v-model="weightForm.homeworkWeight"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  required
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Giữa kỳ (%)">
+                <UInput
+                  v-model="weightForm.midtermWeight"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  required
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Đồ án / cuối kỳ (%)">
+                <UInput
+                  v-model="weightForm.finalProjectWeight"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  required
+                  class="w-full"
+                />
+              </UFormField>
+            </div>
+            <p
+              class="text-sm"
+              :class="
+                weightFormValid
+                  ? 'text-neutral-500 dark:text-neutral-400'
+                  : 'text-error-600 dark:text-error-400'
+              "
+            >
+              Tổng trọng số: {{ weightFormTotal }}%{{ weightFormValid ? '' : ' — cần đúng 100%, mỗi trọng số là số nguyên 0–100' }}
+            </p>
+            <UButton
+              type="submit"
+              icon="i-lucide-send"
+              :disabled="!weightFormValid"
+              :loading="proposingWeights"
+            >
+              Gửi đề xuất trọng số
+            </UButton>
+          </form>
+
+          <div v-if="gradebookProposals.length > 0" class="space-y-2">
+            <h3 class="font-medium">Lịch sử đề xuất</h3>
+            <UCard :ui="{ body: 'p-0 sm:p-0' }">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                    <tr>
+                      <th class="px-4 py-3 font-medium">Trọng số (CC / BT / GK / CK)</th>
+                      <th class="px-4 py-3 font-medium">Người đề xuất</th>
+                      <th class="px-4 py-3 font-medium">Trạng thái</th>
+                      <th class="px-4 py-3 font-medium">Người duyệt / lý do</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="proposal in gradebookProposals"
+                      :key="proposal.id"
+                      class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+                    >
+                      <td class="px-4 py-3">
+                        {{ proposal.attendanceWeight }} / {{ proposal.homeworkWeight }} /
+                        {{ proposal.midtermWeight }} / {{ proposal.finalProjectWeight }}
+                      </td>
+                      <td class="px-4 py-3">
+                        {{ proposal.proposedByName }}
+                        <span class="block text-neutral-500 dark:text-neutral-400">
+                          {{ formatDateTime(proposal.proposedAt) }}
+                        </span>
+                      </td>
+                      <td class="px-4 py-3">
+                        <UBadge
+                          :color="
+                            proposal.status === 'approved'
+                              ? 'success'
+                              : proposal.status === 'rejected'
+                                ? 'error'
+                                : 'warning'
+                          "
+                          variant="soft"
+                        >
+                          {{ proposalStatusLabel(proposal.status) }}
+                        </UBadge>
+                      </td>
+                      <td class="px-4 py-3">
+                        <template v-if="proposal.reviewedByName">
+                          {{ proposal.reviewedByName }} ·
+                          {{ formatDateTime(proposal.reviewedAt) }}
+                        </template>
+                        <span v-else>—</span>
+                        <span
+                          v-if="proposal.rejectionReason"
+                          class="block text-neutral-500 dark:text-neutral-400"
+                        >
+                          Lý do: {{ proposal.rejectionReason }}
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </UCard>
+          </div>
+        </template>
       </section>
     </template>
   </div>

@@ -785,6 +785,57 @@ export interface ExaminerCandidate {
   email: string;
 }
 
+/**
+ * Approved gradebook component weights of one course (integer
+ * percents summing to 100); isDefault true means the built-in
+ * 10/30/20/40 defaults, never configured by an approved proposal.
+ */
+export interface GradebookConfig {
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  attendanceWeight: number;
+  homeworkWeight: number;
+  midtermWeight: number;
+  finalProjectWeight: number;
+  /** Always 100. */
+  totalWeight: number;
+  isDefault: boolean;
+  updatedByName: string | null;
+  updatedAt: string | null;
+}
+
+/** One proposed set of course gradebook component weights. */
+export interface GradebookConfigProposal {
+  id: string;
+  courseId: string;
+  attendanceWeight: number;
+  homeworkWeight: number;
+  midtermWeight: number;
+  finalProjectWeight: number;
+  /** Always 100. */
+  totalWeight: number;
+  /** `pending`, `approved` or `rejected`. */
+  status: string;
+  proposedByUserId: string;
+  proposedByName: string;
+  proposedAt: string;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+}
+
+export interface CreateGradebookConfigProposalRequest {
+  attendanceWeight: number;
+  homeworkWeight: number;
+  midtermWeight: number;
+  finalProjectWeight: number;
+}
+
+export interface RejectGradebookConfigProposalRequest {
+  reason: string;
+}
+
 export interface GradeRubricRequest {
   criterionScores: CriterionScoreInput[];
   feedback?: string | null;
