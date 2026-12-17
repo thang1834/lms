@@ -38,6 +38,7 @@ use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::exams::handler as exams;
+use crate::modules::exams::item_analysis;
 use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::exams::offline as offline_exams;
 use crate::modules::exams::organization as bank_organization;
@@ -344,6 +345,10 @@ impl Modify for SecurityAddon {
         anti_abuse::upsert_anti_abuse_policy,
         anti_abuse::request_exam_otp,
         anti_abuse::verify_exam_otp,
+        item_analysis::get_item_analysis_overview,
+        item_analysis::list_item_analysis_questions,
+        item_analysis::get_quiz_item_analysis,
+        item_analysis::get_class_item_analysis,
         offline_exams::create_offline_package,
         offline_exams::list_offline_packages,
         offline_exams::get_offline_package,
@@ -588,6 +593,10 @@ impl Modify for SecurityAddon {
         Envelope<anti_abuse::AntiAbusePolicy>,
         Envelope<anti_abuse::ExamOtpIssued>,
         Envelope<anti_abuse::ExamOtpVerified>,
+        Envelope<item_analysis::ItemAnalysisOverview>,
+        Envelope<Vec<item_analysis::ItemQuestionStat>>,
+        Envelope<item_analysis::QuizItemAnalysis>,
+        Envelope<item_analysis::ClassItemAnalysis>,
         Envelope<offline_exams::OfflinePackageCreated>,
         Envelope<offline_exams::OfflineExamPackage>,
         Envelope<Vec<offline_exams::OfflineExamPackage>>,
@@ -918,6 +927,15 @@ impl Modify for SecurityAddon {
         anti_abuse::ExamOtpIssued,
         anti_abuse::ExamOtpVerifyRequest,
         anti_abuse::ExamOtpVerified,
+        item_analysis::ItemOptionStat,
+        item_analysis::ItemQuestionStat,
+        item_analysis::ScoreSummary,
+        item_analysis::QuizItemAnalysis,
+        item_analysis::QuizAnalysisSummary,
+        item_analysis::ClassItemAnalysis,
+        item_analysis::CountByKey,
+        item_analysis::DeclaredDifficultyStat,
+        item_analysis::ItemAnalysisOverview,
         offline_exams::OfflineExamPackage,
         offline_exams::OfflinePackageRequest,
         offline_exams::OfflinePackageCreated,
@@ -1261,6 +1279,10 @@ mod tests {
             "/api/v1/admin/anti-abuse/policy",
             "/api/v1/quizzes/{id}/exam-otp/request",
             "/api/v1/quizzes/{id}/exam-otp/verify",
+            "/api/v1/item-analysis/overview",
+            "/api/v1/item-analysis/questions",
+            "/api/v1/item-analysis/quizzes/{quizId}",
+            "/api/v1/item-analysis/classes/{classId}",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -1268,7 +1290,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 362, "health/ready + 360 API operations");
+        assert_eq!(operations, 366, "health/ready + 364 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

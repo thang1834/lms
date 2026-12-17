@@ -36,6 +36,7 @@ use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
+use crate::modules::exams::item_analysis as item_analysis_handler;
 use crate::modules::exams::matrix as exam_matrix_handler;
 use crate::modules::exams::offline as offline_exams_handler;
 use crate::modules::exams::organization as bank_organization_handler;
@@ -286,6 +287,22 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/quizzes/{id}/exam-otp/verify",
             post(anti_abuse_handler::verify_exam_otp),
+        )
+        .route(
+            "/api/v1/item-analysis/overview",
+            get(item_analysis_handler::get_item_analysis_overview),
+        )
+        .route(
+            "/api/v1/item-analysis/questions",
+            get(item_analysis_handler::list_item_analysis_questions),
+        )
+        .route(
+            "/api/v1/item-analysis/quizzes/{quizId}",
+            get(item_analysis_handler::get_quiz_item_analysis),
+        )
+        .route(
+            "/api/v1/item-analysis/classes/{classId}",
+            get(item_analysis_handler::get_class_item_analysis),
         )
         .route(
             "/api/v1/admin/users",

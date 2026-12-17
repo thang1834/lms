@@ -72,6 +72,7 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `anti-abuse:read` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN trung tâm; xem chính sách CAPTCHA/OTP thi của trung tâm mình (tính năng 102) |
 | `anti-abuse:manage` | ● | — | — | — | — | — | — | — | ALL trong trung tâm; bật/tắt CAPTCHA đăng ký/đăng nhập bất thường và OTP thi quan trọng, ghi kiểm toán (tính năng 102) |
 | `exam-otp:request/verify` | — | — | — | — | — | — | ● | — | OWN; yêu cầu/xác minh OTP vào kỳ thi quan trọng của chính mình, bài ngoài phạm vi trả `QUIZ_NOT_FOUND` (tính năng 102) |
+| `item-analysis:read` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); phân tích câu hỏi sau thi, gợi ý sửa/loại chỉ tham khảo, không tự sửa ngân hàng (tính năng 103) |
 
 > Thùng rác & khôi phục (tính năng 97, issue #169, migration `0055_trash_permissions`) thêm hai hàng `trash:*` ở mục 3.1 thành ba quyền lưu trữ `trash:read`/`restore`/`purge`: đọc/khôi phục cấp SUPER_ADMIN + ACADEMIC_MANAGER (vai trò ghi trong issue, giả định chờ chủ dự án chốt — tài liệu yêu cầu cũ từng ghi chỉ Super Admin khôi phục), xoá vĩnh viễn chỉ SUPER_ADMIN. Hạn lưu giả định 90 ngày chỉ hiển thị ngày hết hạn dự kiến, chưa chạy job tự dọn phá huỷ. Domain lịch sử/giao dịch chưa vào thùng rác.
 
@@ -414,3 +415,8 @@ khác, quản trị người dùng.
   auth), nhà cung cấp ngoài chưa cấu hình/lỗi thì dự phòng thử thách nội
   bộ, không chặn người dùng thật. PLATFORM_ADMIN không nhận quyền nào
   (dữ liệu tenant, ADR-0011).
+- Phân tích câu hỏi sau thi. **Đã triển khai (tính năng 103, issue
+  #175, migration `0061_item_analysis`):** `item-analysis:read` cho
+  ACADEMIC_MANAGER/EXAMINER (toàn trung tâm) và TEACHER (chỉ lớp mình
+  dạy; đề/lớp ngoài phạm vi trả `QUIZ_NOT_FOUND`/`CLASS_NOT_FOUND`).
+  SUPER_ADMIN/PLATFORM_ADMIN không nhận quyền theo vai trò issue.
