@@ -1916,6 +1916,84 @@ export interface GeneratedPaper {
   questions: PaperQuestion[];
 }
 
+/** One exam-matrix cell: topic x difficulty x optional shape. */
+export interface ExamMatrixCell {
+  topic: string;
+  difficulty: QuestionDifficulty;
+  /** Null draws any question shape. */
+  questionType: BankQuestionType | null;
+  questionCount: number;
+  pointsPerQuestion: number;
+}
+
+/** One reusable exam matrix template with its cells and totals. */
+export interface ExamMatrixTemplate {
+  id: string;
+  subjectId: string;
+  subjectName: string;
+  courseId: string | null;
+  courseName: string | null;
+  name: string;
+  description: string | null;
+  status: 'active' | 'archived';
+  cells: ExamMatrixCell[];
+  totalQuestions: number;
+  totalPoints: number;
+  /** True when the caller authored the template. */
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExamMatrixCellRequest {
+  topic: string;
+  difficulty: QuestionDifficulty;
+  questionType?: BankQuestionType | null;
+  questionCount: number;
+  /** Greater than 0, at most 100; default 1. */
+  pointsPerQuestion?: number;
+}
+
+export interface ExamMatrixTemplateRequest {
+  subjectId: string;
+  courseId?: string | null;
+  name: string;
+  description?: string | null;
+  status?: 'active' | 'archived';
+  cells: ExamMatrixCellRequest[];
+}
+
+/** Per-cell breakdown of a paper generated from a matrix. */
+export interface MatrixCellSummary {
+  topic: string;
+  difficulty: QuestionDifficulty;
+  questionType: BankQuestionType | null;
+  questionCount: number;
+  pointsPerQuestion: number;
+  subtotalPoints: number;
+}
+
+/** Paper generated from a matrix template, key included, not persisted. */
+export interface MatrixGeneratedPaper {
+  templateId: string;
+  templateName: string;
+  subjectId: string;
+  totalQuestions: number;
+  maxScore: number;
+  cells: MatrixCellSummary[];
+  questions: PaperQuestion[];
+}
+
+/** One short matrix cell in EXAM_MATRIX_BANK_INSUFFICIENT details. */
+export interface MatrixShortage {
+  topic: string;
+  difficulty: QuestionDifficulty;
+  questionType: BankQuestionType | null;
+  requested: number;
+  available: number;
+  missing: number;
+}
+
 /** One student attempt with its paper snapshot and result. */
 export interface QuizAttempt {
   id: string;

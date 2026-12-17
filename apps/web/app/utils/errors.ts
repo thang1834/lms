@@ -82,6 +82,12 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy lượt làm bài này. Tải lại danh sách bài kiểm tra.',
   QUIZ_QUESTION_BANK_INSUFFICIENT:
     'Ngân hàng câu hỏi chưa đủ câu cho cấu trúc đề này. Bổ sung câu hỏi ở độ khó còn thiếu hoặc giảm số câu rồi thử lại.',
+  EXAM_MATRIX_NOT_FOUND:
+    'Không tìm thấy mẫu ma trận đề này. Tải lại danh sách mẫu ma trận.',
+  EXAM_MATRIX_BANK_INSUFFICIENT:
+    'Ngân hàng câu hỏi chưa đủ câu cho một số ô của ma trận. Xem danh sách ô thiếu bên dưới, bổ sung câu hỏi đúng chương/chủ đề và mức độ hoặc giảm số câu của ô rồi thử lại.',
+  EXAM_MATRIX_ARCHIVED:
+    'Mẫu ma trận này đã lưu trữ nên không sinh đề được. Kích hoạt lại mẫu hoặc chọn mẫu khác.',
   QUIZ_NOT_OPEN:
     'Bài kiểm tra chưa mở hoặc đã đóng. Kiểm tra thời gian mở bài rồi thử lại sau.',
   QUIZ_ATTEMPT_LIMIT_REACHED:

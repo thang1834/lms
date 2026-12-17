@@ -35,6 +35,7 @@ use crate::modules::coordinator::handler as coordinator;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::exams::handler as exams;
+use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
@@ -303,6 +304,12 @@ impl Modify for SecurityAddon {
         exams::list_quiz_attempts,
         exams::report_attempt_event,
         exams::list_attempt_events,
+        exam_matrix::list_exam_matrices,
+        exam_matrix::create_exam_matrix,
+        exam_matrix::get_exam_matrix,
+        exam_matrix::update_exam_matrix,
+        exam_matrix::delete_exam_matrix,
+        exam_matrix::generate_matrix_paper_handler,
         capstone::list_capstone_projects,
         capstone::create_capstone_project,
         capstone::list_council_candidates,
@@ -482,6 +489,9 @@ impl Modify for SecurityAddon {
         Envelope<Vec<exams::QuizAttemptSummary>>,
         Envelope<exams::QuizAttemptEvent>,
         Envelope<Vec<exams::QuizAttemptEvent>>,
+        Envelope<Vec<exam_matrix::ExamMatrixTemplate>>,
+        Envelope<exam_matrix::ExamMatrixTemplate>,
+        Envelope<exam_matrix::MatrixGeneratedPaper>,
         Envelope<Vec<capstone::CapstoneProject>>,
         Envelope<capstone::CapstoneProjectDetail>,
         Envelope<Vec<capstone::CapstoneCouncilCandidate>>,
@@ -753,6 +763,12 @@ impl Modify for SecurityAddon {
         exams::SubmitAttemptRequest,
         exams::QuizAttemptEvent,
         exams::ReportAttemptEventRequest,
+        exam_matrix::ExamMatrixCell,
+        exam_matrix::ExamMatrixTemplate,
+        exam_matrix::ExamMatrixTemplateRequest,
+        exam_matrix::ExamMatrixCellRequest,
+        exam_matrix::MatrixCellSummary,
+        exam_matrix::MatrixGeneratedPaper,
         capstone::CapstoneProject,
         capstone::CapstoneCouncilMember,
         capstone::CapstoneEvaluation,
@@ -988,6 +1004,9 @@ mod tests {
             "/api/v1/quiz-attempts/{id}",
             "/api/v1/quiz-attempts/{id}/submit",
             "/api/v1/quiz-attempts/{id}/events",
+            "/api/v1/exam-matrices",
+            "/api/v1/exam-matrices/{id}",
+            "/api/v1/exam-matrices/{id}/generate",
             "/api/v1/capstone/projects",
             "/api/v1/capstone/council-candidates",
             "/api/v1/capstone/projects/{id}",
@@ -1017,7 +1036,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 276, "health/ready + 274 API operations");
+        assert_eq!(operations, 282, "health/ready + 280 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

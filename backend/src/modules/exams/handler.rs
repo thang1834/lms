@@ -111,8 +111,8 @@ const ATTEMPT_READ_ROLES: [&str; 6] = [
 /// Staff roles that read any attempt of the center.
 const ATTEMPT_OVERSIGHT_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
 
-const DIFFICULTIES: [&str; 3] = ["EASY", "MEDIUM", "HARD"];
-const QUESTION_TYPES: [&str; 4] = [
+pub(crate) const DIFFICULTIES: [&str; 3] = ["EASY", "MEDIUM", "HARD"];
+pub(crate) const QUESTION_TYPES: [&str; 4] = [
     "SINGLE_CHOICE",
     "MULTIPLE_CHOICE",
     "TRUE_FALSE",
@@ -121,7 +121,7 @@ const QUESTION_TYPES: [&str; 4] = [
 const QUIZ_KINDS: [&str; 3] = ["quick", "midterm", "final_module"];
 const QUIZ_STATUSES: [&str; 3] = ["draft", "published", "closed"];
 
-const MAX_TOPIC_CHARS: usize = 120;
+pub(crate) const MAX_TOPIC_CHARS: usize = 120;
 const MAX_CONTENT_CHARS: usize = 5000;
 const MAX_OPTION_LABEL_CHARS: usize = 1000;
 const MIN_CHOICE_OPTIONS: usize = 2;
@@ -131,7 +131,7 @@ const MAX_ACCEPTED_ANSWER_CHARS: usize = 200;
 const MAX_QUESTION_POINTS: f64 = 100.0;
 const MAX_QUIZ_TITLE_CHARS: usize = 200;
 const MAX_QUIZ_DESCRIPTION_CHARS: usize = 2000;
-const MAX_QUESTIONS_PER_QUIZ: i64 = 200;
+pub(crate) const MAX_QUESTIONS_PER_QUIZ: i64 = 200;
 const MIN_DURATION_MINUTES: i64 = 1;
 const MAX_DURATION_MINUTES: i64 = 600;
 const MAX_ATTEMPTS_LIMIT: i64 = 10;
@@ -517,17 +517,17 @@ pub struct AttemptsQuery {
 /// payloads are built from it by scrubbing the key fields.
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-struct SnapshotQuestion {
-    question_id: String,
-    difficulty: String,
-    question_type: String,
-    topic: Option<String>,
-    content: String,
-    options: Vec<QuestionOption>,
-    correct_option_ids: Vec<String>,
-    accepted_answers: Vec<String>,
-    explanation: Option<String>,
-    points: f64,
+pub(crate) struct SnapshotQuestion {
+    pub(crate) question_id: String,
+    pub(crate) difficulty: String,
+    pub(crate) question_type: String,
+    pub(crate) topic: Option<String>,
+    pub(crate) content: String,
+    pub(crate) options: Vec<QuestionOption>,
+    pub(crate) correct_option_ids: Vec<String>,
+    pub(crate) accepted_answers: Vec<String>,
+    pub(crate) explanation: Option<String>,
+    pub(crate) points: f64,
 }
 
 /// A validated bank question ready to store.
@@ -544,11 +544,11 @@ struct ValidatedQuestion {
     status: String,
 }
 
-fn round_two_decimals(value: f64) -> f64 {
+pub(crate) fn round_two_decimals(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
-fn trimmed_optional(
+pub(crate) fn trimmed_optional(
     raw: Option<&str>,
     max_chars: usize,
     field: &'static str,
@@ -732,10 +732,10 @@ fn normalize_short_answer(raw: &str) -> String {
 /// from the OS random source; tests seed it directly, which
 /// keeps generation reproducible under test without pulling a
 /// shuffle API whose shape changes between `rand` releases.
-struct PaperRng(u64);
+pub(crate) struct PaperRng(pub(crate) u64);
 
 impl PaperRng {
-    fn next_u64(&mut self) -> u64 {
+    pub(crate) fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -745,7 +745,7 @@ impl PaperRng {
 
     /// Uniform index in `0..bound` by rejection sampling, so
     /// the shuffle has no modulo bias.
-    fn below(&mut self, bound: usize) -> usize {
+    pub(crate) fn below(&mut self, bound: usize) -> usize {
         let bound_u64 = u64::try_from(bound).unwrap_or(1).max(1);
         let zone = u64::MAX - (u64::MAX % bound_u64);
         loop {
@@ -756,7 +756,7 @@ impl PaperRng {
         }
     }
 
-    fn shuffle<T>(&mut self, items: &mut [T]) {
+    pub(crate) fn shuffle<T>(&mut self, items: &mut [T]) {
         for index in (1..items.len()).rev() {
             let swap_with = self.below(index + 1);
             items.swap(index, swap_with);
@@ -764,7 +764,7 @@ impl PaperRng {
     }
 }
 
-fn production_rng() -> PaperRng {
+pub(crate) fn production_rng() -> PaperRng {
     let mut bytes = [0u8; 8];
     rand::fill(&mut bytes);
     PaperRng(u64::from_le_bytes(bytes))
@@ -975,7 +975,7 @@ fn attempt_not_found() -> ApiError {
 
 /// Requires the given permission, a center scope and one of
 /// the matrix roles; returns caller, center id and role codes.
-async fn require_exams(
+pub(crate) async fn require_exams(
     state: &AppState,
     headers: &HeaderMap,
     permission: &str,
@@ -1218,7 +1218,7 @@ fn ensure_quiz_staff_scope(
 
 /// Loads the active bank candidates of one subject as snapshot
 /// questions, in a stable order the shuffle then randomizes.
-async fn load_candidates(
+pub(crate) async fn load_candidates(
     state: &AppState,
     center_id: &str,
     subject_id: &str,
@@ -1265,12 +1265,12 @@ async fn load_candidates(
 /// instead of a bool so a call site cannot silently flip the
 /// scrubbing that keeps correct answers from students.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum KeyReveal {
+pub(crate) enum KeyReveal {
     Revealed,
     Scrubbed,
 }
 
-fn paper_question(
+pub(crate) fn paper_question(
     snapshot: &SnapshotQuestion,
     reveal: KeyReveal,
     answer: Option<&AttemptAnswer>,
@@ -1474,7 +1474,7 @@ pub async fn create_question(
     Ok((StatusCode::CREATED, Envelope::ok(question)))
 }
 
-fn subject_not_found() -> ApiError {
+pub(crate) fn subject_not_found() -> ApiError {
     ApiError::new(
         StatusCode::NOT_FOUND,
         "SUBJECT_NOT_FOUND",

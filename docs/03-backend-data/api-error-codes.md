@@ -267,6 +267,9 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `QUIZ_NOT_FOUND` | 404 | Không tìm thấy bài kiểm tra. | Tải lại danh sách bài kiểm tra; bài nháp/đã đóng/lớp không ghi danh với học viên cũng trả mã này. |
 | `QUIZ_ATTEMPT_NOT_FOUND` | 404 | Không tìm thấy lượt làm bài. | Tải lại danh sách bài kiểm tra; không phân biệt không tồn tại và ngoài phạm vi quyền. |
 | `QUIZ_QUESTION_BANK_INSUFFICIENT` | 422 | Ngân hàng câu hỏi chưa đủ câu cho cấu trúc đề. | Đọc `details.shortages` (độ khó, số cần, số đang có), bổ sung câu hỏi hoặc giảm số câu rồi thử lại. |
+| `EXAM_MATRIX_NOT_FOUND` | 404 | Không tìm thấy mẫu ma trận đề trong phạm vi của bạn. | Tải lại danh sách mẫu ma trận; mẫu trung tâm khác/của giáo viên khác khi sửa cũng trả mã này. |
+| `EXAM_MATRIX_BANK_INSUFFICIENT` | 422 | Ngân hàng câu hỏi chưa đủ câu cho một số ô của ma trận. | Đọc `details.shortages` (chủ đề, mức độ, dạng câu, số cần, số đang có, số thiếu), bổ sung câu hỏi đúng ô hoặc giảm số câu của ô rồi sinh lại. |
+| `EXAM_MATRIX_ARCHIVED` | 422 | Mẫu ma trận đã lưu trữ nên không sinh đề được. | Kích hoạt lại mẫu (đưa trạng thái về `active`) hoặc chọn mẫu khác. |
 | `QUIZ_ATTEMPT_EXPIRED` | 422 | Đã hết thời gian làm bài. | Lượt đã chuyển `expired`; học viên bắt đầu lượt mới nếu còn lượt, hoặc liên hệ giáo viên. |
 | `QUIZ_ATTEMPT_IN_PROGRESS` | 409 | Bạn đang có một bài kiểm tra khác đang làm dở. | Đọc `details` (phiên đang dở: lượt, bài, hạn nộp), nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới; một học viên chỉ một phiên thi tại một thời điểm. |
 | `CAPSTONE_ALREADY_EVALUATED` | 409 | Bạn đã nộp phiếu chấm cho đồ án này. | Xem phiếu của mình; sửa qua luồng điều chỉnh nếu đủ quyền và còn kỳ chấm. |
