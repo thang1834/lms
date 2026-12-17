@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import type { Campus, CoordinatorShift, CoordinatorTodayBoard } from '@lms/api-client';
+import type {
+  BroadcastKind,
+  Campus,
+  ClassBroadcast,
+  CoordinatorShift,
+  CoordinatorTodayBoard,
+} from '@lms/api-client';
 
 // Coordinator today board (phase 5, issue #9, FR-COORD-SHIFT-01/02;
 // the requirements name the screen /coordinator/today, it lives
 // under the dashboard routing like every other staff screen).
 // Managers and coordinators watch every shift of the center for
 // the day; a red row means the teacher still has not checked in
-// past the watchdog threshold and needs a call now. Broadcast,
-// substitute dispatch and care actions are later slices; this
-// screen only watches. The backend scope check is the final gate.
+// past the watchdog threshold and needs a call now. Each shift
+// also carries the one-click urgent broadcast (FR-COORD-SHIFT-03):
+// the panel snapshots recipients server-side (active students,
+// linked parents, effective teacher/assistant) into their in-app
+// inbox; Zalo/SMS/push delivery waits for the phase-9 channel.
+// Substitute dispatch and care actions are later slices. The
+// backend scope check is the final gate.
 const api = useApi();
 
 const board = ref<CoordinatorTodayBoard | null>(null);
@@ -109,6 +119,110 @@ async function loadBoard() {
   }
 }
 
+
+// --- Urgent class broadcast (FR-COORD-SHIFT-03) ---
+const toast = useToast();
+const broadcastShift = ref<CoordinatorShift | null>(null);
+const broadcastKind = ref<BroadcastKind>('general');
+const broadcastTitle = ref('');
+const broadcastMessage = ref('');
+const broadcastSending = ref(false);
+const broadcastError = ref<string | null>(null);
+const broadcastHistory = ref<ClassBroadcast[]>([]);
+const broadcastHistoryLoading = ref(false);
+
+const BROADCAST_KIND_OPTIONS: { label: string; value: BroadcastKind }[] = [
+  { label: 'Đổi phòng học', value: 'room_change' },
+  { label: 'Đổi link học trực tuyến', value: 'online_link' },
+  { label: 'Giáo viên đến muộn', value: 'teacher_late' },
+  { label: 'Đổi lịch học', value: 'schedule_change' },
+  { label: 'Thông báo chung', value: 'general' },
+];
+const BROADCAST_KIND_LABELS: Record<string, string> = Object.fromEntries(
+  BROADCAST_KIND_OPTIONS.map((option) => [option.value, option.label]),
+);
+function broadcastKindLabel(kind: string): string {
+  return BROADCAST_KIND_LABELS[kind] ?? kind;
+}
+
+const broadcastValid = computed(
+  () =>
+    broadcastTitle.value.trim().length >= 1 &&
+    broadcastTitle.value.trim().length <= 160 &&
+    broadcastMessage.value.trim().length >= 1 &&
+    broadcastMessage.value.trim().length <= 2000,
+);
+
+async function loadBroadcastHistory(sessionId: string) {
+  broadcastHistoryLoading.value = true;
+  try {
+    const result = await api.getPage<ClassBroadcast>(
+      `/api/v1/coordinator/sessions/${sessionId}/broadcasts?page=1&perPage=20`,
+    );
+    broadcastHistory.value = result.items;
+  } catch (error) {
+    broadcastError.value = errorMessage(error);
+    broadcastHistory.value = [];
+  } finally {
+    broadcastHistoryLoading.value = false;
+  }
+}
+
+function openBroadcast(shift: CoordinatorShift) {
+  broadcastShift.value = shift;
+  broadcastKind.value = shift.watchdogAlert ? 'teacher_late' : 'general';
+  broadcastTitle.value = '';
+  broadcastMessage.value = '';
+  broadcastError.value = null;
+  broadcastHistory.value = [];
+  void loadBroadcastHistory(shift.sessionId);
+}
+
+function closeBroadcast() {
+  broadcastShift.value = null;
+}
+
+async function sendBroadcast() {
+  if (!broadcastShift.value || !broadcastValid.value) return;
+  broadcastSending.value = true;
+  broadcastError.value = null;
+  try {
+    const sent = await api.post<ClassBroadcast>(
+      `/api/v1/coordinator/sessions/${broadcastShift.value.sessionId}/broadcast`,
+      {
+        kind: broadcastKind.value,
+        title: broadcastTitle.value.trim(),
+        message: broadcastMessage.value.trim(),
+      },
+    );
+    toast.add({
+      title: `Đã phát thông báo tới ${sent.recipientCount} người nhận trong ứng dụng.`,
+      description:
+        sent.recipientCount === 0
+          ? 'Lớp chưa có học viên đang ghi danh/phụ huynh liên kết/GV hiệu lực nên chưa ai nhận được.'
+          : 'Học viên, phụ huynh liên kết và GV/TA đọc trong hộp thư thông báo lớp.',
+      color: sent.recipientCount === 0 ? 'warning' : 'success',
+    });
+    broadcastTitle.value = '';
+    broadcastMessage.value = '';
+    await loadBroadcastHistory(broadcastShift.value.sessionId);
+  } catch (error) {
+    broadcastError.value = errorMessage(error);
+  } finally {
+    broadcastSending.value = false;
+  }
+}
+
+function formatDateTime(value: string): string {
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(new Date(value));
+}
+
 watch([campusFilter, statusFilter, dateFilter], loadBoard);
 
 // The watchdog only helps while the board is fresh: reload every
@@ -201,6 +315,104 @@ onBeforeUnmount(() => {
       </UButton>
     </div>
 
+
+    <!-- Urgent broadcast panel for the selected shift -->
+    <UCard v-if="broadcastShift">
+      <template #header>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-semibold">
+              Phát thông báo khẩn — {{ broadcastShift.classCode }}
+              {{ broadcastShift.className }}
+            </h2>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+              Ca {{ formatTime(broadcastShift.startsAt) }} –
+              {{ formatTime(broadcastShift.endsAt) }} · gửi tới học viên đang ghi danh, phụ
+              huynh đã liên kết và giáo viên/trợ giảng của buổi, đọc trong ứng dụng (chưa gửi
+              Zalo/SMS).
+            </p>
+          </div>
+          <UButton size="sm" variant="ghost" icon="i-lucide-x" @click="closeBroadcast">
+            Đóng
+          </UButton>
+        </div>
+      </template>
+
+      <UAlert
+        v-if="broadcastError"
+        color="error"
+        variant="soft"
+        icon="i-lucide-circle-alert"
+        :title="broadcastError"
+        class="mb-4"
+      />
+
+      <div class="grid gap-4 md:grid-cols-[14rem_1fr]">
+        <UFormField label="Loại thông báo">
+          <USelect v-model="broadcastKind" :items="BROADCAST_KIND_OPTIONS" class="w-full" />
+        </UFormField>
+        <UFormField label="Tiêu đề" :hint="`${broadcastTitle.trim().length}/160`">
+          <UInput
+            v-model="broadcastTitle"
+            class="w-full"
+            placeholder="Ví dụ: Lớp chuyển sang phòng 302"
+          />
+        </UFormField>
+      </div>
+      <UFormField
+        label="Nội dung"
+        :hint="`${broadcastMessage.trim().length}/2000`"
+        class="mt-4"
+      >
+        <UTextarea
+          v-model="broadcastMessage"
+          class="w-full"
+          :rows="3"
+          placeholder="Nội dung cần cả lớp biết ngay…"
+        />
+      </UFormField>
+      <div class="mt-4 flex justify-end">
+        <UButton
+          icon="i-lucide-megaphone"
+          :loading="broadcastSending"
+          :disabled="!broadcastValid"
+          @click="sendBroadcast"
+        >
+          Gửi ngay tới cả lớp
+        </UButton>
+      </div>
+
+      <div class="mt-6 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+        <h3 class="font-medium">Thông báo đã phát cho buổi này</h3>
+        <div v-if="broadcastHistoryLoading" class="mt-3 space-y-2" aria-busy="true">
+          <USkeleton v-for="index in 2" :key="index" class="h-12" />
+        </div>
+        <p
+          v-else-if="broadcastHistory.length === 0"
+          class="mt-2 text-sm text-neutral-500 dark:text-neutral-400"
+        >
+          Chưa phát thông báo nào cho buổi học này.
+        </p>
+        <ul v-else class="mt-3 space-y-3">
+          <li
+            v-for="item in broadcastHistory"
+            :key="item.id"
+            class="rounded-lg bg-neutral-50 p-3 dark:bg-neutral-900"
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <UBadge color="warning" variant="soft">{{ broadcastKindLabel(item.kind) }}</UBadge>
+              <span class="font-medium">{{ item.title }}</span>
+              <span class="text-sm text-neutral-500 dark:text-neutral-400">
+                {{ formatDateTime(item.createdAt) }} · {{ item.senderName }} · đã đọc
+                {{ item.readCount }}/{{ item.recipientCount }}
+              </span>
+            </div>
+            <p class="mt-1 text-sm whitespace-pre-line">{{ item.message }}</p>
+          </li>
+        </ul>
+      </div>
+    </UCard>
+
     <!-- Board -->
     <div v-if="loading && !board" class="space-y-2" aria-busy="true">
       <USkeleton v-for="index in 3" :key="index" class="h-16" />
@@ -225,6 +437,7 @@ onBeforeUnmount(() => {
               <th class="px-4 py-3 font-medium">Giáo viên · Check-in</th>
               <th class="px-4 py-3 font-medium">Sĩ số đã điểm danh</th>
               <th class="px-4 py-3 font-medium">Trạng thái</th>
+              <th class="px-4 py-3 font-medium">Thông báo khẩn</th>
             </tr>
           </thead>
           <tbody>
@@ -275,6 +488,18 @@ onBeforeUnmount(() => {
                 <UBadge :color="boardColor(shift.boardStatus)" variant="soft">
                   {{ boardLabel(shift.boardStatus) }}
                 </UBadge>
+              </td>
+              <td class="px-4 py-3">
+                <UButton
+                  size="sm"
+                  variant="soft"
+                  color="warning"
+                  icon="i-lucide-megaphone"
+                  :disabled="shift.sessionStatus === 'cancelled'"
+                  @click="openBroadcast(shift)"
+                >
+                  Phát thông báo
+                </UButton>
               </td>
             </tr>
           </tbody>

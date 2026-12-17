@@ -400,6 +400,22 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(coordinator_handler::today_board),
         )
         .route(
+            "/api/v1/coordinator/sessions/{id}/broadcast",
+            post(coordinator_handler::send_broadcast),
+        )
+        .route(
+            "/api/v1/coordinator/sessions/{id}/broadcasts",
+            get(coordinator_handler::list_session_broadcasts),
+        )
+        .route(
+            "/api/v1/coordinator/broadcasts",
+            get(coordinator_handler::list_broadcast_inbox),
+        )
+        .route(
+            "/api/v1/coordinator/broadcasts/{id}/read",
+            put(coordinator_handler::mark_broadcast_read),
+        )
+        .route(
             "/api/v1/classes/{id}/assignments",
             get(assignments_handler::list_assignments).post(assignments_handler::create_assignment),
         )

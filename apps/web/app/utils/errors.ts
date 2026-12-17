@@ -42,6 +42,7 @@ const MESSAGES: Record<string, string> = {
   SUBJECT_HAS_COURSES: 'Môn học vẫn còn khoá học. Xoá hoặc chuyển các khoá trước.',
   CLASS_NOT_FOUND: 'Không tìm thấy lớp học trong trung tâm của bạn.',
   SESSION_NOT_FOUND: 'Không tìm thấy buổi học trong trung tâm của bạn.',
+  BROADCAST_NOT_FOUND: 'Không tìm thấy thông báo lớp học trong hộp thư của bạn.',
   CLASS_CODE_ALREADY_EXISTS: 'Mã lớp này đã được sử dụng.',
   CLASS_HAS_SESSIONS: 'Lớp vẫn còn buổi học. Xoá các buổi học trước.',
   CLASS_FULL: 'Lớp đã đủ sĩ số. Tải lại sĩ số hoặc chọn lớp khác.',

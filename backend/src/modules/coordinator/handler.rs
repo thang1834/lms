@@ -34,7 +34,7 @@
 //! timezone column yet. Both become per-center configuration when
 //! that infrastructure lands.
 
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,7 @@ use sqlx::Row;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::app::AppState;
-use crate::http::{ApiError, Envelope, ErrorEnvelope};
+use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
 
 /// Roles that read the today board for the whole center (RBAC
@@ -569,6 +569,692 @@ pub async fn today_board(
     }))
 }
 
+// ---------------------------------------------------------------------
+// Class broadcast (FR-COORD-SHIFT-03)
+// ---------------------------------------------------------------------
+
+/// Roles that send broadcasts and read a session's broadcast
+/// history for the whole center (RBAC matrix section 3.3); same
+/// matrix-role precedence as the today board.
+const BROADCAST_SENDER_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
+/// Title/message caps, mirrored by the CHECK constraints in
+/// migration 0031 so a stored broadcast is always displayable in
+/// an inbox list and a push-sized preview.
+const MAX_BROADCAST_TITLE_CHARS: usize = 160;
+const MAX_BROADCAST_MESSAGE_CHARS: usize = 2000;
+
+/// Urgent-broadcast kinds the coordinator picks from; the kind
+/// drives the inbox icon/label and, later, the external channel
+/// template. `general` is the free-form fallback.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum BroadcastKind {
+    RoomChange,
+    OnlineLink,
+    TeacherLate,
+    ScheduleChange,
+    General,
+}
+
+impl BroadcastKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            BroadcastKind::RoomChange => "room_change",
+            BroadcastKind::OnlineLink => "online_link",
+            BroadcastKind::TeacherLate => "teacher_late",
+            BroadcastKind::ScheduleChange => "schedule_change",
+            BroadcastKind::General => "general",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "room_change" => Ok(BroadcastKind::RoomChange),
+            "online_link" => Ok(BroadcastKind::OnlineLink),
+            "teacher_late" => Ok(BroadcastKind::TeacherLate),
+            "schedule_change" => Ok(BroadcastKind::ScheduleChange),
+            "general" => Ok(BroadcastKind::General),
+            _ => Err(ApiError::validation(
+                "kind must be room_change, online_link, teacher_late, \
+                 schedule_change or general.",
+            )),
+        }
+    }
+}
+
+/// One validated broadcast ready to store: parsed kind plus
+/// trimmed, non-empty, length-capped title and message.
+struct ValidatedBroadcast {
+    kind: BroadcastKind,
+    title: String,
+    message: String,
+}
+
+fn validate_broadcast(
+    kind: &str,
+    title: &str,
+    message: &str,
+) -> Result<ValidatedBroadcast, ApiError> {
+    let kind = BroadcastKind::parse(kind)?;
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > MAX_BROADCAST_TITLE_CHARS {
+        return Err(ApiError::validation(
+            "title must be between 1 and 160 characters.",
+        ));
+    }
+    let message = message.trim();
+    if message.is_empty() || message.chars().count() > MAX_BROADCAST_MESSAGE_CHARS {
+        return Err(ApiError::validation(
+            "message must be between 1 and 2000 characters.",
+        ));
+    }
+    Ok(ValidatedBroadcast {
+        kind,
+        title: title.to_string(),
+        message: message.to_string(),
+    })
+}
+
+/// Why an account receives a broadcast. One account can match
+/// several kinds at once (a parent who also assists the class);
+/// the snapshot keeps exactly one row per account under the
+/// highest-precedence kind.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RecipientKind {
+    Student,
+    Parent,
+    Teacher,
+    Assistant,
+}
+
+impl RecipientKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            RecipientKind::Student => "student",
+            RecipientKind::Parent => "parent",
+            RecipientKind::Teacher => "teacher",
+            RecipientKind::Assistant => "assistant",
+        }
+    }
+
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "student" => Some(RecipientKind::Student),
+            "parent" => Some(RecipientKind::Parent),
+            "teacher" => Some(RecipientKind::Teacher),
+            "assistant" => Some(RecipientKind::Assistant),
+            _ => None,
+        }
+    }
+
+    /// Lower wins when one account matches several kinds: the
+    /// enrolled student is the primary audience, then their
+    /// parent, then the teaching staff.
+    fn precedence(self) -> u8 {
+        match self {
+            RecipientKind::Student => 0,
+            RecipientKind::Parent => 1,
+            RecipientKind::Teacher => 2,
+            RecipientKind::Assistant => 3,
+        }
+    }
+}
+
+/// Deduplicates candidate recipients to one row per account,
+/// keeping the highest-precedence kind, and drops the sender (the
+/// sender wrote the message; an inbox copy would only confuse the
+/// read counts). Input order is preserved for first sightings so
+/// the snapshot order stays stable.
+fn dedupe_recipients(
+    candidates: Vec<(String, RecipientKind)>,
+    sender_id: &str,
+) -> Vec<(String, RecipientKind)> {
+    let mut recipients: Vec<(String, RecipientKind)> = Vec::new();
+    for (user_id, kind) in candidates {
+        if user_id == sender_id {
+            continue;
+        }
+        match recipients.iter_mut().find(|(id, _)| *id == user_id) {
+            Some((_, existing)) => {
+                if kind.precedence() < existing.precedence() {
+                    *existing = kind;
+                }
+            }
+            None => recipients.push((user_id, kind)),
+        }
+    }
+    recipients
+}
+
+/// Whether the caller holds a broadcast sender role at all.
+fn can_send_broadcast(roles: &[String]) -> bool {
+    roles
+        .iter()
+        .any(|role| BROADCAST_SENDER_ROLES.contains(&role.as_str()))
+}
+
+/// Send-broadcast request body.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SendBroadcastRequest {
+    /// `room_change`, `online_link`, `teacher_late`,
+    /// `schedule_change` or `general`.
+    pub kind: String,
+    /// Short headline, 1-160 characters after trimming.
+    pub title: String,
+    /// Full message, 1-2000 characters after trimming.
+    pub message: String,
+}
+
+/// One sent broadcast as the sender side sees it, with the
+/// recipient snapshot size and how many recipients already read
+/// it in-app.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassBroadcast {
+    pub id: String,
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub kind: String,
+    pub title: String,
+    pub message: String,
+    pub sender_id: String,
+    pub sender_name: String,
+    pub recipient_count: i64,
+    pub read_count: i64,
+    pub created_at: String,
+}
+
+/// One broadcast in the caller's own inbox.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxBroadcast {
+    pub id: String,
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub session_starts_at: String,
+    pub kind: String,
+    pub title: String,
+    pub message: String,
+    pub sender_name: String,
+    /// Why the caller received it: `student`, `parent`, `teacher`
+    /// or `assistant`.
+    pub recipient_kind: String,
+    /// First in-app read; null while unread.
+    pub read_at: Option<String>,
+    pub created_at: String,
+}
+
+/// Mark-read receipt: the broadcast id and its first-read time
+/// (marking twice keeps the first time).
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct BroadcastReadReceipt {
+    pub id: String,
+    pub read_at: String,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct BroadcastPageQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct BroadcastInboxQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// True keeps only broadcasts the caller has not read yet.
+    pub unread_only: Option<bool>,
+}
+
+fn session_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "SESSION_NOT_FOUND",
+        "Class session not found.",
+    )
+}
+
+fn broadcast_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "BROADCAST_NOT_FOUND",
+        "Broadcast not found.",
+    )
+}
+
+async fn audit_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    actor_user_id: &str,
+    action: &str,
+    entity: &str,
+    entity_id: &str,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "INSERT INTO audit_logs (center_id, actor_user_id, action, entity, entity_id) \
+         VALUES ($1::uuid, $2::uuid, $3, $4, $5)",
+    )
+    .bind(center_id)
+    .bind(actor_user_id)
+    .bind(action)
+    .bind(entity)
+    .bind(entity_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Requires the broadcast-send permission, a center scope and a
+/// sender matrix role; returns the caller and their center id.
+async fn require_broadcast_sender(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Authorized, String), ApiError> {
+    let caller = rbac::require_permission(state, headers, "coordinator:broadcast-send").await?;
+    let center_id = require_center(&caller)?;
+    if !can_send_broadcast(&caller_roles(state, &caller).await?) {
+        return Err(permission_denied());
+    }
+    Ok((caller, center_id))
+}
+
+/// `POST /api/v1/coordinator/sessions/{id}/broadcast` — one-click
+/// urgent broadcast to the whole class of one session. The
+/// recipient snapshot (active students, their linked parents, the
+/// effective teacher/assistant) is stored with the message;
+/// delivery is in-app inbox only until the phase-9 notification
+/// channel exists.
+#[utoipa::path(
+    post,
+    path = "/api/v1/coordinator/sessions/{id}/broadcast",
+    tag = "coordinator",
+    description = "Send an urgent class broadcast for one session (FR-COORD-SHIFT-03): kind room_change/online_link/teacher_late/schedule_change/general, title 1-160 and message 1-2000 characters after trimming. Recipients are snapshotted at send time: actively enrolled students of the session's class, their actively linked parents in the same center and the effective teacher/assistant (session assignment, else class assignment), deduplicated per account (student > parent > teacher > assistant) with the sender excluded; inactive accounts receive nothing. Delivery is the in-app inbox only in this slice (no Zalo/SMS/push until the phase-9 channel); recipients read via GET /api/v1/coordinator/broadcasts. A session of another center answers SESSION_NOT_FOUND, a cancelled session SESSION_CANCELLED. Requires permission coordinator:broadcast-send (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Class session id")),
+    request_body = SendBroadcastRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Sent broadcast with recipient count", body = Envelope<ClassBroadcast>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn send_broadcast(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    Json(body): Json<SendBroadcastRequest>,
+) -> Result<Json<Envelope<ClassBroadcast>>, ApiError> {
+    let (caller, center_id) = require_broadcast_sender(&state, &headers).await?;
+    let validated = validate_broadcast(&body.kind, &body.title, &body.message)?;
+    if uuid::Uuid::parse_str(session_id.trim()).is_err() {
+        return Err(session_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Lock the session row so a concurrent cancel cannot slip
+    // between the status check and the snapshot.
+    let session = sqlx::query(
+        "SELECT s.class_id::text AS class_id, s.status, \
+             c.code AS class_code, c.name AS class_name, \
+             COALESCE(s.teacher_id, c.teacher_id)::text AS teacher_id, \
+             COALESCE(s.assistant_id, c.assistant_id)::text AS assistant_id \
+         FROM class_sessions s \
+         JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL \
+         WHERE s.id = $1::uuid AND s.center_id = $2::uuid \
+           AND s.deleted_at IS NULL \
+         FOR UPDATE OF s",
+    )
+    .bind(session_id.trim())
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(session) = session else {
+        return Err(session_not_found());
+    };
+    if session.try_get::<String, _>("status")? == "cancelled" {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "SESSION_CANCELLED",
+            "Class session has been cancelled.",
+        ));
+    }
+    let class_id: String = session.try_get("class_id")?;
+    let class_code: String = session.try_get("class_code")?;
+    let class_name: String = session.try_get("class_name")?;
+    let teacher_id: Option<String> = session.try_get("teacher_id")?;
+    let assistant_id: Option<String> = session.try_get("assistant_id")?;
+
+    // Recipient candidates: active students, their linked parents,
+    // then the effective teacher/assistant. Only active accounts
+    // of this center receive the broadcast.
+    let candidate_rows = sqlx::query(
+        "SELECT e.student_id::text AS user_id, 'student' AS kind \
+         FROM enrollments e \
+         JOIN users u ON u.id = e.student_id \
+         WHERE e.class_id = $1::uuid AND e.center_id = $2::uuid \
+           AND e.status = 'active' AND e.deleted_at IS NULL \
+           AND u.center_id = $2::uuid AND u.status = 'active' \
+         UNION ALL \
+         SELECT l.parent_user_id::text, 'parent' \
+         FROM parent_student_links l \
+         JOIN enrollments e ON e.student_id = l.student_user_id \
+           AND e.class_id = $1::uuid AND e.center_id = $2::uuid \
+           AND e.status = 'active' AND e.deleted_at IS NULL \
+         JOIN users u ON u.id = l.parent_user_id \
+         WHERE l.center_id = $2::uuid AND l.deleted_at IS NULL \
+           AND u.center_id = $2::uuid AND u.status = 'active' \
+         UNION ALL \
+         SELECT u.id::text, 'teacher' FROM users u \
+         WHERE u.id = $3::uuid AND u.center_id = $2::uuid \
+           AND u.status = 'active' \
+         UNION ALL \
+         SELECT u.id::text, 'assistant' FROM users u \
+         WHERE u.id = $4::uuid AND u.center_id = $2::uuid \
+           AND u.status = 'active'",
+    )
+    .bind(&class_id)
+    .bind(&center_id)
+    .bind(&teacher_id)
+    .bind(&assistant_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut candidates = Vec::with_capacity(candidate_rows.len());
+    for row in &candidate_rows {
+        let user_id: String = row.try_get("user_id")?;
+        let kind: String = row.try_get("kind")?;
+        if let Some(kind) = RecipientKind::parse(&kind) {
+            candidates.push((user_id, kind));
+        }
+    }
+    let recipients = dedupe_recipients(candidates, caller.user_id());
+
+    let broadcast = sqlx::query(
+        "INSERT INTO broadcasts \
+             (center_id, session_id, class_id, kind, title, message, \
+              sender_id, created_by, updated_by) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, \
+                 $7::uuid, $7::uuid, $7::uuid) \
+         RETURNING id::text AS id, created_at::text AS created_at",
+    )
+    .bind(&center_id)
+    .bind(session_id.trim())
+    .bind(&class_id)
+    .bind(validated.kind.as_str())
+    .bind(&validated.title)
+    .bind(&validated.message)
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    let broadcast_id: String = broadcast.try_get("id")?;
+    let created_at: String = broadcast.try_get("created_at")?;
+    for (user_id, kind) in &recipients {
+        sqlx::query(
+            "INSERT INTO broadcast_recipients \
+                 (center_id, broadcast_id, recipient_user_id, \
+                  recipient_kind, created_by, updated_by) \
+             VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $5::uuid)",
+        )
+        .bind(&center_id)
+        .bind(&broadcast_id)
+        .bind(user_id)
+        .bind(kind.as_str())
+        .bind(caller.user_id())
+        .execute(&mut *tx)
+        .await?;
+    }
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.broadcast_sent",
+        "broadcast",
+        &broadcast_id,
+    )
+    .await?;
+    let sender_name: String = sqlx::query_scalar("SELECT full_name FROM users WHERE id = $1::uuid")
+        .bind(caller.user_id())
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(ClassBroadcast {
+        id: broadcast_id,
+        session_id: session_id.trim().to_string(),
+        class_id,
+        class_code,
+        class_name,
+        kind: validated.kind.as_str().to_string(),
+        title: validated.title,
+        message: validated.message,
+        sender_id: caller.user_id().to_string(),
+        sender_name,
+        recipient_count: i64::try_from(recipients.len()).unwrap_or(i64::MAX),
+        read_count: 0,
+        created_at,
+    }))
+}
+
+/// `GET /api/v1/coordinator/sessions/{id}/broadcasts` — broadcast
+/// history of one session for the sender side, newest first,
+/// paginated 20 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/sessions/{id}/broadcasts",
+    tag = "coordinator",
+    description = "Broadcast history of one session, newest first, with recipient snapshot size and in-app read count per broadcast; paginated page/perPage (default 20, max 100). A session of another center answers SESSION_NOT_FOUND. Requires permission coordinator:broadcast-send (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Class session id"), BroadcastPageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Session broadcast history page", body = Envelope<Vec<ClassBroadcast>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_session_broadcasts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    Query(query): Query<BroadcastPageQuery>,
+) -> Result<Json<Envelope<Vec<ClassBroadcast>>>, ApiError> {
+    let (_caller, center_id) = require_broadcast_sender(&state, &headers).await?;
+    if uuid::Uuid::parse_str(session_id.trim()).is_err() {
+        return Err(session_not_found());
+    }
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM class_sessions \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL)",
+    )
+    .bind(session_id.trim())
+    .bind(&center_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if !exists {
+        return Err(session_not_found());
+    }
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM broadcasts \
+         WHERE session_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(session_id.trim())
+    .bind(&center_id)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(
+        "SELECT b.id::text AS id, b.session_id::text AS session_id, \
+             b.class_id::text AS class_id, c.code AS class_code, \
+             c.name AS class_name, b.kind, b.title, b.message, \
+             b.sender_id::text AS sender_id, u.full_name AS sender_name, \
+             b.created_at::text AS created_at, \
+             counts.recipient_count, counts.read_count \
+         FROM broadcasts b \
+         JOIN classes c ON c.id = b.class_id \
+         JOIN users u ON u.id = b.sender_id \
+         LEFT JOIN LATERAL ( \
+             SELECT count(*) AS recipient_count, \
+                 count(*) FILTER (WHERE br.read_at IS NOT NULL) AS read_count \
+             FROM broadcast_recipients br \
+             WHERE br.broadcast_id = b.id AND br.deleted_at IS NULL \
+         ) counts ON true \
+         WHERE b.session_id = $1::uuid AND b.center_id = $2::uuid \
+           AND b.deleted_at IS NULL \
+         ORDER BY b.created_at DESC, b.id DESC \
+         LIMIT $3 OFFSET $4",
+    )
+    .bind(session_id.trim())
+    .bind(&center_id)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(ClassBroadcast {
+            id: row.try_get("id")?,
+            session_id: row.try_get("session_id")?,
+            class_id: row.try_get("class_id")?,
+            class_code: row.try_get("class_code")?,
+            class_name: row.try_get("class_name")?,
+            kind: row.try_get("kind")?,
+            title: row.try_get("title")?,
+            message: row.try_get("message")?,
+            sender_id: row.try_get("sender_id")?,
+            sender_name: row.try_get("sender_name")?,
+            recipient_count: row.try_get("recipient_count")?,
+            read_count: row.try_get("read_count")?,
+            created_at: row.try_get("created_at")?,
+        });
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `GET /api/v1/coordinator/broadcasts` — the caller's own
+/// broadcast inbox, newest first, paginated 20 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/broadcasts",
+    tag = "coordinator",
+    description = "The caller's own class broadcast inbox (only broadcasts snapshotted to the caller as student, linked parent, teacher or assistant), newest first; optional unreadOnly=true keeps unread ones; paginated page/perPage (default 20, max 100). Requires permission coordinator:broadcast-read.",
+    params(BroadcastInboxQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Broadcast inbox page", body = Envelope<Vec<InboxBroadcast>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_broadcast_inbox(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<BroadcastInboxQuery>,
+) -> Result<Json<Envelope<Vec<InboxBroadcast>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "coordinator:broadcast-read").await?;
+    let center_id = require_center(&caller)?;
+    let unread_only = query.unread_only.unwrap_or(false);
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM broadcast_recipients br \
+         JOIN broadcasts b ON b.id = br.broadcast_id \
+             AND b.deleted_at IS NULL \
+         WHERE br.recipient_user_id = $1::uuid \
+           AND br.center_id = $2::uuid AND br.deleted_at IS NULL \
+           AND (NOT $3 OR br.read_at IS NULL)",
+    )
+    .bind(caller.user_id())
+    .bind(&center_id)
+    .bind(unread_only)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(
+        "SELECT b.id::text AS id, b.session_id::text AS session_id, \
+             b.class_id::text AS class_id, c.code AS class_code, \
+             c.name AS class_name, s.starts_at::text AS session_starts_at, \
+             b.kind, b.title, b.message, u.full_name AS sender_name, \
+             br.recipient_kind, br.read_at::text AS read_at, \
+             b.created_at::text AS created_at \
+         FROM broadcast_recipients br \
+         JOIN broadcasts b ON b.id = br.broadcast_id \
+             AND b.deleted_at IS NULL \
+         JOIN classes c ON c.id = b.class_id \
+         JOIN class_sessions s ON s.id = b.session_id \
+         JOIN users u ON u.id = b.sender_id \
+         WHERE br.recipient_user_id = $1::uuid \
+           AND br.center_id = $2::uuid AND br.deleted_at IS NULL \
+           AND (NOT $3 OR br.read_at IS NULL) \
+         ORDER BY b.created_at DESC, b.id DESC \
+         LIMIT $4 OFFSET $5",
+    )
+    .bind(caller.user_id())
+    .bind(&center_id)
+    .bind(unread_only)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(InboxBroadcast {
+            id: row.try_get("id")?,
+            session_id: row.try_get("session_id")?,
+            class_id: row.try_get("class_id")?,
+            class_code: row.try_get("class_code")?,
+            class_name: row.try_get("class_name")?,
+            session_starts_at: row.try_get("session_starts_at")?,
+            kind: row.try_get("kind")?,
+            title: row.try_get("title")?,
+            message: row.try_get("message")?,
+            sender_name: row.try_get("sender_name")?,
+            recipient_kind: row.try_get("recipient_kind")?,
+            read_at: row.try_get("read_at")?,
+            created_at: row.try_get("created_at")?,
+        });
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `PUT /api/v1/coordinator/broadcasts/{id}/read` — mark one inbox
+/// broadcast read; idempotent, the first read time wins.
+#[utoipa::path(
+    put,
+    path = "/api/v1/coordinator/broadcasts/{id}/read",
+    tag = "coordinator",
+    description = "Mark one broadcast in the caller's own inbox as read; idempotent (the first read time is kept). A broadcast not snapshotted to the caller answers BROADCAST_NOT_FOUND. Requires permission coordinator:broadcast-read.",
+    params(("id" = String, Path, description = "Broadcast id")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Read receipt", body = Envelope<BroadcastReadReceipt>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn mark_broadcast_read(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(broadcast_id): Path<String>,
+) -> Result<Json<Envelope<BroadcastReadReceipt>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "coordinator:broadcast-read").await?;
+    let center_id = require_center(&caller)?;
+    if uuid::Uuid::parse_str(broadcast_id.trim()).is_err() {
+        return Err(broadcast_not_found());
+    }
+    let read_at: Option<String> = sqlx::query_scalar(
+        "UPDATE broadcast_recipients br \
+         SET read_at = COALESCE(br.read_at, now()), \
+             updated_at = now(), updated_by = $1::uuid \
+         FROM broadcasts b \
+         WHERE b.id = br.broadcast_id AND b.deleted_at IS NULL \
+           AND br.broadcast_id = $2::uuid \
+           AND br.recipient_user_id = $1::uuid \
+           AND br.center_id = $3::uuid AND br.deleted_at IS NULL \
+         RETURNING br.read_at::text",
+    )
+    .bind(caller.user_id())
+    .bind(broadcast_id.trim())
+    .bind(&center_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(read_at) = read_at else {
+        return Err(broadcast_not_found());
+    };
+    Ok(Envelope::ok(BroadcastReadReceipt {
+        id: broadcast_id.trim().to_string(),
+        read_at,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -772,5 +1458,85 @@ mod tests {
         assert_eq!(summary.ended, 1);
         assert_eq!(summary.cancelled, 1);
         assert_eq!(summary.watchdog_alerts, 2);
+    }
+
+    #[test]
+    fn broadcast_kind_parses_known_kinds_only() {
+        for (raw, expected) in [
+            ("room_change", BroadcastKind::RoomChange),
+            (" Online_Link ", BroadcastKind::OnlineLink),
+            ("teacher_late", BroadcastKind::TeacherLate),
+            ("schedule_change", BroadcastKind::ScheduleChange),
+            ("general", BroadcastKind::General),
+        ] {
+            assert_eq!(BroadcastKind::parse(raw).unwrap(), expected, "{raw}");
+            assert_eq!(expected.as_str(), raw.trim().to_lowercase());
+        }
+        for invalid in ["", "urgent", "sms", "room-change"] {
+            assert!(BroadcastKind::parse(invalid).is_err(), "{invalid} rejected");
+        }
+    }
+
+    #[test]
+    fn broadcast_validation_trims_and_caps_title_and_message() {
+        let validated =
+            validate_broadcast("general", "  Đổi phòng  ", "  Sang phòng 302.  ").unwrap();
+        assert_eq!(validated.title, "Đổi phòng");
+        assert_eq!(validated.message, "Sang phòng 302.");
+        // Boundary lengths pass, one past the cap fails, blank fails.
+        assert!(validate_broadcast("general", &"a".repeat(160), &"b".repeat(2000)).is_ok());
+        assert!(validate_broadcast("general", &"a".repeat(161), "ok").is_err());
+        assert!(validate_broadcast("general", "ok", &"b".repeat(2001)).is_err());
+        assert!(validate_broadcast("general", "   ", "ok").is_err());
+        assert!(validate_broadcast("general", "ok", "").is_err());
+        assert!(validate_broadcast("nope", "ok", "ok").is_err());
+    }
+
+    #[test]
+    fn recipients_dedupe_by_precedence_and_drop_the_sender() {
+        let candidate = |id: &str, kind: RecipientKind| (id.to_string(), kind);
+        let recipients = dedupe_recipients(
+            vec![
+                candidate("parent-1", RecipientKind::Parent),
+                candidate("student-1", RecipientKind::Student),
+                // Same account as parent and assistant: parent wins.
+                candidate("parent-1", RecipientKind::Assistant),
+                // Same account as teacher and student: student wins.
+                candidate("student-1", RecipientKind::Teacher),
+                candidate("teacher-1", RecipientKind::Teacher),
+                candidate("teacher-1", RecipientKind::Assistant),
+                // The sender never receives their own broadcast.
+                candidate("sender-1", RecipientKind::Teacher),
+            ],
+            "sender-1",
+        );
+        assert_eq!(
+            recipients,
+            vec![
+                ("parent-1".to_string(), RecipientKind::Parent),
+                ("student-1".to_string(), RecipientKind::Student),
+                ("teacher-1".to_string(), RecipientKind::Teacher),
+            ]
+        );
+        assert_eq!(dedupe_recipients(Vec::new(), "sender-1").len(), 0);
+    }
+
+    #[test]
+    fn broadcast_sender_roles_are_the_center_managers_and_coordinator() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"] {
+            assert!(can_send_broadcast(&roles(&[role])), "{role} sends");
+        }
+        for role in [
+            "TEACHER",
+            "TA",
+            "EXAMINER",
+            "STUDENT",
+            "PARENT",
+            "PLATFORM_ADMIN",
+        ] {
+            assert!(!can_send_broadcast(&roles(&[role])), "{role} cannot send");
+        }
+        assert!(!can_send_broadcast(&roles(&[])), "no role, no send");
     }
 }
