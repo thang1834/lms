@@ -104,6 +104,13 @@ const MESSAGES: Record<string, string> = {
     'Buổi bảo vệ chưa được xếp lịch nên chưa chấm được. Chờ quản lý xếp lịch bảo vệ.',
   CAPSTONE_ALREADY_EVALUATED:
     'Bạn đã nộp phiếu chấm cho đồ án này ở vòng bảo vệ hiện tại.',
+  CERTIFICATE_NOT_FOUND:
+    'Không tìm thấy chứng chỉ với mã này. Kiểm tra lại mã chứng chỉ đã nhập.',
+  CERTIFICATE_NOT_ELIGIBLE:
+    'Học viên chưa đủ điều kiện cấp chứng chỉ: cần ghi danh lớp ở trạng thái hoàn thành hoặc đồ án tốt nghiệp đạt.',
+  CERTIFICATE_ALREADY_ISSUED:
+    'Học viên đã có một chứng chỉ còn hiệu lực cho khoá học này. Thu hồi chứng chỉ hiện tại trước nếu cần cấp lại.',
+  CERTIFICATE_REVOKED: 'Chứng chỉ này đã bị thu hồi nên không còn hiệu lực.',
   GRADING_SUGGESTION_NOT_FOUND:
     'Không tìm thấy gợi ý chấm này trong phạm vi của bạn. Tải lại danh sách bài nộp.',
   GRADING_SUGGESTION_NOT_DRAFT:

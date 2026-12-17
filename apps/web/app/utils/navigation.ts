@@ -208,6 +208,20 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Chứng chỉ số',
+    icon: 'i-lucide-award',
+    to: '/dashboard/certificates',
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'EXAMINER',
+      'STUDENT',
+      'PARENT',
+    ],
+  },
+  {
     label: 'Hỏi đáp lớp học',
     icon: 'i-lucide-messages-square',
     to: '/dashboard/discussions',

@@ -2108,6 +2108,67 @@ export interface CreateCapstoneEvaluationRequest {
   comment: string;
 }
 
+export type CertificateStatus = 'issued' | 'revoked';
+
+/**
+ * One digital certificate as seen inside the center.
+ * `revokeReason` is internal: only oversight roles receive
+ * it, everyone else gets null even on a revoked row.
+ */
+export interface Certificate {
+  id: string;
+  /** System-wide unique code, never reused. */
+  certificateCode: string;
+  /** Public verification path, `/verify/{certificateCode}`. */
+  verificationPath: string;
+  centerName: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  status: CertificateStatus;
+  gradeClassification: string | null;
+  issuedAt: string;
+  issuedById: string;
+  issuedByName: string;
+  revokedAt: string | null;
+  revokedById: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Minimal public verification result (no authentication):
+ * exactly what a third party needs to confirm a
+ * certificate, never the internal revocation reason.
+ */
+export interface PublicCertificateVerification {
+  certificateCode: string;
+  studentName: string;
+  courseName: string;
+  centerName: string;
+  issuedAt: string;
+  status: CertificateStatus;
+}
+
+export interface IssueCertificateRequest {
+  classId: string;
+  studentId: string;
+  gradeClassification?: string | null;
+}
+
+export interface RevokeCertificateRequest {
+  /** Required internal reason, 1-1000 characters. */
+  reason: string;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */

@@ -26,6 +26,7 @@ use crate::modules::auth::handler as auth_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
+use crate::modules::certificates::handler as certificates_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
@@ -742,6 +743,23 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/capstone/projects/{id}/evaluations",
             post(capstone_handler::create_capstone_evaluation),
+        )
+        .route(
+            "/api/v1/certificates",
+            get(certificates_handler::list_certificates)
+                .post(certificates_handler::issue_certificate),
+        )
+        .route(
+            "/api/v1/certificates/{id}",
+            get(certificates_handler::get_certificate),
+        )
+        .route(
+            "/api/v1/certificates/{id}/revoke",
+            post(certificates_handler::revoke_certificate),
+        )
+        .route(
+            "/api/v1/verify/{certificateCode}",
+            get(certificates_handler::verify_certificate),
         )
         .route(
             "/api/v1/assignments/{id}/publish-grades",

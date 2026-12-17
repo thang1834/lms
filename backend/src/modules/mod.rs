@@ -7,6 +7,7 @@ pub mod auth;
 pub mod campus;
 pub mod capstone;
 pub mod catalog;
+pub mod certificates;
 pub mod coordinator;
 pub mod discussions;
 pub mod exams;
