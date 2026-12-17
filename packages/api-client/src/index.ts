@@ -2440,6 +2440,175 @@ export interface PrintableContract {
   htmlContent: string;
 }
 
+export type PayrollStatus = 'draft' | 'approved' | 'paid';
+
+/**
+ * One salary grade. Money is integer VND;
+ * overtimeMultiplierBp/kpiBonusRateBp are basis points
+ * (10000 = 1.0x / 100%).
+ */
+export interface SalaryGrade {
+  id: string;
+  code: string;
+  name: string;
+  baseHourlyRateVnd: number;
+  overtimeMultiplierBp: number;
+  kpiBonusRateBp: number;
+  latePenaltyPerMinuteVnd: number;
+  isActive: boolean;
+  assignedStaffCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SalaryGradeRequest {
+  /** Required on create; omit or repeat on update. */
+  code?: string | null;
+  name: string;
+  baseHourlyRateVnd: number;
+  overtimeMultiplierBp?: number | null;
+  kpiBonusRateBp?: number | null;
+  latePenaltyPerMinuteVnd?: number | null;
+  isActive?: boolean | null;
+}
+
+/** One teacher/TA and their assigned grade (null fields
+ * while unassigned). */
+export interface SalaryGradeAssignment {
+  staffUserId: string;
+  staffName: string;
+  staffRoles: string[];
+  salaryGradeId: string | null;
+  gradeCode: string | null;
+  gradeName: string | null;
+  baseHourlyRateVnd: number | null;
+  updatedAt: string | null;
+}
+
+export interface AssignSalaryGradeRequest {
+  salaryGradeId: string;
+}
+
+/** Staff/sessions a generation left out, with the reason. */
+export interface SkippedStaff {
+  staffUserId: string;
+  staffName: string;
+  reason: 'missing_salary_grade' | 'incomplete_check_out' | string;
+  sessionCount: number;
+}
+
+/** One monthly payroll run; totals are integer VND. */
+export interface PayrollRun {
+  id: string;
+  periodYear: number;
+  periodMonth: number;
+  status: PayrollStatus;
+  generatedById: string;
+  generatedByName: string;
+  generatedAt: string;
+  approvedById: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  paidById: string | null;
+  paidByName: string | null;
+  paidAt: string | null;
+  teacherCount: number;
+  sessionCount: number;
+  totalBaseVnd: number;
+  totalKpiBonusVnd: number;
+  totalLatePenaltyVnd: number;
+  totalAllowanceVnd: number;
+  totalNetVnd: number;
+  skippedStaff: SkippedStaff[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One paid session behind a payslip line. */
+export interface PayrollSessionLine {
+  id: string;
+  teacherAttendanceId: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  staffRole: 'teacher' | 'assistant' | string;
+  isSubstitute: boolean;
+  sessionStartsAt: string;
+  sessionEndsAt: string;
+  checkInAt: string;
+  checkOutAt: string;
+  actualMinutes: number;
+  isOvertime: boolean;
+  lateMinutes: number;
+  amountVnd: number;
+  latePenaltyVnd: number;
+}
+
+/**
+ * One payslip line with grade terms snapshotted at
+ * generation. netAmountVnd = baseAmountVnd + kpiBonusVnd
+ * - latePenaltyVnd + allowanceVnd. `sessions` is filled
+ * on the run detail, empty on list reads.
+ */
+export interface PayrollLine {
+  id: string;
+  runId: string;
+  periodYear: number;
+  periodMonth: number;
+  runStatus: PayrollStatus;
+  staffUserId: string;
+  staffName: string;
+  salaryGradeId: string | null;
+  gradeCode: string;
+  gradeName: string;
+  baseHourlyRateVnd: number;
+  overtimeMultiplierBp: number;
+  kpiBonusRateBp: number;
+  latePenaltyPerMinuteVnd: number;
+  sessionCount: number;
+  totalMinutes: number;
+  overtimeMinutes: number;
+  lateMinutes: number;
+  /** Hundredths of a star (450 = 4.50); null if unrated. */
+  feedbackAverageX100: number | null;
+  feedbackCount: number;
+  baseAmountVnd: number;
+  kpiBonusVnd: number;
+  latePenaltyVnd: number;
+  allowanceVnd: number;
+  allowanceNote: string | null;
+  netAmountVnd: number;
+  sessions: PayrollSessionLine[];
+}
+
+export interface PayrollRunDetail {
+  run: PayrollRun;
+  lines: PayrollLine[];
+}
+
+export interface GeneratePayrollRequest {
+  periodYear: number;
+  periodMonth: number;
+}
+
+export interface AdjustAllowanceRequest {
+  allowanceVnd: number;
+  allowanceNote?: string | null;
+}
+
+/** Printable payslip HTML (print / save as PDF). */
+export interface PrintablePayslip {
+  runId: string;
+  periodYear: number;
+  periodMonth: number;
+  status: PayrollStatus;
+  staffUserId: string;
+  staffName: string;
+  netAmountVnd: number;
+  htmlContent: string;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */

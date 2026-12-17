@@ -36,6 +36,7 @@ use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::exams::handler as exams;
 use crate::modules::lessons::handler as lessons;
+use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::settings::handler as settings;
@@ -343,6 +344,21 @@ impl Modify for SecurityAddon {
         contracts::void_contract,
         contracts::delete_contract,
         contracts::print_contract,
+        payroll::list_salary_grades,
+        payroll::create_salary_grade,
+        payroll::update_salary_grade,
+        payroll::delete_salary_grade,
+        payroll::list_salary_grade_assignments,
+        payroll::assign_salary_grade,
+        payroll::generate_payroll,
+        payroll::list_payrolls,
+        payroll::list_my_payslips,
+        payroll::get_payroll,
+        payroll::adjust_payroll_allowance,
+        payroll::approve_payroll,
+        payroll::pay_payroll,
+        payroll::delete_payroll,
+        payroll::print_payslip,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -487,6 +503,15 @@ impl Modify for SecurityAddon {
         Envelope<Vec<contracts::Contract>>,
         Envelope<contracts::Contract>,
         Envelope<contracts::PrintableContract>,
+        Envelope<Vec<payroll::SalaryGrade>>,
+        Envelope<payroll::SalaryGrade>,
+        Envelope<Vec<payroll::SalaryGradeAssignment>>,
+        Envelope<payroll::SalaryGradeAssignment>,
+        Envelope<Vec<payroll::PayrollRun>>,
+        Envelope<payroll::PayrollRun>,
+        Envelope<payroll::PayrollRunDetail>,
+        Envelope<Vec<payroll::PayrollLine>>,
+        Envelope<payroll::PrintablePayslip>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -761,6 +786,18 @@ impl Modify for SecurityAddon {
         contracts::SignContractRequest,
         contracts::VoidContractRequest,
         contracts::PrintableContract,
+        payroll::SalaryGrade,
+        payroll::SalaryGradeRequest,
+        payroll::SalaryGradeAssignment,
+        payroll::AssignSalaryGradeRequest,
+        payroll::SkippedStaff,
+        payroll::PayrollRun,
+        payroll::PayrollSessionLine,
+        payroll::PayrollLine,
+        payroll::PayrollRunDetail,
+        payroll::GeneratePayrollRequest,
+        payroll::AdjustAllowanceRequest,
+        payroll::PrintablePayslip,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -784,6 +821,7 @@ impl Modify for SecurityAddon {
         (name = "discounts", description = "Discount codes and promotions: manager CRUD with course scope and usage limits, checkout validation without consuming a use, and redemption under a row lock, scoped to the caller's center"),
         (name = "billing", description = "Course store checkout: free one-click enrollment, paid orders with discount redemption and a dynamic VietQR Napas247 payload, scoped order/enrollment reads, and the secret-authenticated Casso payment webhook that activates access exactly once"),
         (name = "contracts", description = "Electronic training contracts: staff templates, draft creation for a student, issuing with an immutable content snapshot and SHA-256 digest, in-app signing by the student or a linked parent exactly once, voiding, and the printable HTML document, scoped to the caller's center"),
+        (name = "payroll", description = "Teacher salary grades and monthly payroll: manager grade configuration and assignment, monthly run generation from the timesheet with per-session traceability, draft allowance adjustment, four-eyes approval and payment, own published payslips and the printable payslip HTML, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
 )]
@@ -979,7 +1017,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 261, "health/ready + 259 API operations");
+        assert_eq!(operations, 276, "health/ready + 274 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
