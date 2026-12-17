@@ -75,6 +75,12 @@ const MESSAGES: Record<string, string> = {
   EXERCISE_TEMPLATE_NOT_FOUND: 'Không tìm thấy bài tập mẫu này trong ngân hàng của bạn.',
   EXERCISE_TEMPLATE_TITLE_TAKEN:
     'Ngân hàng bài tập của bạn đã có mẫu trùng tiêu đề. Đổi tiêu đề khác rồi lưu lại.',
+  GRADING_SUGGESTION_NOT_FOUND:
+    'Không tìm thấy gợi ý chấm này trong phạm vi của bạn. Tải lại danh sách bài nộp.',
+  GRADING_SUGGESTION_NOT_DRAFT:
+    'Gợi ý chấm này đã được duyệt hoặc từ chối rồi. Tải lại để xem trạng thái mới nhất.',
+  GRADING_SUGGESTION_STALE:
+    'Học viên đã nộp lại bài mới nên bản nháp cũ không duyệt được nữa. Tạo gợi ý mới cho bản nộp hiện tại.',
   VOICE_FEEDBACK_NOT_FOUND:
     'Không tìm thấy ghi âm nhận xét này, hoặc ghi âm đã hết thời hạn lưu trữ. Tải lại danh sách nhận xét.',
   FILE_TOO_LARGE: 'Tệp ghi âm vượt quá dung lượng cho phép (tối đa 8 MB). Ghi âm lại ngắn hơn rồi gửi.',

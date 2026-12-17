@@ -9,6 +9,7 @@ import type {
   ExaminerCandidate,
   GradebookConfig,
   GradebookConfigProposal,
+  GradingSuggestion,
   SubmissionEntry,
   SubmissionRubricGrade,
   VoiceFeedbackNote,
@@ -35,7 +36,12 @@ import type {
 // also records voice-note feedback (30 seconds to 2 minutes in
 // the browser) on a submission; the student listens next to
 // the graded work after grades are published, like the written
-// feedback. File upload and the code editor are later slices.
+// feedback. The grading assistant drafts feedback and a
+// suggested score from a local analysis (no external AI
+// provider yet); a grader approves, edits or rejects the
+// draft, and only an approved suggestion reaches the student
+// after grades are published. File upload and the code
+// editor are later slices.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -144,6 +150,7 @@ async function loadAssignments() {
     await loadRubric();
     await loadExaminers();
     await loadMyVoiceNotes();
+    await loadMySuggestions();
   } catch (error) {
     loadError.value = errorMessage(error);
   } finally {
@@ -543,6 +550,190 @@ onUnmounted(() => {
   discardRecording();
   Object.values(voiceAudioUrls.value).forEach((url) => URL.revokeObjectURL(url));
 });
+
+
+// --- Grading-assistant suggestions (FR-AI-GRD-01) -------------------
+// A grader generates a draft (feedback + findings + suggested
+// score) from the local analyser, then approves it with edits
+// or rejects it. Nothing reaches the student automatically:
+// only an approved suggestion shows, after grades are
+// published, and the official score still goes through the
+// grading table (the draft can prefill it).
+const suggestionTarget = ref<{ submissionId: string; studentName: string } | null>(null);
+const suggestions = ref<GradingSuggestion[]>([]);
+const suggestionsLoading = ref(false);
+const generatingSuggestion = ref(false);
+const reviewingSuggestionId = ref('');
+const suggestionDraft = ref<
+  Record<string, { feedback: string; score: string; reason: string }>
+>({});
+const mySuggestions = ref<GradingSuggestion[]>([]);
+
+function suggestionStatusLabel(status: GradingSuggestion['status']): string {
+  if (status === 'approved') return 'Đã duyệt';
+  if (status === 'rejected') return 'Đã từ chối';
+  return 'Bản nháp chờ duyệt';
+}
+function suggestionStatusColor(
+  status: GradingSuggestion['status'],
+): 'success' | 'error' | 'warning' {
+  if (status === 'approved') return 'success';
+  if (status === 'rejected') return 'error';
+  return 'warning';
+}
+
+async function loadSuggestions(
+  submissionId: string,
+): Promise<GradingSuggestion[]> {
+  return api.get<GradingSuggestion[]>(
+    `/api/v1/submissions/${submissionId}/grading-suggestions`,
+  );
+}
+
+function syncSuggestionDrafts() {
+  suggestionDraft.value = Object.fromEntries(
+    suggestions.value.map((item) => [
+      item.id,
+      {
+        feedback: item.reviewedFeedback ?? item.draftFeedback,
+        score:
+          item.reviewedScore === null
+            ? item.suggestedScore === null
+              ? ''
+              : String(item.suggestedScore)
+            : String(item.reviewedScore),
+        reason: '',
+      },
+    ]),
+  );
+}
+
+async function openSuggestionPanel(entry: SubmissionEntry) {
+  if (!entry.submissionId) return;
+  suggestionTarget.value = {
+    submissionId: entry.submissionId,
+    studentName: entry.studentName,
+  };
+  suggestions.value = [];
+  suggestionsLoading.value = true;
+  try {
+    suggestions.value = await loadSuggestions(entry.submissionId);
+    syncSuggestionDrafts();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    suggestionsLoading.value = false;
+  }
+}
+
+function closeSuggestionPanel() {
+  suggestionTarget.value = null;
+  suggestions.value = [];
+}
+
+async function generateSuggestion() {
+  if (!suggestionTarget.value) return;
+  generatingSuggestion.value = true;
+  try {
+    const created = await api.post<GradingSuggestion>(
+      `/api/v1/submissions/${suggestionTarget.value.submissionId}/grading-suggestions`,
+      {},
+    );
+    suggestions.value = [
+      created,
+      ...suggestions.value.filter((item) => item.id !== created.id),
+    ];
+    syncSuggestionDrafts();
+    toast.add({
+      title: 'Đã tạo bản nháp gợi ý. Kiểm tra, sửa nếu cần rồi duyệt hoặc từ chối.',
+      color: 'success',
+    });
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    generatingSuggestion.value = false;
+  }
+}
+
+async function approveSuggestion(item: GradingSuggestion) {
+  const draft = suggestionDraft.value[item.id];
+  reviewingSuggestionId.value = item.id;
+  try {
+    const updated = await api.post<GradingSuggestion>(
+      `/api/v1/grading-suggestions/${item.id}/approve`,
+      {
+        feedback: draft?.feedback.trim() || undefined,
+        score: draft?.score === '' || draft === undefined ? undefined : Number(draft.score),
+      },
+    );
+    suggestions.value = suggestions.value.map((entry) =>
+      entry.id === updated.id ? updated : entry,
+    );
+    syncSuggestionDrafts();
+    toast.add({
+      title:
+        'Đã duyệt nhận xét. Học viên thấy bản đã duyệt sau khi công bố điểm; điểm chính thức vẫn chấm ở bảng bài nộp.',
+      color: 'success',
+    });
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    reviewingSuggestionId.value = '';
+  }
+}
+
+async function rejectSuggestion(item: GradingSuggestion) {
+  const draft = suggestionDraft.value[item.id];
+  reviewingSuggestionId.value = item.id;
+  try {
+    const updated = await api.post<GradingSuggestion>(
+      `/api/v1/grading-suggestions/${item.id}/reject`,
+      { reason: draft?.reason.trim() || undefined },
+    );
+    suggestions.value = suggestions.value.map((entry) =>
+      entry.id === updated.id ? updated : entry,
+    );
+    syncSuggestionDrafts();
+    toast.add({
+      title: 'Đã từ chối bản nháp. Học viên không thấy gợi ý này.',
+      color: 'success',
+    });
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    reviewingSuggestionId.value = '';
+  }
+}
+
+function applySuggestionToGrade(item: GradingSuggestion) {
+  if (!suggestionTarget.value) return;
+  const draft = suggestionDraft.value[item.id];
+  gradeDraft.value = {
+    ...gradeDraft.value,
+    [suggestionTarget.value.submissionId]: {
+      score: draft?.score ?? '',
+      feedback: draft?.feedback ?? item.draftFeedback,
+    },
+  };
+  toast.add({
+    title: 'Đã điền điểm và nhận xét gợi ý vào bảng chấm. Kiểm tra lại rồi bấm Chấm.',
+    color: 'success',
+  });
+}
+
+async function loadMySuggestions() {
+  mySuggestions.value = [];
+  const mySubmission = selectedAssignment.value?.mySubmission;
+  if (!isStudent.value || !mySubmission) return;
+  try {
+    // Only approved suggestions, and only after grades are
+    // published (backend masking rule).
+    mySuggestions.value = await loadSuggestions(mySubmission.id);
+  } catch {
+    // The written feedback above stays usable if this fails.
+    mySuggestions.value = [];
+  }
+}
 
 // --- Rubric criteria + per-criterion grading -------------------------
 const rubric = ref<AssignmentRubric | null>(null);
@@ -1492,6 +1683,22 @@ onMounted(loadClasses);
             </UButton>
           </div>
         </div>
+        <div v-if="mySuggestions.length > 0" class="space-y-2">
+          <h3 class="font-medium">Nhận xét đã duyệt của giáo viên</h3>
+          <div
+            v-for="item in mySuggestions"
+            :key="item.id"
+            class="rounded-lg border border-neutral-200 p-3 dark:border-neutral-800"
+          >
+            <p class="whitespace-pre-wrap text-sm">
+              {{ item.reviewedFeedback ?? item.draftFeedback }}
+            </p>
+            <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+              {{ item.reviewedByName ?? 'Giáo viên' }} ·
+              {{ formatDateTime(item.reviewedAt) }}
+            </p>
+          </div>
+        </div>
         <form class="space-y-3" @submit.prevent="submitWork">
           <UFormField label="Nội dung bài làm">
             <UTextarea
@@ -1665,6 +1872,15 @@ onMounted(loadClasses);
                         >
                           Ghi âm nhận xét
                         </UButton>
+                        <UButton
+                          size="sm"
+                          variant="soft"
+                          color="neutral"
+                          icon="i-lucide-sparkles"
+                          @click="openSuggestionPanel(entry)"
+                        >
+                          Trợ lý chấm
+                        </UButton>
                       </div>
                     </td>
                   </tr>
@@ -1788,6 +2004,164 @@ onMounted(loadClasses);
             </template>
           </div>
         </UCard>
+      </section>
+
+
+      <!-- Grading-assistant panel (staff / assigned examiner) -->
+      <section
+        v-if="(isStaff || isExaminer) && canGrade && suggestionTarget"
+        class="space-y-3"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">
+              Trợ lý chấm: {{ suggestionTarget.studentName }}
+            </h2>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+              Bản nháp do bộ phân tích cục bộ tạo (độ dài, cấu trúc, chú thích, từ khoá
+              tiêu chí) — không gửi dữ liệu ra ngoài và chưa kiểm chứng tính đúng đắn.
+              Chỉ bản đã duyệt mới tới học viên, sau khi công bố điểm; điểm chính thức
+              vẫn chấm ở bảng bài nộp.
+            </p>
+          </div>
+          <div class="flex gap-2">
+            <UButton
+              icon="i-lucide-sparkles"
+              :loading="generatingSuggestion"
+              @click="generateSuggestion"
+            >
+              Tạo gợi ý nháp
+            </UButton>
+            <UButton variant="soft" color="neutral" @click="closeSuggestionPanel">
+              Đóng
+            </UButton>
+          </div>
+        </div>
+
+        <div v-if="suggestionsLoading" class="space-y-2" aria-busy="true">
+          <USkeleton v-for="index in 2" :key="index" class="h-14" />
+        </div>
+        <div v-else-if="suggestions.length > 0" class="space-y-3">
+          <UCard v-for="item in suggestions" :key="item.id">
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center gap-2 text-sm">
+                <UBadge :color="suggestionStatusColor(item.status)" variant="soft">
+                  {{ suggestionStatusLabel(item.status) }}
+                </UBadge>
+                <UBadge v-if="item.stale" color="error" variant="soft">
+                  Bài đã nộp lại — bản nháp cũ
+                </UBadge>
+                <span class="text-neutral-500 dark:text-neutral-400">
+                  Điểm gợi ý:
+                  {{
+                    item.suggestedScore === null
+                      ? 'chưa gợi ý (bài chỉ có liên kết)'
+                      : `${formatScore(item.suggestedScore)} / ${formatScore(item.maxScore)}`
+                  }}
+                  · bản nộp lần {{ item.submissionVersion }} ·
+                  {{ item.requestedByName }} · {{ formatDateTime(item.createdAt) }}
+                </span>
+              </div>
+
+              <ul v-if="item.findings.length > 0" class="space-y-1 text-sm">
+                <li
+                  v-for="(finding, index) in item.findings"
+                  :key="`${item.id}-${index}`"
+                  class="flex gap-2"
+                >
+                  <UBadge
+                    :color="finding.severity === 'warning' ? 'warning' : 'neutral'"
+                    variant="soft"
+                    size="sm"
+                  >
+                    {{ finding.severity === 'warning' ? 'Cần xem' : 'Thông tin' }}
+                  </UBadge>
+                  <span>{{ finding.message }}</span>
+                </li>
+              </ul>
+
+              <template v-if="item.status === 'draft' && suggestionDraft[item.id]">
+                <UFormField label="Nhận xét nháp (sửa trước khi duyệt)">
+                  <UTextarea
+                    v-model="suggestionDraft[item.id]!.feedback"
+                    class="w-full"
+                    :rows="6"
+                  />
+                </UFormField>
+                <div class="flex flex-wrap items-end gap-2">
+                  <UFormField label="Điểm duyệt">
+                    <UInput
+                      v-model="suggestionDraft[item.id]!.score"
+                      type="number"
+                      min="0"
+                      :max="item.maxScore"
+                      step="0.25"
+                      class="w-28"
+                      :placeholder="`0–${formatScore(item.maxScore)}`"
+                    />
+                  </UFormField>
+                  <UButton
+                    icon="i-lucide-check"
+                    :disabled="item.stale"
+                    :loading="reviewingSuggestionId === item.id"
+                    @click="approveSuggestion(item)"
+                  >
+                    Duyệt nhận xét
+                  </UButton>
+                  <UButton
+                    variant="soft"
+                    color="neutral"
+                    icon="i-lucide-clipboard-copy"
+                    @click="applySuggestionToGrade(item)"
+                  >
+                    Điền vào bảng chấm
+                  </UButton>
+                </div>
+                <div class="flex flex-wrap items-end gap-2">
+                  <UFormField label="Lý do từ chối (chỉ giáo viên thấy)">
+                    <UInput
+                      v-model="suggestionDraft[item.id]!.reason"
+                      class="w-72"
+                      placeholder="Không bắt buộc…"
+                    />
+                  </UFormField>
+                  <UButton
+                    variant="soft"
+                    color="error"
+                    icon="i-lucide-x"
+                    :loading="reviewingSuggestionId === item.id"
+                    @click="rejectSuggestion(item)"
+                  >
+                    Từ chối bản nháp
+                  </UButton>
+                </div>
+              </template>
+              <template v-else>
+                <p
+                  v-if="item.status === 'approved'"
+                  class="whitespace-pre-wrap text-sm"
+                >
+                  {{ item.reviewedFeedback }}
+                </p>
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                  {{ item.reviewedByName ?? '—' }} ·
+                  {{ formatDateTime(item.reviewedAt) }}
+                  <template v-if="item.reviewedScore !== null">
+                    · điểm duyệt {{ formatScore(item.reviewedScore) }} /
+                    {{ formatScore(item.maxScore) }}
+                  </template>
+                  <template v-if="item.rejectionReason">
+                    · lý do từ chối: {{ item.rejectionReason }}
+                  </template>
+                </p>
+              </template>
+            </div>
+          </UCard>
+        </div>
+        <p v-else class="text-sm text-neutral-500 dark:text-neutral-400">
+          Bài nộp này chưa có gợi ý nháp nào. Bấm “Tạo gợi ý nháp” để phân tích bản nộp
+          hiện tại.
+        </p>
       </section>
 
       <!-- Rubric grading panel (staff / assigned examiner) -->

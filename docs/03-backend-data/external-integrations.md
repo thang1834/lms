@@ -304,6 +304,13 @@ Các tính năng AI dự kiến: hỗ trợ chấm code/nhận xét bài nộp, 
 tuyển sinh, tóm tắt/gợi ý chăm sóc học viên. AI đi qua adapter đa nhà cung
 cấp, cấu hình chọn **Gemini, Muse hoặc custom provider** (ADR-0011);
 adapter AI tách khỏi nghiệp vụ để đổi nhà cung cấp/mô hình bằng cấu hình.
+Trợ lý chấm bài (FR-AI-GRD-01, GĐ6) đã triển khai pipeline gợi ý nháp chờ
+duyệt qua adapter `backend/src/grading_assistant`, nhưng nhà cung cấp,
+trần chi phí và dữ liệu học viên được gửi ra ngoài chưa được chủ dự án
+chốt nên provider duy nhất hiện tại là bộ phân tích cục bộ xác định
+`local-heuristic`: không gọi API bên ngoài, không gửi dữ liệu học viên ra
+ngoài, đầu vào adapter không chứa danh tính học viên. Nối nhà cung cấp
+thật phải kèm các kiểm soát chi phí/nhật ký/tối thiểu hoá dữ liệu dưới đây.
 
 - **Con người duyệt kết quả:** kết quả AI là gợi ý; điểm số, nhận xét chính
   thức, quyết định tuyển sinh/chăm sóc chỉ áp dụng sau khi giáo viên/nhân viên

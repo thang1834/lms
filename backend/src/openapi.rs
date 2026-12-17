@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, the weekly teacher availability calendar, the internal pedagogy notebook with the personal exercise template bank, voice-note feedback on graded submissions, and the Vue-native digital whiteboard of a class session. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores, examiner grading by assignment and the course gradebook weight proposal/approval flow, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, course video lessons with anti-skip watch progress, the coordinator today shift board with the teacher check-in watchdog, the one-click urgent class broadcast with its in-app recipient inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, makeup sessions for absent students with parallel-class suggestions, session incident reports with severity and resolution tracking, parent session digests with the computed progress report, and the student materials tracker, the teacher live class cockpit with one-click start and the two-minute mini poll, the substitute teacher marketplace, the weekly teacher availability calendar, the internal pedagogy notebook with the personal exercise template bank, voice-note feedback on graded submissions, the Vue-native digital whiteboard of a class session, and grading-assistant draft suggestions a grader approves, edits or rejects before the student sees them. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -20,6 +20,7 @@ use utoipa::{Modify, OpenApi};
 use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
+use crate::modules::assignments::grading_suggestions;
 use crate::modules::assignments::handler as assignments;
 use crate::modules::assignments::voice_feedback;
 use crate::modules::attendance::handler as attendance;
@@ -275,6 +276,10 @@ impl Modify for SecurityAddon {
         voice_feedback::list_voice_feedback,
         voice_feedback::get_voice_feedback_audio,
         voice_feedback::delete_voice_feedback,
+        grading_suggestions::create_grading_suggestion,
+        grading_suggestions::list_grading_suggestions,
+        grading_suggestions::approve_grading_suggestion,
+        grading_suggestions::reject_grading_suggestion,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -387,6 +392,8 @@ impl Modify for SecurityAddon {
         Envelope<pedagogy::ClonedAssignment>,
         Envelope<voice_feedback::VoiceFeedbackNote>,
         Envelope<Vec<voice_feedback::VoiceFeedbackNote>>,
+        Envelope<grading_suggestions::GradingSuggestion>,
+        Envelope<Vec<grading_suggestions::GradingSuggestion>>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -608,6 +615,10 @@ impl Modify for SecurityAddon {
         pedagogy::CloneExerciseTemplateRequest,
         pedagogy::ClonedAssignment,
         voice_feedback::VoiceFeedbackNote,
+        grading_suggestions::GradingSuggestion,
+        grading_suggestions::GradingSuggestionFinding,
+        grading_suggestions::ApproveGradingSuggestionRequest,
+        grading_suggestions::RejectGradingSuggestionRequest,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -779,6 +790,9 @@ mod tests {
             "/api/v1/submissions/{id}/voice-feedback",
             "/api/v1/voice-feedback/{id}/audio",
             "/api/v1/voice-feedback/{id}",
+            "/api/v1/submissions/{id}/grading-suggestions",
+            "/api/v1/grading-suggestions/{id}/approve",
+            "/api/v1/grading-suggestions/{id}/reject",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -786,7 +800,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 200, "health/ready + 198 API operations");
+        assert_eq!(operations, 204, "health/ready + 202 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

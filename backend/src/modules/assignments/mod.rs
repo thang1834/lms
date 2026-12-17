@@ -15,10 +15,18 @@
 //! 30-second to 2-minute browser recording to a submission;
 //! the student and a linked parent listen after grades are
 //! published, and the bytes go through the storage adapter
-//! until the owner picks the production object store.
+//! until the owner picks the production object store. The
+//! grading assistant (FR-AI-GRD-01, `grading_suggestions`)
+//! drafts feedback and a suggested score through the
+//! provider adapter in `crate::grading_assistant` -- a
+//! deterministic local analyser until the owner picks a real
+//! AI provider, its cost ceiling and the data rules -- and a
+//! grader approves, edits or rejects the draft before the
+//! student ever sees it; nothing is sent automatically.
 //! Every query is scoped by the caller's `center_id` (ADR-0011);
 //! TEACHER/TA only reach classes they teach or assist, STUDENT only
 //! classes they are actively enrolled in and only their own
 //! submission and published scores.
+pub mod grading_suggestions;
 pub mod handler;
 pub mod voice_feedback;
