@@ -89,11 +89,13 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `INVOICE_NOT_FOUND` | 404 | Không tìm thấy hóa đơn học phí. | Tải lại danh sách hóa đơn của mình/con mình. |
 | `ASSIGNMENT_NOT_FOUND` | 404 | Không tìm thấy bài tập. | Tải lại danh sách bài tập của lớp; bài tập trung tâm khác/lớp không phụ trách/bài nháp với học viên cũng trả mã này. |
 | `SUBMISSION_NOT_FOUND` | 404 | Không tìm thấy bài nộp. | Tải lại danh sách bài tập/bài nộp; bài nộp trung tâm khác/lớp không phụ trách cũng trả mã này. |
+| `EXAMINER_NOT_ASSIGNED` | 404 | Giám khảo chưa được phân công chấm bài tập này. | Tải lại danh sách giám khảo của bài tập; không suy luận phân công của bài tập khác. |
 | `RUBRIC_NOT_FOUND` | 404 | Bài tập chưa có tiêu chí chấm (rubric). | Tạo rubric cho bài tập trước khi chấm theo tiêu chí; không suy luận rubric của bài tập khác. |
 | `QUESTION_NOT_FOUND` | 404 | Không tìm thấy câu hỏi. | Tải lại danh sách câu hỏi của lớp; câu hỏi trung tâm khác/lớp không phụ trách/chưa ghi danh cũng trả mã này. |
 | `ANSWER_NOT_FOUND` | 404 | Không tìm thấy câu trả lời. | Tải lại thảo luận; câu trả lời của câu hỏi khác/trung tâm khác cũng trả mã này. |
 | `SNIPPET_NOT_FOUND` | 404 | Không tìm thấy câu trả lời mẫu. | Tải lại kho câu trả lời mẫu; mẫu của trung tâm khác/đã xoá cũng trả mã này. |
 | `SNIPPET_TITLE_ALREADY_EXISTS` | 409 | Đã có câu trả lời mẫu trùng tiêu đề trong trung tâm. | Đổi tiêu đề khác rồi lưu lại. |
+| `EXAMINER_ALREADY_ASSIGNED` | 409 | Giám khảo đã được phân công chấm bài tập này. | Không phân công lại; gỡ phân công hiện tại trước nếu cần đổi người. |
 | `LESSON_NOT_FOUND` | 404 | Không tìm thấy bài giảng. | Tải lại danh sách bài giảng của khoá; bài giảng trung tâm khác/chưa xuất bản với học viên cũng trả mã này. |
 | `QUESTION_CLOSED` | 422 | Câu hỏi đã đóng. | Không trả lời/sửa/chấp nhận được nữa; liên hệ giáo viên nếu cần mở lại. |
 | `FILE_NOT_FOUND` | 404 | Không tìm thấy tệp. | Tải lại danh sách tài liệu; không thử đoán đường dẫn file. |

@@ -9,7 +9,10 @@
 //! `TEACHER`/`TA` read only classes they teach or assist, `STUDENT`
 //! only classes they are actively enrolled in and `PARENT` only
 //! classes a linked child is actively enrolled in (migration
-//! `0027`); `EXAMINER` conditional read still waits for its slice.
+//! `0027`) and `EXAMINER` only classes holding an assignment they
+//! are assigned to grade (migration `0028`, so the assignments
+//! page can discover those classes; sessions/enrollments reads
+//! stay ungranted).
 //! Writes go to `SUPER_ADMIN` and `ACADEMIC_MANAGER` until `CLASS_COORDINATOR`
 //! campus assignment exists.
 //!
@@ -1124,7 +1127,9 @@ fn class_from_row(row: &sqlx::postgres::PgRow) -> Result<Class, ApiError> {
 /// migration `0018_attendance_feedback`) and a PARENT to classes a
 /// linked child is actively enrolled in (weighted-gradebook
 /// slice, migration `0027`, so the parent gradebook can discover
-/// its classes; sessions/enrollments reads stay ungranted).
+/// its classes; sessions/enrollments reads stay ungranted) and an
+/// EXAMINER to classes holding an assignment they are assigned
+/// to grade (migration `0028`).
 async fn load_class(
     pool: &sqlx::PgPool,
     center_id: &str,
@@ -1151,7 +1156,15 @@ async fn load_class(
                      AND pe.deleted_at IS NULL \
                   WHERE l.parent_user_id = $3::uuid \
                     AND l.center_id = c.center_id \
-                    AND l.deleted_at IS NULL))"
+                    AND l.deleted_at IS NULL) \
+              OR EXISTS( \
+                  SELECT 1 FROM assignment_examiners ae \
+                  JOIN assignments a ON a.id = ae.assignment_id \
+                  WHERE ae.class_id = c.id \
+                    AND ae.examiner_user_id = $3::uuid \
+                    AND ae.center_id = c.center_id \
+                    AND ae.deleted_at IS NULL \
+                    AND a.deleted_at IS NULL))"
     )))
     .bind(class_id)
     .bind(center_id)
@@ -1326,7 +1339,7 @@ fn conflict_error(conflicts: &[SessionConflict]) -> ApiError {
     get,
     path = "/api/v1/classes",
     tag = "scheduling",
-    description = "List classes of the caller's center, paginated, filterable by status/course/campus/teacher; TEACHER/TA only see assigned classes, STUDENT only enrolled classes, PARENT only classes a linked child is actively enrolled in. Requires permission classes:read.",
+    description = "List classes of the caller's center, paginated, filterable by status/course/campus/teacher; TEACHER/TA only see assigned classes, STUDENT only enrolled classes, PARENT only classes a linked child is actively enrolled in, EXAMINER only classes holding an assignment they are assigned to grade. Requires permission classes:read.",
     params(ListClassesQuery),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Page of classes with meta", body = Envelope<Vec<Class>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -1376,7 +1389,15 @@ pub async fn list_classes(
                      AND pe.deleted_at IS NULL \
                   WHERE l.parent_user_id = $7::uuid \
                     AND l.center_id = c.center_id \
-                    AND l.deleted_at IS NULL))";
+                    AND l.deleted_at IS NULL) \
+              OR EXISTS( \
+                  SELECT 1 FROM assignment_examiners ae \
+                  JOIN assignments a ON a.id = ae.assignment_id \
+                  WHERE ae.class_id = c.id \
+                    AND ae.examiner_user_id = $7::uuid \
+                    AND ae.center_id = c.center_id \
+                    AND ae.deleted_at IS NULL \
+                    AND a.deleted_at IS NULL))";
     let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM classes c {filter}"
     )))
@@ -1539,7 +1560,7 @@ pub async fn create_class(
     get,
     path = "/api/v1/classes/{id}",
     tag = "scheduling",
-    description = "Get one class of the caller's center; another center's class answers CLASS_NOT_FOUND, TEACHER/TA only see assigned classes, STUDENT only enrolled classes, PARENT only classes a linked child is actively enrolled in. Requires permission classes:read.",
+    description = "Get one class of the caller's center; another center's class answers CLASS_NOT_FOUND, TEACHER/TA only see assigned classes, STUDENT only enrolled classes, PARENT only classes a linked child is actively enrolled in, EXAMINER only classes holding an assignment they are assigned to grade. Requires permission classes:read.",
     params(("id" = String, Path, description = "Class id (UUID)")),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Success envelope", body = Envelope<Class>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
