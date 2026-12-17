@@ -10,6 +10,8 @@ import type {
   QuestionRequest,
   Quiz,
   QuizAttempt,
+  QuizAttemptClientEventType,
+  QuizAttemptEvent,
   QuizAttemptSummary,
   QuizKind,
   QuizStatus,
@@ -21,8 +23,13 @@ import type {
 // the bank and quiz definitions and can preview a generated
 // paper with its answer key; a student starts an attempt, gets
 // their own shuffled paper with the key scrubbed server-side,
-// answers and submits for immediate grading. The backend
-// re-checks every scope on each request.
+// answers and submits for immediate grading, and the best
+// submitted score lands in the class gradebook. While an
+// attempt is in progress the page reports basic integrity
+// signals (tab switch, window blur, fullscreen exit,
+// copy/paste attempts) to the attempt log staff review; one
+// live exam session per student is enforced server-side. The
+// backend re-checks every scope on each request.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -69,6 +76,15 @@ const STATUS_LABELS: Record<QuizStatus, string> = {
   draft: 'Bản nháp',
   published: 'Đang mở cho học viên',
   closed: 'Đã đóng',
+};
+const EVENT_LABELS: Record<QuizAttemptEvent['eventType'], string> = {
+  tab_hidden: 'Chuyển khỏi tab làm bài',
+  window_blur: 'Rời cửa sổ làm bài',
+  fullscreen_exit: 'Thoát toàn màn hình',
+  copy_attempt: 'Thử sao chép nội dung',
+  paste_attempt: 'Thử dán nội dung',
+  late_submission: 'Nộp muộn trong thời gian ân hạn',
+  late_submission_rejected: 'Nộp sau thời gian ân hạn (bị từ chối)',
 };
 
 function formatDateTime(value: string): string {
@@ -298,6 +314,7 @@ const quizForm = reactive({
   mediumCount: 5,
   hardCount: 0,
   maxAttempts: 1,
+  gradebookWeight: 1,
   showAnswersAfter: true,
   status: 'draft' as QuizStatus,
   opensAt: '',
@@ -335,6 +352,7 @@ function resetQuizForm() {
   quizForm.mediumCount = 5;
   quizForm.hardCount = 0;
   quizForm.maxAttempts = 1;
+  quizForm.gradebookWeight = 1;
   quizForm.showAnswersAfter = true;
   quizForm.status = 'draft';
   quizForm.opensAt = '';
@@ -352,6 +370,7 @@ function editQuiz(quiz: Quiz) {
   quizForm.mediumCount = quiz.mediumCount;
   quizForm.hardCount = quiz.hardCount;
   quizForm.maxAttempts = quiz.maxAttempts;
+  quizForm.gradebookWeight = quiz.gradebookWeight;
   quizForm.showAnswersAfter = quiz.showAnswersAfter;
   quizForm.status = quiz.status;
   quizForm.opensAt = quiz.opensAt ? quiz.opensAt.slice(0, 16) : '';
@@ -377,6 +396,7 @@ async function saveQuiz() {
         mediumCount: quizForm.mediumCount,
         hardCount: quizForm.hardCount,
         maxAttempts: quizForm.maxAttempts,
+        gradebookWeight: quizForm.gradebookWeight,
         showAnswersAfter: quizForm.showAnswersAfter,
         status: quizForm.status,
         opensAt: toIsoOrNull(quizForm.opensAt),
@@ -394,6 +414,7 @@ async function saveQuiz() {
         mediumCount: quizForm.mediumCount,
         hardCount: quizForm.hardCount,
         maxAttempts: quizForm.maxAttempts,
+        gradebookWeight: quizForm.gradebookWeight,
         showAnswersAfter: quizForm.showAnswersAfter,
         status: quizForm.status === 'closed' ? 'draft' : quizForm.status,
         opensAt: toIsoOrNull(quizForm.opensAt),
@@ -453,6 +474,26 @@ async function loadAttemptSummaries(quiz: Quiz) {
     attemptSummaryTotal.value = 0;
   } finally {
     attemptSummariesLoading.value = false;
+  }
+}
+
+const attemptEvents = ref<QuizAttemptEvent[]>([]);
+const attemptEventsFor = ref<QuizAttemptSummary | null>(null);
+const attemptEventsLoading = ref(false);
+
+async function loadAttemptEvents(summary: QuizAttemptSummary) {
+  attemptEventsFor.value = summary;
+  attemptEventsLoading.value = true;
+  try {
+    const result = await api.getPage<QuizAttemptEvent>(
+      `/api/v1/quiz-attempts/${summary.id}/events?page=1&perPage=100`,
+    );
+    attemptEvents.value = result.items;
+  } catch (error) {
+    attemptEvents.value = [];
+    notifyError(error);
+  } finally {
+    attemptEventsLoading.value = false;
   }
 }
 
@@ -519,7 +560,54 @@ function optionLabel(question: PaperQuestion, optionId: string): string {
   return question.options.find((option) => option.id === optionId)?.label ?? optionId;
 }
 
+// Basic integrity reporting while an attempt is in progress:
+// tab switch, window blur, fullscreen exit and copy/paste
+// attempts are appended to the attempt log for staff review.
+// Fire-and-forget with a per-type throttle so one gesture
+// (blur + visibilitychange together) does not flood the log;
+// the server caps events per attempt and stamps receipt time.
+const lastEventAt = new Map<QuizAttemptClientEventType, number>();
+
+function reportIntegrityEvent(eventType: QuizAttemptClientEventType) {
+  if (!attempt.value || attempt.value.status !== 'in_progress') return;
+  const now = Date.now();
+  if (now - (lastEventAt.get(eventType) ?? 0) < 3000) return;
+  lastEventAt.set(eventType, now);
+  void api
+    .post<QuizAttemptEvent>(`/api/v1/quiz-attempts/${attempt.value.id}/events`, { eventType })
+    .catch(() => undefined);
+}
+
+function onVisibilityChange() {
+  if (document.hidden) reportIntegrityEvent('tab_hidden');
+}
+function onWindowBlur() {
+  reportIntegrityEvent('window_blur');
+}
+function onFullscreenChange() {
+  if (!document.fullscreenElement) reportIntegrityEvent('fullscreen_exit');
+}
+function onCopy() {
+  reportIntegrityEvent('copy_attempt');
+}
+function onPaste() {
+  reportIntegrityEvent('paste_attempt');
+}
+
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.removeEventListener('blur', onWindowBlur);
+  document.removeEventListener('fullscreenchange', onFullscreenChange);
+  document.removeEventListener('copy', onCopy);
+  document.removeEventListener('paste', onPaste);
+});
+
 onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('copy', onCopy);
+  document.addEventListener('paste', onPaste);
   void loadSubjects();
   void loadClasses();
   void loadQuestions();
@@ -810,6 +898,9 @@ onMounted(() => {
             <UFormField label="Số lượt làm tối đa">
               <UInput v-model.number="quizForm.maxAttempts" type="number" class="w-28" />
             </UFormField>
+            <UFormField label="Hệ số sổ điểm" hint="Trọng số trong sổ điểm lớp">
+              <UInput v-model.number="quizForm.gradebookWeight" type="number" class="w-28" />
+            </UFormField>
             <UFormField label="Trạng thái">
               <USelect
                 v-model="quizForm.status"
@@ -884,7 +975,8 @@ onMounted(() => {
             <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
               Lớp {{ quiz.classCode }} · {{ quiz.subjectName }} · {{ quiz.totalQuestions }} câu
               ({{ quiz.easyCount }} Dễ / {{ quiz.mediumCount }} Trung bình / {{ quiz.hardCount }}
-              Khó) · {{ quiz.durationMinutes }} phút · tối đa {{ quiz.maxAttempts }} lượt
+              Khó) · {{ quiz.durationMinutes }} phút · tối đa {{ quiz.maxAttempts }} lượt · hệ số
+              sổ điểm {{ quiz.gradebookWeight }}
               <span v-if="quiz.opensAt"> · mở {{ formatDateTime(quiz.opensAt) }}</span>
               <span v-if="quiz.closesAt"> · đóng {{ formatDateTime(quiz.closesAt) }}</span>
               <span v-if="!isStudent"> · {{ quiz.attemptCount }} lượt đã bắt đầu</span>
@@ -1016,9 +1108,24 @@ onMounted(() => {
                 {{ summary.score }}/{{ summary.maxScore }} điểm · đúng
                 {{ summary.correctCount }}/{{ summary.totalQuestions }} câu
               </span>
+              <UBadge v-if="summary.submittedLate" color="warning" variant="soft">
+                Nộp muộn
+              </UBadge>
+              <UBadge v-if="summary.tabSwitchCount > 0" color="error" variant="soft">
+                Chuyển tab {{ summary.tabSwitchCount }} lần
+              </UBadge>
               <span class="text-neutral-500 dark:text-neutral-400">
                 bắt đầu {{ formatDateTime(summary.startedAt) }}
               </span>
+              <UButton
+                v-if="summary.integrityEventCount > 0"
+                size="xs"
+                variant="soft"
+                icon="i-lucide-scroll-text"
+                @click="loadAttemptEvents(summary)"
+              >
+                Nhật ký ({{ summary.integrityEventCount }})
+              </UButton>
             </li>
           </ul>
           <UPagination
@@ -1029,6 +1136,32 @@ onMounted(() => {
             class="mt-3"
             @update:page="attemptSummaryQuiz && loadAttemptSummaries(attemptSummaryQuiz)"
           />
+          <div
+            v-if="attemptEventsFor"
+            class="mt-4 rounded-md border border-neutral-200 p-3 dark:border-neutral-800"
+          >
+            <h4 class="text-sm font-semibold">
+              Nhật ký toàn vẹn — {{ attemptEventsFor.studentName }} (lượt
+              {{ attemptEventsFor.attemptNumber }})
+            </h4>
+            <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+              Nhật ký chỉ ghi nhận để giáo viên xem xét, không tự trừ điểm.
+            </p>
+            <div v-if="attemptEventsLoading" class="mt-2 space-y-2" aria-busy="true">
+              <USkeleton class="h-12" />
+            </div>
+            <ul v-else class="mt-2 space-y-1 text-sm">
+              <li v-for="event in attemptEvents" :key="event.id" class="flex flex-wrap gap-2">
+                <UBadge :color="event.source === 'server' ? 'warning' : 'error'" variant="soft">
+                  {{ EVENT_LABELS[event.eventType] }}
+                </UBadge>
+                <span class="text-neutral-500 dark:text-neutral-400">
+                  {{ formatDateTime(event.occurredAt) }}
+                </span>
+                <span v-if="event.detail">{{ event.detail }}</span>
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
     </UCard>
@@ -1042,6 +1175,14 @@ onMounted(() => {
           {{ attempt.totalQuestions }} câu · tối đa {{ attempt.maxScore }} điểm · hạn nộp
           {{ formatDateTime(attempt.deadlineAt) }}
         </p>
+        <UAlert
+          v-if="attempt.status === 'in_progress'"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-shield-alert"
+          title="Đang ghi nhận toàn vẹn bài thi"
+          description="Hệ thống ghi lại việc chuyển tab, rời cửa sổ, thoát toàn màn hình và sao chép/dán trong lúc làm bài để giáo viên xem xét. Mỗi học viên chỉ làm một bài kiểm tra tại một thời điểm."
+        />
         <div
           v-if="attempt.status === 'submitted'"
           class="rounded-md border border-success/40 bg-success/10 p-3"
@@ -1049,6 +1190,10 @@ onMounted(() => {
           <p class="font-semibold">
             Kết quả: {{ attempt.score }}/{{ attempt.maxScore }} điểm · đúng
             {{ attempt.correctCount }}/{{ attempt.totalQuestions }} câu
+          </p>
+          <p v-if="attempt.submittedLate" class="mt-1 text-sm">
+            Bạn đã nộp muộn {{ attempt.lateSeconds }} giây sau hạn (trong thời gian ân hạn);
+            điểm vẫn được ghi vào sổ điểm lớp.
           </p>
           <p v-if="!attempt.showAnswersAfter" class="mt-1 text-sm">
             Bài này không cho xem đáp án sau khi nộp.

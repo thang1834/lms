@@ -34,9 +34,16 @@
 //! Submitting grades immediately (exact set match for choice
 //! questions, normalized text match for short answers, no
 //! partial credit in this slice) and stores the score on the
-//! attempt. Syncing that score into the class gradebook -- the
-//! rest of FR-QUIZ-03 -- is the next slice, because the
-//! gradebook read model is computed from assignments today.
+//! attempt. The gradebook slice (migration 0045) finishes
+//! FR-QUIZ-03: the class gradebook read model gains quiz
+//! columns (best submitted attempt per student, weighted by
+//! the quiz `gradebookWeight`), a student holds at most one
+//! live exam session across every quiz, and basic integrity
+//! signals -- tab switch, window blur, fullscreen exit,
+//! copy/paste attempts and late submissions -- are logged per
+//! attempt for staff review. The log only records; it never
+//! auto-penalizes a score, and full browser lockdown stays
+//! with subsystem 44.
 //!
 //! Scope mirrors the earlier slices: the caller's `center_id`
 //! scopes every row, platform accounts are refused, and a
@@ -132,6 +139,21 @@ const MAX_ATTEMPTS_LIMIT: i64 = 10;
 /// refused as expired, so a slow network on the last click
 /// does not void an otherwise finished paper.
 const SUBMIT_GRACE_SECONDS: i64 = 60;
+/// Integrity event types a student client may report while
+/// an attempt is in progress. The two `late_submission*`
+/// types are recorded by the server only.
+const CLIENT_EVENT_TYPES: [&str; 5] = [
+    "tab_hidden",
+    "window_blur",
+    "fullscreen_exit",
+    "copy_attempt",
+    "paste_attempt",
+];
+/// Cap on client-reported events per attempt, so a broken or
+/// hostile client cannot flood the integrity log.
+const MAX_CLIENT_EVENTS_PER_ATTEMPT: i64 = 500;
+const MAX_EVENT_DETAIL_CHARS: usize = 500;
+const MAX_GRADEBOOK_WEIGHT: f64 = 100.0;
 
 // ---------------------------------------------------------------------
 // DTOs
@@ -239,6 +261,9 @@ pub struct Quiz {
     pub hard_count: i64,
     pub total_questions: i64,
     pub max_attempts: i64,
+    /// Gradebook coefficient: how strongly this quiz counts
+    /// in the weighted class gradebook average (default 1).
+    pub gradebook_weight: f64,
     /// Whether the answer key with explanations is revealed to
     /// the student after submitting.
     pub show_answers_after: bool,
@@ -272,6 +297,9 @@ pub struct CreateQuizRequest {
     pub hard_count: i64,
     /// Attempts allowed per student, 1-10; default 1.
     pub max_attempts: Option<i64>,
+    /// Gradebook coefficient, greater than 0 and at most 100;
+    /// default 1.
+    pub gradebook_weight: Option<f64>,
     #[serde(default)]
     pub show_answers_after: bool,
     /// `draft` (default) or `published`.
@@ -295,6 +323,8 @@ pub struct UpdateQuizRequest {
     pub medium_count: Option<i64>,
     pub hard_count: Option<i64>,
     pub max_attempts: Option<i64>,
+    /// Gradebook coefficient, greater than 0 and at most 100.
+    pub gradebook_weight: Option<f64>,
     pub show_answers_after: Option<bool>,
     pub status: Option<String>,
     pub opens_at: Option<String>,
@@ -374,6 +404,18 @@ pub struct QuizAttempt {
     pub max_score: f64,
     pub correct_count: Option<i64>,
     pub total_questions: i64,
+    /// Submitted after the nominal deadline but inside the
+    /// grace period; the score still counts.
+    pub submitted_late: bool,
+    /// Seconds past the nominal deadline at submit time;
+    /// null unless `submittedLate`.
+    pub late_seconds: Option<i64>,
+    /// Integrity events logged on this attempt (client
+    /// signals plus server late-submission records).
+    pub integrity_event_count: i64,
+    /// `tab_hidden` events: how often the student left the
+    /// exam tab while the attempt was in progress.
+    pub tab_switch_count: i64,
     pub show_answers_after: bool,
     pub questions: Vec<PaperQuestion>,
 }
@@ -393,6 +435,50 @@ pub struct QuizAttemptSummary {
     pub max_score: f64,
     pub correct_count: Option<i64>,
     pub total_questions: i64,
+    /// Submitted after the nominal deadline but inside the
+    /// grace period.
+    pub submitted_late: bool,
+    /// Integrity events logged on this attempt.
+    pub integrity_event_count: i64,
+    /// `tab_hidden` events on this attempt.
+    pub tab_switch_count: i64,
+}
+
+/// One integrity event on an attempt: a client-reported
+/// signal while the attempt was in progress, or a
+/// server-recorded late submission. `occurredAt` is the
+/// server receipt time; client clocks are not trusted.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct QuizAttemptEvent {
+    pub id: String,
+    pub attempt_id: String,
+    /// `tab_hidden`, `window_blur`, `fullscreen_exit`,
+    /// `copy_attempt`, `paste_attempt`, `late_submission` or
+    /// `late_submission_rejected`.
+    pub event_type: String,
+    /// `client` or `server`.
+    pub source: String,
+    pub detail: Option<String>,
+    pub occurred_at: String,
+}
+
+/// Report one integrity signal on the caller's own
+/// in-progress attempt. Only the five client event types are
+/// accepted; late-submission events are server-recorded.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportAttemptEventRequest {
+    pub event_type: String,
+    /// Optional context, at most 500 characters.
+    pub detail: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+pub struct AttemptEventsQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 /// One submitted answer. Choice questions answer with option
@@ -991,6 +1077,7 @@ const QUIZ_COLUMNS: &str = "z.id::text AS id, z.class_id::text AS class_id, \
      z.subject_id::text AS subject_id, s.name AS subject_name, \
      z.title, z.description, z.quiz_kind, z.duration_minutes, \
      z.easy_count, z.medium_count, z.hard_count, z.max_attempts, \
+     z.gradebook_weight::float8 AS gradebook_weight, \
      z.show_answers_after, z.status, \
      z.opens_at::text AS opens_at, z.closes_at::text AS closes_at, \
      (SELECT count(*) FROM quiz_attempts a \
@@ -1030,6 +1117,7 @@ fn quiz_from_row(row: &sqlx::postgres::PgRow) -> Result<Quiz, ApiError> {
         hard_count,
         total_questions: easy_count + medium_count + hard_count,
         max_attempts: row.try_get("max_attempts")?,
+        gradebook_weight: row.try_get("gradebook_weight")?,
         show_answers_after: row.try_get("show_answers_after")?,
         status: row.try_get("status")?,
         opens_at: row.try_get("opens_at")?,
@@ -1652,6 +1740,7 @@ struct ValidatedQuiz {
     medium_count: i64,
     hard_count: i64,
     max_attempts: i64,
+    gradebook_weight: f64,
     show_answers_after: bool,
     status: String,
     opens_at: Option<String>,
@@ -1671,6 +1760,7 @@ struct QuizFieldsInput<'a> {
     medium_count: i64,
     hard_count: i64,
     max_attempts: Option<i64>,
+    gradebook_weight: Option<f64>,
     show_answers_after: bool,
     status: Option<&'a str>,
     opens_at: Option<&'a str>,
@@ -1694,6 +1784,7 @@ fn validate_quiz_fields(input: &QuizFieldsInput<'_>) -> Result<ValidatedQuiz, Ap
         medium_count,
         hard_count,
         max_attempts,
+        gradebook_weight,
         show_answers_after,
         status,
         opens_at,
@@ -1730,6 +1821,15 @@ fn validate_quiz_fields(input: &QuizFieldsInput<'_>) -> Result<ValidatedQuiz, Ap
             "maxAttempts must be between 1 and 10.",
         ));
     }
+    let gradebook_weight = gradebook_weight.unwrap_or(1.0);
+    if !gradebook_weight.is_finite()
+        || gradebook_weight <= 0.0
+        || gradebook_weight > MAX_GRADEBOOK_WEIGHT
+    {
+        return Err(ApiError::validation(
+            "gradebookWeight must be greater than 0 and at most 100.",
+        ));
+    }
     let status = status.unwrap_or("draft");
     let allowed: &[&str] = if status_scope == QuizStatusScope::Update {
         &QUIZ_STATUSES
@@ -1753,6 +1853,7 @@ fn validate_quiz_fields(input: &QuizFieldsInput<'_>) -> Result<ValidatedQuiz, Ap
         medium_count,
         hard_count,
         max_attempts,
+        gradebook_weight: round_two_decimals(gradebook_weight),
         show_answers_after,
         status: status.to_string(),
         opens_at,
@@ -1782,7 +1883,7 @@ async fn ensure_window_order(
     post,
     path = "/api/v1/quizzes",
     tag = "exams",
-    description = "Create a quiz definition for one class: title, kind quick/midterm/final_module, durationMinutes 1-600 (default 15), easyCount/mediumCount/hardCount drawn from the bank of the class course's subject (each 0-200, total 1-200), maxAttempts 1-10 (default 1), showAnswersAfter, status draft (default) or published, optional opensAt/closesAt RFC 3339 window. The subject is derived from the class course. ACADEMIC_MANAGER creates for any class of the center, TEACHER only classes they teach; a class outside scope answers CLASS_NOT_FOUND. Requires permission quizzes:create.",
+    description = "Create a quiz definition for one class: title, kind quick/midterm/final_module, durationMinutes 1-600 (default 15), easyCount/mediumCount/hardCount drawn from the bank of the class course's subject (each 0-200, total 1-200), maxAttempts 1-10 (default 1), gradebookWeight coefficient for the weighted class gradebook (greater than 0, at most 100, default 1), showAnswersAfter, status draft (default) or published, optional opensAt/closesAt RFC 3339 window. The subject is derived from the class course. ACADEMIC_MANAGER creates for any class of the center, TEACHER only classes they teach; a class outside scope answers CLASS_NOT_FOUND. Requires permission quizzes:create.",
     request_body = CreateQuizRequest,
     security(("bearer_auth" = [])),
     responses((status = 201, description = "Created quiz", body = Envelope<Quiz>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -1803,6 +1904,7 @@ pub async fn create_quiz(
         medium_count: body.medium_count,
         hard_count: body.hard_count,
         max_attempts: body.max_attempts,
+        gradebook_weight: body.gradebook_weight,
         show_answers_after: body.show_answers_after,
         status: body.status.as_deref(),
         opens_at: body.opens_at.as_deref(),
@@ -1851,11 +1953,13 @@ pub async fn create_quiz(
         "INSERT INTO quizzes \
              (center_id, class_id, subject_id, title, description, \
               quiz_kind, duration_minutes, easy_count, medium_count, \
-              hard_count, max_attempts, show_answers_after, status, \
+              hard_count, max_attempts, gradebook_weight, \
+              show_answers_after, status, \
               opens_at, closes_at, created_by, updated_by) \
          VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, \
-                 $9, $10, $11, $12, $13, $14::timestamptz, \
-                 $15::timestamptz, $16::uuid, $16::uuid) \
+                 $9, $10, $11, $12::numeric, $13, $14, \
+                 $15::timestamptz, $16::timestamptz, \
+                 $17::uuid, $17::uuid) \
          RETURNING id::text",
     )
     .bind(&center_id)
@@ -1869,6 +1973,7 @@ pub async fn create_quiz(
     .bind(validated.medium_count)
     .bind(validated.hard_count)
     .bind(validated.max_attempts)
+    .bind(validated.gradebook_weight)
     .bind(validated.show_answers_after)
     .bind(&validated.status)
     .bind(validated.opens_at.as_deref())
@@ -1919,7 +2024,7 @@ pub async fn get_quiz(
     put,
     path = "/api/v1/quizzes/{id}",
     tag = "exams",
-    description = "Partially update a quiz definition (title, description, kind, duration, difficulty mix, maxAttempts, showAnswersAfter, status draft/published/closed, open/close window; omitted fields keep their values, an empty description/opensAt/closesAt clears it). Changing the difficulty mix or returning a published quiz to draft after attempts exist answers INVALID_STATE_TRANSITION. ACADEMIC_MANAGER updates any quiz, TEACHER only quizzes of classes they teach. Requires permission quizzes:create.",
+    description = "Partially update a quiz definition (title, description, kind, duration, difficulty mix, maxAttempts, gradebookWeight, showAnswersAfter, status draft/published/closed, open/close window; omitted fields keep their values, an empty description/opensAt/closesAt clears it). Changing the difficulty mix or returning a published quiz to draft after attempts exist answers INVALID_STATE_TRANSITION. ACADEMIC_MANAGER updates any quiz, TEACHER only quizzes of classes they teach. Requires permission quizzes:create.",
     params(("id" = String, Path, description = "Quiz id")),
     request_body = UpdateQuizRequest,
     security(("bearer_auth" = [])),
@@ -1948,6 +2053,7 @@ pub async fn update_quiz(
         medium_count: body.medium_count.unwrap_or(current.medium_count),
         hard_count: body.hard_count.unwrap_or(current.hard_count),
         max_attempts: body.max_attempts.or(Some(current.max_attempts)),
+        gradebook_weight: body.gradebook_weight.or(Some(current.gradebook_weight)),
         show_answers_after: body
             .show_answers_after
             .unwrap_or(current.show_answers_after),
@@ -1989,10 +2095,11 @@ pub async fn update_quiz(
         "UPDATE quizzes SET title = $3, description = $4, \
              quiz_kind = $5, duration_minutes = $6, easy_count = $7, \
              medium_count = $8, hard_count = $9, max_attempts = $10, \
-             show_answers_after = $11, status = $12, \
-             opens_at = $13::timestamptz, \
-             closes_at = $14::timestamptz, \
-             updated_at = now(), updated_by = $15::uuid \
+             gradebook_weight = $11::numeric, \
+             show_answers_after = $12, status = $13, \
+             opens_at = $14::timestamptz, \
+             closes_at = $15::timestamptz, \
+             updated_at = now(), updated_by = $16::uuid \
          WHERE id = $1::uuid AND center_id = $2::uuid \
            AND deleted_at IS NULL",
     )
@@ -2006,6 +2113,7 @@ pub async fn update_quiz(
     .bind(validated.medium_count)
     .bind(validated.hard_count)
     .bind(validated.max_attempts)
+    .bind(validated.gradebook_weight)
     .bind(validated.show_answers_after)
     .bind(&validated.status)
     .bind(validated.opens_at.as_deref())
@@ -2085,7 +2193,15 @@ const ATTEMPT_COLUMNS: &str = "a.id::text AS id, a.quiz_id::text AS quiz_id, \
        AS deadline_at, \
      a.submitted_at::text AS submitted_at, \
      a.score::float8 AS score, a.max_score::float8 AS max_score, \
-     a.correct_count, a.paper::text AS paper, \
+     a.correct_count, a.submitted_late, a.late_seconds, \
+     (SELECT count(*) FROM quiz_attempt_events ev \
+       WHERE ev.attempt_id = a.id AND ev.deleted_at IS NULL) \
+       AS integrity_event_count, \
+     (SELECT count(*) FROM quiz_attempt_events ev \
+       WHERE ev.attempt_id = a.id AND ev.deleted_at IS NULL \
+         AND ev.event_type = 'tab_hidden') \
+       AS tab_switch_count, \
+     a.paper::text AS paper, \
      a.answers::text AS answers, \
      EXISTS (SELECT 1 FROM parent_student_links l \
        WHERE l.parent_user_id = $3::uuid \
@@ -2153,6 +2269,10 @@ fn attempt_from_row(
         max_score: row.try_get("max_score")?,
         correct_count: row.try_get("correct_count")?,
         total_questions: i64::try_from(paper.len()).unwrap_or(0),
+        submitted_late: row.try_get("submitted_late")?,
+        late_seconds: row.try_get("late_seconds")?,
+        integrity_event_count: row.try_get("integrity_event_count")?,
+        tab_switch_count: row.try_get("tab_switch_count")?,
         show_answers_after: row.try_get("show_answers_after")?,
         questions,
     })
@@ -2215,7 +2335,7 @@ async fn load_attempt_for_caller(
     post,
     path = "/api/v1/quizzes/{id}/attempts",
     tag = "exams",
-    description = "Start the caller's own attempt on a published, currently open quiz of a class they are actively enrolled in: the server draws a fresh randomized paper (exact difficulty mix, shuffled question and option order, answer key scrubbed) and stores it as the attempt snapshot. Starting again while an attempt is in progress returns that same attempt instead of a new paper; an in-progress attempt past its deadline is expired first. A quiz that is not published or outside its window answers 422 QUIZ_NOT_OPEN, an exhausted allowance 409 QUIZ_ATTEMPT_LIMIT_REACHED, a bank that cannot cover the mix 422 QUIZ_QUESTION_BANK_INSUFFICIENT. Requires permission quiz-attempts:create (STUDENT only).",
+    description = "Start the caller's own attempt on a published, currently open quiz of a class they are actively enrolled in: the server draws a fresh randomized paper (exact difficulty mix, shuffled question and option order, answer key scrubbed) and stores it as the attempt snapshot. Starting again while an attempt is in progress returns that same attempt instead of a new paper; an in-progress attempt past its deadline is expired first. A student holds one live exam session at a time: an in-progress attempt on another quiz answers 409 QUIZ_ATTEMPT_IN_PROGRESS with details naming that session. A quiz that is not published or outside its window answers 422 QUIZ_NOT_OPEN, an exhausted allowance 409 QUIZ_ATTEMPT_LIMIT_REACHED, a bank that cannot cover the mix 422 QUIZ_QUESTION_BANK_INSUFFICIENT. Requires permission quiz-attempts:create (STUDENT only).",
     params(("id" = String, Path, description = "Quiz id")),
     security(("bearer_auth" = [])),
     responses((status = 201, description = "Started attempt with its paper", body = Envelope<QuizAttempt>), (status = 200, description = "The in-progress attempt, returned unchanged", body = Envelope<QuizAttempt>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -2242,27 +2362,34 @@ pub async fn start_attempt(
     }
 
     let mut tx = state.pool.begin().await?;
-    // Locking the quiz row serializes attempt starts, so two
-    // concurrent starts cannot both pass the allowance check
-    // or create two in-progress papers.
+    // Locking the student row serializes attempt starts across
+    // every quiz (one live exam session at a time), and the
+    // quiz row serializes the allowance check, so two
+    // concurrent starts cannot both pass or create two
+    // in-progress papers. Lock order is student, then quiz.
+    sqlx::query("SELECT id FROM users WHERE id = $1::uuid FOR UPDATE")
+        .bind(caller.user_id())
+        .fetch_one(&mut *tx)
+        .await?;
     sqlx::query("SELECT id FROM quizzes WHERE id = $1::uuid FOR UPDATE")
         .bind(&id)
         .fetch_one(&mut *tx)
         .await?;
-    // Expire a stale in-progress attempt past its deadline so
-    // it stops blocking a fresh start.
+    // Expire stale in-progress attempts past their deadline
+    // (this quiz or any other) so an abandoned paper stops
+    // blocking a fresh start.
     sqlx::query(
-        "UPDATE quiz_attempts SET status = 'expired', \
-             updated_at = now(), updated_by = $3::uuid \
-         WHERE quiz_id = $1::uuid AND student_id = $2::uuid \
-           AND status = 'in_progress' AND deleted_at IS NULL \
-           AND now() > started_at + make_interval( \
-               mins => $4, secs => $5)",
+        "UPDATE quiz_attempts a SET status = 'expired', \
+             updated_at = now(), updated_by = $2::uuid \
+         FROM quizzes z \
+         WHERE z.id = a.quiz_id \
+           AND a.student_id = $1::uuid \
+           AND a.status = 'in_progress' AND a.deleted_at IS NULL \
+           AND now() > a.started_at + make_interval( \
+               mins => z.duration_minutes, secs => $3)",
     )
-    .bind(&id)
     .bind(caller.user_id())
     .bind(caller.user_id())
-    .bind(scope.quiz.duration_minutes)
     .bind(SUBMIT_GRACE_SECONDS)
     .execute(&mut *tx)
     .await?;
@@ -2281,6 +2408,36 @@ pub async fn start_attempt(
             load_attempt_for_caller(&state, &center_id, &attempt_id, caller.user_id(), &roles)
                 .await?;
         return Ok((StatusCode::OK, Envelope::ok(attempt)));
+    }
+    // One live exam session at a time: an in-progress attempt
+    // on another quiz (stale ones were expired above) refuses
+    // this start and names the session to finish first.
+    let other_session = sqlx::query(
+        "SELECT a.id::text AS attempt_id, a.quiz_id::text AS quiz_id, \
+             z.title AS quiz_title, \
+             (a.started_at + make_interval( \
+                 mins => z.duration_minutes))::text AS deadline_at \
+         FROM quiz_attempts a JOIN quizzes z ON z.id = a.quiz_id \
+         WHERE a.student_id = $1::uuid AND a.quiz_id <> $2::uuid \
+           AND a.status = 'in_progress' AND a.deleted_at IS NULL",
+    )
+    .bind(caller.user_id())
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(other) = other_session {
+        let mut error = ApiError::new(
+            StatusCode::CONFLICT,
+            "QUIZ_ATTEMPT_IN_PROGRESS",
+            "You already have an exam in progress; finish it before starting another.",
+        );
+        error.details = Some(serde_json::json!({
+            "attemptId": other.try_get::<String, _>("attempt_id")?,
+            "quizId": other.try_get::<String, _>("quiz_id")?,
+            "quizTitle": other.try_get::<String, _>("quiz_title")?,
+            "deadlineAt": other.try_get::<String, _>("deadline_at")?,
+        }));
+        return Err(error);
     }
     let used: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM quiz_attempts \
@@ -2349,6 +2506,45 @@ fn quiz_not_open() -> ApiError {
     )
 }
 
+/// Appends one row to the attempt integrity log inside the
+/// caller's transaction. Client signals and server
+/// late-submission records share the table; the event row
+/// itself is the audit trail, so no `audit_logs` entry is
+/// written per event.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one insert with tenant, attempt, quiz, student, type, source and detail"
+)]
+async fn insert_attempt_event_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    attempt_id: &str,
+    quiz_id: &str,
+    student_id: &str,
+    event_type: &str,
+    source: &str,
+    detail: Option<&str>,
+) -> Result<String, ApiError> {
+    let event_id: String = sqlx::query_scalar(
+        "INSERT INTO quiz_attempt_events \
+             (center_id, attempt_id, quiz_id, student_id, \
+              event_type, source, detail, created_by, updated_by) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, \
+                 $7, $4::uuid, $4::uuid) \
+         RETURNING id::text",
+    )
+    .bind(center_id)
+    .bind(attempt_id)
+    .bind(quiz_id)
+    .bind(student_id)
+    .bind(event_type)
+    .bind(source)
+    .bind(detail)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(event_id)
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/quiz-attempts/{id}",
@@ -2374,7 +2570,7 @@ pub async fn get_attempt(
     post,
     path = "/api/v1/quiz-attempts/{id}/submit",
     tag = "exams",
-    description = "Submit the caller's own in-progress attempt for immediate auto-grading against the paper snapshot: exact option-set match for choice questions, normalized text match for short answers, unanswered questions count as wrong. The response carries the score and, when the quiz sets showAnswersAfter, the per-question key with explanations. Submitting again answers 409 QUIZ_ATTEMPT_ALREADY_SUBMITTED; submitting after the deadline (plus a short grace) expires the attempt and answers 422 QUIZ_ATTEMPT_EXPIRED. Requires permission quiz-attempts:submit (STUDENT only).",
+    description = "Submit the caller's own in-progress attempt for immediate auto-grading against the paper snapshot: exact option-set match for choice questions, normalized text match for short answers, unanswered questions count as wrong. The response carries the score and, when the quiz sets showAnswersAfter, the per-question key with explanations. Submitting again answers 409 QUIZ_ATTEMPT_ALREADY_SUBMITTED; submitting after the nominal deadline but inside the short grace is accepted, flagged submittedLate with lateSeconds and logged as a server integrity event; submitting after the grace expires the attempt, logs late_submission_rejected and answers 422 QUIZ_ATTEMPT_EXPIRED. The best submitted attempt feeds the class gradebook quiz column. Requires permission quiz-attempts:submit (STUDENT only).",
     params(("id" = String, Path, description = "Quiz attempt id")),
     request_body = SubmitAttemptRequest,
     security(("bearer_auth" = [])),
@@ -2394,10 +2590,14 @@ pub async fn submit_attempt(
     let mut tx = state.pool.begin().await?;
     let row = sqlx::query(
         "SELECT a.student_id::text AS student_id, a.status, \
+             a.quiz_id::text AS quiz_id, \
              a.paper::text AS paper, \
              (now() > a.started_at + make_interval( \
                  mins => z.duration_minutes, secs => $3)) \
-               AS past_deadline \
+               AS past_deadline, \
+             floor(extract(epoch FROM now() - (a.started_at \
+                 + make_interval(mins => z.duration_minutes))))::bigint \
+               AS late_seconds \
          FROM quiz_attempts a JOIN quizzes z ON z.id = a.quiz_id \
          WHERE a.id = $1::uuid AND a.center_id = $2::uuid \
            AND a.deleted_at IS NULL \
@@ -2432,6 +2632,20 @@ pub async fn submit_attempt(
             .bind(&id)
             .bind(caller.user_id())
             .execute(&mut *tx)
+            .await?;
+            let late_seconds: i64 = row.try_get("late_seconds")?;
+            insert_attempt_event_tx(
+                &mut tx,
+                &center_id,
+                &id,
+                &row.try_get::<String, _>("quiz_id")?,
+                caller.user_id(),
+                "late_submission_rejected",
+                "server",
+                Some(&format!(
+                    "Submit arrived {late_seconds} seconds after the deadline, past the grace period."
+                )),
+            )
             .await?;
             tx.commit().await?;
         }
@@ -2472,10 +2686,17 @@ pub async fn submit_attempt(
             correct_count += 1;
         }
     }
+    // Inside the grace period but past the nominal deadline
+    // the submit is accepted and flagged late, with a server
+    // integrity event staff can review.
+    let late_seconds: i64 = row.try_get("late_seconds")?;
+    let submitted_late = late_seconds > 0;
     sqlx::query(
         "UPDATE quiz_attempts SET status = 'submitted', \
              answers = $2::jsonb, score = $3::numeric, \
              correct_count = $4, submitted_at = now(), \
+             submitted_late = $6, \
+             late_seconds = CASE WHEN $6 THEN $7::integer END, \
              updated_at = now(), updated_by = $5::uuid \
          WHERE id = $1::uuid",
     )
@@ -2484,8 +2705,25 @@ pub async fn submit_attempt(
     .bind(round_two_decimals(score))
     .bind(correct_count)
     .bind(caller.user_id())
+    .bind(submitted_late)
+    .bind(late_seconds)
     .execute(&mut *tx)
     .await?;
+    if submitted_late {
+        insert_attempt_event_tx(
+            &mut tx,
+            &center_id,
+            &id,
+            &row.try_get::<String, _>("quiz_id")?,
+            caller.user_id(),
+            "late_submission",
+            "server",
+            Some(&format!(
+                "Submitted {late_seconds} seconds after the deadline, inside the grace period."
+            )),
+        )
+        .await?;
+    }
     audit_tx(
         &mut tx,
         &center_id,
@@ -2552,7 +2790,14 @@ pub async fn list_quiz_attempts(
              a.started_at::text AS started_at, \
              a.submitted_at::text AS submitted_at, \
              a.score::float8 AS score, a.max_score::float8 AS max_score, \
-             a.correct_count, \
+             a.correct_count, a.submitted_late, \
+             (SELECT count(*) FROM quiz_attempt_events ev \
+               WHERE ev.attempt_id = a.id AND ev.deleted_at IS NULL) \
+               AS integrity_event_count, \
+             (SELECT count(*) FROM quiz_attempt_events ev \
+               WHERE ev.attempt_id = a.id AND ev.deleted_at IS NULL \
+                 AND ev.event_type = 'tab_hidden') \
+               AS tab_switch_count, \
              jsonb_array_length(a.paper) AS total_questions \
          FROM quiz_attempts a JOIN users u ON u.id = a.student_id \
          WHERE a.quiz_id = $1::uuid AND a.center_id = $2::uuid \
@@ -2582,9 +2827,212 @@ pub async fn list_quiz_attempts(
             max_score: row.try_get("max_score")?,
             correct_count: row.try_get("correct_count")?,
             total_questions: row.try_get("total_questions")?,
+            submitted_late: row.try_get("submitted_late")?,
+            integrity_event_count: row.try_get("integrity_event_count")?,
+            tab_switch_count: row.try_get("tab_switch_count")?,
         });
     }
     Ok(Envelope::paged(summaries, page_meta(page, per_page, total)))
+}
+
+// ---------------------------------------------------------------------
+// Integrity event handlers
+// ---------------------------------------------------------------------
+
+/// Validates one client-reported integrity event: only the
+/// five client types, detail trimmed and capped. Server
+/// late-submission types are never accepted from a client.
+fn validate_client_event(
+    request: &ReportAttemptEventRequest,
+) -> Result<(String, Option<String>), ApiError> {
+    if !CLIENT_EVENT_TYPES.contains(&request.event_type.as_str()) {
+        return Err(ApiError::validation(
+            "eventType must be tab_hidden, window_blur, fullscreen_exit, copy_attempt or paste_attempt.",
+        ));
+    }
+    let detail = trimmed_optional(
+        request.detail.as_deref(),
+        MAX_EVENT_DETAIL_CHARS,
+        "detail must be at most 500 characters.",
+    )?;
+    Ok((request.event_type.clone(), detail))
+}
+
+fn event_from_row(row: &sqlx::postgres::PgRow) -> Result<QuizAttemptEvent, ApiError> {
+    Ok(QuizAttemptEvent {
+        id: row.try_get("id")?,
+        attempt_id: row.try_get("attempt_id")?,
+        event_type: row.try_get("event_type")?,
+        source: row.try_get("source")?,
+        detail: row.try_get("detail")?,
+        occurred_at: row.try_get("occurred_at")?,
+    })
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/quiz-attempts/{id}/events",
+    tag = "exams",
+    description = "Report one integrity signal (tab_hidden, window_blur, fullscreen_exit, copy_attempt, paste_attempt) on the caller's own in-progress attempt; the server stamps the receipt time and appends it to the attempt integrity log for staff review. The log only records, it never changes the score. An attempt that is not in progress answers 422 INVALID_STATE_TRANSITION, more than 500 client events on one attempt 429 RATE_LIMIT_EXCEEDED, another student's attempt QUIZ_ATTEMPT_NOT_FOUND. Requires permission quiz-attempts:report-event (STUDENT only).",
+    params(("id" = String, Path, description = "Quiz attempt id")),
+    request_body = ReportAttemptEventRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 201, description = "Recorded integrity event", body = Envelope<QuizAttemptEvent>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn report_attempt_event(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<ReportAttemptEventRequest>,
+) -> Result<(StatusCode, Json<Envelope<QuizAttemptEvent>>), ApiError> {
+    let (caller, center_id, _roles) =
+        require_exams(&state, &headers, "quiz-attempts:report-event", &["STUDENT"]).await?;
+    let (event_type, detail) = validate_client_event(&body)?;
+    if uuid::Uuid::parse_str(&id).is_err() {
+        return Err(attempt_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Locking the attempt row keeps the status check and the
+    // per-attempt event cap atomic against concurrent reports
+    // and a racing submit.
+    let row = sqlx::query(
+        "SELECT student_id::text AS student_id, status, \\
+             quiz_id::text AS quiz_id \\
+         FROM quiz_attempts \\
+         WHERE id = $1::uuid AND center_id = $2::uuid \\
+           AND deleted_at IS NULL \\
+         FOR UPDATE",
+    )
+    .bind(&id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(attempt_not_found());
+    };
+    if row.try_get::<String, _>("student_id")? != caller.user_id() {
+        return Err(attempt_not_found());
+    }
+    if row.try_get::<String, _>("status")? != "in_progress" {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "Integrity events are only recorded while the attempt is in progress.",
+        ));
+    }
+    let client_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM quiz_attempt_events \\
+         WHERE attempt_id = $1::uuid AND source = 'client' \\
+           AND deleted_at IS NULL",
+    )
+    .bind(&id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if client_events >= MAX_CLIENT_EVENTS_PER_ATTEMPT {
+        return Err(ApiError::too_many_requests(
+            "RATE_LIMIT_EXCEEDED",
+            "Too many integrity events reported for this attempt.",
+            60,
+        ));
+    }
+    let event_id = insert_attempt_event_tx(
+        &mut tx,
+        &center_id,
+        &id,
+        &row.try_get::<String, _>("quiz_id")?,
+        caller.user_id(),
+        &event_type,
+        "client",
+        detail.as_deref(),
+    )
+    .await?;
+    tx.commit().await?;
+    let row = sqlx::query(
+        "SELECT id::text AS id, attempt_id::text AS attempt_id, \\
+             event_type, source, detail, \\
+             occurred_at::text AS occurred_at \\
+         FROM quiz_attempt_events WHERE id = $1::uuid",
+    )
+    .bind(&event_id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok((StatusCode::CREATED, Envelope::ok(event_from_row(&row)?)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/quiz-attempts/{id}/events",
+    tag = "exams",
+    description = "Integrity log of one attempt in chronological order, paginated page/perPage (default 20, max 100): client signals reported while in progress plus server late-submission records. Staff (oversight roles, the class teacher) and the student themself may read it; a parent may not. Outside scope answers QUIZ_ATTEMPT_NOT_FOUND. Requires permission quiz-attempts:read.",
+    params(("id" = String, Path, description = "Quiz attempt id"), AttemptEventsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of integrity events", body = Envelope<Vec<QuizAttemptEvent>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_attempt_events(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(query): Query<AttemptEventsQuery>,
+) -> Result<Json<Envelope<Vec<QuizAttemptEvent>>>, ApiError> {
+    let (caller, center_id, roles) =
+        require_exams(&state, &headers, "quiz-attempts:read", &ATTEMPT_READ_ROLES).await?;
+    if uuid::Uuid::parse_str(&id).is_err() {
+        return Err(attempt_not_found());
+    }
+    let row = sqlx::query(
+        "SELECT a.student_id::text AS student_id, \\
+             c.teacher_id::text AS class_teacher_id \\
+         FROM quiz_attempts a JOIN classes c ON c.id = a.class_id \\
+         WHERE a.id = $1::uuid AND a.center_id = $2::uuid \\
+           AND a.deleted_at IS NULL",
+    )
+    .bind(&id)
+    .bind(&center_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(row) = row else {
+        return Err(attempt_not_found());
+    };
+    let class_teacher_id: Option<String> = row.try_get("class_teacher_id")?;
+    let staff = has_role(&roles, &ATTEMPT_OVERSIGHT_ROLES)
+        || (has_role(&roles, &["TEACHER"])
+            && class_teacher_id.as_deref() == Some(caller.user_id()));
+    let own = has_role(&roles, &["STUDENT"])
+        && row.try_get::<String, _>("student_id")? == caller.user_id();
+    if !staff && !own {
+        return Err(attempt_not_found());
+    }
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM quiz_attempt_events \\
+         WHERE attempt_id = $1::uuid AND center_id = $2::uuid \\
+           AND deleted_at IS NULL",
+    )
+    .bind(&id)
+    .bind(&center_id)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(
+        "SELECT id::text AS id, attempt_id::text AS attempt_id, \\
+             event_type, source, detail, \\
+             occurred_at::text AS occurred_at \\
+         FROM quiz_attempt_events \\
+         WHERE attempt_id = $1::uuid AND center_id = $2::uuid \\
+           AND deleted_at IS NULL \\
+         ORDER BY occurred_at ASC, id ASC \\
+         LIMIT $3 OFFSET $4",
+    )
+    .bind(&id)
+    .bind(&center_id)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut events = Vec::with_capacity(rows.len());
+    for row in &rows {
+        events.push(event_from_row(row)?);
+    }
+    Ok(Envelope::paged(events, page_meta(page, per_page, total)))
 }
 
 // ---------------------------------------------------------------------
@@ -2875,6 +3323,33 @@ mod tests {
         let mut request = question_request();
         request.points = Some(0.0);
         assert!(validate_question(&request).is_err(), "zero points");
+    }
+
+    #[test]
+    fn validate_client_event_accepts_signals_and_rejects_server_types() {
+        for event_type in CLIENT_EVENT_TYPES {
+            let request = ReportAttemptEventRequest {
+                event_type: event_type.to_string(),
+                detail: Some("  context  ".to_string()),
+            };
+            let (validated, detail) = validate_client_event(&request).expect("client signal");
+            assert_eq!(validated, event_type);
+            assert_eq!(detail.as_deref(), Some("context"));
+        }
+        // A client can never forge a server late-submission
+        // record, and unknown types are refused.
+        for event_type in ["late_submission", "late_submission_rejected", "camera_off"] {
+            let request = ReportAttemptEventRequest {
+                event_type: event_type.to_string(),
+                detail: None,
+            };
+            assert!(validate_client_event(&request).is_err(), "{event_type}");
+        }
+        let request = ReportAttemptEventRequest {
+            event_type: "tab_hidden".to_string(),
+            detail: Some("x".repeat(MAX_EVENT_DETAIL_CHARS + 1)),
+        };
+        assert!(validate_client_event(&request).is_err(), "detail cap");
     }
 
     #[test]

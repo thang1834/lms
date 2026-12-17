@@ -88,6 +88,8 @@ const MESSAGES: Record<string, string> = {
     'Bạn đã hết lượt làm bài kiểm tra này. Xem lại kết quả lượt đã làm nếu bài cho phép.',
   QUIZ_ATTEMPT_ALREADY_SUBMITTED:
     'Lượt làm bài này đã được nộp rồi. Tải lại để xem kết quả.',
+  QUIZ_ATTEMPT_IN_PROGRESS:
+    'Bạn đang có một bài kiểm tra khác đang làm dở. Nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới.',
   QUIZ_ATTEMPT_EXPIRED:
     'Đã hết thời gian làm bài nên lượt này không nộp được nữa. Liên hệ giáo viên nếu cần làm lại.',
   GRADING_SUGGESTION_NOT_FOUND:

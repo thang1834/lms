@@ -1763,6 +1763,18 @@ export type BankQuestionType =
 export type QuizKind = 'quick' | 'midterm' | 'final_module';
 export type QuizStatus = 'draft' | 'published' | 'closed';
 export type QuizAttemptStatus = 'in_progress' | 'submitted' | 'expired';
+/** Integrity signals a student client reports while in progress. */
+export type QuizAttemptClientEventType =
+  | 'tab_hidden'
+  | 'window_blur'
+  | 'fullscreen_exit'
+  | 'copy_attempt'
+  | 'paste_attempt';
+/** Client signals plus server-recorded late submissions. */
+export type QuizAttemptEventType =
+  | QuizAttemptClientEventType
+  | 'late_submission'
+  | 'late_submission_rejected';
 
 /** One answer option; the id is stable within its question. */
 export interface QuestionOption {
@@ -1825,6 +1837,8 @@ export interface Quiz {
   hardCount: number;
   totalQuestions: number;
   maxAttempts: number;
+  /** Gradebook coefficient in the weighted class gradebook; default 1. */
+  gradebookWeight: number;
   showAnswersAfter: boolean;
   status: QuizStatus;
   opensAt: string | null;
@@ -1845,6 +1859,8 @@ export interface CreateQuizRequest {
   mediumCount?: number;
   hardCount?: number;
   maxAttempts?: number;
+  /** Gradebook coefficient, greater than 0 and at most 100; default 1. */
+  gradebookWeight?: number;
   showAnswersAfter?: boolean;
   status?: 'draft' | 'published';
   opensAt?: string | null;
@@ -1860,6 +1876,8 @@ export interface UpdateQuizRequest {
   mediumCount?: number;
   hardCount?: number;
   maxAttempts?: number;
+  /** Gradebook coefficient, greater than 0 and at most 100. */
+  gradebookWeight?: number;
   showAnswersAfter?: boolean;
   status?: QuizStatus;
   opensAt?: string | null;
@@ -1916,6 +1934,14 @@ export interface QuizAttempt {
   maxScore: number;
   correctCount: number | null;
   totalQuestions: number;
+  /** Submitted after the nominal deadline but inside the grace period. */
+  submittedLate: boolean;
+  /** Seconds past the nominal deadline; null unless submittedLate. */
+  lateSeconds: number | null;
+  /** Integrity events logged on this attempt. */
+  integrityEventCount: number;
+  /** How often the student left the exam tab (tab_hidden events). */
+  tabSwitchCount: number;
   showAnswersAfter: boolean;
   questions: PaperQuestion[];
 }
@@ -1932,6 +1958,28 @@ export interface QuizAttemptSummary {
   maxScore: number;
   correctCount: number | null;
   totalQuestions: number;
+  /** Submitted after the nominal deadline but inside the grace period. */
+  submittedLate: boolean;
+  /** Integrity events logged on this attempt. */
+  integrityEventCount: number;
+  /** tab_hidden events on this attempt. */
+  tabSwitchCount: number;
+}
+
+/** One integrity-log entry; occurredAt is the server receipt time. */
+export interface QuizAttemptEvent {
+  id: string;
+  attemptId: string;
+  eventType: QuizAttemptEventType;
+  source: 'client' | 'server';
+  detail: string | null;
+  occurredAt: string;
+}
+
+export interface ReportAttemptEventRequest {
+  eventType: QuizAttemptClientEventType;
+  /** Optional context, at most 500 characters. */
+  detail?: string | null;
 }
 
 export interface AttemptAnswer {
@@ -2084,11 +2132,35 @@ export interface GradebookCell {
   score: number | null;
 }
 
+/** One quiz column of the gradebook (published/closed quizzes). */
+export interface GradebookQuiz {
+  id: string;
+  title: string;
+  quizKind: QuizKind;
+  /** Gradebook coefficient of this column; default 1. */
+  weight: number;
+  status: 'published' | 'closed';
+}
+
+/** Best submitted attempt of the student on one quiz, by percent. */
+export interface GradebookQuizCell {
+  quizId: string;
+  submitted: boolean;
+  /** Submitted attempts behind this cell. */
+  attemptCount: number;
+  score: number | null;
+  maxScore: number | null;
+  /** Best attempt percent 0-100; included in the row averages. */
+  percent: number | null;
+}
+
 export interface GradebookRow {
   studentUserId: string;
   studentName: string;
   studentEmail: string;
   cells: GradebookCell[];
+  /** Exam cells aligned with ClassGradebook.quizzes. */
+  quizCells: GradebookQuizCell[];
   /** Plain mean over visible graded cells, percent 0-100. */
   averagePercent: number | null;
   /**
@@ -2107,6 +2179,7 @@ export interface ClassGradebook {
   classCode: string;
   className: string;
   assignments: GradebookAssignment[];
+  quizzes: GradebookQuiz[];
   rows: GradebookRow[];
 }
 

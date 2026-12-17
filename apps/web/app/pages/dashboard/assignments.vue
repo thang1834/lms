@@ -2234,8 +2234,9 @@ onMounted(loadClasses);
               {{ isStudent ? 'Điểm của tôi' : isParent ? 'Điểm của con' : 'Sổ điểm lớp' }}
             </h2>
             <p class="text-sm text-neutral-500 dark:text-neutral-400">
-              Trung bình trọng số tính theo hệ số từng bài tập trên các bài đã chấm
-              {{ isStaff ? '' : 'và đã công bố ' }}(thang phần trăm).
+              Trung bình trọng số tính theo hệ số từng bài tập
+              {{ isStaff ? '' : 'đã công bố ' }}và từng bài kiểm tra (điểm cao nhất trong các
+              lượt đã nộp, thang phần trăm).
             </p>
           </div>
           <UFormField label="Số dòng">
@@ -2253,10 +2254,14 @@ onMounted(loadClasses);
         <div v-if="gradebookLoading" class="space-y-2" aria-busy="true">
           <USkeleton class="h-24" />
         </div>
-        <UCard v-else-if="gradebook && gradebook.assignments.length === 0">
+        <UCard
+          v-else-if="
+            gradebook && gradebook.assignments.length === 0 && gradebook.quizzes.length === 0
+          "
+        >
           <div class="py-8 text-center">
             <UIcon name="i-lucide-award" class="mx-auto size-8 text-neutral-400" />
-            <p class="mt-2 font-medium">Chưa có bài tập đã giao để hiện sổ điểm</p>
+            <p class="mt-2 font-medium">Chưa có bài tập hay bài kiểm tra để hiện sổ điểm</p>
           </div>
         </UCard>
         <UCard v-else-if="gradebook" :ui="{ body: 'p-0 sm:p-0' }">
@@ -2275,6 +2280,17 @@ onMounted(loadClasses);
                       Thang {{ formatScore(assignment.maxScore) }} · hệ số
                       {{ formatScore(assignment.weight) }} ·
                       {{ assignment.gradesPublished ? 'đã công bố' : 'chưa công bố' }}
+                    </span>
+                  </th>
+                  <th
+                    v-for="quiz in gradebook.quizzes"
+                    :key="quiz.id"
+                    class="px-4 py-3 font-medium"
+                  >
+                    {{ quiz.title }}
+                    <span class="block text-xs font-normal text-neutral-500 dark:text-neutral-400">
+                      Bài kiểm tra · hệ số {{ formatScore(quiz.weight) }} ·
+                      {{ quiz.status === 'closed' ? 'đã đóng' : 'đang mở' }}
                     </span>
                   </th>
                   <th class="px-4 py-3 font-medium">Trung bình</th>
@@ -2301,6 +2317,17 @@ onMounted(loadClasses);
                     <UBadge v-if="cell.isLate" color="warning" variant="soft" class="ml-1">
                       Muộn
                     </UBadge>
+                  </td>
+                  <td v-for="cell in row.quizCells" :key="cell.quizId" class="px-4 py-3">
+                    <template v-if="cell.score !== null">
+                      <span class="font-medium">
+                        {{ formatScore(cell.score) }}/{{ formatScore(cell.maxScore) }}
+                      </span>
+                      <span class="block text-xs text-neutral-500 dark:text-neutral-400">
+                        {{ formatScore(cell.percent) }}% · {{ cell.attemptCount }} lượt đã nộp
+                      </span>
+                    </template>
+                    <span v-else class="text-neutral-500 dark:text-neutral-400">Chưa nộp</span>
                   </td>
                   <td class="px-4 py-3 font-medium">
                     {{
