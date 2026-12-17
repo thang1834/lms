@@ -6,6 +6,8 @@
 //! (ADR-0011). The one-click urgent class broadcast
 //! (FR-COORD-SHIFT-03) snapshots its recipients (active students,
 //! linked parents, effective teacher/assistant) into an in-app
-//! inbox; care logs, transfers/incidents and makeup scheduling
-//! are later slices of the same issue.
+//! inbox. The student care slice (FR-COORD-CARE-01/02) adds the
+//! computed churn intervention queue and append-only care logs;
+//! transfers/incidents and makeup scheduling are later slices of
+//! the same issue.
 pub mod handler;

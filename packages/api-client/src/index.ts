@@ -698,6 +698,77 @@ export interface BroadcastReadReceipt {
   readAt: string;
 }
 
+/** Who the coordinator reached during care outreach (phase 5, issue #9). */
+export type CareContactedParty = 'student' | 'parent';
+
+/** Classified churn reason reported during care outreach. */
+export type CareReasonCategory =
+  | 'illness'
+  | 'exam_busy'
+  | 'pace_too_fast'
+  | 'work_shift'
+  | 'other';
+
+/** Record-care-log request body. */
+export interface CreateCareLogRequest {
+  studentId: string;
+  contactedParty: CareContactedParty;
+  reasonCategory: CareReasonCategory;
+  /** 1-2000 characters after trimming. */
+  note: string;
+  /** 1-1000 characters after trimming. */
+  agreedAction: string;
+  /** Optional follow-up appointment, ISO-8601 with offset. */
+  nextFollowUpAt?: string | null;
+}
+
+/** One recorded student care log (append-only history). */
+export interface StudentCareLog {
+  id: string;
+  studentId: string;
+  studentName: string;
+  contactedParty: CareContactedParty;
+  reasonCategory: CareReasonCategory;
+  note: string;
+  agreedAction: string;
+  /** Follow-up appointment; null when none was agreed. */
+  nextFollowUpAt: string | null;
+  createdBy: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+/** One actively enrolled class of a care-queue student. */
+export interface CareQueueClass {
+  classId: string;
+  classCode: string;
+  className: string;
+}
+
+/**
+ * One student in the churn intervention queue, computed on read:
+ * CRITICAL when consecutive unexcused absences reach 2 and/or
+ * missing overdue assignments reach 3. No queue state is stored
+ * and no Zalo/SMS follow-up reminder is sent yet.
+ */
+export interface CareQueueItem {
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  classes: CareQueueClass[];
+  severity: 'CRITICAL';
+  reasons: Array<'consecutive_absences' | 'missing_assignments'>;
+  consecutiveAbsenceCount: number;
+  missingAssignmentCount: number;
+  lastAbsentSessionAt: string | null;
+  oldestMissingAssignmentDueAt: string | null;
+  lastCareLogAt: string | null;
+  lastContactedParty: CareContactedParty | null;
+  lastReasonCategory: CareReasonCategory | null;
+  nextFollowUpAt: string | null;
+  followUpOverdue: boolean;
+}
+
 /** The caller's own submission; score/feedback null until published. */
 export interface MySubmission {
   id: string;
