@@ -428,6 +428,15 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             get(coordinator_handler::list_care_history),
         )
         .route(
+            "/api/v1/coordinator/transfers",
+            post(coordinator_handler::create_transfer_request)
+                .get(coordinator_handler::list_transfer_requests),
+        )
+        .route(
+            "/api/v1/coordinator/transfers/{id}/approve",
+            put(coordinator_handler::approve_transfer_request),
+        )
+        .route(
             "/api/v1/classes/{id}/assignments",
             get(assignments_handler::list_assignments).post(assignments_handler::create_assignment),
         )

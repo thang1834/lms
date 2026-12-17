@@ -7,7 +7,8 @@
 //! (FR-COORD-SHIFT-03) snapshots its recipients (active students,
 //! linked parents, effective teacher/assistant) into an in-app
 //! inbox. The student care slice (FR-COORD-CARE-01/02) adds the
-//! computed churn intervention queue and append-only care logs;
-//! transfers/incidents and makeup scheduling are later slices of
-//! the same issue.
+//! computed churn intervention queue and append-only care logs.
+//! The transfer slice (FR-COORD-TRANS-01) adds class transfer and
+//! deferral requests with two-level approval; incidents and
+//! makeup scheduling are later slices of the same issue.
 pub mod handler;

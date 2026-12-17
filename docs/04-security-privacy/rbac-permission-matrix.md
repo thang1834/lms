@@ -102,6 +102,9 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `coordinator:broadcast-read` | ● | ● | ● | ● | ● | — | ● | ● | Hộp thư broadcast của chính mình (chỉ dòng người nhận đã chụp lúc gửi), đánh dấu đã đọc |
 | `coordinator:care-read` | ● | ● | ● | — | — | — | — | — | Hàng đợi can thiệp churn + lịch sử chăm sóc học viên, toàn trung tâm (CC theo CAMPUS chờ phân công cơ sở) |
 | `coordinator:care-write` | ● | ● | ● | — | — | — | — | — | Ghi nhật ký chăm sóc học viên sau khi liên hệ, toàn trung tâm (CC theo CAMPUS chờ phân công cơ sở) |
+| `coordinator:transfer-read` | ● | ● | ● | — | — | — | — | — | Danh sách đơn chuyển lớp/bảo lưu, toàn trung tâm (CC theo CAMPUS chờ phân công cơ sở) |
+| `coordinator:transfer-write` | ● | ● | ● | — | — | — | — | — | Đề xuất đơn chuyển lớp/bảo lưu (cấp 1), toàn trung tâm (CC theo CAMPUS chờ phân công cơ sở) |
+| `coordinator:transfer-approve` | ● | ● | — | — | — | — | — | — | Duyệt/từ chối đơn chuyển lớp/bảo lưu (cấp 2), người duyệt khác người đề xuất |
 
 Đã triển khai bảng ca học hôm nay + watchdog check-in (GĐ5, issue #9, migration `0030_coordinator_today_board`): `coordinator:today-read` cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR toàn trung tâm cho `GET /api/v1/coordinator/shifts/today` (bảng tính khi đọc từ buổi học/chấm công GV/điểm danh học viên, cờ đỏ khi GV chưa check-in từ 10 phút sau giờ bắt đầu); quyền riêng thay vì dùng lại `sessions:read`/`timesheets:read` để TEACHER/TA không xem trạng thái check-in của mọi GV trong trung tâm, và handler vẫn chặn theo vai trò ma trận nên vai trò tuỳ biến được cấp quyền này một mình cũng không vào được. `PLATFORM_ADMIN` không có quyền dữ liệu vận hành của tenant.
 
@@ -123,6 +126,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `parent-digests:send` | — | ◐ | ● | ◐ | — | — | — | — | CLASS/SESSION; TEACHER soạn nội dung, CC gửi |
 
 Đã triển khai ghi danh (GĐ3, migration `0017_enrollments`): `enrollments:read` cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (TEACHER chỉ danh sách lớp mình dạy/trợ giảng; TA/STUDENT/PARENT đọc có điều kiện chờ phạm vi phân công/chính mình/con nên chưa cấp), `enrollments:create`/`enrollments:update-status` cấp SUPER_ADMIN + ACADEMIC_MANAGER (CLASS_COORDINATOR theo cơ sở/lớp chờ phân công cơ sở, như ghi lớp/buổi mục 3.3; STUDENT tự ghi danh và PARENT ghi danh cho con thuộc lát cắt sau). `PLATFORM_ADMIN` không có quyền dữ liệu ghi danh của tenant.
+
+Đã triển khai chuyển lớp & bảo lưu (GĐ5, issue #9, FR-COORD-TRANS-01, migration `0033_transfer_requests`): `coordinator:transfer-read`/`coordinator:transfer-write` cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR toàn trung tâm để xem danh sách và đề xuất đơn (cấp 1) cho `GET`/`POST /api/v1/coordinator/transfers`; `coordinator:transfer-approve` chỉ cấp SUPER_ADMIN/ACADEMIC_MANAGER cho `PUT /api/v1/coordinator/transfers/{id}/approve`, và handler còn chặn người đề xuất tự duyệt đơn của mình (phê duyệt 2 cấp thật: CC đề xuất → AM duyệt; AM đề xuất → SA hoặc AM khác duyệt) nên vai trò tuỳ biến được cấp quyền một mình cũng không vào được. Duyệt chuyển lớp kiểm tra lại sĩ số/trùng ghi danh lớp đích dưới khoá advisory theo lớp rồi rút ghi danh nguồn + tạo ghi danh đích trong một transaction; duyệt bảo lưu (tối đa 6 tháng) chuyển ghi danh sang `deferred` — không chiếm chỗ, rời khỏi broadcast/điểm danh/hàng đợi chăm sóc (chỉ đọc `active`), chưa có endpoint khôi phục học. STUDENT/PARENT tự gửi yêu cầu (ô ◐ OWN/CHILD của dòng `transfers:create`) và CC duyệt theo CAMPUS được uỷ quyền chờ lát cắt/phân công cơ sở riêng nên chưa cấp. `PLATFORM_ADMIN` không có quyền dữ liệu chuyển lớp của tenant.
 
 ### 3.5 Điểm danh, chấm công và đánh giá buổi học
 
