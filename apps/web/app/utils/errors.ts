@@ -248,6 +248,16 @@ const MESSAGES: Record<string, string> = {
     'Bạn cần xem hết phần đã học trước khi tua tới đoạn này. Trình phát đã đưa về mốc xem xa nhất.',
   SESSION_CONFLICT:
     'Phòng học, giáo viên hoặc trợ giảng đã có lịch trùng khung giờ này. Xem danh sách buổi xung đột bên dưới.',
+  TRASH_ITEM_NOT_FOUND:
+    'Không tìm thấy bản ghi này trong thùng rác của trung tâm. Tải lại danh sách thùng rác.',
+  TRASH_RESTORE_CONFLICT:
+    'Đã có bản ghi đang dùng trùng mã/tên này. Đổi mã/tên bản ghi đang dùng hoặc xoá nó trước rồi khôi phục lại.',
+  TRASH_PARENT_DELETED:
+    'Bản ghi cha (cơ sở/môn/khoá/lớp/thư mục) vẫn đang bị xoá. Khôi phục bản ghi cha trước.',
+  TRASH_PURGE_BLOCKED:
+    'Còn bản ghi khác liên quan nên chưa xoá vĩnh viễn được. Xem chi tiết bên dưới để xử lý các bản ghi đó trước.',
+  TRASH_CONFIRMATION_MISMATCH:
+    'Mã/tên xác nhận chưa khớp. Gõ lại chính xác mã/tên bản ghi để xoá vĩnh viễn.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };

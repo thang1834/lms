@@ -48,6 +48,7 @@ use crate::modules::teacher::handler as teacher;
 use crate::modules::teacher::pedagogy;
 use crate::modules::teacher::substitute;
 use crate::modules::teacher::whiteboard;
+use crate::modules::trash::handler as trash;
 
 /// Registers the bearer access-token scheme referenced by protected
 /// operations as `bearer_auth`.
@@ -393,6 +394,9 @@ impl Modify for SecurityAddon {
         notifications::update_notification_preferences,
         notifications::list_notification_outbox,
         notifications::retry_notification_outbox,
+        trash::list_trash,
+        trash::restore_trash_item,
+        trash::purge_trash_item,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -564,6 +568,8 @@ impl Modify for SecurityAddon {
         Envelope<Vec<notifications::NotificationPreference>>,
         Envelope<Vec<notifications::NotificationOutboxEntry>>,
         Envelope<notifications::NotificationOutboxEntry>,
+        Envelope<Vec<trash::TrashItem>>,
+        Envelope<trash::TrashActionResult>,
         Envelope<payroll::PrintablePayslip>,
         ErrorEnvelope,
         ErrorBody,
@@ -875,6 +881,9 @@ impl Modify for SecurityAddon {
         notifications::NotificationPreference,
         notifications::UpdatePreferencesRequest,
         notifications::NotificationOutboxEntry,
+        trash::TrashItem,
+        trash::PurgeTrashRequest,
+        trash::TrashActionResult,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -899,6 +908,7 @@ impl Modify for SecurityAddon {
         (name = "billing", description = "Course store checkout: free one-click enrollment, paid orders with discount redemption and a dynamic VietQR Napas247 payload, scoped order/enrollment reads, and the secret-authenticated Casso payment webhook that activates access exactly once"),
         (name = "contracts", description = "Electronic training contracts: staff templates, draft creation for a student, issuing with an immutable content snapshot and SHA-256 digest, in-app signing by the student or a linked parent exactly once, voiding, and the printable HTML document, scoped to the caller's center"),
         (name = "notifications", description = "Notification center: centrally managed message templates with placeholder rendering, staff sending to named recipients respecting per-category channel preferences, the unified in-app inbox, and the external-delivery outbox queued for later Zalo/email/SMS/push provider workers, scoped to the caller's center"),
+        (name = "trash", description = "Trash of soft-deleted master-data and question-bank records: listing with the projected 90-day retention expiry, restore under live code/name and parent guards, and SUPER_ADMIN-only permanent purge with typed confirmation, a foreign-key reference guard and an audit snapshot, scoped to the caller's center"),
         (name = "payroll", description = "Teacher salary grades and monthly payroll: manager grade configuration and assignment, monthly run generation from the timesheet with per-session traceability, draft allowance adjustment, four-eyes approval and payment, own published payslips and the printable payslip HTML, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -1091,6 +1101,9 @@ mod tests {
             "/api/v1/course-orders/{id}",
             "/api/v1/course-enrollments",
             "/api/v1/webhooks/payment",
+            "/api/v1/trash",
+            "/api/v1/trash/{type}/{id}/restore",
+            "/api/v1/trash/{type}/{id}/purge",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -1098,7 +1111,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 307, "health/ready + 305 API operations");
+        assert_eq!(operations, 310, "health/ready + 308 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

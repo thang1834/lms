@@ -454,6 +454,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            55,
+            Cow::Borrowed("trash_permissions"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0055_trash_permissions.sql")),
+            false,
+        ),
     ])
 }
 

@@ -46,6 +46,7 @@ use crate::modules::teacher::handler as teacher_handler;
 use crate::modules::teacher::pedagogy as pedagogy_handler;
 use crate::modules::teacher::substitute as substitute_handler;
 use crate::modules::teacher::whiteboard as whiteboard_handler;
+use crate::modules::trash::handler as trash_handler;
 
 /// Shared state handed to every handler: the connection pool and the
 /// validated runtime configuration (including auth secrets).
@@ -939,6 +940,15 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/notifications/{id}/read",
             put(notifications_handler::mark_notification_read),
+        )
+        .route("/api/v1/trash", get(trash_handler::list_trash))
+        .route(
+            "/api/v1/trash/{type}/{id}/restore",
+            post(trash_handler::restore_trash_item),
+        )
+        .route(
+            "/api/v1/trash/{type}/{id}/purge",
+            post(trash_handler::purge_trash_item),
         )
         .route(
             "/api/v1/salary-grades",
