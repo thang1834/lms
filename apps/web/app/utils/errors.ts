@@ -123,6 +123,18 @@ const MESSAGES: Record<string, string> = {
     'Mã giảm giá đã hết lượt sử dụng. Bỏ mã khỏi đơn hoặc chọn mã khác.',
   DISCOUNT_ALREADY_APPLIED:
     'Đơn này đã được áp một mã giảm giá rồi. Tải lại đơn để kiểm tra, không áp mã lần hai.',
+  COURSE_REQUIRES_PAYMENT:
+    'Khoá học này có học phí. Hãy mua khoá học và thanh toán VietQR để ghi danh.',
+  COURSE_IS_FREE:
+    'Khoá học này miễn phí. Hãy bấm đăng ký học ngay thay vì thanh toán.',
+  COURSE_ALREADY_ENROLLED:
+    'Học viên đã có quyền học khoá này rồi. Không cần mua lại.',
+  ORDER_NOT_FOUND:
+    'Không tìm thấy đơn mua khoá học này trong phạm vi của bạn. Tải lại danh sách đơn.',
+  PAYMENT_NOT_CONFIGURED:
+    'Thanh toán trực tuyến chưa được cấu hình. Liên hệ trung tâm để được hỗ trợ ghi danh.',
+  IDEMPOTENCY_KEY_CONFLICT:
+    'Yêu cầu này trùng khoá chống gửi lặp của một đơn khác. Tải lại trang rồi thử lại.',
   GRADING_SUGGESTION_NOT_FOUND:
     'Không tìm thấy gợi ý chấm này trong phạm vi của bạn. Tải lại danh sách bài nộp.',
   GRADING_SUGGESTION_NOT_DRAFT:

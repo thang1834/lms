@@ -4,6 +4,7 @@
     "@pinia/nuxt": "^1.0.3",
     "nuxt": "^4.0.0",
     "pinia": "^4.1.0",
+    "qrcode": "^1.5.4",
     "vee-validate": "^4.0.0",
     "zod": "^4.6.7"
   },
@@ -17,6 +18,7 @@
   "type": "module",
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
     "typescript": "^6.0.3",
     "vue-tsc": "^3.4.2"
   }

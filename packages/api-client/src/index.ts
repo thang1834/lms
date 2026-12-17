@@ -2277,6 +2277,67 @@ export interface DiscountRedemption {
   redeemedAt: string;
 }
 
+export type CourseOrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled';
+
+/** Enroll into a free course; parent/staff name the student. */
+export interface EnrollCourseRequest {
+  studentId?: string | null;
+}
+
+/**
+ * Check out a paid course. Amounts are computed by the
+ * server from the listed tuition and the optional discount
+ * code; the client never states a price.
+ */
+export interface CheckoutCourseRequest {
+  studentId?: string | null;
+  discountCode?: string | null;
+}
+
+/** Course access from a free enrollment or a paid order. */
+export interface CourseEnrollment {
+  id: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  studentId: string;
+  studentName: string;
+  source: 'free' | 'paid';
+  orderId: string | null;
+  status: 'active' | 'withdrawn' | 'completed';
+  enrolledAt: string;
+  createdAt: string;
+}
+
+/**
+ * One course order with its server-computed amount
+ * snapshot. While pending, `vietqrPayload` is the dynamic
+ * Napas247 payload (exact final amount, transfer content
+ * carrying the order code) for the payer's bank app.
+ */
+export interface CourseOrder {
+  id: string;
+  orderCode: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  studentId: string;
+  studentName: string;
+  status: CourseOrderStatus;
+  listAmountVnd: number;
+  discountCode: string | null;
+  discountAmountVnd: number;
+  finalAmountVnd: number;
+  transferContent: string;
+  bankBin: string | null;
+  bankAccountNumber: string | null;
+  bankAccountName: string | null;
+  vietqrPayload: string | null;
+  expiresAt: string;
+  paidAt: string | null;
+  createdAt: string;
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */
@@ -2866,8 +2927,12 @@ export class ApiClient {
     return { data: envelope.data, meta: envelope.meta ?? null };
   }
 
-  async post<T>(path: string, body?: unknown): Promise<T> {
-    return (await this.request<T>('POST', path, body)).data;
+  async post<T>(
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<T> {
+    return (await this.request<T>('POST', path, body, false, headers)).data;
   }
 
   async put<T>(path: string, body?: unknown): Promise<T> {
@@ -2970,8 +3035,12 @@ export class ApiClient {
     path: string,
     body?: unknown,
     retried = false,
+    extraHeaders: Record<string, string> = {},
   ): Promise<{ data: T; meta?: PageMeta }> {
-    const headers: Record<string, string> = { accept: 'application/json' };
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      ...extraHeaders,
+    };
     const accessToken = this.getAccessToken();
     if (accessToken) headers.authorization = `Bearer ${accessToken}`;
     if (body !== undefined) headers['content-type'] = 'application/json';
@@ -3008,7 +3077,7 @@ export class ApiClient {
       // One refresh + one retry, and never for the refresh call itself.
       if (expired && accessToken && !retried && !path.includes('/auth/refresh')) {
         if (await this.refreshOnce()) {
-          return this.request<T>(method, path, body, true);
+          return this.request<T>(method, path, body, true, extraHeaders);
         }
       }
       throw new ApiClientError(response.status, envelope.error);

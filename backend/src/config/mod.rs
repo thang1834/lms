@@ -113,6 +113,50 @@ pub struct AppConfig {
     /// value is stamped on each note at creation, so changing
     /// it never shortens notes already recorded.
     pub voice_feedback_retention_days: i32,
+    /// `VietQR`/Casso payment settings (`PAYMENT_BANK_BIN`,
+    /// `PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_ACCOUNT_NAME`,
+    /// `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_ORDER_TTL_MINUTES`).
+    /// `None` disables paid checkout and the payment webhook
+    /// with `503 PAYMENT_NOT_CONFIGURED` (free enrollment
+    /// still works); a half-configured set fails fast at
+    /// startup. One beneficiary account per deployment for
+    /// now, an explicit assumption pending the owner's
+    /// per-center payment-account decision (ADR-0011).
+    pub payment: Option<PaymentConfig>,
+}
+
+/// Beneficiary bank account and webhook secret for course
+/// checkout (phase 8, FR-CRS-03/04). The webhook secret is
+/// redacted in `Debug` and never committed; it lives in the
+/// environment secret store (external-integrations.md 2.2).
+#[derive(Clone)]
+pub struct PaymentConfig {
+    /// Six-digit Napas bank BIN, for example `970436`.
+    pub bank_bin: String,
+    /// Beneficiary account number receiving transfers.
+    pub account_number: String,
+    /// Beneficiary account holder name shown at checkout.
+    pub account_name: String,
+    /// Shared secret authenticating Casso webhooks
+    /// (`Secure-Token` header or HMAC-SHA256 signature).
+    pub webhook_secret: String,
+    /// Minutes a pending order stays payable before it
+    /// expires (default 30, an explicit assumption pending
+    /// the owner's decision).
+    pub order_ttl_minutes: i64,
+}
+
+impl std::fmt::Debug for PaymentConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PaymentConfig")
+            .field("bank_bin", &self.bank_bin)
+            .field("account_number", &self.account_number)
+            .field("account_name", &self.account_name)
+            .field("webhook_secret", &"<redacted>")
+            .field("order_ttl_minutes", &self.order_ttl_minutes)
+            .finish()
+    }
 }
 
 /// Environment-provided first platform admin. `Debug` is manual and
@@ -181,6 +225,7 @@ impl std::fmt::Debug for AppConfig {
                 "voice_feedback_retention_days",
                 &self.voice_feedback_retention_days,
             )
+            .field("payment", &self.payment)
             .finish()
     }
 }
@@ -319,6 +364,7 @@ impl AppConfig {
             seed_demo_password,
             voice_feedback_storage_dir,
             voice_feedback_retention_days,
+            payment: parse_payment_config(&lookup)?,
         })
     }
 }
@@ -327,6 +373,75 @@ impl AppConfig {
 /// platform admin, demo accounts): stronger than the user policy floor
 /// because these credentials are typed once into the environment.
 const TEMPORARY_PASSWORD_MIN_LENGTH: usize = 12;
+
+/// Minimum length for the payment webhook secret.
+const PAYMENT_WEBHOOK_SECRET_MIN_LENGTH: usize = 16;
+
+/// Parses the optional `VietQR`/Casso payment settings. All
+/// four beneficiary/secret values come together or not at
+/// all: a half-configured checkout would take money it
+/// cannot reconcile, so it fails fast instead. The order
+/// TTL is operational configuration with a 30-minute
+/// default assumption.
+fn parse_payment_config(
+    lookup: &impl Fn(&str) -> Option<String>,
+) -> Result<Option<PaymentConfig>, String> {
+    let trimmed = |name: &str| {
+        lookup(name)
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
+    let bank_bin = trimmed("PAYMENT_BANK_BIN");
+    let account_number = trimmed("PAYMENT_ACCOUNT_NUMBER");
+    let account_name = trimmed("PAYMENT_ACCOUNT_NAME");
+    let webhook_secret = lookup("PAYMENT_WEBHOOK_SECRET").filter(|value| !value.trim().is_empty());
+    let order_ttl_minutes = lookup("PAYMENT_ORDER_TTL_MINUTES")
+        .unwrap_or_else(|| "30".to_string())
+        .parse::<i64>()
+        .ok()
+        .filter(|value| (1..=10_080).contains(value))
+        .ok_or_else(|| {
+            "PAYMENT_ORDER_TTL_MINUTES must be a number between 1 and 10080".to_string()
+        })?;
+    match (bank_bin, account_number, account_name, webhook_secret) {
+        (None, None, None, None) => Ok(None),
+        (Some(bank_bin), Some(account_number), Some(account_name), Some(webhook_secret)) => {
+            if bank_bin.len() != 6 || !bank_bin.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err("PAYMENT_BANK_BIN must be the 6-digit Napas bank BIN".to_string());
+            }
+            if account_number.len() > 30
+                || !account_number
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric())
+            {
+                return Err(
+                    "PAYMENT_ACCOUNT_NUMBER must be at most 30 letters or digits".to_string(),
+                );
+            }
+            if account_name.chars().count() > 100 {
+                return Err("PAYMENT_ACCOUNT_NAME must be at most 100 characters".to_string());
+            }
+            if webhook_secret.chars().count() < PAYMENT_WEBHOOK_SECRET_MIN_LENGTH {
+                return Err(format!(
+                    "PAYMENT_WEBHOOK_SECRET must be at least \
+                     {PAYMENT_WEBHOOK_SECRET_MIN_LENGTH} characters"
+                ));
+            }
+            Ok(Some(PaymentConfig {
+                bank_bin,
+                account_number,
+                account_name,
+                webhook_secret,
+                order_ttl_minutes,
+            }))
+        }
+        _ => Err(
+            "PAYMENT_BANK_BIN, PAYMENT_ACCOUNT_NUMBER, PAYMENT_ACCOUNT_NAME and \
+             PAYMENT_WEBHOOK_SECRET must be set together"
+                .to_string(),
+        ),
+    }
+}
 
 /// Parses the optional first-platform-admin bootstrap settings. Email
 /// and password come as a pair: half-configured bootstrap fails fast
@@ -892,5 +1007,53 @@ mod tests {
         pairs.push(("OPENAPI_ENABLED", "yes"));
         let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
         assert_eq!(error, "OPENAPI_ENABLED must be true or false");
+    }
+
+    #[test]
+    fn payment_config_is_all_or_nothing() {
+        // Unset disables paid checkout; free enrollment works.
+        let config = AppConfig::from_lookup(lookup(&base_pairs())).unwrap();
+        assert!(config.payment.is_none());
+
+        // Half-configured fails fast instead of taking money
+        // it cannot reconcile.
+        let mut pairs = base_pairs();
+        pairs.push(("PAYMENT_BANK_BIN", "970436"));
+        let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+        assert!(error.contains("must be set together"), "{error}");
+
+        let mut pairs = base_pairs();
+        pairs.extend([
+            ("PAYMENT_BANK_BIN", "970436"),
+            ("PAYMENT_ACCOUNT_NUMBER", "0123456789"),
+            ("PAYMENT_ACCOUNT_NAME", "TRUNG TAM LMS"),
+            ("PAYMENT_WEBHOOK_SECRET", "test-webhook-secret-0123"),
+        ]);
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        let payment = config.payment.expect("payment configured");
+        assert_eq!(payment.bank_bin, "970436");
+        assert_eq!(payment.order_ttl_minutes, 30);
+        // The secret never reaches Debug output.
+        assert!(!format!("{payment:?}").contains("test-webhook-secret"));
+
+        for (name, value) in [
+            ("PAYMENT_BANK_BIN", "97043"),
+            ("PAYMENT_ACCOUNT_NUMBER", "0123 456"),
+            ("PAYMENT_WEBHOOK_SECRET", "short"),
+            ("PAYMENT_ORDER_TTL_MINUTES", "0"),
+        ] {
+            let mut pairs = base_pairs();
+            pairs.extend([
+                ("PAYMENT_BANK_BIN", "970436"),
+                ("PAYMENT_ACCOUNT_NUMBER", "0123456789"),
+                ("PAYMENT_ACCOUNT_NAME", "TRUNG TAM LMS"),
+                ("PAYMENT_WEBHOOK_SECRET", "test-webhook-secret-0123"),
+            ]);
+            pairs.retain(|(key, _)| *key != name);
+            pairs.push((name, value));
+            let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(error.contains(name), "{name} gave {error}");
+            assert!(!error.contains(value) || name == "PAYMENT_ORDER_TTL_MINUTES");
+        }
     }
 }
