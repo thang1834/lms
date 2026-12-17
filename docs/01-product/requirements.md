@@ -449,6 +449,7 @@ Hỗ trợ trung tâm đào tạo mở rộng quy mô đa chi nhánh và kiểm 
   - Học viên nộp bài thi, hệ thống tính điểm tự động trong 0.5 giây.
   - Hiển thị bảng đáp án đúng/sai kèm lời giải chi tiết (nếu cấu hình cho phép xem sau khi thi).
   - Tự động đồng bộ điểm bài thi vào Sổ điểm tổng kết khóa học (`gradebook_configs`).
+  - Đã triển khai GĐ7 lát cắt đầu (issue #11, migration `0044_question_bank_quizzes`): FR-QUIZ-01 ngân hàng câu hỏi theo môn/chủ đề/độ khó đủ 4 dạng (nội dung văn bản chèn LaTeX/code; tải ảnh chờ quyết định object storage), FR-QUIZ-02 tạo bài kiểm tra nhanh/giữa kỳ/cuối module theo lớp với cấu hình số câu Dễ/Trung bình/Khó + thời gian + số lượt + cho xem đáp án sau thi, sinh đề mẫu và đề riêng từng học viên đúng tỷ lệ độ khó, xáo trộn thứ tự câu và đáp án, không lộ đáp án đúng trong payload học viên; FR-QUIZ-03 phần lượt thi + chấm tự động ngay khi nộp + bảng đáp án/lời giải theo cấu hình đã xong, còn đồng bộ điểm vào sổ điểm để lát cắt sau (sổ điểm hiện tính từ bài tập).
 
 ---
 

@@ -27,6 +27,7 @@ use crate::modules::campus::handler as campus_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::discussions::handler as discussions_handler;
+use crate::modules::exams::handler as exams_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
@@ -672,6 +673,40 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/grading-suggestions/{id}/reject",
             post(grading_suggestions_handler::reject_grading_suggestion),
+        )
+        .route(
+            "/api/v1/question-bank",
+            get(exams_handler::list_questions).post(exams_handler::create_question),
+        )
+        .route(
+            "/api/v1/question-bank/{id}",
+            get(exams_handler::get_question)
+                .put(exams_handler::update_question)
+                .delete(exams_handler::delete_question),
+        )
+        .route(
+            "/api/v1/quizzes",
+            get(exams_handler::list_quizzes).post(exams_handler::create_quiz),
+        )
+        .route(
+            "/api/v1/quizzes/{id}",
+            get(exams_handler::get_quiz).put(exams_handler::update_quiz),
+        )
+        .route(
+            "/api/v1/quizzes/{id}/generate",
+            post(exams_handler::generate_quiz_paper),
+        )
+        .route(
+            "/api/v1/quizzes/{id}/attempts",
+            get(exams_handler::list_quiz_attempts).post(exams_handler::start_attempt),
+        )
+        .route(
+            "/api/v1/quiz-attempts/{id}",
+            get(exams_handler::get_attempt),
+        )
+        .route(
+            "/api/v1/quiz-attempts/{id}/submit",
+            post(exams_handler::submit_attempt),
         )
         .route(
             "/api/v1/assignments/{id}/publish-grades",

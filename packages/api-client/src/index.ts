@@ -1754,6 +1754,196 @@ export interface RejectGradingSuggestionRequest {
   reason?: string;
 }
 
+export type QuestionDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
+export type BankQuestionType =
+  | 'SINGLE_CHOICE'
+  | 'MULTIPLE_CHOICE'
+  | 'TRUE_FALSE'
+  | 'SHORT_ANSWER';
+export type QuizKind = 'quick' | 'midterm' | 'final_module';
+export type QuizStatus = 'draft' | 'published' | 'closed';
+export type QuizAttemptStatus = 'in_progress' | 'submitted' | 'expired';
+
+/** One answer option; the id is stable within its question. */
+export interface QuestionOption {
+  id: string;
+  label: string;
+}
+
+/** One question-bank entry, answer key included (staff only). */
+export interface BankQuestion {
+  id: string;
+  subjectId: string;
+  subjectName: string;
+  topic: string | null;
+  difficulty: QuestionDifficulty;
+  questionType: BankQuestionType;
+  content: string;
+  options: QuestionOption[];
+  /** Correct option ids; empty for SHORT_ANSWER. */
+  correctOptionIds: string[];
+  /** Accepted free-text answers; only for SHORT_ANSWER. */
+  acceptedAnswers: string[];
+  explanation: string | null;
+  points: number;
+  status: 'active' | 'archived';
+  /** True when the caller authored the question. */
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuestionRequest {
+  subjectId: string;
+  topic?: string | null;
+  difficulty: QuestionDifficulty;
+  questionType: BankQuestionType;
+  content: string;
+  options?: QuestionOption[];
+  correctOptionIds?: string[];
+  acceptedAnswers?: string[];
+  explanation?: string | null;
+  /** Greater than 0, at most 100; default 1. */
+  points?: number;
+  status?: 'active' | 'archived';
+}
+
+/** One quiz definition for a class; subject derived from the course. */
+export interface Quiz {
+  id: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  title: string;
+  description: string | null;
+  quizKind: QuizKind;
+  durationMinutes: number;
+  easyCount: number;
+  mediumCount: number;
+  hardCount: number;
+  totalQuestions: number;
+  maxAttempts: number;
+  showAnswersAfter: boolean;
+  status: QuizStatus;
+  opensAt: string | null;
+  closesAt: string | null;
+  attemptCount: number;
+  myAttemptCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateQuizRequest {
+  classId: string;
+  title: string;
+  description?: string | null;
+  quizKind?: QuizKind;
+  durationMinutes?: number;
+  easyCount?: number;
+  mediumCount?: number;
+  hardCount?: number;
+  maxAttempts?: number;
+  showAnswersAfter?: boolean;
+  status?: 'draft' | 'published';
+  opensAt?: string | null;
+  closesAt?: string | null;
+}
+
+export interface UpdateQuizRequest {
+  title?: string;
+  description?: string | null;
+  quizKind?: QuizKind;
+  durationMinutes?: number;
+  easyCount?: number;
+  mediumCount?: number;
+  hardCount?: number;
+  maxAttempts?: number;
+  showAnswersAfter?: boolean;
+  status?: QuizStatus;
+  opensAt?: string | null;
+  closesAt?: string | null;
+}
+
+/**
+ * One question of a generated paper. Key fields are null in a
+ * student's live paper and after submitting when the quiz
+ * hides answers; staff previews/results carry them.
+ */
+export interface PaperQuestion {
+  questionId: string;
+  difficulty: QuestionDifficulty;
+  questionType: BankQuestionType;
+  topic: string | null;
+  content: string;
+  options: QuestionOption[];
+  points: number;
+  correctOptionIds: string[] | null;
+  acceptedAnswers: string[] | null;
+  explanation: string | null;
+  selectedOptionIds: string[] | null;
+  answerText: string | null;
+  correct: boolean | null;
+}
+
+/** Staff preview paper with the answer key, not persisted. */
+export interface GeneratedPaper {
+  quizId: string;
+  totalQuestions: number;
+  easyCount: number;
+  mediumCount: number;
+  hardCount: number;
+  maxScore: number;
+  questions: PaperQuestion[];
+}
+
+/** One student attempt with its paper snapshot and result. */
+export interface QuizAttempt {
+  id: string;
+  quizId: string;
+  quizTitle: string;
+  classId: string;
+  studentId: string;
+  studentName: string;
+  attemptNumber: number;
+  status: QuizAttemptStatus;
+  durationMinutes: number;
+  startedAt: string;
+  deadlineAt: string;
+  submittedAt: string | null;
+  score: number | null;
+  maxScore: number;
+  correctCount: number | null;
+  totalQuestions: number;
+  showAnswersAfter: boolean;
+  questions: PaperQuestion[];
+}
+
+export interface QuizAttemptSummary {
+  id: string;
+  studentId: string;
+  studentName: string;
+  attemptNumber: number;
+  status: QuizAttemptStatus;
+  startedAt: string;
+  submittedAt: string | null;
+  score: number | null;
+  maxScore: number;
+  correctCount: number | null;
+  totalQuestions: number;
+}
+
+export interface AttemptAnswer {
+  questionId: string;
+  selectedOptionIds?: string[];
+  answerText?: string | null;
+}
+
+export interface SubmitAttemptRequest {
+  answers: AttemptAnswer[];
+}
+
 export interface CreateSubstituteRequest {
   reasonCategory: SubstituteReasonCategory;
   /** At most 500 characters. */
