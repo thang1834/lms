@@ -430,6 +430,19 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
                 .put(assignments_handler::grade_submission_rubric),
         )
         .route(
+            "/api/v1/assignments/{id}/examiners",
+            get(assignments_handler::list_assignment_examiners)
+                .post(assignments_handler::assign_examiner),
+        )
+        .route(
+            "/api/v1/assignments/{id}/examiners/{examinerUserId}",
+            delete(assignments_handler::remove_examiner),
+        )
+        .route(
+            "/api/v1/assignments/{id}/examiner-candidates",
+            get(assignments_handler::list_examiner_candidates),
+        )
+        .route(
             "/api/v1/classes/{id}/questions",
             get(discussions_handler::list_questions).post(discussions_handler::create_question),
         )

@@ -143,12 +143,12 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 
 | Resource:action | SUPER_ADMIN | ACADEMIC_MANAGER | CLASS_COORDINATOR | TEACHER | TA* | EXAMINER | STUDENT | PARENT | Phạm vi dữ liệu |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| `assignments:read` | ● | ● | ◐ | ● | ◐\* | — | ● | ◐ | CLASS/OWN/CHILD |
+| `assignments:read` | ● | ● | ◐ | ● | ◐\* | ◐ | ● | ◐ | CLASS/OWN/CHILD/ASSIGNED (EXAMINER chỉ bài được phân công chấm) |
 | `assignments:create/update/delete` | ◐ | ● | — | ● | ◐\* | — | — | — | TEACHER lớp mình; TA\* đề xuất soạn nháp, giảng viên duyệt giao |
 | `submissions:create/update` | — | — | — | — | — | — | ● | — | OWN; trước hạn hoặc theo chính sách nộp muộn/nộp lại |
 | `submissions:read` | ◐ | ● | ◐ | ● | ◐\* | ◐ | ◐ | ◐ | CLASS/ASSIGNED/OWN/CHILD; CC chỉ trạng thái nộp, không xem nội dung bài trừ khi cần hỗ trợ được ghi nhận |
 | `grades:create/update` (chấm bài) | — | ◐ | — | ● | ◐ | ◐ | — | — | TEACHER lớp mình; **TA chấm bài trong lớp phụ trách (đã chốt ADR-0011)**; công bố điểm vẫn theo `grades:publish`; EXAMINER theo ASSIGNED |
-| `grades:publish` | — | ● | — | ● | — | ◐ | — | — | Công bố điểm cho học viên/phụ huynh; sửa sau công bố ghi kiểm toán |
+| `grades:publish` | — | ● | — | ● | — | — | — | — | Công bố điểm cho học viên/phụ huynh; sửa sau công bố ghi kiểm toán; EXAMINER chấm nhưng không công bố (như TA) |
 | `gradebook:read` | ● | ● | ◐ | ● | ◐ | — | ◐ | ◐ | **TA xem điểm lớp phụ trách (đã chốt ADR-0011)**; CLASS/OWN/CHILD; điểm chưa công bố không hiện với STUDENT/PARENT |
 | `gradebook:configure` | ◐ | ● | — | ◐ | — | — | — | — | TEACHER đề xuất trọng số khóa mình dạy, AM duyệt; tổng 100% |
 | `questions:read/create/update` | ◐ | ● | — | ◐ | — | ◐ | — | — | TEACHER/EXAMINER theo môn được giao; đáp án không lộ cho STUDENT |
@@ -163,6 +163,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 > Rubric tiêu chí chấm bài tập (GĐ4, migration `0025`) dùng lại các quyền trên, không thêm quyền mới: tạo/thay/xoá rubric theo `assignments:update` (TA chỉ xem rubric lớp trợ giảng), chấm theo tiêu chí theo `grades:update`, đọc rubric theo `assignments:read` và đọc điểm theo tiêu chí theo `submissions:read`. PARENT được cấp hai quyền đọc này theo phạm vi CHILD của bảng trên (chỉ rubric/breakdown đã công bố của con đã liên kết; danh sách bài tập và bảng bài nộp vẫn không mở cho phụ huynh).
 >
 > Sổ điểm trọng số (GĐ4, migration `0027`) dùng lại các quyền trên: hệ số trọng số từng bài tập đặt/sửa theo `assignments:create`/`assignments:update` (luồng đề xuất/duyệt `gradebook:configure` theo khoá vẫn chưa triển khai), đọc sổ điểm theo `gradebook:read` — PARENT được cấp quyền này theo phạm vi CHILD (chỉ dòng của con đã liên kết đang ghi danh, điểm chưa công bố không hiện) cùng `classes:read` lớp liên quan để chọn lớp của con; danh sách bài tập, bảng bài nộp, buổi học và danh sách ghi danh vẫn không mở cho phụ huynh.
+>
+> EXAMINER chấm bài theo phân công (GĐ4, migration `0028`) dùng lại các quyền trên: quản lý phân công giám khảo theo `assignments:update` (SUPER_ADMIN/ACADEMIC_MANAGER toàn trung tâm, TEACHER lớp mình; CLASS_COORDINATOR/TA không quản lý), EXAMINER được cấp `assignments:read` + `submissions:read` + `grades:update` phạm vi ASSIGNED (chỉ bài tập có phân công đang hiệu lực, gồm bảng bài nộp, rubric và chấm theo tiêu chí) cùng `classes:read` lớp liên quan (chỉ lớp có bài được phân công). EXAMINER không được cấp `grades:publish` (không công bố điểm), không sửa bài tập/rubric/trọng số và không được cấp `gradebook:read` (không xem sổ điểm toàn lớp); bài chưa phân công trả `ASSIGNMENT_NOT_FOUND`/`SUBMISSION_NOT_FOUND` như không tồn tại.
 
 ### 3.7 Học phí, khuyến mãi, lương và hợp đồng
 

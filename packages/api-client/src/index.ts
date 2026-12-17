@@ -763,6 +763,28 @@ export interface CriterionScoreInput {
   comment?: string | null;
 }
 
+/** One examiner assigned to grade an assignment. */
+export interface AssignmentExaminer {
+  id: string;
+  assignmentId: string;
+  examinerUserId: string;
+  examinerName: string;
+  examinerEmail: string;
+  assignedByName: string | null;
+  assignedAt: string;
+}
+
+export interface AssignExaminerRequest {
+  examinerUserId: string;
+}
+
+/** Active EXAMINER account not yet assigned to the assignment. */
+export interface ExaminerCandidate {
+  userId: string;
+  fullName: string;
+  email: string;
+}
+
 export interface GradeRubricRequest {
   criterionScores: CriterionScoreInput[];
   feedback?: string | null;

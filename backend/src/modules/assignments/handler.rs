@@ -16,7 +16,21 @@
 //! `ACADEMIC_MANAGER`/`TEACHER`/`TA` (TA grading the assisted class
 //! is settled in ADR-0011), publishing grades stays
 //! `ACADEMIC_MANAGER`/`TEACHER`, so a TA grades but never
-//! publishes. `EXAMINER` assigned scope waits for its own slice.
+//! publishes.
+//!
+//! The examiner slice (migration 0028) adds the `EXAMINER`
+//! assigned scope of RBAC matrix 3.6: whoever may update an
+//! assignment (`SUPER_ADMIN`/`ACADEMIC_MANAGER` whole center,
+//! `TEACHER` own classes; TA never manages) assigns active
+//! `EXAMINER` accounts of the same center to grade it, and an
+//! examiner then sees exactly the assigned assignments, reads
+//! their submission sheet and rubric, and grades with score,
+//! feedback and per-criterion rubric scores like a TA. An
+//! examiner never publishes grades, never edits the assignment,
+//! rubric or weight, and never reads the class gradebook;
+//! anything not assigned answers the same not-found as a missing
+//! record. Removing an examiner soft-deletes the assignment row,
+//! so the same examiner can be assigned again later.
 //!
 //! The rubric slice (migration 0025) adds one live rubric per
 //! assignment: criteria whose max scores sum exactly to the
@@ -328,6 +342,50 @@ pub struct ClassGradebook {
     pub rows: Vec<GradebookRow>,
 }
 
+/// One examiner assigned to grade an assignment, with who made
+/// the assignment. Removing the examiner soft-deletes the row, so
+/// the same examiner can be assigned again later.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AssignmentExaminer {
+    pub id: String,
+    pub assignment_id: String,
+    pub examiner_user_id: String,
+    pub examiner_name: String,
+    pub examiner_email: String,
+    pub assigned_by_name: Option<String>,
+    pub assigned_at: String,
+}
+
+/// Assign one active `EXAMINER` account of the same center to
+/// grade the assignment.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AssignExaminerRequest {
+    pub examiner_user_id: String,
+}
+
+/// One active `EXAMINER` account of the center that is not yet
+/// assigned to the assignment, offered to whoever manages its
+/// examiners.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ExaminerCandidate {
+    pub user_id: String,
+    pub full_name: String,
+    pub email: String,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ListExaminerCandidatesQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Case-insensitive substring match on name or email.
+    pub search: Option<String>,
+}
+
 // ---------------------------------------------------------------------
 // Pure validation and scope decisions
 // ---------------------------------------------------------------------
@@ -341,6 +399,11 @@ enum ClassReach {
     Assigned,
     /// STUDENT actively enrolled in the class.
     Enrolled,
+    /// EXAMINER assigned to grade one assignment of the class
+    /// (ASSIGNED scope, RBAC matrix 3.6). Narrower than staff
+    /// reach: grading and reading that assignment only, never
+    /// editing it, publishing grades or reading the gradebook.
+    Examiner,
 }
 
 /// Whether the caller is assigned to the class, as a two-variant
@@ -356,6 +419,15 @@ enum CallerAssignment {
 enum CallerEnrollment {
     Enrolled,
     NotEnrolled,
+}
+
+/// Whether the caller holds a live examiner assignment for the
+/// assignment (or, at class level, for any assignment of the
+/// class), as a two-variant enum.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum CallerExaminerAssignment {
+    Assigned,
+    NotAssigned,
 }
 
 fn class_reach(
@@ -389,6 +461,55 @@ fn staff_reach(reach: Option<ClassReach>) -> Option<ClassReach> {
     match reach {
         Some(ClassReach::Center | ClassReach::Assigned) => reach,
         _ => None,
+    }
+}
+
+/// Examiner reach: the `EXAMINER` role plus a live assignment to
+/// grade this assignment. The role alone opens nothing, and an
+/// assignment row alone opens nothing for another role.
+fn examiner_reach(
+    roles: &[String],
+    examiner_assignment: CallerExaminerAssignment,
+) -> Option<ClassReach> {
+    if examiner_assignment == CallerExaminerAssignment::Assigned
+        && roles.iter().any(|role| role == "EXAMINER")
+    {
+        Some(ClassReach::Examiner)
+    } else {
+        None
+    }
+}
+
+/// Who may read a submission sheet and grade it: staff reach
+/// (center or assigned class) or an examiner assigned to this
+/// assignment. Publishing, editing and the gradebook keep using
+/// `staff_reach` / `class_reach`, which exclude the examiner.
+fn grading_reach(
+    roles: &[String],
+    assignment: CallerAssignment,
+    enrollment: CallerEnrollment,
+    examiner_assignment: CallerExaminerAssignment,
+) -> Option<ClassReach> {
+    staff_reach(class_reach(roles, assignment, enrollment))
+        .or_else(|| examiner_reach(roles, examiner_assignment))
+}
+
+/// Who may manage the examiners of an assignment: whoever may
+/// update the assignment itself — `SUPER_ADMIN` and
+/// `ACADEMIC_MANAGER` for the whole center, `TEACHER` for own
+/// classes. `CLASS_COORDINATOR` and TA read/grade in their scope
+/// but never manage examiner assignments.
+fn examiner_manager_reach(roles: &[String], assignment: CallerAssignment) -> Option<ClassReach> {
+    if roles
+        .iter()
+        .any(|role| matches!(role.as_str(), "SUPER_ADMIN" | "ACADEMIC_MANAGER"))
+    {
+        Some(ClassReach::Center)
+    } else if assignment == CallerAssignment::Assigned && roles.iter().any(|role| role == "TEACHER")
+    {
+        Some(ClassReach::Assigned)
+    } else {
+        None
     }
 }
 
@@ -846,6 +967,10 @@ struct ClassScope {
     status: String,
     assignment: CallerAssignment,
     enrollment: CallerEnrollment,
+    /// Live examiner assignment to any assignment of this class;
+    /// lets an examiner discover the class in the assignment list
+    /// without opening the whole class.
+    examiner_assignment: CallerExaminerAssignment,
 }
 
 async fn load_class_scope(
@@ -866,7 +991,14 @@ async fn load_class_scope(
                  SELECT 1 FROM enrollments e \
                  WHERE e.class_id = c.id AND e.student_id = $3::uuid \
                    AND e.status = 'active' AND e.deleted_at IS NULL) \
-                 AS caller_enrolled \
+                 AS caller_enrolled, \
+             EXISTS( \
+                 SELECT 1 FROM assignment_examiners ae \
+                 JOIN assignments a ON a.id = ae.assignment_id \
+                 WHERE ae.class_id = c.id \
+                   AND ae.examiner_user_id = $3::uuid \
+                   AND ae.deleted_at IS NULL AND a.deleted_at IS NULL) \
+                 AS caller_examiner_assigned \
          FROM classes c \
          WHERE c.id = $1::uuid AND c.center_id = $2::uuid \
            AND c.deleted_at IS NULL",
@@ -894,6 +1026,11 @@ async fn load_class_scope(
         } else {
             CallerEnrollment::NotEnrolled
         },
+        examiner_assignment: if row.try_get::<bool, _>("caller_examiner_assigned")? {
+            CallerExaminerAssignment::Assigned
+        } else {
+            CallerExaminerAssignment::NotAssigned
+        },
     })
 }
 
@@ -915,6 +1052,7 @@ struct AssignmentScope {
     seconds_after_due: Option<i64>,
     assignment: CallerAssignment,
     enrollment: CallerEnrollment,
+    examiner_assignment: CallerExaminerAssignment,
 }
 
 async fn load_assignment_scope(
@@ -942,7 +1080,13 @@ async fn load_assignment_scope(
                  SELECT 1 FROM enrollments e \
                  WHERE e.class_id = c.id AND e.student_id = $3::uuid \
                    AND e.status = 'active' AND e.deleted_at IS NULL) \
-                 AS caller_enrolled \
+                 AS caller_enrolled, \
+             EXISTS( \
+                 SELECT 1 FROM assignment_examiners ae \
+                 WHERE ae.assignment_id = a.id \
+                   AND ae.examiner_user_id = $3::uuid \
+                   AND ae.deleted_at IS NULL) \
+                 AS caller_examiner_assigned \
          FROM assignments a \
          JOIN classes c ON c.id = a.class_id \
          WHERE a.id = $1::uuid AND a.center_id = $2::uuid \
@@ -980,12 +1124,28 @@ async fn load_assignment_scope(
         } else {
             CallerEnrollment::NotEnrolled
         },
+        examiner_assignment: if row.try_get::<bool, _>("caller_examiner_assigned")? {
+            CallerExaminerAssignment::Assigned
+        } else {
+            CallerExaminerAssignment::NotAssigned
+        },
     })
 }
 
 impl AssignmentScope {
     fn reach(&self, roles: &[String]) -> Option<ClassReach> {
         class_reach(roles, self.assignment, self.enrollment)
+    }
+
+    /// Staff reach or an examiner assigned to this assignment:
+    /// the submission-sheet and grading scope.
+    fn grading_reach(&self, roles: &[String]) -> Option<ClassReach> {
+        grading_reach(
+            roles,
+            self.assignment,
+            self.enrollment,
+            self.examiner_assignment,
+        )
     }
 }
 
@@ -1123,7 +1283,7 @@ fn assignment_from_row(
     get,
     path = "/api/v1/classes/{id}/assignments",
     tag = "assignments",
-    description = "Assignments of one class, newest deadline first; TEACHER/TA only assigned classes, STUDENT only enrolled classes and published assignments with their own submission (score hidden until grades are published). Requires permission assignments:read.",
+    description = "Assignments of one class, newest deadline first; TEACHER/TA only assigned classes, STUDENT only enrolled classes and published assignments with their own submission (score hidden until grades are published), EXAMINER only assignments they are assigned to grade. Requires permission assignments:read.",
     params(("id" = String, Path, description = "Class id (UUID)"), ListAssignmentsQuery),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Page of class assignments", body = Envelope<Vec<Assignment>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -1138,20 +1298,33 @@ pub async fn list_assignments(
     let center_id = require_center(&caller)?;
     let class = load_class_scope(&state.pool, &center_id, &class_id, caller.user_id()).await?;
     let roles = caller_roles(&state, &caller).await?;
-    let Some(reach) = class_reach(&roles, class.assignment, class.enrollment) else {
+    // An examiner reaches the class only through assignments they
+    // are assigned to grade; the queries below filter to exactly
+    // those, so other assignments of the class stay invisible.
+    let Some(reach) = class_reach(&roles, class.assignment, class.enrollment)
+        .or_else(|| examiner_reach(&roles, class.examiner_assignment))
+    else {
         return Err(class_not_found());
     };
     let (page, per_page) = normalize_pagination(query.page, query.per_page);
     let student_only = reach == ClassReach::Enrolled;
+    let examiner_only = reach == ClassReach::Examiner;
     let total: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM assignments a \
          WHERE a.class_id = $1::uuid AND a.center_id = $2::uuid \
            AND a.deleted_at IS NULL \
-           AND (NOT $3 OR a.status = 'published')",
+           AND (NOT $3 OR a.status = 'published') \
+           AND (NOT $4 OR EXISTS( \
+               SELECT 1 FROM assignment_examiners ae \
+               WHERE ae.assignment_id = a.id \
+                 AND ae.examiner_user_id = $5::uuid \
+                 AND ae.deleted_at IS NULL))",
     )
     .bind(&class.class_id)
     .bind(&center_id)
     .bind(student_only)
+    .bind(examiner_only)
+    .bind(caller.user_id())
     .fetch_one(&state.pool)
     .await?;
     let rows = sqlx::query(
@@ -1184,6 +1357,11 @@ pub async fn list_assignments(
          WHERE a.class_id = $1::uuid AND a.center_id = $2::uuid \
            AND a.deleted_at IS NULL \
            AND (NOT $3 OR a.status = 'published') \
+           AND (NOT $7 OR EXISTS( \
+               SELECT 1 FROM assignment_examiners ae \
+               WHERE ae.assignment_id = a.id \
+                 AND ae.examiner_user_id = $4::uuid \
+                 AND ae.deleted_at IS NULL)) \
          ORDER BY a.due_at DESC NULLS LAST, a.created_at DESC \
          LIMIT $5 OFFSET $6",
     )
@@ -1193,6 +1371,7 @@ pub async fn list_assignments(
     .bind(caller.user_id())
     .bind(per_page)
     .bind((page - 1) * per_page)
+    .bind(examiner_only)
     .fetch_all(&state.pool)
     .await?;
     let mut items = Vec::with_capacity(rows.len());
@@ -1546,12 +1725,13 @@ pub async fn submit_assignment(
 }
 
 /// `GET /api/v1/assignments/{id}/submissions` — the submission
-/// sheet for staff; TEACHER/TA only assigned classes.
+/// sheet for staff; TEACHER/TA only assigned classes, EXAMINER
+/// only assignments they are assigned to grade.
 #[utoipa::path(
     get,
     path = "/api/v1/assignments/{id}/submissions",
     tag = "assignments",
-    description = "Submission sheet of one assignment: actively enrolled students with their submission, late flag and grade (null fields when not submitted), plus submitted/graded/late counts; TEACHER/TA only assigned classes. Requires permission submissions:read.",
+    description = "Submission sheet of one assignment: actively enrolled students with their submission, late flag and grade (null fields when not submitted), plus submitted/graded/late counts; TEACHER/TA only assigned classes, EXAMINER only assignments they are assigned to grade. Requires permission submissions:read.",
     params(("id" = String, Path, description = "Assignment id (UUID)")),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Assignment submission sheet", body = Envelope<AssignmentSubmissions>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -1566,7 +1746,7 @@ pub async fn list_submissions(
     let scope =
         load_assignment_scope(&state.pool, &center_id, &assignment_id, caller.user_id()).await?;
     let roles = caller_roles(&state, &caller).await?;
-    if staff_reach(scope.reach(&roles)).is_none() {
+    if scope.grading_reach(&roles).is_none() {
         return Err(assignment_not_found());
     }
     let rows = sqlx::query(
@@ -1645,7 +1825,7 @@ pub async fn list_submissions(
     put,
     path = "/api/v1/submissions/{id}/grade",
     tag = "assignments",
-    description = "Grade one submission with a score between 0 and the assignment maxScore plus optional feedback; TEACHER/TA only assigned classes. The student sees the grade only after grades are published. Requires permission grades:update.",
+    description = "Grade one submission with a score between 0 and the assignment maxScore plus optional feedback; TEACHER/TA only assigned classes, EXAMINER only assignments they are assigned to grade. The student sees the grade only after grades are published. Requires permission grades:update.",
     params(("id" = String, Path, description = "Submission id (UUID)")),
     request_body = GradeSubmissionRequest,
     security(("bearer_auth" = [])),
@@ -1683,7 +1863,7 @@ pub async fn grade_submission(
     let scope =
         load_assignment_scope(&state.pool, &center_id, &assignment_id, caller.user_id()).await?;
     let roles = caller_roles(&state, &caller).await?;
-    if staff_reach(scope.reach(&roles)).is_none() {
+    if scope.grading_reach(&roles).is_none() {
         return Err(submission_not_found());
     }
     let graded_score = validate_score(request.score, scope.max_score)?;
@@ -2317,9 +2497,12 @@ fn rubric_viewer(
     assignment: CallerAssignment,
     enrollment: CallerEnrollment,
     parent_link: ParentLink,
+    examiner_assignment: CallerExaminerAssignment,
     assignment_status: &str,
 ) -> Option<RubricViewer> {
-    if staff_reach(class_reach(roles, assignment, enrollment)).is_some() {
+    // Staff and an examiner assigned to this assignment read the
+    // rubric like graders, drafts included.
+    if grading_reach(roles, assignment, enrollment, examiner_assignment).is_some() {
         return Some(RubricViewer::Staff);
     }
     if assignment_status != "published" {
@@ -2454,7 +2637,7 @@ async fn load_rubric(
     get,
     path = "/api/v1/assignments/{id}/rubric",
     tag = "assignments",
-    description = "Live grading rubric of one assignment (criteria in order, max scores summing to the assignment maxScore; rubricId null and no criteria when none exists). TEACHER/TA only assigned classes, STUDENT only enrolled classes and published assignments, PARENT only a linked enrolled child and published assignments. Requires permission assignments:read.",
+    description = "Live grading rubric of one assignment (criteria in order, max scores summing to the assignment maxScore; rubricId null and no criteria when none exists). TEACHER/TA only assigned classes, EXAMINER only assignments they are assigned to grade, STUDENT only enrolled classes and published assignments, PARENT only a linked enrolled child and published assignments. Requires permission assignments:read.",
     params(("id" = String, Path, description = "Assignment id (UUID)")),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Assignment rubric", body = Envelope<AssignmentRubric>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -2480,6 +2663,7 @@ pub async fn get_rubric(
         scope.assignment,
         scope.enrollment,
         parent_link,
+        scope.examiner_assignment,
         &scope.status,
     )
     .is_none()
@@ -2911,7 +3095,7 @@ async fn load_submission_scope(
     get,
     path = "/api/v1/submissions/{id}/rubric-grade",
     tag = "assignments",
-    description = "Rubric breakdown of one submission: criteria with awarded score/comment and the total. Staff (TEACHER/TA assigned classes) always see scores; the student and a parent linked to the student see criteria with scores masked until grades are published. Requires permission submissions:read.",
+    description = "Rubric breakdown of one submission: criteria with awarded score/comment and the total. Staff (TEACHER/TA assigned classes) and an EXAMINER assigned to the assignment always see scores; the student and a parent linked to the student see criteria with scores masked until grades are published. Requires permission submissions:read.",
     params(("id" = String, Path, description = "Submission id (UUID)")),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Submission rubric breakdown", body = Envelope<SubmissionRubricGrade>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -2926,7 +3110,7 @@ pub async fn get_submission_rubric_grade(
     let (scope, student_user_id) =
         load_submission_scope(&state.pool, &center_id, &submission_id, caller.user_id()).await?;
     let roles = caller_roles(&state, &caller).await?;
-    let viewer = if staff_reach(scope.reach(&roles)).is_some() {
+    let viewer = if scope.grading_reach(&roles).is_some() {
         RubricViewer::Staff
     } else if scope.status == "published"
         && student_user_id == caller.user_id()
@@ -2956,7 +3140,7 @@ pub async fn get_submission_rubric_grade(
     put,
     path = "/api/v1/submissions/{id}/rubric-grade",
     tag = "assignments",
-    description = "Grade one submission by rubric: exactly one score per live criterion, each between 0 and the criterion maxScore (422 GRADE_OUT_OF_RANGE otherwise), optional per-criterion comment and overall feedback. The summed total becomes the submission score; the student sees it only after grades are published. 404 RUBRIC_NOT_FOUND when the assignment has no rubric. TEACHER/TA only assigned classes. Requires permission grades:update.",
+    description = "Grade one submission by rubric: exactly one score per live criterion, each between 0 and the criterion maxScore (422 GRADE_OUT_OF_RANGE otherwise), optional per-criterion comment and overall feedback. The summed total becomes the submission score; the student sees it only after grades are published. 404 RUBRIC_NOT_FOUND when the assignment has no rubric. TEACHER/TA only assigned classes, EXAMINER only assignments they are assigned to grade. Requires permission grades:update.",
     params(("id" = String, Path, description = "Submission id (UUID)")),
     request_body = GradeRubricRequest,
     security(("bearer_auth" = [])),
@@ -2978,7 +3162,7 @@ pub async fn grade_submission_rubric(
     let (scope, _student_user_id) =
         load_submission_scope(&state.pool, &center_id, &submission_id, caller.user_id()).await?;
     let roles = caller_roles(&state, &caller).await?;
-    if staff_reach(scope.reach(&roles)).is_none() {
+    if scope.grading_reach(&roles).is_none() {
         return Err(submission_not_found());
     }
     let mut tx = state.pool.begin().await?;
@@ -3078,6 +3262,359 @@ pub async fn grade_submission_rubric(
     ))
 }
 
+// ---------------------------------------------------------------------
+// Examiner assignment endpoints
+// ---------------------------------------------------------------------
+
+fn examiner_already_assigned() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "EXAMINER_ALREADY_ASSIGNED",
+        "Examiner is already assigned to grade this assignment.",
+    )
+}
+
+fn examiner_not_assigned() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "EXAMINER_NOT_ASSIGNED",
+        "Examiner is not assigned to grade this assignment.",
+    )
+}
+
+fn examiner_user_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "USER_NOT_FOUND",
+        "User was not found.",
+    )
+}
+
+/// Loads the assignment and checks the caller may manage its
+/// examiners (whoever may update the assignment). Everyone else —
+/// TA, `CLASS_COORDINATOR`, a teacher of another class, an
+/// examiner — reads the same not-found as a missing assignment.
+async fn load_examiner_manager_scope(
+    state: &AppState,
+    center_id: &str,
+    assignment_id: &str,
+    caller: &Authorized,
+) -> Result<AssignmentScope, ApiError> {
+    let scope =
+        load_assignment_scope(&state.pool, center_id, assignment_id, caller.user_id()).await?;
+    let roles = caller_roles(state, caller).await?;
+    if examiner_manager_reach(&roles, scope.assignment).is_none() {
+        return Err(assignment_not_found());
+    }
+    Ok(scope)
+}
+
+fn examiner_from_row(row: &sqlx::postgres::PgRow) -> Result<AssignmentExaminer, ApiError> {
+    Ok(AssignmentExaminer {
+        id: row.try_get("id")?,
+        assignment_id: row.try_get("assignment_id")?,
+        examiner_user_id: row.try_get("examiner_user_id")?,
+        examiner_name: row.try_get("examiner_name")?,
+        examiner_email: row.try_get("examiner_email")?,
+        assigned_by_name: row.try_get("assigned_by_name")?,
+        assigned_at: row.try_get("assigned_at")?,
+    })
+}
+
+const EXAMINER_SELECT: &str = "SELECT ae.id::text AS id, \
+     ae.assignment_id::text AS assignment_id, \
+     ae.examiner_user_id::text AS examiner_user_id, \
+     u.full_name AS examiner_name, u.email AS examiner_email, \
+     b.full_name AS assigned_by_name, \
+     ae.created_at::text AS assigned_at \
+     FROM assignment_examiners ae \
+     JOIN users u ON u.id = ae.examiner_user_id \
+     LEFT JOIN users b ON b.id = ae.assigned_by";
+
+/// `GET /api/v1/assignments/{id}/examiners` — examiners assigned
+/// to grade one assignment; only whoever may update the
+/// assignment manages the list.
+#[utoipa::path(
+    get,
+    path = "/api/v1/assignments/{id}/examiners",
+    tag = "assignments",
+    description = "Examiners assigned to grade one assignment, paginated (default 20 per page), with who assigned each of them. SUPER_ADMIN/ACADEMIC_MANAGER whole center, TEACHER only own classes; TA and CLASS_COORDINATOR never manage examiner assignments. Requires permission assignments:update.",
+    params(("id" = String, Path, description = "Assignment id (UUID)"), ListAssignmentsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of assigned examiners", body = Envelope<Vec<AssignmentExaminer>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_assignment_examiners(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(assignment_id): Path<String>,
+    Query(query): Query<ListAssignmentsQuery>,
+) -> Result<Json<Envelope<Vec<AssignmentExaminer>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "assignments:update").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_examiner_manager_scope(&state, &center_id, &assignment_id, &caller).await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM assignment_examiners \
+         WHERE assignment_id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(&scope.assignment_id)
+    .bind(&center_id)
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{EXAMINER_SELECT} \
+         WHERE ae.assignment_id = $1::uuid AND ae.center_id = $2::uuid \
+           AND ae.deleted_at IS NULL \
+         ORDER BY u.full_name, u.email \
+         LIMIT $3 OFFSET $4"
+    )))
+    .bind(&scope.assignment_id)
+    .bind(&center_id)
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(examiner_from_row(row)?);
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `GET /api/v1/assignments/{id}/examiner-candidates` — active
+/// `EXAMINER` accounts of the center not yet assigned to this
+/// assignment, so the manager can pick from a list instead of
+/// knowing a user id.
+#[utoipa::path(
+    get,
+    path = "/api/v1/assignments/{id}/examiner-candidates",
+    tag = "assignments",
+    description = "Active EXAMINER accounts of the caller's center not yet assigned to grade this assignment, paginated (default 20 per page) and searchable by name or email. SUPER_ADMIN/ACADEMIC_MANAGER whole center, TEACHER only own classes. Requires permission assignments:update.",
+    params(("id" = String, Path, description = "Assignment id (UUID)"), ListExaminerCandidatesQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Page of examiner candidates", body = Envelope<Vec<ExaminerCandidate>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_examiner_candidates(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(assignment_id): Path<String>,
+    Query(query): Query<ListExaminerCandidatesQuery>,
+) -> Result<Json<Envelope<Vec<ExaminerCandidate>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "assignments:update").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_examiner_manager_scope(&state, &center_id, &assignment_id, &caller).await?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| format!("%{}%", value.replace('%', "\\%").replace('_', "\\_")));
+    let filter = "WHERE u.center_id = $1::uuid AND u.status = 'active' \
+         AND EXISTS( \
+             SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id \
+             WHERE ur.user_id = u.id AND r.code = 'EXAMINER') \
+         AND NOT EXISTS( \
+             SELECT 1 FROM assignment_examiners ae \
+             WHERE ae.assignment_id = $2::uuid \
+               AND ae.examiner_user_id = u.id \
+               AND ae.deleted_at IS NULL) \
+         AND ($3::text IS NULL OR u.full_name ILIKE $3 OR u.email ILIKE $3)";
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM users u {filter}"
+    )))
+    .bind(&center_id)
+    .bind(&scope.assignment_id)
+    .bind(search.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT u.id::text AS user_id, u.full_name, u.email \
+         FROM users u {filter} \
+         ORDER BY u.full_name, u.email \
+         LIMIT $4 OFFSET $5"
+    )))
+    .bind(&center_id)
+    .bind(&scope.assignment_id)
+    .bind(search.as_deref())
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(ExaminerCandidate {
+            user_id: row.try_get("user_id")?,
+            full_name: row.try_get("full_name")?,
+            email: row.try_get("email")?,
+        });
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `POST /api/v1/assignments/{id}/examiners` — assign one active
+/// `EXAMINER` account of the same center to grade the assignment.
+/// A duplicate live assignment answers 409; an ineligible account
+/// (missing, another center, inactive, not an examiner) answers
+/// `USER_NOT_FOUND` like a missing account.
+#[utoipa::path(
+    post,
+    path = "/api/v1/assignments/{id}/examiners",
+    tag = "assignments",
+    description = "Assign one active EXAMINER account of the same center to grade this assignment; the examiner then sees this assignment, its submission sheet and rubric, and grades it, but never publishes grades or reads the class gradebook. A duplicate live assignment answers 409 EXAMINER_ALREADY_ASSIGNED, an ineligible account 404 USER_NOT_FOUND. SUPER_ADMIN/ACADEMIC_MANAGER whole center, TEACHER only own classes. Requires permission assignments:update.",
+    params(("id" = String, Path, description = "Assignment id (UUID)")),
+    request_body = AssignExaminerRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Assigned examiner", body = Envelope<AssignmentExaminer>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn assign_examiner(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(assignment_id): Path<String>,
+    Json(request): Json<AssignExaminerRequest>,
+) -> Result<Json<Envelope<AssignmentExaminer>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "assignments:update").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_examiner_manager_scope(&state, &center_id, &assignment_id, &caller).await?;
+    let examiner_user_id = request.examiner_user_id.trim().to_string();
+    if uuid::Uuid::parse_str(&examiner_user_id).is_err() {
+        return Err(examiner_user_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Serialize against a concurrent assign/remove of the same
+    // assignment so the duplicate check cannot race the insert.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("assignment-examiners:{}", scope.assignment_id))
+        .execute(&mut *tx)
+        .await?;
+    let eligible: bool = sqlx::query_scalar(
+        "SELECT EXISTS( \
+             SELECT 1 FROM users u \
+             JOIN user_roles ur ON ur.user_id = u.id \
+             JOIN roles r ON r.id = ur.role_id \
+             WHERE u.id = $1::uuid AND u.center_id = $2::uuid \
+               AND u.status = 'active' AND r.code = 'EXAMINER')",
+    )
+    .bind(&examiner_user_id)
+    .bind(&center_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !eligible {
+        return Err(examiner_user_not_found());
+    }
+    let already_assigned: bool = sqlx::query_scalar(
+        "SELECT EXISTS( \
+             SELECT 1 FROM assignment_examiners \
+             WHERE assignment_id = $1::uuid \
+               AND examiner_user_id = $2::uuid \
+               AND deleted_at IS NULL)",
+    )
+    .bind(&scope.assignment_id)
+    .bind(&examiner_user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if already_assigned {
+        return Err(examiner_already_assigned());
+    }
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH inserted AS ( \
+             INSERT INTO assignment_examiners \
+                 (center_id, class_id, assignment_id, examiner_user_id, \
+                  assigned_by) \
+             VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid) \
+             RETURNING id) \
+         {EXAMINER_SELECT} \
+         WHERE ae.id = (SELECT id FROM inserted)"
+    )))
+    .bind(&center_id)
+    .bind(&scope.class_id)
+    .bind(&scope.assignment_id)
+    .bind(&examiner_user_id)
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| match &error {
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => {
+            examiner_already_assigned()
+        }
+        _ => ApiError::from(error),
+    })?;
+    let examiner = examiner_from_row(&row)?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "assignment_examiner.assigned",
+        "assignment_examiner",
+        &examiner.id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(examiner))
+}
+
+/// `DELETE /api/v1/assignments/{id}/examiners/{examinerUserId}` —
+/// remove one examiner assignment (soft delete, so the same
+/// examiner can be assigned again later). Grades the examiner
+/// already gave stay untouched.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/assignments/{id}/examiners/{examinerUserId}",
+    tag = "assignments",
+    description = "Remove one examiner assignment of this assignment (soft delete; the same examiner can be assigned again later, grades already given stay). 404 EXAMINER_NOT_ASSIGNED when no live assignment exists for that examiner. SUPER_ADMIN/ACADEMIC_MANAGER whole center, TEACHER only own classes. Requires permission assignments:update.",
+    params(("id" = String, Path, description = "Assignment id (UUID)"), ("examinerUserId" = String, Path, description = "Examiner user id (UUID)")),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Removed examiner assignment", body = Envelope<AssignmentExaminer>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn remove_examiner(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((assignment_id, examiner_user_id)): Path<(String, String)>,
+) -> Result<Json<Envelope<AssignmentExaminer>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "assignments:update").await?;
+    let center_id = require_center(&caller)?;
+    let scope = load_examiner_manager_scope(&state, &center_id, &assignment_id, &caller).await?;
+    if uuid::Uuid::parse_str(&examiner_user_id).is_err() {
+        return Err(examiner_not_assigned());
+    }
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("assignment-examiners:{}", scope.assignment_id))
+        .execute(&mut *tx)
+        .await?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH removed AS ( \
+             UPDATE assignment_examiners \
+             SET deleted_at = now(), updated_at = now() \
+             WHERE assignment_id = $1::uuid AND center_id = $2::uuid \
+               AND examiner_user_id = $3::uuid AND deleted_at IS NULL \
+             RETURNING id) \
+         {EXAMINER_SELECT} \
+         WHERE ae.id = (SELECT id FROM removed)"
+    )))
+    .bind(&scope.assignment_id)
+    .bind(&center_id)
+    .bind(&examiner_user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(examiner_not_assigned());
+    };
+    let examiner = examiner_from_row(&row)?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "assignment_examiner.removed",
+        "assignment_examiner",
+        &examiner.id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(examiner))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3114,7 +3651,9 @@ mod tests {
             class_reach(&roles(&["STUDENT"]), NotAssigned, NotEnrolled),
             None
         );
-        // Parent/examiner/platform scopes are not granted in this slice.
+        // Parent/examiner/platform never reach a class by class
+        // assignment or enrollment alone; the examiner scope is
+        // per assignment (see examiner_scope test below).
         for role in ["PARENT", "EXAMINER", "PLATFORM_ADMIN"] {
             assert_eq!(class_reach(&roles(&[role]), Assigned, Enrolled), None);
         }
@@ -3125,6 +3664,112 @@ mod tests {
             Some(ClassReach::Assigned)
         );
         assert_eq!(staff_reach(None), None);
+    }
+
+    #[test]
+    fn examiner_scope_is_per_assignment_and_grading_only() {
+        use CallerAssignment::{Assigned, NotAssigned};
+        use CallerEnrollment::{Enrolled, NotEnrolled};
+        use CallerExaminerAssignment::{
+            Assigned as ExaminerAssigned, NotAssigned as ExaminerNotAssigned,
+        };
+        // Role plus live assignment: grading reach, like a TA.
+        assert_eq!(
+            grading_reach(
+                &roles(&["EXAMINER"]),
+                NotAssigned,
+                NotEnrolled,
+                ExaminerAssigned
+            ),
+            Some(ClassReach::Examiner)
+        );
+        // Role without assignment, and assignment without the
+        // role, both open nothing (IDOR guard).
+        assert_eq!(
+            grading_reach(
+                &roles(&["EXAMINER"]),
+                NotAssigned,
+                NotEnrolled,
+                ExaminerNotAssigned
+            ),
+            None
+        );
+        assert_eq!(
+            grading_reach(
+                &roles(&["STUDENT"]),
+                NotAssigned,
+                Enrolled,
+                ExaminerAssigned
+            ),
+            None
+        );
+        assert_eq!(
+            grading_reach(
+                &roles(&["PLATFORM_ADMIN"]),
+                Assigned,
+                Enrolled,
+                ExaminerAssigned
+            ),
+            None
+        );
+        // Examiner reach is never staff reach: publishing,
+        // editing the assignment/rubric and the gradebook stay
+        // closed even for an assigned examiner.
+        assert_eq!(staff_reach(Some(ClassReach::Examiner)), None);
+        assert_eq!(class_reach(&roles(&["EXAMINER"]), Assigned, Enrolled), None);
+        // Staff grading reach is unchanged by examiner rows.
+        assert_eq!(
+            grading_reach(&roles(&["TA"]), Assigned, NotEnrolled, ExaminerNotAssigned),
+            Some(ClassReach::Assigned)
+        );
+        assert_eq!(
+            grading_reach(&roles(&["TA"]), NotAssigned, NotEnrolled, ExaminerAssigned),
+            None
+        );
+        // Managing examiners follows assignment update scope:
+        // SUPER_ADMIN/ACADEMIC_MANAGER whole center, TEACHER own
+        // classes; CLASS_COORDINATOR and TA never manage.
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER"] {
+            assert_eq!(
+                examiner_manager_reach(&roles(&[role]), NotAssigned),
+                Some(ClassReach::Center)
+            );
+        }
+        assert_eq!(
+            examiner_manager_reach(&roles(&["TEACHER"]), Assigned),
+            Some(ClassReach::Assigned)
+        );
+        assert_eq!(
+            examiner_manager_reach(&roles(&["TEACHER"]), NotAssigned),
+            None
+        );
+        for role in ["CLASS_COORDINATOR", "TA", "EXAMINER", "STUDENT", "PARENT"] {
+            assert_eq!(examiner_manager_reach(&roles(&[role]), Assigned), None);
+        }
+        // An assigned examiner reads the rubric as a grader, even
+        // for a draft; an unassigned one sees not-found.
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["EXAMINER"]),
+                NotAssigned,
+                NotEnrolled,
+                ParentLink::NotLinked,
+                ExaminerAssigned,
+                "draft"
+            ),
+            Some(RubricViewer::Staff)
+        );
+        assert_eq!(
+            rubric_viewer(
+                &roles(&["EXAMINER"]),
+                NotAssigned,
+                NotEnrolled,
+                ParentLink::NotLinked,
+                ExaminerNotAssigned,
+                "published"
+            ),
+            None
+        );
     }
 
     #[test]
@@ -3383,7 +4028,14 @@ mod tests {
         // Staff reach includes TA/CC assigned or center scope, even
         // for a draft assignment.
         assert_eq!(
-            rubric_viewer(&roles(&["TA"]), Assigned, NotEnrolled, NotLinked, "draft"),
+            rubric_viewer(
+                &roles(&["TA"]),
+                Assigned,
+                NotEnrolled,
+                NotLinked,
+                CallerExaminerAssignment::NotAssigned,
+                "draft"
+            ),
             Some(RubricViewer::Staff)
         );
         assert_eq!(
@@ -3392,6 +4044,7 @@ mod tests {
                 NotAssigned,
                 NotEnrolled,
                 NotLinked,
+                CallerExaminerAssignment::NotAssigned,
                 "draft"
             ),
             Some(RubricViewer::Staff)
@@ -3402,6 +4055,7 @@ mod tests {
                 NotAssigned,
                 NotEnrolled,
                 NotLinked,
+                CallerExaminerAssignment::NotAssigned,
                 "published"
             ),
             None
@@ -3413,6 +4067,7 @@ mod tests {
                 NotAssigned,
                 Enrolled,
                 NotLinked,
+                CallerExaminerAssignment::NotAssigned,
                 "published"
             ),
             Some(RubricViewer::Student)
@@ -3423,6 +4078,7 @@ mod tests {
                 NotAssigned,
                 Enrolled,
                 NotLinked,
+                CallerExaminerAssignment::NotAssigned,
                 "draft"
             ),
             None
@@ -3433,6 +4089,7 @@ mod tests {
                 NotAssigned,
                 NotEnrolled,
                 NotLinked,
+                CallerExaminerAssignment::NotAssigned,
                 "published"
             ),
             None
@@ -3445,6 +4102,7 @@ mod tests {
                 NotAssigned,
                 NotEnrolled,
                 Linked,
+                CallerExaminerAssignment::NotAssigned,
                 "published"
             ),
             Some(RubricViewer::Parent)
@@ -3455,6 +4113,7 @@ mod tests {
                 NotAssigned,
                 NotEnrolled,
                 Linked,
+                CallerExaminerAssignment::NotAssigned,
                 "draft"
             ),
             None
@@ -3465,6 +4124,7 @@ mod tests {
                 NotAssigned,
                 NotEnrolled,
                 NotLinked,
+                CallerExaminerAssignment::NotAssigned,
                 "published"
             ),
             None
@@ -3475,6 +4135,7 @@ mod tests {
                 Assigned,
                 Enrolled,
                 Linked,
+                CallerExaminerAssignment::NotAssigned,
                 "published"
             ),
             None

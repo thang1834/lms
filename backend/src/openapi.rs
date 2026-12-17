@@ -6,7 +6,7 @@
 //! Coverage in this slice: health/readiness probes, the full auth group
 //! (including TOTP two-factor), website settings, the admin account
 //! endpoints, platform service plans/tenant lifecycle, campus/room master data,
-//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read and rubric criteria with per-criterion scores, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, and course video lessons with anti-skip watch progress. Endpoints of later phases join the document in the same
+//! the subject/course catalog, class scheduling with conflict guard, and class enrollment with seat capacity, student attendance, session feedback, teacher/TA timesheet check-in and student QR self check-in, parent linked-child attendance with computed absence/late alerts, class assignments with submissions, grading, the weighted gradebook with parent child-scope read, rubric criteria with per-criterion scores and examiner grading by assignment, class Q&A discussions with accepted answers, the centralized Q&A inbox with TA dispatch, two-hour SLA and answer snippets, and course video lessons with anti-skip watch progress. Endpoints of later phases join the document in the same
 //! pull request that implements them (backend rules, section 3).
 //!
 //! Serving is opt-in through `OPENAPI_ENABLED`: the document contains
@@ -169,6 +169,10 @@ impl Modify for SecurityAddon {
         assignments::delete_rubric,
         assignments::get_submission_rubric_grade,
         assignments::grade_submission_rubric,
+        assignments::list_assignment_examiners,
+        assignments::assign_examiner,
+        assignments::remove_examiner,
+        assignments::list_examiner_candidates,
         discussions::list_questions,
         discussions::create_question,
         discussions::get_question,
@@ -248,6 +252,9 @@ impl Modify for SecurityAddon {
         Envelope<assignments::ClassGradebook>,
         Envelope<assignments::AssignmentRubric>,
         Envelope<assignments::SubmissionRubricGrade>,
+        Envelope<Vec<assignments::AssignmentExaminer>>,
+        Envelope<assignments::AssignmentExaminer>,
+        Envelope<Vec<assignments::ExaminerCandidate>>,
         Envelope<Vec<discussions::ClassQuestion>>,
         Envelope<discussions::ClassQuestion>,
         Envelope<discussions::QuestionDetail>,
@@ -375,6 +382,9 @@ impl Modify for SecurityAddon {
         assignments::GradeRubricRequest,
         assignments::CriterionScoreEntry,
         assignments::SubmissionRubricGrade,
+        assignments::AssignmentExaminer,
+        assignments::AssignExaminerRequest,
+        assignments::ExaminerCandidate,
         discussions::ClassQuestion,
         discussions::ClassAnswer,
         discussions::QuestionDetail,
@@ -405,7 +415,7 @@ impl Modify for SecurityAddon {
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
         (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
-        (name = "assignments", description = "Class assignments, student submissions, grading, the weighted gradebook and rubric criteria"),
+        (name = "assignments", description = "Class assignments, student submissions, grading, the weighted gradebook, rubric criteria and examiner assignment"),
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress")
     ),
@@ -486,6 +496,9 @@ mod tests {
             "/api/v1/classes/{id}/gradebook",
             "/api/v1/assignments/{id}/rubric",
             "/api/v1/submissions/{id}/rubric-grade",
+            "/api/v1/assignments/{id}/examiners",
+            "/api/v1/assignments/{id}/examiners/{examinerUserId}",
+            "/api/v1/assignments/{id}/examiner-candidates",
             "/api/v1/classes/{id}/questions",
             "/api/v1/questions/{id}",
             "/api/v1/questions/{id}/answers",
@@ -508,7 +521,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 124, "health/ready + 122 API operations");
+        assert_eq!(operations, 128, "health/ready + 126 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

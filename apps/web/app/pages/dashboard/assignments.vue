@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type {
   Assignment,
+  AssignmentExaminer,
   AssignmentRubric,
   AssignmentSubmissions,
   Class,
   ClassGradebook,
+  ExaminerCandidate,
   SubmissionEntry,
   SubmissionRubricGrade,
 } from '@lms/api-client';
@@ -19,8 +21,11 @@ import type {
 // only the gradebook rows of linked, enrolled children with
 // published scores. The backend scopes TEACHER/TA to assigned
 // classes, STUDENT to enrolled classes and PARENT to linked
-// children's classes. File upload and the code editor are later
-// slices.
+// children's classes; an examiner sees only assignments they are
+// assigned to grade, grades them like a TA, and never publishes
+// grades or reads the class gradebook. Whoever may update an
+// assignment manages its examiners. File upload and the code
+// editor are later slices.
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -31,11 +36,17 @@ const isStudent = computed(() => !isStaff.value && auth.roles.includes('STUDENT'
 const isParent = computed(
   () => !isStaff.value && !isStudent.value && auth.roles.includes('PARENT'),
 );
+const isExaminer = computed(
+  () =>
+    !isStaff.value && !isStudent.value && !isParent.value && auth.roles.includes('EXAMINER'),
+);
 const canWriteAssignments = computed(() =>
   ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'TEACHER'].some((role) => auth.roles.includes(role)),
 );
 const canGrade = computed(() =>
-  ['ACADEMIC_MANAGER', 'TEACHER', 'TA'].some((role) => auth.roles.includes(role)),
+  ['ACADEMIC_MANAGER', 'TEACHER', 'TA', 'EXAMINER'].some((role) =>
+    auth.roles.includes(role),
+  ),
 );
 const canPublish = computed(() =>
   ['ACADEMIC_MANAGER', 'TEACHER'].some((role) => auth.roles.includes(role)),
@@ -108,8 +119,9 @@ async function loadAssignments() {
       selectedAssignmentId.value = assignments.value[0]?.id ?? '';
     }
     prefillSubmission();
-    if (isStaff.value) await loadSheet();
+    if (isStaff.value || isExaminer.value) await loadSheet();
     await loadRubric();
+    await loadExaminers();
   } catch (error) {
     loadError.value = errorMessage(error);
   } finally {
@@ -244,7 +256,7 @@ const pagedEntries = computed(() => {
 async function loadSheet() {
   sheet.value = null;
   entryPage.value = 1;
-  if (!selectedAssignmentId.value || !isStaff.value) return;
+  if (!selectedAssignmentId.value || (!isStaff.value && !isExaminer.value)) return;
   sheetLoading.value = true;
   try {
     sheet.value = await api.get<AssignmentSubmissions>(
@@ -469,6 +481,87 @@ async function saveRubricGrade() {
   }
 }
 
+// --- Examiner assignment (assignment writers) -------------------------
+const examiners = ref<AssignmentExaminer[]>([]);
+const examinerCandidates = ref<ExaminerCandidate[]>([]);
+const examinersLoading = ref(false);
+const candidateSearch = ref('');
+const selectedCandidateId = ref('');
+const assigningExaminer = ref(false);
+const removingExaminerId = ref('');
+const candidateOptions = computed(() =>
+  examinerCandidates.value.map((candidate) => ({
+    label: `${candidate.fullName} — ${candidate.email}`,
+    value: candidate.userId,
+  })),
+);
+
+async function loadExaminers() {
+  examiners.value = [];
+  examinerCandidates.value = [];
+  selectedCandidateId.value = '';
+  if (!selectedAssignmentId.value || !canWriteAssignments.value) return;
+  examinersLoading.value = true;
+  try {
+    const search = candidateSearch.value.trim();
+    const [assigned, candidates] = await Promise.all([
+      api.getPage<AssignmentExaminer>(
+        `/api/v1/assignments/${selectedAssignmentId.value}/examiners?page=1&perPage=100`,
+      ),
+      api.getPage<ExaminerCandidate>(
+        `/api/v1/assignments/${selectedAssignmentId.value}/examiner-candidates?page=1&perPage=100${
+          search ? `&search=${encodeURIComponent(search)}` : ''
+        }`,
+      ),
+    ]);
+    examiners.value = assigned.items;
+    examinerCandidates.value = candidates.items;
+  } catch (error) {
+    loadError.value = errorMessage(error);
+  } finally {
+    examinersLoading.value = false;
+  }
+}
+
+async function assignExaminer() {
+  if (!selectedAssignment.value || !selectedCandidateId.value) return;
+  assigningExaminer.value = true;
+  try {
+    const assigned = await api.post<AssignmentExaminer>(
+      `/api/v1/assignments/${selectedAssignment.value.id}/examiners`,
+      { examinerUserId: selectedCandidateId.value },
+    );
+    toast.add({
+      title: `Đã phân công ${assigned.examinerName} chấm bài tập này.`,
+      color: 'success',
+    });
+    await loadExaminers();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    assigningExaminer.value = false;
+  }
+}
+
+async function removeExaminer(examiner: AssignmentExaminer) {
+  if (!selectedAssignment.value) return;
+  removingExaminerId.value = examiner.examinerUserId;
+  try {
+    await api.delete<AssignmentExaminer>(
+      `/api/v1/assignments/${selectedAssignment.value.id}/examiners/${examiner.examinerUserId}`,
+    );
+    toast.add({
+      title: `Đã gỡ phân công chấm của ${examiner.examinerName}.`,
+      color: 'success',
+    });
+    await loadExaminers();
+  } catch (error) {
+    toast.add({ title: errorMessage(error), color: 'error' });
+  } finally {
+    removingExaminerId.value = '';
+  }
+}
+
 // --- Gradebook --------------------------------------------------------
 const gradebook = ref<ClassGradebook | null>(null);
 const gradebookLoading = ref(false);
@@ -483,7 +576,9 @@ const pagedGradebookRows = computed(() => {
 async function loadGradebook() {
   gradebook.value = null;
   gradebookPage.value = 1;
-  if (!selectedClassId.value) return;
+  // An examiner grades assigned assignments only and never reads
+  // the class gradebook (the backend refuses it too).
+  if (!selectedClassId.value || isExaminer.value) return;
   gradebookLoading.value = true;
   try {
     gradebook.value = await api.get<ClassGradebook>(
@@ -506,8 +601,9 @@ watch([assignmentPage, assignmentPerPage], loadAssignments);
 watch(selectedAssignmentId, async () => {
   prefillSubmission();
   rubricGradeTarget.value = null;
-  if (isStaff.value) await loadSheet();
+  if (isStaff.value || isExaminer.value) await loadSheet();
   await loadRubric();
+  await loadExaminers();
 });
 onMounted(loadClasses);
 </script>
@@ -519,7 +615,7 @@ onMounted(loadClasses);
       <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
         Giao bài theo lớp, học viên nộp bài dạng văn bản hoặc link, giáo viên chấm điểm và công
         bố điểm. Điểm chỉ hiện với học viên và phụ huynh sau khi công bố; sổ điểm tính trung
-        bình theo hệ số từng bài tập.
+        bình theo hệ số từng bài tập. Giám khảo chỉ thấy và chấm bài tập được phân công.
       </p>
     </div>
 
@@ -598,7 +694,9 @@ onMounted(loadClasses);
       <!-- Assignment list -->
       <section v-if="!isParent" class="space-y-3">
         <div class="flex flex-wrap items-end justify-between gap-3">
-          <h2 class="text-lg font-semibold">Bài tập của lớp</h2>
+          <h2 class="text-lg font-semibold">
+            {{ isExaminer ? 'Bài tập được phân công chấm' : 'Bài tập của lớp' }}
+          </h2>
           <UFormField label="Số dòng">
             <USelect
               v-model="assignmentPerPage"
@@ -617,7 +715,13 @@ onMounted(loadClasses);
         <UCard v-else-if="assignments.length === 0">
           <div class="py-8 text-center">
             <UIcon name="i-lucide-notebook-pen" class="mx-auto size-8 text-neutral-400" />
-            <p class="mt-2 font-medium">Lớp chưa có bài tập nào</p>
+            <p class="mt-2 font-medium">
+              {{
+                isExaminer
+                  ? 'Chưa có bài tập nào được phân công cho bạn chấm'
+                  : 'Lớp chưa có bài tập nào'
+              }}
+            </p>
           </div>
         </UCard>
         <template v-else>
@@ -630,7 +734,7 @@ onMounted(loadClasses);
                     <th class="px-4 py-3 font-medium">Hạn nộp</th>
                     <th class="px-4 py-3 font-medium">Thang điểm</th>
                     <th class="px-4 py-3 font-medium">Hệ số</th>
-                    <th v-if="isStaff" class="px-4 py-3 font-medium">Đã nộp / đã chấm</th>
+                    <th v-if="isStaff || isExaminer" class="px-4 py-3 font-medium">Đã nộp / đã chấm</th>
                     <th v-if="isStudent" class="px-4 py-3 font-medium">Bài của tôi</th>
                     <th class="px-4 py-3 font-medium">Điểm</th>
                     <th class="px-4 py-3 font-medium">Thao tác</th>
@@ -665,7 +769,7 @@ onMounted(loadClasses);
                     <td class="px-4 py-3">{{ formatDateTime(assignment.dueAt) }}</td>
                     <td class="px-4 py-3">{{ formatScore(assignment.maxScore) }}</td>
                     <td class="px-4 py-3">{{ formatScore(assignment.weight) }}</td>
-                    <td v-if="isStaff" class="px-4 py-3">
+                    <td v-if="isStaff || isExaminer" class="px-4 py-3">
                       {{ assignment.submissionCount }} nộp · {{ assignment.gradedCount }} chấm
                     </td>
                     <td v-if="isStudent" class="px-4 py-3">
@@ -730,6 +834,101 @@ onMounted(loadClasses);
               :items-per-page="assignmentPerPage"
             />
           </div>
+        </template>
+      </section>
+
+      <!-- Examiner assignment panel (assignment writers) -->
+      <section v-if="canWriteAssignments && selectedAssignment" class="space-y-3">
+        <div>
+          <h2 class="text-lg font-semibold">Giám khảo chấm bài: {{ selectedAssignment.title }}</h2>
+          <p class="text-sm text-neutral-500 dark:text-neutral-400">
+            Giám khảo được phân công chỉ thấy bài tập này, chấm điểm + nhận xét + tiêu chí như
+            trợ giảng; không công bố điểm, không sửa bài tập và không xem sổ điểm cả lớp.
+          </p>
+        </div>
+        <div v-if="examinersLoading" class="space-y-2" aria-busy="true">
+          <USkeleton class="h-16" />
+        </div>
+        <template v-else>
+          <UCard v-if="examiners.length === 0">
+            <div class="py-6 text-center">
+              <p class="font-medium">Chưa phân công giám khảo nào cho bài tập này</p>
+            </div>
+          </UCard>
+          <UCard v-else :ui="{ body: 'p-0 sm:p-0' }">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-neutral-200 dark:border-neutral-800">
+                  <tr>
+                    <th class="px-4 py-3 font-medium">Giám khảo</th>
+                    <th class="px-4 py-3 font-medium">Người phân công</th>
+                    <th class="px-4 py-3 font-medium">Ngày phân công</th>
+                    <th class="px-4 py-3 font-medium">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="examiner in examiners"
+                    :key="examiner.id"
+                    class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+                  >
+                    <td class="px-4 py-3">
+                      <div class="font-medium">{{ examiner.examinerName }}</div>
+                      <div class="text-neutral-500 dark:text-neutral-400">
+                        {{ examiner.examinerEmail }}
+                      </div>
+                    </td>
+                    <td class="px-4 py-3">{{ examiner.assignedByName ?? '—' }}</td>
+                    <td class="px-4 py-3">{{ formatDateTime(examiner.assignedAt) }}</td>
+                    <td class="px-4 py-3">
+                      <UButton
+                        size="sm"
+                        variant="soft"
+                        color="error"
+                        icon="i-lucide-user-minus"
+                        :loading="removingExaminerId === examiner.examinerUserId"
+                        @click="removeExaminer(examiner)"
+                      >
+                        Gỡ phân công
+                      </UButton>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </UCard>
+          <form class="flex flex-wrap items-end gap-3" @submit.prevent="assignExaminer">
+            <UFormField label="Tìm giám khảo" class="min-w-56">
+              <UInput
+                v-model="candidateSearch"
+                class="w-full"
+                placeholder="Tên hoặc email…"
+                @change="loadExaminers"
+              />
+            </UFormField>
+            <UFormField label="Giám khảo chưa được phân công" class="min-w-72 flex-1">
+              <USelect
+                v-model="selectedCandidateId"
+                :items="candidateOptions"
+                class="w-full"
+                placeholder="Chọn giám khảo…"
+              />
+            </UFormField>
+            <UButton
+              type="submit"
+              icon="i-lucide-user-plus"
+              :loading="assigningExaminer"
+              :disabled="!selectedCandidateId"
+            >
+              Phân công chấm
+            </UButton>
+          </form>
+          <p
+            v-if="examinerCandidates.length === 0"
+            class="text-sm text-neutral-500 dark:text-neutral-400"
+          >
+            Không còn tài khoản giám khảo đang hoạt động nào chưa được phân công bài tập này.
+          </p>
         </template>
       </section>
 
@@ -936,8 +1135,8 @@ onMounted(loadClasses);
         </form>
       </section>
 
-      <!-- Submission sheet + grading (staff) -->
-      <section v-if="isStaff && selectedAssignment" class="space-y-3">
+      <!-- Submission sheet + grading (staff / assigned examiner) -->
+      <section v-if="(isStaff || isExaminer) && selectedAssignment" class="space-y-3">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="text-lg font-semibold">Bài nộp: {{ selectedAssignment.title }}</h2>
@@ -1090,8 +1289,11 @@ onMounted(loadClasses);
         </template>
       </section>
 
-      <!-- Rubric grading panel (staff) -->
-      <section v-if="isStaff && canGrade && rubricGradeTarget && rubric?.rubricId" class="space-y-3">
+      <!-- Rubric grading panel (staff / assigned examiner) -->
+      <section
+        v-if="(isStaff || isExaminer) && canGrade && rubricGradeTarget && rubric?.rubricId"
+        class="space-y-3"
+      >
         <h2 class="text-lg font-semibold">
           Chấm theo tiêu chí: {{ rubricGradeTarget.studentName }}
         </h2>
@@ -1149,8 +1351,8 @@ onMounted(loadClasses);
         </form>
       </section>
 
-      <!-- Gradebook -->
-      <section class="space-y-3">
+      <!-- Gradebook (never for an examiner) -->
+      <section v-if="!isExaminer" class="space-y-3">
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 class="text-lg font-semibold">

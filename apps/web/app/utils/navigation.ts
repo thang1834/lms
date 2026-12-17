@@ -95,6 +95,7 @@ export const NAV_ITEMS: NavItem[] = [
       'CLASS_COORDINATOR',
       'TEACHER',
       'TA',
+      'EXAMINER',
       'STUDENT',
       'PARENT',
     ],
