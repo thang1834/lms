@@ -635,6 +635,69 @@ export interface CoordinatorTodayBoard {
   truncated: boolean;
 }
 
+/** Urgent class broadcast kinds (phase 5, issue #9). */
+export type BroadcastKind =
+  | 'room_change'
+  | 'online_link'
+  | 'teacher_late'
+  | 'schedule_change'
+  | 'general';
+
+/** Send-broadcast request body. */
+export interface SendBroadcastRequest {
+  kind: BroadcastKind;
+  /** 1-160 characters after trimming. */
+  title: string;
+  /** 1-2000 characters after trimming. */
+  message: string;
+}
+
+/**
+ * One sent class broadcast as the sender side sees it; recipients
+ * are snapshotted at send time and delivery is the in-app inbox
+ * until the phase-9 notification channel exists.
+ */
+export interface ClassBroadcast {
+  id: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  kind: BroadcastKind;
+  title: string;
+  message: string;
+  senderId: string;
+  senderName: string;
+  recipientCount: number;
+  readCount: number;
+  createdAt: string;
+}
+
+/** One broadcast in the caller's own inbox. */
+export interface InboxBroadcast {
+  id: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  sessionStartsAt: string;
+  kind: BroadcastKind;
+  title: string;
+  message: string;
+  senderName: string;
+  /** Why the caller received it. */
+  recipientKind: 'student' | 'parent' | 'teacher' | 'assistant';
+  /** First in-app read; null while unread. */
+  readAt: string | null;
+  createdAt: string;
+}
+
+/** Mark-read receipt; marking twice keeps the first read time. */
+export interface BroadcastReadReceipt {
+  id: string;
+  readAt: string;
+}
+
 /** The caller's own submission; score/feedback null until published. */
 export interface MySubmission {
   id: string;

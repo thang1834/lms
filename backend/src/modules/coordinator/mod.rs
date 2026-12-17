@@ -3,6 +3,9 @@
 //! (FR-COORD-SHIFT-01/02) is the first slice. The board is a
 //! computed read model over sessions, teacher timesheets and
 //! student attendance, scoped by the caller's `center_id`
-//! (ADR-0011); broadcast, care logs, transfers/incidents and
-//! makeup scheduling are later slices of the same issue.
+//! (ADR-0011). The one-click urgent class broadcast
+//! (FR-COORD-SHIFT-03) snapshots its recipients (active students,
+//! linked parents, effective teacher/assistant) into an in-app
+//! inbox; care logs, transfers/incidents and makeup scheduling
+//! are later slices of the same issue.
 pub mod handler;

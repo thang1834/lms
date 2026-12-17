@@ -114,6 +114,7 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | `COURSE_NOT_FOUND` | 404 | Không tìm thấy khoá học. | Tải lại danh sách khoá thuộc trung tâm của mình; khoá trung tâm khác/khoá chưa xuất bản với vai trò ngoài nhân viên cũng trả mã này. |
 | `CLASS_NOT_FOUND` | 404 | Không tìm thấy lớp học. | Tải lại danh sách lớp thuộc trung tâm của mình; lớp trung tâm khác/lớp không phụ trách với giáo viên cũng trả mã này. |
 | `SESSION_NOT_FOUND` | 404 | Không tìm thấy buổi học. | Tải lại lịch học của lớp; buổi trung tâm khác cũng trả mã này. |
+| `BROADCAST_NOT_FOUND` | 404 | Không tìm thấy thông báo lớp học. | Tải lại hộp thư thông báo của mình; thông báo không gửi tới mình cũng trả mã này. |
 
 Bản ghi ngoài phạm vi (học viên khác, lớp không phụ trách, con không liên kết, đồ án không được phân công) trả cùng mã `*_NOT_FOUND` như bản ghi không tồn tại, kể cả với thao tác sửa/xóa/tải file/xuất dữ liệu. Chỉ khi chức năng tự nó không thuộc vai trò mới trả `PERMISSION_DENIED`.
 
