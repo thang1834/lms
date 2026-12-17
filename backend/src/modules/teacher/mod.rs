@@ -21,12 +21,17 @@
 //! responsible for a student share a private per-student
 //! notebook (oversight managers read-only), and each teacher
 //! or TA keeps a personal template bank whose templates clone
-//! into real assignments of a taught class. Results refresh by client polling in this slice: the
-//! WebSocket hub and the digital whiteboard (FR-COCKPIT-03,
-//! deferred) join later, as does automatic Zoom/Meet link
-//! creation, so the meeting link is pasted once at start and
-//! stored on the session.
+//! into real assignments of a taught class. The digital
+//! whiteboard (FR-COCKPIT-03, `whiteboard`) follows:
+//! a Vue-native Canvas freehand board per session (the
+//! Excalidraw route stays deferred, ADR-0003) whose stroke scene
+//! the teaching staff saves with optimistic versioning and
+//! enrolled students replay read-only. Results refresh by
+//! client polling in this slice: the WebSocket hub joins later,
+//! as does automatic Zoom/Meet link creation, so the meeting
+//! link is pasted once at start and stored on the session.
 pub mod availability;
 pub mod handler;
 pub mod pedagogy;
 pub mod substitute;
+pub mod whiteboard;

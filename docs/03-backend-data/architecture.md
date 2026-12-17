@@ -889,13 +889,16 @@ erDiagram
 
 #### Nhóm 16: Không Gian Lớp Học Trực Tiếp & Bảng Trắng Kỹ Thuật Số (Live Cockpit & Whiteboards)
 
-48. **`class_whiteboards`** (Bảng trắng kỹ thuật số theo ca học):
+48. **`class_whiteboards`** (Bảng trắng kỹ thuật số theo ca học — đã triển khai GĐ6, migration `0042_class_whiteboards`, một bảng sống duy nhất mỗi buổi):
     - `id` (UUID, PK).
-    - `sessionId` (UUID, FK -> `class_sessions.id`).
-    - `teacherId` (UUID, FK -> `teacher_profiles.id`): Giáo viên vẽ bài giảng.
-    - `title` (String): Tiêu đề bản vẽ (ví dụ: "Sơ đồ kiến trúc hệ thống LMS").
-    - `boardData` (JSON): Tọa độ và nét vẽ vector elements (chuẩn bị cho Vue-native canvas).
-    - `exportPdfUrl` (String, Nullable): URL file PDF xuất ra đính kèm buổi học.
+    - `centerId` (UUID, FK -> `centers.id`): Phạm vi tenant, khoá ngoại tổ hợp với buổi/lớp chặn chéo trung tâm.
+    - `sessionId` (UUID, FK tổ hợp -> `class_sessions.id`).
+    - `classId` (UUID, FK tổ hợp -> `classes.id`).
+    - `teacherId` (UUID, Nullable, FK -> `users.id`): Giáo viên hiệu lực của buổi khi tạo bảng (người sửa cuối là `updatedBy`).
+    - `title` (String, Nullable, tối đa 200 ký tự): Tiêu đề bản vẽ (ví dụ: "Sơ đồ kiến trúc hệ thống LMS").
+    - `boardData` (JSONB, tối đa 1 MiB): Scene nét vẽ `lms-whiteboard` phiên bản 1 của Canvas Vue-native (canvas logic 1600×900, nét pen/eraser gồm điểm `[x, y]`).
+    - `sceneVersion` (BigInt): Bộ đếm phiên bản chống ghi đè đồng thời (optimistic concurrency), tăng mỗi lần lưu.
+    - `exportPdfUrl` (String, Nullable): URL file PDF xuất ra đính kèm buổi học (chưa triển khai xuất PDF, còn trống).
     - *Audit Fields:* `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`, `deletedBy`.
 
 49. **`quick_polls`** (Khảo sát nhanh / Mini Quiz trong ca dạy):
@@ -1066,7 +1069,7 @@ erDiagram
 | Giám sát Radar nguy cơ bỏ học (Churn Radar) & KPIs | ✅ | ✅ | ✅ (lớp phụ trách) | ❌ | ❌ | ❌ | ❌ |
 | Check-in/out ca dạy (chấm công giáo viên) | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | Bảng điều khiển ca dạy tập trung (Live Class Cockpit) | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| Vẽ sơ đồ trên Bảng trắng kỹ thuật số (Whiteboard) | ❌ | ❌ | ❌ | ✅ | ❌ | 👁️ (xem) | ❌ |
+| Vẽ sơ đồ trên Bảng trắng kỹ thuật số (Whiteboard) | 👁️ (xem) | ✅ | 👁️ (xem) | ✅ (buổi phụ trách, gồm TA) | ❌ | 👁️ (xem) | ❌ |
 | Tạo Quick Poll kiểm tra độ hiểu bài ngay tại lớp | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ (bình chọn) | ❌ |
 | Điểm danh học sinh lớp Hybrid (Offline/Online) | ✅ | ✅ | ✅ (hỗ trợ) | ✅ | ❌ | ❌ | ❌ |
 | Upload tài liệu học tập, slide, code mẫu | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
@@ -1265,6 +1268,8 @@ CI chạy các lệnh tương đương trên mỗi PR; migration phải chạy �
 ---
 
 ## 9. Định Hướng Bảng Vẽ Kỹ Thuật Số: Kế Hoạch Đánh Giá Giải Pháp Bảng Vẽ Thuần Vue (Vue-Native Whiteboard Plan & Reference)
+
+> **Cập nhật GĐ6 (17/12/2026):** Giải pháp đã chọn và triển khai là **Canvas thuần trong Nuxt/Vue 3** (component `SessionWhiteboard`, không thêm thư viện vẽ như vue-konva/fabric/perfect-freehand), scene riêng `lms-whiteboard` phiên bản 1 lưu ở `class_whiteboards.board_data` (migration `0042_class_whiteboards`), tự lưu debounce 3 giây kèm `baseVersion` chống ghi đè, học viên xem lại chỉ đọc qua polling 10 giây. Phần Excalidraw/WebSocket/xuất PDF dưới đây giữ làm thiết kế tham khảo cho lát cắt sau, không phải trạng thái hiện tại.
 
 > [!NOTE] 
 > **Kế hoạch triển khai & Đánh giá công nghệ:**  

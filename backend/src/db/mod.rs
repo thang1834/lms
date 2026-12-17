@@ -351,6 +351,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0041_voice_feedback.sql")),
             false,
         ),
+        Migration::new(
+            42,
+            Cow::Borrowed("class_whiteboards"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0042_class_whiteboards.sql")),
+            false,
+        ),
     ])
 }
 

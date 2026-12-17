@@ -112,7 +112,7 @@ responsive mục 12.
 | CodeEditor | `language, theme, readOnly, minimap` | Monaco | Tải lười; theme đồng bộ sáng/tối; font mono |
 | VideoPlayer | `src, startAt, antiSeek, heartbeat` | — | Chống tua theo quy định khóa học; nhớ vị trí xem; phụ đề khi có |
 | AudioRecorder / AudioPlayer | `maxDuration, src` | voice note | Xin quyền micro rõ ràng; nghe lại trước khi gửi; hiển thị thời lượng |
-| Whiteboard | `sessionId, readOnly, exportPdf` | — | Vẽ mượt, lưu tự động, xuất PDF; học viên xem trực tiếp |
+| Whiteboard | `sessionId` (component `SessionWhiteboard` trong cockpit) | — | Đã triển khai GĐ6: Canvas thuần vẽ tay (bút/màu/độ dày/tẩy/hoàn tác), tự lưu debounce 3 giây, học viên xem chỉ đọc qua polling 10 giây; xuất PDF và realtime WebSocket là lát cắt sau |
 | PdfViewer | `src, page, zoom` | — | Điều hướng trang, phóng to, tải xuống theo quyền |
 | ImageGallery | `images, index` | — | Xem phóng to, vuốt mobile, alt text bắt buộc |
 | MarkdownRenderer | `content` | — | Làm sạch HTML; bảng/code hiển thị đúng; link ngoài mở tab mới |
