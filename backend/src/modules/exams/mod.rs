@@ -4,6 +4,9 @@
 //! (FR-QUIZ-01/02/03) live in `handler`. The capstone council
 //! and certificates are the other phase-7 slices. Reusable
 //! exam matrix templates and paper generation from a matrix
-//! (feature 94, issue #166) live in `matrix`.
+//! (feature 94, issue #166) live in `matrix`. Folders, tags
+//! and colleague sharing for the bank and exams (feature 95,
+//! issue #167) live in `organization`.
 pub mod handler;
 pub mod matrix;
+pub mod organization;

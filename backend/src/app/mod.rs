@@ -34,6 +34,7 @@ use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
 use crate::modules::exams::matrix as exam_matrix_handler;
+use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::payroll::handler as payroll_handler;
@@ -706,6 +707,42 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/exam-matrices/{id}/generate",
             post(exam_matrix_handler::generate_matrix_paper_handler),
+        )
+        .route(
+            "/api/v1/bank-folders",
+            get(bank_organization_handler::list_bank_folders)
+                .post(bank_organization_handler::create_bank_folder),
+        )
+        .route(
+            "/api/v1/bank-folders/{id}",
+            put(bank_organization_handler::update_bank_folder)
+                .delete(bank_organization_handler::delete_bank_folder),
+        )
+        .route(
+            "/api/v1/bank-tags",
+            get(bank_organization_handler::list_bank_tags)
+                .post(bank_organization_handler::create_bank_tag),
+        )
+        .route(
+            "/api/v1/bank-tags/{id}",
+            delete(bank_organization_handler::delete_bank_tag),
+        )
+        .route(
+            "/api/v1/bank-organization",
+            put(bank_organization_handler::update_bank_organization),
+        )
+        .route(
+            "/api/v1/bank-shares",
+            get(bank_organization_handler::list_bank_shares)
+                .post(bank_organization_handler::create_bank_share),
+        )
+        .route(
+            "/api/v1/bank-shares/{id}",
+            delete(bank_organization_handler::delete_bank_share),
+        )
+        .route(
+            "/api/v1/bank-share-candidates",
+            get(bank_organization_handler::list_bank_share_candidates),
         )
         .route(
             "/api/v1/quizzes",

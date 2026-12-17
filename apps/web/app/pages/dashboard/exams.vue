@@ -2,7 +2,15 @@
 import { ApiClientError } from '@lms/api-client';
 import type {
   AttemptAnswer,
+  BankFolder,
+  BankFolderKind,
+  BankOrganization,
   BankQuestion,
+  BankShare,
+  BankShareAccessLevel,
+  BankShareCandidate,
+  BankTag,
+  BankTargetType,
   BankQuestionType,
   Class,
   Course,
@@ -214,6 +222,8 @@ async function loadQuestions() {
     if (questionTypeFilter.value !== 'all') params.set('questionType', questionTypeFilter.value);
     if (questionStatusFilter.value !== 'all') params.set('status', questionStatusFilter.value);
     if (questionSearch.value.trim()) params.set('q', questionSearch.value.trim());
+    if (questionFolderFilter.value) params.set('folderId', questionFolderFilter.value);
+    if (questionTagFilter.value) params.set('tagId', questionTagFilter.value);
     const result = await api.getPage<BankQuestion>(`/api/v1/question-bank?${params.toString()}`);
     questions.value = result.items;
     questionTotal.value = result.meta?.total ?? result.items.length;
@@ -386,6 +396,8 @@ async function loadMatrices() {
     if (matrixSubjectFilter.value) params.set('subjectId', matrixSubjectFilter.value);
     if (matrixStatusFilter.value !== 'all') params.set('status', matrixStatusFilter.value);
     if (matrixSearch.value.trim()) params.set('q', matrixSearch.value.trim());
+    if (matrixFolderFilter.value) params.set('folderId', matrixFolderFilter.value);
+    if (matrixTagFilter.value) params.set('tagId', matrixTagFilter.value);
     const result = await api.getPage<ExamMatrixTemplate>(
       `/api/v1/exam-matrices?${params.toString()}`,
     );
@@ -542,6 +554,8 @@ async function loadQuizzes() {
       perPage: String(quizPerPage),
     });
     if (quizStatusFilter.value !== 'all') params.set('status', quizStatusFilter.value);
+    if (quizFolderFilter.value) params.set('folderId', quizFolderFilter.value);
+    if (quizTagFilter.value) params.set('tagId', quizTagFilter.value);
     const result = await api.getPage<Quiz>(`/api/v1/quizzes?${params.toString()}`);
     quizzes.value = result.items;
     quizTotal.value = result.meta?.total ?? result.items.length;
@@ -814,6 +828,251 @@ onBeforeUnmount(() => {
   document.removeEventListener('paste', onPaste);
 });
 
+// --- Folders, tags and sharing (feature 95) ---------------------------
+// One folder tree per item kind, center-wide tags, and colleague
+// shares at read/use/edit level. The backend re-checks ownership
+// and share scope on every write; an edit share is the only way
+// to modify a colleague's item.
+const canReadOrganization = computed(() =>
+  ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'TEACHER', 'EXAMINER'].some((role) =>
+    auth.roles.includes(role),
+  ),
+);
+const canWriteOrganization = computed(() =>
+  ['ACADEMIC_MANAGER', 'TEACHER', 'EXAMINER'].some((role) => auth.roles.includes(role)),
+);
+const FOLDER_KIND_LABELS: Record<BankFolderKind, string> = {
+  question: 'Câu hỏi',
+  quiz: 'Bài kiểm tra',
+  matrix: 'Ma trận đề',
+};
+const ACCESS_LABELS: Record<BankShareAccessLevel, string> = {
+  read: 'Chỉ xem',
+  use: 'Xem và sinh đề',
+  edit: 'Được sửa',
+};
+const bankFolders = ref<BankFolder[]>([]);
+const bankTags = ref<BankTag[]>([]);
+const bankShares = ref<BankShare[]>([]);
+const shareTotal = ref(0);
+const sharePage = ref(1);
+const sharePerPage = 20;
+const organizationLoading = ref(false);
+const organizationError = ref('');
+const folderKind = ref<BankFolderKind>('question');
+const folderForm = reactive({ editingId: '', parentId: '', name: '' });
+const tagName = ref('');
+const organizationSaving = ref(false);
+const shareCandidates = ref<BankShareCandidate[]>([]);
+const shareForm = reactive({
+  targetType: 'question' as BankTargetType,
+  targetId: '',
+  sharedWithUserId: '',
+  accessLevel: 'read' as BankShareAccessLevel,
+});
+const sharedWithMeOnly = ref(false);
+const organizeForm = reactive({
+  targetType: 'question' as BankFolderKind,
+  targetId: '',
+  folderId: '',
+  tagIds: [] as string[],
+});
+const questionFolderFilter = ref('');
+const questionTagFilter = ref('');
+const matrixFolderFilter = ref('');
+const matrixTagFilter = ref('');
+const quizFolderFilter = ref('');
+const quizTagFilter = ref('');
+
+const visibleFolders = computed(() =>
+  bankFolders.value.filter((folder) => folder.kind === folderKind.value),
+);
+function folderOptions(kind: BankFolderKind) {
+  return bankFolders.value
+    .filter((folder) => folder.kind === kind)
+    .map((folder) => ({
+      label: `${'— '.repeat(folder.depth - 1)}${folder.name}`,
+      value: folder.id,
+    }));
+}
+const tagOptions = computed(() =>
+  bankTags.value.map((tag) => ({ label: tag.name, value: tag.id })),
+);
+const candidateOptions = computed(() =>
+  shareCandidates.value.map((candidate) => ({
+    label: `${candidate.fullName} (${candidate.email})`,
+    value: candidate.userId,
+  })),
+);
+function targetOptions(targetType: BankTargetType) {
+  if (targetType === 'folder')
+    return bankFolders.value.map((folder) => ({
+      label: `${FOLDER_KIND_LABELS[folder.kind]} · ${folder.name}`,
+      value: folder.id,
+    }));
+  if (targetType === 'quiz')
+    return quizzes.value.map((quiz) => ({ label: quiz.title, value: quiz.id }));
+  if (targetType === 'matrix')
+    return matrices.value.map((matrix) => ({ label: matrix.name, value: matrix.id }));
+  return questions.value.map((question) => ({
+    label: question.content.slice(0, 80),
+    value: question.id,
+  }));
+}
+
+async function loadOrganization() {
+  if (!canReadOrganization.value) return;
+  organizationLoading.value = true;
+  organizationError.value = '';
+  try {
+    const [folders, tags, candidates] = await Promise.all([
+      api.get<BankFolder[]>('/api/v1/bank-folders'),
+      api.getPage<BankTag>('/api/v1/bank-tags?page=1&perPage=100'),
+      api.get<BankShareCandidate[]>('/api/v1/bank-share-candidates'),
+    ]);
+    bankFolders.value = folders;
+    bankTags.value = tags.items;
+    shareCandidates.value = candidates;
+    await loadShares();
+  } catch (error) {
+    organizationError.value = errorMessage(error);
+  } finally {
+    organizationLoading.value = false;
+  }
+}
+
+async function loadShares() {
+  const params = new URLSearchParams({
+    page: String(sharePage.value),
+    perPage: String(sharePerPage),
+  });
+  if (sharedWithMeOnly.value) params.set('sharedWithMe', 'true');
+  const result = await api.getPage<BankShare>(`/api/v1/bank-shares?${params.toString()}`);
+  bankShares.value = result.items;
+  shareTotal.value = result.meta?.total ?? result.items.length;
+}
+
+function resetFolderForm() {
+  folderForm.editingId = '';
+  folderForm.parentId = '';
+  folderForm.name = '';
+}
+function editFolder(folder: BankFolder) {
+  folderKind.value = folder.kind;
+  folderForm.editingId = folder.id;
+  folderForm.parentId = folder.parentId ?? '';
+  folderForm.name = folder.name;
+}
+async function saveFolder() {
+  organizationSaving.value = true;
+  try {
+    const body = {
+      kind: folderKind.value,
+      parentId: folderForm.parentId || null,
+      name: folderForm.name,
+    };
+    if (folderForm.editingId) {
+      await api.put<BankFolder>(`/api/v1/bank-folders/${folderForm.editingId}`, body);
+      toast.add({ title: 'Đã cập nhật thư mục.', color: 'success' });
+    } else {
+      await api.post<BankFolder>('/api/v1/bank-folders', body);
+      toast.add({ title: 'Đã tạo thư mục.', color: 'success' });
+    }
+    resetFolderForm();
+    await loadOrganization();
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    organizationSaving.value = false;
+  }
+}
+async function deleteFolder(folder: BankFolder) {
+  try {
+    await api.delete<BankFolder>(`/api/v1/bank-folders/${folder.id}`);
+    toast.add({ title: 'Đã xoá thư mục.', color: 'success' });
+    await loadOrganization();
+  } catch (error) {
+    notifyError(error);
+  }
+}
+async function createTag() {
+  organizationSaving.value = true;
+  try {
+    await api.post<BankTag>('/api/v1/bank-tags', { name: tagName.value });
+    tagName.value = '';
+    toast.add({ title: 'Đã tạo nhãn.', color: 'success' });
+    await loadOrganization();
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    organizationSaving.value = false;
+  }
+}
+async function deleteTag(tag: BankTag) {
+  try {
+    await api.delete<BankTag>(`/api/v1/bank-tags/${tag.id}`);
+    toast.add({ title: 'Đã xoá nhãn và gỡ khỏi mọi mục.', color: 'success' });
+    await loadOrganization();
+  } catch (error) {
+    notifyError(error);
+  }
+}
+function pickOrganizeTarget() {
+  const pool =
+    organizeForm.targetType === 'quiz'
+      ? quizzes.value
+      : organizeForm.targetType === 'matrix'
+        ? matrices.value
+        : questions.value;
+  const item = pool.find((entry) => entry.id === organizeForm.targetId);
+  organizeForm.folderId = item?.folderId ?? '';
+  organizeForm.tagIds = item?.tags.map((tag) => tag.id) ?? [];
+}
+async function saveOrganization() {
+  organizationSaving.value = true;
+  try {
+    await api.put<BankOrganization>('/api/v1/bank-organization', {
+      targetType: organizeForm.targetType,
+      targetId: organizeForm.targetId,
+      folderId: organizeForm.folderId || null,
+      tagIds: organizeForm.tagIds,
+    });
+    toast.add({ title: 'Đã xếp thư mục và gắn nhãn.', color: 'success' });
+    await Promise.all([loadOrganization(), loadQuestions(), loadQuizzes(), loadMatrices()]);
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    organizationSaving.value = false;
+  }
+}
+async function createShare() {
+  organizationSaving.value = true;
+  try {
+    await api.post<BankShare>('/api/v1/bank-shares', {
+      targetType: shareForm.targetType,
+      targetId: shareForm.targetId,
+      sharedWithUserId: shareForm.sharedWithUserId,
+      accessLevel: shareForm.accessLevel,
+    });
+    toast.add({ title: 'Đã chia sẻ cho đồng nghiệp.', color: 'success' });
+    sharePage.value = 1;
+    await loadShares();
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    organizationSaving.value = false;
+  }
+}
+async function revokeShare(share: BankShare) {
+  try {
+    await api.delete<BankShare>(`/api/v1/bank-shares/${share.id}`);
+    toast.add({ title: 'Đã thu hồi chia sẻ.', color: 'success' });
+    await loadShares();
+  } catch (error) {
+    notifyError(error);
+  }
+}
+
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('blur', onWindowBlur);
@@ -826,6 +1085,7 @@ onMounted(() => {
   void loadQuizzes();
   void loadCourses();
   void loadMatrices();
+  void loadOrganization();
 });
 </script>
 
@@ -992,6 +1252,22 @@ onMounted(() => {
               @update:model-value="questionPage = 1; loadQuestions()"
             />
           </UFormField>
+          <UFormField label="Thư mục">
+            <USelect
+              v-model="questionFolderFilter"
+              :items="[{ label: 'Tất cả thư mục', value: '' }, ...folderOptions('question')]"
+              class="w-52"
+              @update:model-value="questionPage = 1; loadQuestions()"
+            />
+          </UFormField>
+          <UFormField label="Nhãn">
+            <USelect
+              v-model="questionTagFilter"
+              :items="[{ label: 'Tất cả nhãn', value: '' }, ...tagOptions]"
+              class="w-44"
+              @update:model-value="questionPage = 1; loadQuestions()"
+            />
+          </UFormField>
           <UBadge color="neutral" variant="soft">{{ questionTotal }} câu hỏi</UBadge>
         </div>
 
@@ -1016,6 +1292,14 @@ onMounted(() => {
               </UBadge>
               <UBadge v-if="question.status === 'archived'" color="warning" variant="soft">
                 Đã lưu trữ
+              </UBadge>
+              <UBadge
+                v-for="tag in question.tags"
+                :key="tag.id"
+                color="success"
+                variant="soft"
+              >
+                {{ tag.name }}
               </UBadge>
               <span class="text-sm text-neutral-500 dark:text-neutral-400">
                 {{ question.subjectName }}<span v-if="question.topic"> · {{ question.topic }}</span>
@@ -1063,6 +1347,293 @@ onMounted(() => {
           :items-per-page="questionPerPage"
           @update:page="loadQuestions"
         />
+      </div>
+    </UCard>
+
+    <UCard v-if="canReadOrganization">
+      <template #header>
+        <h2 class="font-semibold">Thư mục, nhãn &amp; chia sẻ ngân hàng</h2>
+      </template>
+      <div class="space-y-5">
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">
+          Tổ chức câu hỏi, bài kiểm tra và ma trận đề theo cây thư mục (tối đa 5 cấp) và nhãn;
+          chia sẻ cho đồng nghiệp trong trung tâm quyền chỉ xem, xem và sinh đề, hoặc được sửa.
+          Chỉ người được cấp quyền sửa mới sửa được mục của người khác; thu hồi có hiệu lực ngay.
+        </p>
+        <div v-if="organizationLoading && bankFolders.length === 0" class="space-y-2" aria-busy="true">
+          <USkeleton v-for="index in 2" :key="index" class="h-16" />
+        </div>
+        <UAlert
+          v-else-if="organizationError"
+          color="error"
+          variant="soft"
+          title="Không tải được thư mục, nhãn và chia sẻ"
+          :description="organizationError"
+          :actions="[{ label: 'Thử lại', onClick: () => loadOrganization() }]"
+        />
+        <template v-else>
+          <div class="grid gap-5 lg:grid-cols-2">
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-end gap-3">
+                <UFormField label="Cây thư mục">
+                  <USelect
+                    v-model="folderKind"
+                    :items="[
+                      { label: 'Câu hỏi', value: 'question' },
+                      { label: 'Bài kiểm tra', value: 'quiz' },
+                      { label: 'Ma trận đề', value: 'matrix' },
+                    ]"
+                    class="w-44"
+                  />
+                </UFormField>
+                <UBadge color="neutral" variant="soft">{{ visibleFolders.length }} thư mục</UBadge>
+              </div>
+              <p v-if="visibleFolders.length === 0" class="text-sm text-neutral-500 dark:text-neutral-400">
+                Chưa có thư mục nào cho {{ FOLDER_KIND_LABELS[folderKind].toLowerCase() }}. Tạo thư
+                mục đầu tiên ở biểu mẫu bên dưới.
+              </p>
+              <ul v-else class="space-y-1">
+                <li
+                  v-for="folder in visibleFolders"
+                  :key="folder.id"
+                  class="flex flex-wrap items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 dark:border-neutral-800"
+                  :style="{ marginLeft: `${(folder.depth - 1) * 1.25}rem` }"
+                >
+                  <span class="font-medium">{{ folder.name }}</span>
+                  <span class="text-sm text-neutral-500 dark:text-neutral-400">
+                    {{ folder.itemCount }} mục · {{ folder.childCount }} thư mục con
+                  </span>
+                  <span v-if="canWriteOrganization" class="ml-auto flex gap-1">
+                    <UButton size="xs" variant="ghost" @click="editFolder(folder)">Sửa</UButton>
+                    <UButton size="xs" color="error" variant="ghost" @click="deleteFolder(folder)">
+                      Xoá
+                    </UButton>
+                  </span>
+                </li>
+              </ul>
+              <div v-if="canWriteOrganization" class="flex flex-wrap items-end gap-3">
+                <UFormField label="Tên thư mục">
+                  <UInput v-model="folderForm.name" class="w-52" placeholder="Ví dụ: Chương 1" />
+                </UFormField>
+                <UFormField label="Thư mục cha" hint="Để trống là thư mục gốc">
+                  <USelect
+                    v-model="folderForm.parentId"
+                    :items="[{ label: 'Thư mục gốc', value: '' }, ...folderOptions(folderKind)]"
+                    class="w-52"
+                  />
+                </UFormField>
+                <UButton icon="i-lucide-folder-plus" :loading="organizationSaving" @click="saveFolder">
+                  {{ folderForm.editingId ? 'Cập nhật thư mục' : 'Tạo thư mục' }}
+                </UButton>
+                <UButton v-if="folderForm.editingId" variant="ghost" @click="resetFolderForm">
+                  Huỷ sửa
+                </UButton>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <p class="text-sm font-medium">Nhãn ({{ bankTags.length }})</p>
+              <p v-if="bankTags.length === 0" class="text-sm text-neutral-500 dark:text-neutral-400">
+                Chưa có nhãn nào. Tạo nhãn để lọc nhanh câu hỏi và đề theo chủ đề dùng chung.
+              </p>
+              <div v-else class="flex flex-wrap gap-2">
+                <span
+                  v-for="tag in bankTags"
+                  :key="tag.id"
+                  class="inline-flex items-center gap-1 rounded-full border border-neutral-200 px-2 py-1 text-sm dark:border-neutral-800"
+                >
+                  {{ tag.name }} · {{ tag.usageCount }}
+                  <UButton
+                    v-if="canWriteOrganization"
+                    size="xs"
+                    color="error"
+                    variant="ghost"
+                    icon="i-lucide-x"
+                    @click="deleteTag(tag)"
+                  />
+                </span>
+              </div>
+              <div v-if="canWriteOrganization" class="flex flex-wrap items-end gap-3">
+                <UFormField label="Nhãn mới">
+                  <UInput v-model="tagName" class="w-52" placeholder="Ví dụ: Ôn tập cuối kỳ" />
+                </UFormField>
+                <UButton icon="i-lucide-tag" :loading="organizationSaving" @click="createTag">
+                  Tạo nhãn
+                </UButton>
+              </div>
+
+              <div v-if="canWriteOrganization" class="space-y-3 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+                <p class="text-sm font-medium">Xếp thư mục &amp; gắn nhãn cho một mục</p>
+                <div class="flex flex-wrap items-end gap-3">
+                  <UFormField label="Loại mục">
+                    <USelect
+                      v-model="organizeForm.targetType"
+                      :items="[
+                        { label: 'Câu hỏi', value: 'question' },
+                        { label: 'Bài kiểm tra', value: 'quiz' },
+                        { label: 'Ma trận đề', value: 'matrix' },
+                      ]"
+                      class="w-40"
+                      @update:model-value="organizeForm.targetId = ''"
+                    />
+                  </UFormField>
+                  <UFormField label="Mục">
+                    <USelect
+                      v-model="organizeForm.targetId"
+                      :items="targetOptions(organizeForm.targetType)"
+                      class="w-64"
+                      @update:model-value="pickOrganizeTarget"
+                    />
+                  </UFormField>
+                  <UFormField label="Thư mục">
+                    <USelect
+                      v-model="organizeForm.folderId"
+                      :items="[
+                        { label: 'Chưa xếp thư mục', value: '' },
+                        ...folderOptions(organizeForm.targetType),
+                      ]"
+                      class="w-52"
+                    />
+                  </UFormField>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                  <UCheckbox
+                    v-for="tag in bankTags"
+                    :key="tag.id"
+                    :model-value="organizeForm.tagIds.includes(tag.id)"
+                    :label="tag.name"
+                    @update:model-value="
+                      (checked: boolean | 'indeterminate') =>
+                        (organizeForm.tagIds = checked === true
+                          ? [...organizeForm.tagIds, tag.id]
+                          : organizeForm.tagIds.filter((id) => id !== tag.id))
+                    "
+                  />
+                </div>
+                <UButton
+                  icon="i-lucide-folder-tree"
+                  :loading="organizationSaving"
+                  :disabled="!organizeForm.targetId"
+                  @click="saveOrganization"
+                >
+                  Lưu xếp thư mục &amp; nhãn
+                </UButton>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+            <p class="text-sm font-medium">Chia sẻ cho đồng nghiệp</p>
+            <div v-if="canWriteOrganization" class="flex flex-wrap items-end gap-3">
+              <UFormField label="Loại mục">
+                <USelect
+                  v-model="shareForm.targetType"
+                  :items="[
+                    { label: 'Thư mục', value: 'folder' },
+                    { label: 'Câu hỏi', value: 'question' },
+                    { label: 'Bài kiểm tra', value: 'quiz' },
+                    { label: 'Ma trận đề', value: 'matrix' },
+                  ]"
+                  class="w-40"
+                  @update:model-value="shareForm.targetId = ''"
+                />
+              </UFormField>
+              <UFormField label="Mục chia sẻ">
+                <USelect
+                  v-model="shareForm.targetId"
+                  :items="targetOptions(shareForm.targetType)"
+                  class="w-64"
+                />
+              </UFormField>
+              <UFormField label="Đồng nghiệp">
+                <USelect
+                  v-model="shareForm.sharedWithUserId"
+                  :items="candidateOptions"
+                  class="w-64"
+                />
+              </UFormField>
+              <UFormField label="Quyền">
+                <USelect
+                  v-model="shareForm.accessLevel"
+                  :items="[
+                    { label: 'Chỉ xem', value: 'read' },
+                    { label: 'Xem và sinh đề', value: 'use' },
+                    { label: 'Được sửa', value: 'edit' },
+                  ]"
+                  class="w-44"
+                />
+              </UFormField>
+              <UButton
+                icon="i-lucide-share-2"
+                :loading="organizationSaving"
+                :disabled="!shareForm.targetId || !shareForm.sharedWithUserId"
+                @click="createShare"
+              >
+                Chia sẻ
+              </UButton>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <UCheckbox
+                v-model="sharedWithMeOnly"
+                label="Chỉ hiện mục được chia sẻ cho tôi"
+                @update:model-value="sharePage = 1; loadShares()"
+              />
+              <UBadge color="neutral" variant="soft">{{ shareTotal }} lượt chia sẻ</UBadge>
+            </div>
+            <p v-if="bankShares.length === 0" class="text-sm text-neutral-500 dark:text-neutral-400">
+              Chưa có lượt chia sẻ nào. Chia sẻ thư mục, câu hỏi hoặc đề cho đồng nghiệp ở biểu mẫu
+              phía trên.
+            </p>
+            <ul v-else class="space-y-2">
+              <li
+                v-for="share in bankShares"
+                :key="share.id"
+                class="flex flex-wrap items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 dark:border-neutral-800"
+              >
+                <UBadge color="neutral" variant="soft">
+                  {{
+                    share.targetType === 'folder'
+                      ? 'Thư mục'
+                      : FOLDER_KIND_LABELS[share.targetType]
+                  }}
+                </UBadge>
+                <span class="font-medium">{{ share.targetLabel }}</span>
+                <span class="text-sm text-neutral-500 dark:text-neutral-400">
+                  → {{ share.sharedWithName }} · {{ ACCESS_LABELS[share.accessLevel] }}
+                </span>
+                <UButton
+                  v-if="share.mine || isManager"
+                  size="xs"
+                  color="error"
+                  variant="ghost"
+                  class="ml-auto"
+                  @click="revokeShare(share)"
+                >
+                  Thu hồi
+                </UButton>
+              </li>
+            </ul>
+            <div v-if="shareTotal > sharePerPage" class="flex items-center gap-2">
+              <UButton
+                size="sm"
+                variant="soft"
+                :disabled="sharePage <= 1"
+                @click="sharePage -= 1; loadShares()"
+              >
+                Trang trước
+              </UButton>
+              <span class="text-sm">Trang {{ sharePage }}</span>
+              <UButton
+                size="sm"
+                variant="soft"
+                :disabled="sharePage * sharePerPage >= shareTotal"
+                @click="sharePage += 1; loadShares()"
+              >
+                Trang sau
+              </UButton>
+            </div>
+          </div>
+        </template>
       </div>
     </UCard>
 
@@ -1214,6 +1785,22 @@ onMounted(() => {
                 { label: '100 dòng', value: 100 },
               ]"
               class="w-36"
+              @update:model-value="matrixPage = 1; loadMatrices()"
+            />
+          </UFormField>
+          <UFormField label="Thư mục">
+            <USelect
+              v-model="matrixFolderFilter"
+              :items="[{ label: 'Tất cả thư mục', value: '' }, ...folderOptions('matrix')]"
+              class="w-52"
+              @update:model-value="matrixPage = 1; loadMatrices()"
+            />
+          </UFormField>
+          <UFormField label="Nhãn">
+            <USelect
+              v-model="matrixTagFilter"
+              :items="[{ label: 'Tất cả nhãn', value: '' }, ...tagOptions]"
+              class="w-44"
               @update:model-value="matrixPage = 1; loadMatrices()"
             />
           </UFormField>
@@ -1467,6 +2054,22 @@ onMounted(() => {
                 { label: 'Đã đóng', value: 'closed' },
               ]"
               class="w-56"
+              @update:model-value="quizPage = 1; loadQuizzes()"
+            />
+          </UFormField>
+          <UFormField v-if="canReadOrganization" label="Thư mục">
+            <USelect
+              v-model="quizFolderFilter"
+              :items="[{ label: 'Tất cả thư mục', value: '' }, ...folderOptions('quiz')]"
+              class="w-52"
+              @update:model-value="quizPage = 1; loadQuizzes()"
+            />
+          </UFormField>
+          <UFormField v-if="canReadOrganization" label="Nhãn">
+            <USelect
+              v-model="quizTagFilter"
+              :items="[{ label: 'Tất cả nhãn', value: '' }, ...tagOptions]"
+              class="w-44"
               @update:model-value="quizPage = 1; loadQuizzes()"
             />
           </UFormField>

@@ -73,6 +73,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
+use crate::modules::exams::organization::{has_share_access, BankTagSummary};
 use crate::modules::teacher::handler::{
     audit_tx, caller_roles, has_role, permission_denied, require_center,
 };
@@ -193,6 +194,11 @@ pub struct BankQuestion {
     pub points: f64,
     /// `active` (drawn by generation) or `archived` (retired).
     pub status: String,
+    /// Folder the question is filed in (feature 95); null
+    /// when unfiled.
+    pub folder_id: Option<String>,
+    /// Tags attached to the question (feature 95).
+    pub tags: Vec<BankTagSummary>,
     /// True when the caller authored the question.
     pub mine: bool,
     pub created_at: String,
@@ -237,6 +243,10 @@ pub struct QuestionsQuery {
     pub status: Option<String>,
     /// Free-text search over content and topic.
     pub q: Option<String>,
+    /// Only questions filed in this folder (feature 95).
+    pub folder_id: Option<String>,
+    /// Only questions carrying this tag (feature 95).
+    pub tag_id: Option<String>,
 }
 
 /// One quiz definition for a class. The subject is derived
@@ -275,6 +285,11 @@ pub struct Quiz {
     /// their own count in `myAttemptCount`).
     pub attempt_count: i64,
     pub my_attempt_count: i64,
+    /// Folder the quiz is filed in (feature 95); null when
+    /// unfiled.
+    pub folder_id: Option<String>,
+    /// Tags attached to the quiz (feature 95).
+    pub tags: Vec<BankTagSummary>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -338,6 +353,10 @@ pub struct QuizzesQuery {
     pub per_page: Option<i64>,
     pub class_id: Option<String>,
     pub status: Option<String>,
+    /// Only quizzes filed in this folder (feature 95).
+    pub folder_id: Option<String>,
+    /// Only quizzes carrying this tag (feature 95).
+    pub tag_id: Option<String>,
 }
 
 /// One question of a generated paper. In a staff preview and
@@ -996,6 +1015,14 @@ const QUESTION_COLUMNS: &str = "q.id::text AS id, q.subject_id::text AS subject_
      q.correct_option_ids::text AS correct_option_ids, \
      q.accepted_answers::text AS accepted_answers, q.explanation, \
      q.points::float8 AS points, q.status, \
+     q.folder_id::text AS folder_id, \
+     (SELECT COALESCE(json_agg(json_build_object( \
+          'id', t.id::text, 'name', t.name) \
+          ORDER BY lower(t.name)), '[]'::json)::text \
+       FROM question_tag_links l \
+       JOIN bank_tags t ON t.id = l.tag_id \
+       WHERE l.question_id = q.id AND l.deleted_at IS NULL \
+         AND t.deleted_at IS NULL) AS tags, \
      q.created_by::text AS created_by, \
      q.created_at::text AS created_at, q.updated_at::text AS updated_at";
 
@@ -1021,6 +1048,9 @@ fn question_from_row(
         explanation: row.try_get("explanation")?,
         points: row.try_get("points")?,
         status: row.try_get("status")?,
+        folder_id: row.try_get("folder_id")?,
+        tags: serde_json::from_str(&row.try_get::<String, _>("tags")?)
+            .map_err(|_| ApiError::internal())?,
         mine: created_by.as_deref() == Some(caller_id),
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
@@ -1054,13 +1084,33 @@ async fn load_question(
 
 /// Write scope for one bank question: the academic manager for
 /// the whole center, a teacher/examiner only for their own
-/// questions. Outside scope answers not-found.
-fn ensure_question_write_scope(question: &BankQuestion, roles: &[String]) -> Result<(), ApiError> {
+/// questions, or a colleague holding an `edit` share on the
+/// question or its folder (feature 95). Outside scope answers
+/// not-found.
+async fn ensure_question_write_scope(
+    state: &AppState,
+    center_id: &str,
+    caller_id: &str,
+    question: &BankQuestion,
+    roles: &[String],
+) -> Result<(), ApiError> {
     if has_role(roles, &["ACADEMIC_MANAGER"]) || question.mine {
-        Ok(())
-    } else {
-        Err(bank_question_not_found())
+        return Ok(());
     }
+    if has_share_access(
+        state,
+        center_id,
+        caller_id,
+        "question",
+        &question.id,
+        question.folder_id.as_deref(),
+        "edit",
+    )
+    .await?
+    {
+        return Ok(());
+    }
+    Err(bank_question_not_found())
 }
 
 /// Quiz fields every endpoint scopes on, loaded once.
@@ -1094,6 +1144,14 @@ const QUIZ_COLUMNS: &str = "z.id::text AS id, z.class_id::text AS class_id, \
        AND (z.opens_at IS NULL OR z.opens_at <= now()) \
        AND (z.closes_at IS NULL OR z.closes_at > now())) \
        AS is_open_now, \
+     z.folder_id::text AS folder_id, \
+     (SELECT COALESCE(json_agg(json_build_object( \
+          'id', t.id::text, 'name', t.name) \
+          ORDER BY lower(t.name)), '[]'::json)::text \
+       FROM quiz_tag_links l \
+       JOIN bank_tags t ON t.id = l.tag_id \
+       WHERE l.quiz_id = z.id AND l.deleted_at IS NULL \
+         AND t.deleted_at IS NULL) AS tags, \
      z.created_at::text AS created_at, \
      z.updated_at::text AS updated_at";
 
@@ -1124,6 +1182,9 @@ fn quiz_from_row(row: &sqlx::postgres::PgRow) -> Result<Quiz, ApiError> {
         closes_at: row.try_get("closes_at")?,
         attempt_count: row.try_get("attempt_count")?,
         my_attempt_count: row.try_get("my_attempt_count")?,
+        folder_id: row.try_get("folder_id")?,
+        tags: serde_json::from_str(&row.try_get::<String, _>("tags")?)
+            .map_err(|_| ApiError::internal())?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -1353,6 +1414,20 @@ pub async fn list_questions(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string);
+    let uuid_filter = |raw: Option<&str>| -> Option<Option<String>> {
+        match raw {
+            None => Some(None),
+            Some(value) if uuid::Uuid::parse_str(value).is_ok() => Some(Some(value.to_string())),
+            Some(_) => None,
+        }
+    };
+    let (Some(folder_id), Some(tag_id)) = (
+        uuid_filter(query.folder_id.as_deref()),
+        uuid_filter(query.tag_id.as_deref()),
+    ) else {
+        let (_, per_page) = normalize_pagination(query.page, query.per_page);
+        return Ok(Envelope::paged(Vec::new(), page_meta(1, per_page, 0)));
+    };
     let (page, per_page) = normalize_pagination(query.page, query.per_page);
     let total: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM question_bank_questions q \
@@ -1362,7 +1437,12 @@ pub async fn list_questions(
            AND ($4::text IS NULL OR q.question_type = $4) \
            AND ($5::text IS NULL OR q.status = $5) \
            AND ($6::text IS NULL OR q.content ILIKE '%' || $6 || '%' \
-                OR q.topic ILIKE '%' || $6 || '%')",
+                OR q.topic ILIKE '%' || $6 || '%') \
+           AND ($7::uuid IS NULL OR q.folder_id = $7::uuid) \
+           AND ($8::uuid IS NULL OR EXISTS ( \
+                SELECT 1 FROM question_tag_links l \
+                WHERE l.question_id = q.id AND l.tag_id = $8::uuid \
+                  AND l.deleted_at IS NULL))",
     )
     .bind(&center_id)
     .bind(subject_id.as_deref())
@@ -1370,6 +1450,8 @@ pub async fn list_questions(
     .bind(query.question_type.as_deref())
     .bind(query.status.as_deref())
     .bind(search.as_deref())
+    .bind(folder_id.as_deref())
+    .bind(tag_id.as_deref())
     .fetch_one(&state.pool)
     .await?;
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -1382,8 +1464,13 @@ pub async fn list_questions(
            AND ($5::text IS NULL OR q.status = $5) \
            AND ($6::text IS NULL OR q.content ILIKE '%' || $6 || '%' \
                 OR q.topic ILIKE '%' || $6 || '%') \
+           AND ($7::uuid IS NULL OR q.folder_id = $7::uuid) \
+           AND ($8::uuid IS NULL OR EXISTS ( \
+                SELECT 1 FROM question_tag_links l \
+                WHERE l.question_id = q.id AND l.tag_id = $8::uuid \
+                  AND l.deleted_at IS NULL)) \
          ORDER BY q.created_at DESC, q.id DESC \
-         LIMIT $7 OFFSET $8"
+         LIMIT $9 OFFSET $10"
     )))
     .bind(&center_id)
     .bind(subject_id.as_deref())
@@ -1391,6 +1478,8 @@ pub async fn list_questions(
     .bind(query.question_type.as_deref())
     .bind(query.status.as_deref())
     .bind(search.as_deref())
+    .bind(folder_id.as_deref())
+    .bind(tag_id.as_deref())
     .bind(per_page)
     .bind((page - 1) * per_page)
     .fetch_all(&state.pool)
@@ -1521,7 +1610,7 @@ pub async fn update_question(
     let (caller, center_id, roles) =
         require_exams(&state, &headers, "questions:update", &BANK_WRITE_ROLES).await?;
     let existing = load_question(&state, &center_id, &id, caller.user_id()).await?;
-    ensure_question_write_scope(&existing, &roles)?;
+    ensure_question_write_scope(&state, &center_id, caller.user_id(), &existing, &roles).await?;
     let validated = validate_question(&body)?;
     if uuid::Uuid::parse_str(&body.subject_id).is_err() {
         return Err(subject_not_found());
@@ -1597,7 +1686,7 @@ pub async fn delete_question(
     let (caller, center_id, roles) =
         require_exams(&state, &headers, "questions:update", &BANK_WRITE_ROLES).await?;
     let existing = load_question(&state, &center_id, &id, caller.user_id()).await?;
-    ensure_question_write_scope(&existing, &roles)?;
+    ensure_question_write_scope(&state, &center_id, caller.user_id(), &existing, &roles).await?;
     let mut tx = state.pool.begin().await?;
     sqlx::query(
         "UPDATE question_bank_questions \
@@ -1651,13 +1740,20 @@ pub async fn list_quizzes(
             ));
         }
     }
-    let class_id = match query.class_id.as_deref() {
-        Some(raw) if uuid::Uuid::parse_str(raw).is_ok() => Some(raw.to_string()),
-        Some(_) => {
-            let (_, per_page) = normalize_pagination(query.page, query.per_page);
-            return Ok(Envelope::paged(Vec::new(), page_meta(1, per_page, 0)));
+    let uuid_filter = |raw: Option<&str>| -> Option<Option<String>> {
+        match raw {
+            None => Some(None),
+            Some(value) if uuid::Uuid::parse_str(value).is_ok() => Some(Some(value.to_string())),
+            Some(_) => None,
         }
-        None => None,
+    };
+    let (Some(class_id), Some(folder_id), Some(tag_id)) = (
+        uuid_filter(query.class_id.as_deref()),
+        uuid_filter(query.folder_id.as_deref()),
+        uuid_filter(query.tag_id.as_deref()),
+    ) else {
+        let (_, per_page) = normalize_pagination(query.page, query.per_page);
+        return Ok(Envelope::paged(Vec::new(), page_meta(1, per_page, 0)));
     };
     // Scope flags mirror ensure_quiz_read_scope: oversight and
     // examiner roles see the center, a teacher only their
@@ -1680,7 +1776,17 @@ pub async fn list_quizzes(
              SELECT 1 FROM enrollments e \
              WHERE e.class_id = z.class_id \
                AND e.student_id = $3::uuid \
-               AND e.status = 'active' AND e.deleted_at IS NULL)))";
+               AND e.status = 'active' AND e.deleted_at IS NULL)) \
+         OR (($5 OR $10) AND EXISTS ( \
+             SELECT 1 FROM bank_shares sh \
+             WHERE sh.center_id = z.center_id \
+               AND sh.shared_with_user_id = $3::uuid \
+               AND sh.deleted_at IS NULL \
+               AND ((sh.target_type = 'quiz' \
+                     AND sh.target_id = z.id) \
+                    OR (z.folder_id IS NOT NULL \
+                        AND sh.target_type = 'folder' \
+                        AND sh.target_id = z.folder_id)))))";
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM quizzes z \
          JOIN classes c ON c.id = z.class_id \
@@ -1688,7 +1794,12 @@ pub async fn list_quizzes(
            AND c.deleted_at IS NULL \
            AND ($2::uuid IS NULL OR z.class_id = $2::uuid) \
            AND {scope_sql} \
-           AND ($7::text IS NULL OR z.status = $7)"
+           AND ($7::text IS NULL OR z.status = $7) \
+           AND ($8::uuid IS NULL OR z.folder_id = $8::uuid) \
+           AND ($9::uuid IS NULL OR EXISTS ( \
+                SELECT 1 FROM quiz_tag_links l \
+                WHERE l.quiz_id = z.id AND l.tag_id = $9::uuid \
+                  AND l.deleted_at IS NULL))"
     )))
     .bind(&center_id)
     .bind(class_id.as_deref())
@@ -1697,6 +1808,9 @@ pub async fn list_quizzes(
     .bind(teacher_scope)
     .bind(student_scope)
     .bind(query.status.as_deref())
+    .bind(folder_id.as_deref())
+    .bind(tag_id.as_deref())
+    .bind(has_role(&roles, &["EXAMINER"]))
     .fetch_one(&state.pool)
     .await?;
     // QUIZ_COLUMNS references the caller as $3; the bind order
@@ -1710,8 +1824,13 @@ pub async fn list_quizzes(
            AND ($2::uuid IS NULL OR z.class_id = $2::uuid) \
            AND {scope_sql} \
            AND ($7::text IS NULL OR z.status = $7) \
+           AND ($8::uuid IS NULL OR z.folder_id = $8::uuid) \
+           AND ($9::uuid IS NULL OR EXISTS ( \
+                SELECT 1 FROM quiz_tag_links l \
+                WHERE l.quiz_id = z.id AND l.tag_id = $9::uuid \
+                  AND l.deleted_at IS NULL)) \
          ORDER BY z.created_at DESC, z.id DESC \
-         LIMIT $8 OFFSET $9"
+         LIMIT $11 OFFSET $12"
     )))
     .bind(&center_id)
     .bind(class_id.as_deref())
@@ -1720,6 +1839,9 @@ pub async fn list_quizzes(
     .bind(teacher_scope)
     .bind(student_scope)
     .bind(query.status.as_deref())
+    .bind(folder_id.as_deref())
+    .bind(tag_id.as_deref())
+    .bind(has_role(&roles, &["EXAMINER"]))
     .bind(per_page)
     .bind((page - 1) * per_page)
     .fetch_all(&state.pool)
@@ -2016,7 +2138,20 @@ pub async fn get_quiz(
     let (caller, center_id, roles) =
         require_exams(&state, &headers, "quizzes:read", &QUIZ_READ_ROLES).await?;
     let scope = load_quiz_scope(&state, &center_id, &id, caller.user_id()).await?;
-    ensure_quiz_read_scope(&scope, caller.user_id(), &roles)?;
+    if ensure_quiz_read_scope(&scope, caller.user_id(), &roles).is_err()
+        && !has_share_access(
+            &state,
+            &center_id,
+            caller.user_id(),
+            "quiz",
+            &id,
+            scope.quiz.folder_id.as_deref(),
+            "read",
+        )
+        .await?
+    {
+        return Err(quiz_not_found());
+    }
     Ok(Envelope::ok(scope.quiz))
 }
 
@@ -2036,10 +2171,30 @@ pub async fn update_quiz(
     Path(id): Path<String>,
     Json(body): Json<UpdateQuizRequest>,
 ) -> Result<Json<Envelope<Quiz>>, ApiError> {
-    let (caller, center_id, roles) =
-        require_exams(&state, &headers, "quizzes:create", &QUIZ_WRITE_ROLES).await?;
+    let (caller, center_id, roles) = require_exams(
+        &state,
+        &headers,
+        "quizzes:create",
+        &["ACADEMIC_MANAGER", "TEACHER", "EXAMINER"],
+    )
+    .await?;
     let scope = load_quiz_scope(&state, &center_id, &id, caller.user_id()).await?;
-    ensure_quiz_staff_scope(&scope, caller.user_id(), &roles, ExaminerScope::Denied)?;
+    // EXAMINER reaches update only through an `edit` share;
+    // creation stays ACADEMIC_MANAGER/TEACHER (feature 95).
+    if ensure_quiz_staff_scope(&scope, caller.user_id(), &roles, ExaminerScope::Denied).is_err()
+        && !has_share_access(
+            &state,
+            &center_id,
+            caller.user_id(),
+            "quiz",
+            &id,
+            scope.quiz.folder_id.as_deref(),
+            "edit",
+        )
+        .await?
+    {
+        return Err(quiz_not_found());
+    }
     let current = &scope.quiz;
     let validated = validate_quiz_fields(&QuizFieldsInput {
         title: body.title.as_deref().unwrap_or(&current.title),
@@ -2152,7 +2307,20 @@ pub async fn generate_quiz_paper(
     let (caller, center_id, roles) =
         require_exams(&state, &headers, "quizzes:generate", &QUIZ_GENERATE_ROLES).await?;
     let scope = load_quiz_scope(&state, &center_id, &id, caller.user_id()).await?;
-    ensure_quiz_staff_scope(&scope, caller.user_id(), &roles, ExaminerScope::Allowed)?;
+    if ensure_quiz_staff_scope(&scope, caller.user_id(), &roles, ExaminerScope::Allowed).is_err()
+        && !has_share_access(
+            &state,
+            &center_id,
+            caller.user_id(),
+            "quiz",
+            &id,
+            scope.quiz.folder_id.as_deref(),
+            "use",
+        )
+        .await?
+    {
+        return Err(quiz_not_found());
+    }
     let candidates = load_candidates(&state, &center_id, &scope.quiz.subject_id).await?;
     let mut rng = production_rng();
     let paper = generate_paper(

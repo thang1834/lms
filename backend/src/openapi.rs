@@ -36,6 +36,7 @@ use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::exams::handler as exams;
 use crate::modules::exams::matrix as exam_matrix;
+use crate::modules::exams::organization as bank_organization;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::notifications::handler as notifications;
 use crate::modules::payroll::handler as payroll;
@@ -311,6 +312,18 @@ impl Modify for SecurityAddon {
         exam_matrix::update_exam_matrix,
         exam_matrix::delete_exam_matrix,
         exam_matrix::generate_matrix_paper_handler,
+        bank_organization::list_bank_folders,
+        bank_organization::create_bank_folder,
+        bank_organization::update_bank_folder,
+        bank_organization::delete_bank_folder,
+        bank_organization::list_bank_tags,
+        bank_organization::create_bank_tag,
+        bank_organization::delete_bank_tag,
+        bank_organization::update_bank_organization,
+        bank_organization::list_bank_shares,
+        bank_organization::create_bank_share,
+        bank_organization::delete_bank_share,
+        bank_organization::list_bank_share_candidates,
         capstone::list_capstone_projects,
         capstone::create_capstone_project,
         capstone::list_council_candidates,
@@ -506,6 +519,14 @@ impl Modify for SecurityAddon {
         Envelope<Vec<exam_matrix::ExamMatrixTemplate>>,
         Envelope<exam_matrix::ExamMatrixTemplate>,
         Envelope<exam_matrix::MatrixGeneratedPaper>,
+        Envelope<Vec<bank_organization::BankFolder>>,
+        Envelope<bank_organization::BankFolder>,
+        Envelope<Vec<bank_organization::BankTag>>,
+        Envelope<bank_organization::BankTag>,
+        Envelope<bank_organization::BankOrganization>,
+        Envelope<Vec<bank_organization::BankShare>>,
+        Envelope<bank_organization::BankShare>,
+        Envelope<Vec<bank_organization::BankShareCandidate>>,
         Envelope<Vec<capstone::CapstoneProject>>,
         Envelope<capstone::CapstoneProjectDetail>,
         Envelope<Vec<capstone::CapstoneCouncilCandidate>>,
@@ -791,6 +812,16 @@ impl Modify for SecurityAddon {
         exam_matrix::ExamMatrixCellRequest,
         exam_matrix::MatrixCellSummary,
         exam_matrix::MatrixGeneratedPaper,
+        bank_organization::BankFolder,
+        bank_organization::BankFolderRequest,
+        bank_organization::BankTag,
+        bank_organization::BankTagSummary,
+        bank_organization::BankTagRequest,
+        bank_organization::BankOrganizationRequest,
+        bank_organization::BankOrganization,
+        bank_organization::BankShare,
+        bank_organization::BankShareRequest,
+        bank_organization::BankShareCandidate,
         capstone::CapstoneProject,
         capstone::CapstoneCouncilMember,
         capstone::CapstoneEvaluation,
@@ -1067,7 +1098,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 295, "health/ready + 293 API operations");
+        assert_eq!(operations, 307, "health/ready + 305 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

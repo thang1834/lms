@@ -86,6 +86,19 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy mẫu ma trận đề này. Tải lại danh sách mẫu ma trận.',
   EXAM_MATRIX_BANK_INSUFFICIENT:
     'Ngân hàng câu hỏi chưa đủ câu cho một số ô của ma trận. Xem danh sách ô thiếu bên dưới, bổ sung câu hỏi đúng chương/chủ đề và mức độ hoặc giảm số câu của ô rồi thử lại.',
+  BANK_FOLDER_NOT_FOUND:
+    'Không tìm thấy thư mục này. Tải lại cây thư mục rồi thử lại.',
+  BANK_TAG_NOT_FOUND: 'Không tìm thấy nhãn này. Tải lại danh sách nhãn rồi thử lại.',
+  BANK_SHARE_NOT_FOUND:
+    'Không tìm thấy lượt chia sẻ này. Tải lại danh sách chia sẻ rồi thử lại.',
+  BANK_FOLDER_NAME_TAKEN:
+    'Đã có thư mục cùng cấp trùng tên. Đổi tên thư mục khác rồi lưu lại.',
+  BANK_TAG_NAME_TAKEN: 'Đã có nhãn trùng tên. Dùng nhãn có sẵn hoặc đổi tên khác.',
+  BANK_FOLDER_NOT_EMPTY:
+    'Thư mục còn thư mục con hoặc mục đã xếp vào. Chuyển hết ra ngoài trước khi xoá.',
+  BANK_FOLDER_CYCLE:
+    'Không thể chuyển thư mục vào chính nó hoặc thư mục con của nó.',
+  BANK_FOLDER_TOO_DEEP: 'Thư mục chỉ được lồng tối đa 5 cấp.',
   EXAM_MATRIX_ARCHIVED:
     'Mẫu ma trận này đã lưu trữ nên không sinh đề được. Kích hoạt lại mẫu hoặc chọn mẫu khác.',
   QUIZ_NOT_OPEN:

@@ -1799,6 +1799,9 @@ export interface BankQuestion {
   explanation: string | null;
   points: number;
   status: 'active' | 'archived';
+  /** Folder the question is filed in (feature 95). */
+  folderId: string | null;
+  tags: BankTagSummary[];
   /** True when the caller authored the question. */
   mine: boolean;
   createdAt: string;
@@ -1845,6 +1848,9 @@ export interface Quiz {
   closesAt: string | null;
   attemptCount: number;
   myAttemptCount: number;
+  /** Folder the quiz is filed in (feature 95). */
+  folderId: string | null;
+  tags: BankTagSummary[];
   createdAt: string;
   updatedAt: string;
 }
@@ -1916,6 +1922,95 @@ export interface GeneratedPaper {
   questions: PaperQuestion[];
 }
 
+/** Folder tree kinds, one per item type (feature 95). */
+export type BankFolderKind = 'question' | 'quiz' | 'matrix';
+
+/** Shareable target types (feature 95). */
+export type BankTargetType = 'folder' | BankFolderKind;
+
+/** Share access levels, weakest to strongest. */
+export type BankShareAccessLevel = 'read' | 'use' | 'edit';
+
+/** One folder of a question/quiz/matrix tree, depth 1-5. */
+export interface BankFolder {
+  id: string;
+  kind: BankFolderKind;
+  parentId: string | null;
+  name: string;
+  depth: number;
+  itemCount: number;
+  childCount: number;
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BankFolderRequest {
+  kind: BankFolderKind;
+  parentId?: string | null;
+  name: string;
+}
+
+/** One center-wide tag label with its live usage count. */
+export interface BankTag {
+  id: string;
+  name: string;
+  usageCount: number;
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Tag summary embedded in question/quiz/matrix payloads. */
+export interface BankTagSummary {
+  id: string;
+  name: string;
+}
+
+/** File one item into a folder and replace its tag set. */
+export interface BankOrganizationRequest {
+  targetType: BankFolderKind;
+  targetId: string;
+  folderId: string | null;
+  tagIds: string[];
+}
+
+export interface BankOrganization {
+  targetType: BankFolderKind;
+  targetId: string;
+  folderId: string | null;
+  tags: BankTagSummary[];
+}
+
+/** One share grant to a colleague of the same center. */
+export interface BankShare {
+  id: string;
+  targetType: BankTargetType;
+  targetId: string;
+  targetLabel: string;
+  sharedWithUserId: string;
+  sharedWithName: string;
+  accessLevel: BankShareAccessLevel;
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BankShareRequest {
+  targetType: BankTargetType;
+  targetId: string;
+  sharedWithUserId: string;
+  accessLevel: BankShareAccessLevel;
+}
+
+/** One colleague a share can be granted to. */
+export interface BankShareCandidate {
+  userId: string;
+  fullName: string;
+  email: string;
+  roles: string[];
+}
+
 /** One exam-matrix cell: topic x difficulty x optional shape. */
 export interface ExamMatrixCell {
   topic: string;
@@ -1937,6 +2032,9 @@ export interface ExamMatrixTemplate {
   description: string | null;
   status: 'active' | 'archived';
   cells: ExamMatrixCell[];
+  /** Folder the template is filed in (feature 95). */
+  folderId: string | null;
+  tags: BankTagSummary[];
   totalQuestions: number;
   totalPoints: number;
   /** True when the caller authored the template. */
