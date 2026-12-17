@@ -9,6 +9,7 @@ pub mod capstone;
 pub mod catalog;
 pub mod certificates;
 pub mod coordinator;
+pub mod discounts;
 pub mod discussions;
 pub mod exams;
 pub mod lessons;

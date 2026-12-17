@@ -222,6 +222,12 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Mã giảm giá',
+    icon: 'i-lucide-ticket-percent',
+    to: '/dashboard/discounts',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Hỏi đáp lớp học',
     icon: 'i-lucide-messages-square',
     to: '/dashboard/discussions',
