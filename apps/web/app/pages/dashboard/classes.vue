@@ -42,6 +42,7 @@ const ENROLLMENT_STATUS_LABELS: Record<string, string> = {
   active: 'Đang học',
   withdrawn: 'Đã rút ghi danh',
   completed: 'Đã hoàn thành',
+  deferred: 'Đang bảo lưu',
 };
 const WEEKDAY_LABELS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
 const CONFLICT_LABELS: Record<string, string> = {

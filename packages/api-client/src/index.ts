@@ -243,7 +243,7 @@ export interface ClassEnrollment {
   studentUserId: string;
   studentName: string;
   studentEmail: string;
-  /** `active`, `withdrawn` or `completed`; only `active` occupies a seat. */
+  /** `active`, `withdrawn`, `completed` or `deferred`; only `active` occupies a seat. */
   status: string;
   enrolledAt: string;
   withdrawnAt: string | null;
@@ -767,6 +767,73 @@ export interface CareQueueItem {
   lastReasonCategory: CareReasonCategory | null;
   nextFollowUpAt: string | null;
   followUpOverdue: boolean;
+}
+
+/** What a transfer request asks for (phase 5, issue #9). */
+export type TransferRequestType = 'transfer' | 'deferral';
+
+/** Review state of a transfer/deferral request. */
+export type TransferRequestStatus = 'pending' | 'approved' | 'rejected';
+
+/**
+ * Propose a class transfer or course deferral. The student is
+ * derived from the active source enrollment; a transfer names the
+ * target class, a deferral names a window of at most 6 months.
+ */
+export interface CreateTransferRequest {
+  requestType: TransferRequestType;
+  sourceEnrollmentId: string;
+  targetClassId?: string | null;
+  /** 1-1000 characters after trimming. */
+  reason: string;
+  /** Deferral window start `YYYY-MM-DD` (deferral only). */
+  deferralStartDate?: string | null;
+  /** Deferral window end `YYYY-MM-DD` (deferral only). */
+  deferralEndDate?: string | null;
+}
+
+/** Second-level approval decision; the reviewer differs from the proposer. */
+export interface ApproveTransferRequest {
+  decision: 'approve' | 'reject';
+  /** Optional reviewer note, at most 1000 characters. */
+  reviewNote?: string | null;
+}
+
+/**
+ * One class transfer/deferral request with its proposal snapshot
+ * (sessions attended/total and the reserved-credit estimate from
+ * the course reference tuition, null when the course carries none)
+ * and its review outcome.
+ */
+export interface TransferRequest {
+  id: string;
+  requestType: TransferRequestType;
+  status: TransferRequestStatus;
+  studentId: string;
+  studentName: string;
+  sourceEnrollmentId: string;
+  sourceClassId: string;
+  sourceClassCode: string;
+  sourceClassName: string;
+  targetClassId: string | null;
+  targetClassCode: string | null;
+  targetClassName: string | null;
+  reason: string;
+  sessionsAttended: number;
+  totalSessions: number | null;
+  reservedCreditVnd: number | null;
+  deferralStartDate: string | null;
+  deferralEndDate: string | null;
+  requestedBy: string | null;
+  requestedByName: string | null;
+  reviewedBy: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  /** Enrollment created in the target class on transfer approval. */
+  resultingEnrollmentId: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** The caller's own submission; score/feedback null until published. */

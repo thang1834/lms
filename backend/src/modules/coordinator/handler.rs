@@ -2024,6 +2024,1066 @@ pub async fn list_care_queue(
     Ok(Envelope::paged(items, page_meta(page, per_page, total)))
 }
 
+// ---------------------------------------------------------------------
+// Class transfers and deferrals (FR-COORD-TRANS-01)
+// ---------------------------------------------------------------------
+
+/// Roles that propose and read transfer/deferral requests for the
+/// whole center (RBAC matrix section 3.4). The permission alone is
+/// not enough: a custom role granted `coordinator:transfer-write`
+/// without one of these matrix roles still reaches nothing.
+const TRANSFER_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
+/// Roles that approve or reject a request (second approval level).
+/// The reviewer must additionally differ from the proposer, so a
+/// coordinator proposal is decided by an academic manager and an
+/// academic manager's own proposal by a super admin (or another
+/// academic manager).
+const TRANSFER_APPROVER_ROLES: [&str; 2] = ["SUPER_ADMIN", "ACADEMIC_MANAGER"];
+/// Reason/review-note caps, mirrored by the CHECK constraints in
+/// migration 0033.
+const MAX_TRANSFER_REASON_CHARS: usize = 1000;
+const MAX_TRANSFER_REVIEW_NOTE_CHARS: usize = 1000;
+/// Longest deferral the requirement allows (FR-COORD-TRANS-01:
+/// pause the course for at most six months).
+const MAX_DEFERRAL_MONTHS: i64 = 6;
+
+/// What the request asks for: move to another class, or pause.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TransferRequestKind {
+    Transfer,
+    Deferral,
+}
+
+impl TransferRequestKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            TransferRequestKind::Transfer => "transfer",
+            TransferRequestKind::Deferral => "deferral",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "transfer" => Ok(TransferRequestKind::Transfer),
+            "deferral" => Ok(TransferRequestKind::Deferral),
+            _ => Err(ApiError::validation(
+                "requestType must be transfer or deferral.",
+            )),
+        }
+    }
+}
+
+/// The reviewer's decision on a pending request.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TransferDecision {
+    Approve,
+    Reject,
+}
+
+impl TransferDecision {
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "approve" => Ok(TransferDecision::Approve),
+            "reject" => Ok(TransferDecision::Reject),
+            _ => Err(ApiError::validation("decision must be approve or reject.")),
+        }
+    }
+
+    fn resulting_status(self) -> &'static str {
+        match self {
+            TransferDecision::Approve => "approved",
+            TransferDecision::Reject => "rejected",
+        }
+    }
+}
+
+/// One validated transfer/deferral request ready to store.
+struct ValidatedTransferRequest {
+    kind: TransferRequestKind,
+    reason: String,
+    target_class_id: Option<String>,
+    deferral_start_date: Option<String>,
+    deferral_end_date: Option<String>,
+}
+
+/// Parses a strict `YYYY-MM-DD` date into (year, month, day),
+/// reusing the board-date calendar validation.
+fn parse_iso_date(raw: &str) -> Option<(i64, u32, u32)> {
+    let normalized = validate_board_date(Some(raw)).ok()??;
+    let mut parts = normalized.split('-');
+    let year: i64 = parts.next()?.parse().ok()?;
+    let month: u32 = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    Some((year, month, day))
+}
+
+/// Days in one month of one year (leap years included).
+fn days_in_month(year: i64, month: u32) -> u32 {
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        _ => 28,
+    }
+}
+
+/// The date `months` calendar months after `date`, clamping the
+/// day to the target month (31 Aug + 6 months = 28/29 Feb), the
+/// same arithmetic PostgreSQL applies to the CHECK in 0033.
+fn add_months(date: (i64, u32, u32), months: i64) -> (i64, u32, u32) {
+    let (year, month, day) = date;
+    let total = year * 12 + i64::from(month) - 1 + months;
+    let target_year = total.div_euclid(12);
+    let target_month = u32::try_from(total.rem_euclid(12) + 1).unwrap_or(1);
+    let target_day = day.min(days_in_month(target_year, target_month));
+    (target_year, target_month, target_day)
+}
+
+/// Whether a deferral window is well-formed: end not before
+/// start and no longer than [`MAX_DEFERRAL_MONTHS`] calendar
+/// months, the FR-COORD-TRANS-01 cap.
+fn deferral_within_limit(start: (i64, u32, u32), end: (i64, u32, u32)) -> bool {
+    end >= start && end <= add_months(start, MAX_DEFERRAL_MONTHS)
+}
+
+/// Trims an optional string field; empty counts as absent (form
+/// convenience).
+fn present_str(raw: Option<&str>) -> Option<&str> {
+    raw.map(str::trim).filter(|value| !value.is_empty())
+}
+
+/// Validates the shape of a create request before any database
+/// read: a transfer names a target class and no deferral window,
+/// a deferral names a window of at most six months and no target
+/// class. Empty strings count as absent (form convenience).
+fn validate_transfer_request(
+    request_type: &str,
+    reason: &str,
+    target_class_id: Option<&str>,
+    deferral_start_date: Option<&str>,
+    deferral_end_date: Option<&str>,
+) -> Result<ValidatedTransferRequest, ApiError> {
+    let kind = TransferRequestKind::parse(request_type)?;
+    let reason = reason.trim();
+    if reason.is_empty() || reason.chars().count() > MAX_TRANSFER_REASON_CHARS {
+        return Err(ApiError::validation(
+            "reason must be between 1 and 1000 characters.",
+        ));
+    }
+    let target_class_id = present_str(target_class_id);
+    let deferral_start_date = present_str(deferral_start_date);
+    let deferral_end_date = present_str(deferral_end_date);
+    match kind {
+        TransferRequestKind::Transfer => {
+            let Some(target_class_id) = target_class_id else {
+                return Err(ApiError::validation(
+                    "targetClassId is required for a transfer request.",
+                ));
+            };
+            if deferral_start_date.is_some() || deferral_end_date.is_some() {
+                return Err(ApiError::validation(
+                    "deferral dates apply to deferral requests only.",
+                ));
+            }
+            Ok(ValidatedTransferRequest {
+                kind,
+                reason: reason.to_string(),
+                target_class_id: Some(target_class_id.to_string()),
+                deferral_start_date: None,
+                deferral_end_date: None,
+            })
+        }
+        TransferRequestKind::Deferral => {
+            if target_class_id.is_some() {
+                return Err(ApiError::validation(
+                    "targetClassId applies to transfer requests only.",
+                ));
+            }
+            let (Some(start_raw), Some(end_raw)) = (deferral_start_date, deferral_end_date) else {
+                return Err(ApiError::validation(
+                    "deferralStartDate and deferralEndDate are required \
+                     for a deferral request.",
+                ));
+            };
+            let (Some(start), Some(end)) = (parse_iso_date(start_raw), parse_iso_date(end_raw))
+            else {
+                return Err(ApiError::validation(
+                    "deferral dates must be valid YYYY-MM-DD dates.",
+                ));
+            };
+            if end < start {
+                return Err(ApiError::validation(
+                    "deferralEndDate must not be before deferralStartDate.",
+                ));
+            }
+            if !deferral_within_limit(start, end) {
+                return Err(ApiError::validation(
+                    "a deferral may last at most 6 months.",
+                ));
+            }
+            Ok(ValidatedTransferRequest {
+                kind,
+                reason: reason.to_string(),
+                target_class_id: None,
+                deferral_start_date: Some(start_raw.to_string()),
+                deferral_end_date: Some(end_raw.to_string()),
+            })
+        }
+    }
+}
+
+/// Remaining tuition estimate for a deferral (and the snapshot a
+/// transfer carries for the fee-difference check): the course
+/// reference tuition prorated by the sessions not yet attended,
+/// integer VND, floored. `None` when the course carries no
+/// reference tuition or no session total, so no amount is
+/// invented before the finance module exists; attended sessions
+/// past the course total clamp the remainder to zero.
+fn reserved_credit_vnd(
+    tuition_fee_vnd: i64,
+    total_sessions: i64,
+    sessions_attended: i64,
+) -> Option<i64> {
+    if tuition_fee_vnd <= 0 || total_sessions <= 0 {
+        return None;
+    }
+    let remaining = (total_sessions - sessions_attended).clamp(0, total_sessions);
+    let credit = i128::from(tuition_fee_vnd) * i128::from(remaining) / i128::from(total_sessions);
+    i64::try_from(credit).ok()
+}
+
+/// Whether the caller holds a transfer propose/read role at all.
+fn can_work_transfers(roles: &[String]) -> bool {
+    roles
+        .iter()
+        .any(|role| TRANSFER_ROLES.contains(&role.as_str()))
+}
+
+/// Two-level approval gate: the reviewer holds an approver role
+/// and is not the person who proposed the request.
+fn can_review_transfer(roles: &[String], caller_id: &str, requested_by: Option<&str>) -> bool {
+    roles
+        .iter()
+        .any(|role| TRANSFER_APPROVER_ROLES.contains(&role.as_str()))
+        && requested_by != Some(caller_id)
+}
+
+/// Validates the optional list filters (status / request type).
+fn validate_transfer_filters(
+    status: Option<&str>,
+    request_type: Option<&str>,
+) -> Result<(Option<String>, Option<String>), ApiError> {
+    let status = match status.map(str::trim).filter(|value| !value.is_empty()) {
+        None => None,
+        Some(value) => match value.to_lowercase().as_str() {
+            "pending" | "approved" | "rejected" => Some(value.to_lowercase()),
+            _ => {
+                return Err(ApiError::validation(
+                    "status must be pending, approved or rejected.",
+                ))
+            }
+        },
+    };
+    let request_type = match request_type
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        None => None,
+        Some(value) => Some(TransferRequestKind::parse(value)?.as_str().to_string()),
+    };
+    Ok((status, request_type))
+}
+
+/// Create-transfer-request body. The student is derived from the
+/// source enrollment, so the request can only ever concern an
+/// actively enrolled student of the caller's center.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateTransferRequest {
+    /// `transfer` or `deferral`.
+    pub request_type: String,
+    /// Active enrollment the request is about.
+    pub source_enrollment_id: String,
+    /// Target class of a transfer; must differ from the source
+    /// class, belong to the same center and still have a seat.
+    pub target_class_id: Option<String>,
+    /// Why the student moves or pauses, 1-1000 characters.
+    pub reason: String,
+    /// Deferral window start `YYYY-MM-DD` (deferral only).
+    pub deferral_start_date: Option<String>,
+    /// Deferral window end `YYYY-MM-DD`, at most 6 months after
+    /// the start (deferral only).
+    pub deferral_end_date: Option<String>,
+}
+
+/// Approve/reject body of the second approval level.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ApproveTransferRequest {
+    /// `approve` or `reject`.
+    pub decision: String,
+    /// Optional reviewer note, at most 1000 characters.
+    pub review_note: Option<String>,
+}
+
+/// One transfer/deferral request with its proposal snapshot and
+/// review outcome.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferRequest {
+    pub id: String,
+    /// `transfer` or `deferral`.
+    pub request_type: String,
+    /// `pending`, `approved` or `rejected`.
+    pub status: String,
+    pub student_id: String,
+    pub student_name: String,
+    pub source_enrollment_id: String,
+    pub source_class_id: String,
+    pub source_class_code: String,
+    pub source_class_name: String,
+    /// Target class of a transfer; null for a deferral.
+    pub target_class_id: Option<String>,
+    pub target_class_code: Option<String>,
+    pub target_class_name: Option<String>,
+    pub reason: String,
+    /// Sessions of the source class the student attended (present
+    /// or late) when the request was created.
+    pub sessions_attended: i64,
+    /// Course session total the snapshot prorates over.
+    pub total_sessions: Option<i64>,
+    /// Remaining tuition estimate in integer VND from the course
+    /// reference tuition; null when the course carries none.
+    pub reserved_credit_vnd: Option<i64>,
+    pub deferral_start_date: Option<String>,
+    pub deferral_end_date: Option<String>,
+    pub requested_by: Option<String>,
+    pub requested_by_name: Option<String>,
+    pub reviewed_by: Option<String>,
+    pub reviewed_by_name: Option<String>,
+    pub reviewed_at: Option<String>,
+    pub review_note: Option<String>,
+    /// Enrollment created in the target class when a transfer was
+    /// approved; null otherwise.
+    pub resulting_enrollment_id: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct TransferPageQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional `pending` / `approved` / `rejected` filter.
+    pub status: Option<String>,
+    /// Optional `transfer` / `deferral` filter.
+    pub request_type: Option<String>,
+}
+
+fn transfer_request_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "TRANSFER_REQUEST_NOT_FOUND",
+        "Transfer request not found.",
+    )
+}
+
+fn enrollment_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "ENROLLMENT_NOT_FOUND",
+        "Enrollment not found.",
+    )
+}
+
+fn class_not_found() -> ApiError {
+    ApiError::new(StatusCode::NOT_FOUND, "CLASS_NOT_FOUND", "Class not found.")
+}
+
+/// Requires the given transfer permission, a center scope and a
+/// transfer matrix role; returns the caller, their center id and
+/// their role codes (the approve endpoint checks them again).
+async fn require_transfer(
+    state: &AppState,
+    headers: &HeaderMap,
+    permission: &str,
+) -> Result<(Authorized, String, Vec<String>), ApiError> {
+    let caller = rbac::require_permission(state, headers, permission).await?;
+    let center_id = require_center(&caller)?;
+    let roles = caller_roles(state, &caller).await?;
+    if !can_work_transfers(&roles) {
+        return Err(permission_denied());
+    }
+    Ok((caller, center_id, roles))
+}
+
+const TRANSFER_SELECT: &str = "SELECT tr.id::text AS id, tr.request_type, \
+     tr.status, tr.student_id::text AS student_id, \
+     s.full_name AS student_name, \
+     tr.source_enrollment_id::text AS source_enrollment_id, \
+     tr.source_class_id::text AS source_class_id, \
+     sc.code AS source_class_code, sc.name AS source_class_name, \
+     tr.target_class_id::text AS target_class_id, \
+     tc.code AS target_class_code, tc.name AS target_class_name, \
+     tr.reason, tr.sessions_attended::bigint AS sessions_attended, \
+     tr.total_sessions::bigint AS total_sessions, \
+     tr.reserved_credit_vnd, \
+     tr.deferral_start_date::text AS deferral_start_date, \
+     tr.deferral_end_date::text AS deferral_end_date, \
+     tr.requested_by::text AS requested_by, \
+     rb.full_name AS requested_by_name, \
+     tr.reviewed_by::text AS reviewed_by, \
+     vb.full_name AS reviewed_by_name, \
+     tr.reviewed_at::text AS reviewed_at, tr.review_note, \
+     tr.resulting_enrollment_id::text AS resulting_enrollment_id, \
+     tr.created_at::text AS created_at, \
+     tr.updated_at::text AS updated_at \
+     FROM transfer_requests tr \
+     JOIN users s ON s.id = tr.student_id \
+     JOIN classes sc ON sc.id = tr.source_class_id \
+     LEFT JOIN classes tc ON tc.id = tr.target_class_id \
+     LEFT JOIN users rb ON rb.id = tr.requested_by \
+     LEFT JOIN users vb ON vb.id = tr.reviewed_by";
+
+fn transfer_from_row(row: &sqlx::postgres::PgRow) -> Result<TransferRequest, ApiError> {
+    Ok(TransferRequest {
+        id: row.try_get("id")?,
+        request_type: row.try_get("request_type")?,
+        status: row.try_get("status")?,
+        student_id: row.try_get("student_id")?,
+        student_name: row.try_get("student_name")?,
+        source_enrollment_id: row.try_get("source_enrollment_id")?,
+        source_class_id: row.try_get("source_class_id")?,
+        source_class_code: row.try_get("source_class_code")?,
+        source_class_name: row.try_get("source_class_name")?,
+        target_class_id: row.try_get("target_class_id")?,
+        target_class_code: row.try_get("target_class_code")?,
+        target_class_name: row.try_get("target_class_name")?,
+        reason: row.try_get("reason")?,
+        sessions_attended: row.try_get("sessions_attended")?,
+        total_sessions: row.try_get("total_sessions")?,
+        reserved_credit_vnd: row.try_get("reserved_credit_vnd")?,
+        deferral_start_date: row.try_get("deferral_start_date")?,
+        deferral_end_date: row.try_get("deferral_end_date")?,
+        requested_by: row.try_get("requested_by")?,
+        requested_by_name: row.try_get("requested_by_name")?,
+        reviewed_by: row.try_get("reviewed_by")?,
+        reviewed_by_name: row.try_get("reviewed_by_name")?,
+        reviewed_at: row.try_get("reviewed_at")?,
+        review_note: row.try_get("review_note")?,
+        resulting_enrollment_id: row.try_get("resulting_enrollment_id")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+/// Loads one live transfer request of the center inside a
+/// transaction, optionally locking the row for review.
+async fn load_transfer_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    request_id: &str,
+) -> Result<TransferRequest, ApiError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{TRANSFER_SELECT} \
+         WHERE tr.id = $1::uuid AND tr.center_id = $2::uuid \
+           AND tr.deleted_at IS NULL"
+    )))
+    .bind(request_id)
+    .bind(center_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    row.as_ref()
+        .map(transfer_from_row)
+        .transpose()?
+        .ok_or_else(transfer_request_not_found)
+}
+
+/// `POST /api/v1/coordinator/transfers` — propose a class transfer
+/// or a deferral for one active enrollment, with the attended /
+/// total sessions and reserved-credit snapshot, pending the
+/// second approval level.
+#[utoipa::path(
+    post,
+    path = "/api/v1/coordinator/transfers",
+    tag = "coordinator",
+    description = "Propose a class transfer or course deferral (FR-COORD-TRANS-01, first approval level): requestType transfer/deferral, sourceEnrollmentId of an active enrollment of the caller's center (the student is derived from it), reason 1-1000 characters; a transfer also names targetClassId (same center, different from the source class, planned/ongoing, seat still free, student not already actively enrolled there) and no deferral dates, a deferral names deferralStartDate/deferralEndDate YYYY-MM-DD with end at most 6 calendar months after start and no target class. Shape errors answer VALIDATION_FAILED; a missing or other-center enrollment ENROLLMENT_NOT_FOUND, a non-active enrollment or a class not open for enrollment INVALID_STATE_TRANSITION, a full target class CLASS_FULL, a duplicate active enrollment in the target ENROLLMENT_ALREADY_EXISTS and a second pending request for the same enrollment INVALID_STATE_TRANSITION. The stored snapshot counts source-class sessions the student attended (present/late), the course totalSessions and reservedCreditVnd prorated from the course reference tuition in integer VND (null when the course carries no reference tuition, because no finance module exists yet). The request starts pending; approval is a separate level. Requires permission coordinator:transfer-write (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    request_body = CreateTransferRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Pending transfer/deferral request", body = Envelope<TransferRequest>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_transfer_request(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<CreateTransferRequest>,
+) -> Result<Json<Envelope<TransferRequest>>, ApiError> {
+    let (caller, center_id, _roles) =
+        require_transfer(&state, &headers, "coordinator:transfer-write").await?;
+    let validated = validate_transfer_request(
+        &body.request_type,
+        &body.reason,
+        body.target_class_id.as_deref(),
+        body.deferral_start_date.as_deref(),
+        body.deferral_end_date.as_deref(),
+    )?;
+    let source_enrollment_id = body.source_enrollment_id.trim();
+    if uuid::Uuid::parse_str(source_enrollment_id).is_err() {
+        return Err(enrollment_not_found());
+    }
+    if let Some(target_class_id) = &validated.target_class_id {
+        if uuid::Uuid::parse_str(target_class_id).is_err() {
+            return Err(class_not_found());
+        }
+    }
+    let mut tx = state.pool.begin().await?;
+    // Serialize proposals for one enrollment so the pending-duplicate
+    // check and the insert are atomic (the partial unique index in
+    // 0033 backstops it).
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("lms-transfer:{source_enrollment_id}"))
+        .execute(&mut *tx)
+        .await?;
+    let source = sqlx::query(
+        "SELECT e.student_id::text AS student_id, \
+             e.class_id::text AS source_class_id, e.status, \
+             u.status AS student_status, \
+             co.total_sessions::bigint AS total_sessions, \
+             co.tuition_fee_vnd, \
+             (SELECT count(*) FROM student_attendance sa \
+              JOIN class_sessions cs ON cs.id = sa.session_id \
+                  AND cs.center_id = $2::uuid \
+                  AND cs.deleted_at IS NULL \
+                  AND cs.status <> 'cancelled' \
+              WHERE sa.class_id = e.class_id \
+                AND sa.student_id = e.student_id \
+                AND sa.center_id = $2::uuid \
+                AND sa.deleted_at IS NULL \
+                AND sa.status IN ('present', 'late')) \
+                 AS sessions_attended \
+         FROM enrollments e \
+         JOIN users u ON u.id = e.student_id \
+         JOIN classes c ON c.id = e.class_id \
+             AND c.center_id = $2::uuid AND c.deleted_at IS NULL \
+         JOIN courses co ON co.id = c.course_id \
+             AND co.center_id = $2::uuid \
+         WHERE e.id = $1::uuid AND e.center_id = $2::uuid \
+           AND e.deleted_at IS NULL \
+         FOR SHARE OF e",
+    )
+    .bind(source_enrollment_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(source) = source else {
+        return Err(enrollment_not_found());
+    };
+    let student_id: String = source.try_get("student_id")?;
+    let source_class_id: String = source.try_get("source_class_id")?;
+    let enrollment_status: String = source.try_get("status")?;
+    let student_status: String = source.try_get("student_status")?;
+    let total_sessions: i64 = source.try_get("total_sessions")?;
+    let tuition_fee_vnd: i64 = source.try_get("tuition_fee_vnd")?;
+    let sessions_attended: i64 = source.try_get("sessions_attended")?;
+    if enrollment_status != "active" {
+        let mut error = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "Only an active enrollment can be transferred or deferred.",
+        );
+        error.details = Some(serde_json::json!({ "enrollmentStatus": enrollment_status }));
+        return Err(error);
+    }
+    if student_status != "active" {
+        return Err(ApiError::validation(
+            "the enrolled student account is not active.",
+        ));
+    }
+    let pending_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS( \
+             SELECT 1 FROM transfer_requests \
+             WHERE source_enrollment_id = $1::uuid \
+               AND center_id = $2::uuid AND status = 'pending' \
+               AND deleted_at IS NULL)",
+    )
+    .bind(source_enrollment_id)
+    .bind(&center_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if pending_exists {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "This enrollment already has a pending transfer or deferral request.",
+        ));
+    }
+    if let Some(target_class_id) = &validated.target_class_id {
+        if *target_class_id == source_class_id {
+            return Err(ApiError::validation(
+                "targetClassId must differ from the source class.",
+            ));
+        }
+        // Same seat gate as enrollment, checked again at approval:
+        // the target class is live, open, not already holding the
+        // student and not full. The per-class advisory lock is the
+        // enrollment lock, so a concurrent enrollment racing for
+        // the last seat serializes with this proposal.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+            .bind(format!("lms-enrollment:{target_class_id}"))
+            .execute(&mut *tx)
+            .await?;
+        let target = sqlx::query_as::<_, (i32, String)>(
+            "SELECT capacity, status FROM classes \
+             WHERE id = $1::uuid AND center_id = $2::uuid \
+               AND deleted_at IS NULL",
+        )
+        .bind(target_class_id)
+        .bind(&center_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((capacity, class_status)) = target else {
+            return Err(class_not_found());
+        };
+        if class_status != "planned" && class_status != "ongoing" {
+            let mut error = ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_STATE_TRANSITION",
+                "Class is not open for enrollment.",
+            );
+            error.details = Some(serde_json::json!({ "classStatus": class_status }));
+            return Err(error);
+        }
+        let already_enrolled: bool = sqlx::query_scalar(
+            "SELECT EXISTS( \
+                 SELECT 1 FROM enrollments \
+                 WHERE class_id = $1::uuid AND student_id = $2::uuid \
+                   AND center_id = $3::uuid AND status = 'active' \
+                   AND deleted_at IS NULL)",
+        )
+        .bind(target_class_id)
+        .bind(&student_id)
+        .bind(&center_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if already_enrolled {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "ENROLLMENT_ALREADY_EXISTS",
+                "Student is already enrolled in this class.",
+            ));
+        }
+        let enrolled_count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM enrollments \
+             WHERE class_id = $1::uuid AND center_id = $2::uuid \
+               AND status = 'active' AND deleted_at IS NULL",
+        )
+        .bind(target_class_id)
+        .bind(&center_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if enrolled_count >= i64::from(capacity) {
+            let mut error = ApiError::new(
+                StatusCode::CONFLICT,
+                "CLASS_FULL",
+                "Class has reached its seat capacity.",
+            );
+            error.details = Some(serde_json::json!({
+                "capacity": capacity,
+                "enrolledCount": enrolled_count,
+            }));
+            return Err(error);
+        }
+    }
+    let reserved_credit = reserved_credit_vnd(tuition_fee_vnd, total_sessions, sessions_attended);
+    let request_id: String = sqlx::query_scalar(
+        "INSERT INTO transfer_requests \
+             (center_id, request_type, student_id, \
+              source_enrollment_id, source_class_id, target_class_id, \
+              reason, deferral_start_date, deferral_end_date, \
+              sessions_attended, total_sessions, reserved_credit_vnd, \
+              requested_by, created_by, updated_by) \
+         VALUES ($1::uuid, $2, $3::uuid, $4::uuid, $5::uuid, \
+                 $6::uuid, $7, $8::date, $9::date, $10, $11, $12, \
+                 $13::uuid, $13::uuid, $13::uuid) \
+         RETURNING id::text",
+    )
+    .bind(&center_id)
+    .bind(validated.kind.as_str())
+    .bind(&student_id)
+    .bind(source_enrollment_id)
+    .bind(&source_class_id)
+    .bind(&validated.target_class_id)
+    .bind(&validated.reason)
+    .bind(&validated.deferral_start_date)
+    .bind(&validated.deferral_end_date)
+    .bind(sessions_attended)
+    .bind(total_sessions)
+    .bind(reserved_credit)
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| match &error {
+        // Lost a race against the one-pending-request unique index.
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "This enrollment already has a pending transfer or deferral request.",
+        ),
+        _ => ApiError::from(error),
+    })?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.transfer_requested",
+        "transfer_request",
+        &request_id,
+    )
+    .await?;
+    let created = load_transfer_tx(&mut tx, &center_id, &request_id).await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(created))
+}
+
+/// `GET /api/v1/coordinator/transfers` — transfer/deferral
+/// requests of the center, newest first, filterable by status and
+/// type, paginated 20 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/transfers",
+    tag = "coordinator",
+    description = "List class transfer and deferral requests of the caller's center, newest first, with optional status (pending/approved/rejected) and requestType (transfer/deferral) filters; paginated page/perPage (default 20, max 100). Invalid filter values answer VALIDATION_FAILED. Requires permission coordinator:transfer-read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(TransferPageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Transfer request page", body = Envelope<Vec<TransferRequest>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_transfer_requests(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<TransferPageQuery>,
+) -> Result<Json<Envelope<Vec<TransferRequest>>>, ApiError> {
+    let (_caller, center_id, _roles) =
+        require_transfer(&state, &headers, "coordinator:transfer-read").await?;
+    let (status, request_type) =
+        validate_transfer_filters(query.status.as_deref(), query.request_type.as_deref())?;
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let filter = "WHERE tr.center_id = $1::uuid AND tr.deleted_at IS NULL \
+         AND ($2::text IS NULL OR tr.status = $2) \
+         AND ($3::text IS NULL OR tr.request_type = $3)";
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM transfer_requests tr {filter}"
+    )))
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(request_type.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{TRANSFER_SELECT} {filter} \
+         ORDER BY tr.created_at DESC, tr.id DESC \
+         LIMIT $4 OFFSET $5"
+    )))
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(request_type.as_deref())
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(transfer_from_row(row)?);
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `PUT /api/v1/coordinator/transfers/{id}/approve` — second
+/// approval level: an academic manager or super admin other than
+/// the proposer approves or rejects a pending request; approval
+/// applies the transfer/deferral to the enrollment atomically.
+#[utoipa::path(
+    put,
+    path = "/api/v1/coordinator/transfers/{id}/approve",
+    tag = "coordinator",
+    description = "Approve or reject a pending class transfer/deferral request (FR-COORD-TRANS-01, second approval level): body decision approve/reject with optional reviewNote up to 1000 characters. The reviewer must hold SUPER_ADMIN or ACADEMIC_MANAGER and differ from the proposer, so nobody approves their own request; the proposer and CLASS_COORDINATOR answer PERMISSION_DENIED. A missing or other-center request answers TRANSFER_REQUEST_NOT_FOUND, an already reviewed one INVALID_STATE_TRANSITION. Approving a transfer re-checks the target class under the per-class enrollment lock (still planned/ongoing, seat free, student not already actively enrolled there: INVALID_STATE_TRANSITION / CLASS_FULL / ENROLLMENT_ALREADY_EXISTS) and that the source enrollment is still active, then withdraws the source enrollment (soft delete, seat freed) and creates the active target enrollment in the same transaction; resultingEnrollmentId names the new enrollment. Approving a deferral moves the source enrollment to deferred: the row stays on the roster but occupies no seat and leaves broadcast recipients, attendance rosters and the care queue, which all read active enrollments only; there is no resume endpoint yet, re-enrolling later creates a fresh active row. Rejecting changes only the request. Audit rows are written in the same transaction. Requires permission coordinator:transfer-approve (SUPER_ADMIN/ACADEMIC_MANAGER).",
+    params(("id" = String, Path, description = "Transfer request id")),
+    request_body = ApproveTransferRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Reviewed transfer/deferral request", body = Envelope<TransferRequest>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn approve_transfer_request(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(request_id): Path<String>,
+    Json(body): Json<ApproveTransferRequest>,
+) -> Result<Json<Envelope<TransferRequest>>, ApiError> {
+    let (caller, center_id, roles) =
+        require_transfer(&state, &headers, "coordinator:transfer-approve").await?;
+    let decision = TransferDecision::parse(&body.decision)?;
+    let review_note = match body.review_note.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(value) if value.chars().count() <= MAX_TRANSFER_REVIEW_NOTE_CHARS => {
+            Some(value.to_string())
+        }
+        Some(_) => {
+            return Err(ApiError::validation(
+                "reviewNote must be at most 1000 characters.",
+            ))
+        }
+    };
+    let request_id = request_id.trim();
+    if uuid::Uuid::parse_str(request_id).is_err() {
+        return Err(transfer_request_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Lock the request row so two reviewers cannot both decide it.
+    let request = sqlx::query(
+        "SELECT request_type, status, student_id::text AS student_id, \
+             source_enrollment_id::text AS source_enrollment_id, \
+             target_class_id::text AS target_class_id, \
+             requested_by::text AS requested_by \
+         FROM transfer_requests \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL \
+         FOR UPDATE",
+    )
+    .bind(request_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(request) = request else {
+        return Err(transfer_request_not_found());
+    };
+    let request_type: String = request.try_get("request_type")?;
+    let request_status: String = request.try_get("status")?;
+    let student_id: String = request.try_get("student_id")?;
+    let source_enrollment_id: String = request.try_get("source_enrollment_id")?;
+    let target_class_id: Option<String> = request.try_get("target_class_id")?;
+    let requested_by: Option<String> = request.try_get("requested_by")?;
+    if !can_review_transfer(&roles, caller.user_id(), requested_by.as_deref()) {
+        return Err(permission_denied());
+    }
+    if request_status != "pending" {
+        let mut error = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "This request was already reviewed.",
+        );
+        error.details = Some(serde_json::json!({ "requestStatus": request_status }));
+        return Err(error);
+    }
+    let mut resulting_enrollment_id: Option<String> = None;
+    if decision == TransferDecision::Approve {
+        // The source enrollment must still be active: it may have
+        // been withdrawn or completed while the request waited.
+        let source_status: Option<String> = sqlx::query_scalar(
+            "SELECT status FROM enrollments \
+             WHERE id = $1::uuid AND center_id = $2::uuid \
+               AND deleted_at IS NULL \
+             FOR UPDATE",
+        )
+        .bind(&source_enrollment_id)
+        .bind(&center_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        match source_status.as_deref() {
+            Some("active") => {}
+            Some(other) => {
+                let mut error = ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_STATE_TRANSITION",
+                    "Only an active enrollment can be transferred or deferred.",
+                );
+                error.details = Some(serde_json::json!({ "enrollmentStatus": other }));
+                return Err(error);
+            }
+            None => return Err(enrollment_not_found()),
+        }
+        if request_type == TransferRequestKind::Transfer.as_str() {
+            let target_class_id = target_class_id
+                .clone()
+                .ok_or_else(transfer_request_not_found)?;
+            // Re-check the seat gate under the same per-class
+            // advisory lock enrollment uses, so approval cannot
+            // overfill the class or duplicate the enrollment.
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+                .bind(format!("lms-enrollment:{target_class_id}"))
+                .execute(&mut *tx)
+                .await?;
+            let target = sqlx::query_as::<_, (i32, String)>(
+                "SELECT capacity, status FROM classes \
+                 WHERE id = $1::uuid AND center_id = $2::uuid \
+                   AND deleted_at IS NULL",
+            )
+            .bind(&target_class_id)
+            .bind(&center_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let Some((capacity, class_status)) = target else {
+                return Err(class_not_found());
+            };
+            if class_status != "planned" && class_status != "ongoing" {
+                let mut error = ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_STATE_TRANSITION",
+                    "Class is not open for enrollment.",
+                );
+                error.details = Some(serde_json::json!({ "classStatus": class_status }));
+                return Err(error);
+            }
+            let already_enrolled: bool = sqlx::query_scalar(
+                "SELECT EXISTS( \
+                     SELECT 1 FROM enrollments \
+                     WHERE class_id = $1::uuid AND student_id = $2::uuid \
+                       AND center_id = $3::uuid AND status = 'active' \
+                       AND deleted_at IS NULL)",
+            )
+            .bind(&target_class_id)
+            .bind(&student_id)
+            .bind(&center_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if already_enrolled {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "ENROLLMENT_ALREADY_EXISTS",
+                    "Student is already enrolled in this class.",
+                ));
+            }
+            let enrolled_count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM enrollments \
+                 WHERE class_id = $1::uuid AND center_id = $2::uuid \
+                   AND status = 'active' AND deleted_at IS NULL",
+            )
+            .bind(&target_class_id)
+            .bind(&center_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if enrolled_count >= i64::from(capacity) {
+                let mut error = ApiError::new(
+                    StatusCode::CONFLICT,
+                    "CLASS_FULL",
+                    "Class has reached its seat capacity.",
+                );
+                error.details = Some(serde_json::json!({
+                    "capacity": capacity,
+                    "enrolledCount": enrolled_count,
+                }));
+                return Err(error);
+            }
+            // Withdraw the source enrollment exactly like the
+            // enrollment endpoint (soft delete, seat freed), then
+            // create the target enrollment, all in this transaction.
+            sqlx::query(
+                "UPDATE enrollments \
+                 SET status = 'withdrawn', withdrawn_at = now(), \
+                     deleted_at = now(), updated_at = now() \
+                 WHERE id = $1::uuid AND center_id = $2::uuid \
+                   AND status = 'active' AND deleted_at IS NULL",
+            )
+            .bind(&source_enrollment_id)
+            .bind(&center_id)
+            .execute(&mut *tx)
+            .await?;
+            audit_tx(
+                &mut tx,
+                &center_id,
+                caller.user_id(),
+                "enrollment.withdrawn",
+                "enrollment",
+                &source_enrollment_id,
+            )
+            .await?;
+            let new_enrollment_id: String = sqlx::query_scalar(
+                "INSERT INTO enrollments (center_id, class_id, student_id) \
+                 VALUES ($1::uuid, $2::uuid, $3::uuid) RETURNING id::text",
+            )
+            .bind(&center_id)
+            .bind(&target_class_id)
+            .bind(&student_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| match &error {
+                sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => {
+                    ApiError::new(
+                        StatusCode::CONFLICT,
+                        "ENROLLMENT_ALREADY_EXISTS",
+                        "Student is already enrolled in this class.",
+                    )
+                }
+                _ => ApiError::from(error),
+            })?;
+            audit_tx(
+                &mut tx,
+                &center_id,
+                caller.user_id(),
+                "enrollment.created",
+                "enrollment",
+                &new_enrollment_id,
+            )
+            .await?;
+            resulting_enrollment_id = Some(new_enrollment_id);
+        } else {
+            // Deferral: the enrollment row stays live as deferred,
+            // so the roster still shows it while every active-only
+            // read (seats, broadcasts, attendance, care queue)
+            // leaves the student out until they re-enroll.
+            sqlx::query(
+                "UPDATE enrollments \
+                 SET status = 'deferred', updated_at = now() \
+                 WHERE id = $1::uuid AND center_id = $2::uuid \
+                   AND status = 'active' AND deleted_at IS NULL",
+            )
+            .bind(&source_enrollment_id)
+            .bind(&center_id)
+            .execute(&mut *tx)
+            .await?;
+            audit_tx(
+                &mut tx,
+                &center_id,
+                caller.user_id(),
+                "enrollment.deferred",
+                "enrollment",
+                &source_enrollment_id,
+            )
+            .await?;
+        }
+    }
+    sqlx::query(
+        "UPDATE transfer_requests \
+         SET status = $3, reviewed_by = $4::uuid, reviewed_at = now(), \
+             review_note = $5, resulting_enrollment_id = $6::uuid, \
+             updated_by = $4::uuid, updated_at = now() \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND status = 'pending' AND deleted_at IS NULL",
+    )
+    .bind(request_id)
+    .bind(&center_id)
+    .bind(decision.resulting_status())
+    .bind(caller.user_id())
+    .bind(review_note.as_deref())
+    .bind(resulting_enrollment_id.as_deref())
+    .execute(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        match decision {
+            TransferDecision::Approve => "coordinator.transfer_approved",
+            TransferDecision::Reject => "coordinator.transfer_rejected",
+        },
+        "transfer_request",
+        request_id,
+    )
+    .await?;
+    let reviewed = load_transfer_tx(&mut tx, &center_id, request_id).await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(reviewed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2455,5 +3515,163 @@ mod tests {
             assert!(!can_work_care(&roles(&[role])), "{role} cannot work care");
         }
         assert!(!can_work_care(&roles(&[])), "no role, no care");
+    }
+
+    #[test]
+    fn transfer_request_shape_is_validated_per_kind() {
+        let target = Some("22222222-2222-4222-8222-222222222222");
+        // A transfer names a target class and no deferral window.
+        let ok = validate_transfer_request("transfer", "  Đổi ca tối  ", target, None, None)
+            .expect("transfer shape");
+        assert_eq!(ok.kind, TransferRequestKind::Transfer);
+        assert_eq!(ok.reason, "Đổi ca tối");
+        assert!(validate_transfer_request("transfer", "reason", None, None, None).is_err());
+        assert!(validate_transfer_request(
+            "transfer",
+            "reason",
+            target,
+            Some("2027-01-01"),
+            Some("2027-03-01")
+        )
+        .is_err());
+        // A deferral names a window and no target class.
+        let ok = validate_transfer_request(
+            "deferral",
+            "Nghỉ sinh",
+            None,
+            Some("2027-01-15"),
+            Some("2027-07-15"),
+        )
+        .expect("exactly six months");
+        assert_eq!(ok.kind, TransferRequestKind::Deferral);
+        assert!(validate_transfer_request(
+            "deferral",
+            "reason",
+            target,
+            Some("2027-01-15"),
+            Some("2027-03-15")
+        )
+        .is_err());
+        assert!(validate_transfer_request("deferral", "reason", None, None, None).is_err());
+        // Unknown kind and empty/overlong reasons never validate.
+        assert!(validate_transfer_request("pause", "reason", target, None, None).is_err());
+        assert!(validate_transfer_request("transfer", "   ", target, None, None).is_err());
+        let long_reason = "x".repeat(MAX_TRANSFER_REASON_CHARS + 1);
+        assert!(validate_transfer_request("transfer", &long_reason, target, None, None).is_err());
+    }
+
+    #[test]
+    fn deferral_window_is_capped_at_six_calendar_months() {
+        let within = |start: &str, end: &str| {
+            deferral_within_limit(
+                parse_iso_date(start).expect("start date"),
+                parse_iso_date(end).expect("end date"),
+            )
+        };
+        assert!(within("2027-01-15", "2027-01-15"), "same day");
+        assert!(within("2027-01-15", "2027-07-15"), "exactly six months");
+        assert!(!within("2027-01-15", "2027-07-16"), "one day past");
+        assert!(!within("2027-03-01", "2027-02-01"), "end before start");
+        // Month-end clamping matches PostgreSQL interval arithmetic:
+        // 31 Aug + 6 months lands on 28 Feb (29 in a leap year).
+        assert!(within("2026-08-31", "2027-02-28"));
+        assert!(!within("2026-08-31", "2027-03-01"));
+        assert!(within("2027-08-31", "2028-02-29"));
+        // Malformed and impossible dates never parse.
+        assert!(parse_iso_date("2027-02-30").is_none());
+        assert!(parse_iso_date("15/01/2027").is_none());
+        assert!(validate_transfer_request(
+            "deferral",
+            "reason",
+            None,
+            Some("2027-01-15"),
+            Some("2027-07-16")
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn reserved_credit_prorates_integer_vnd_without_inventing_amounts() {
+        // 12,000,000 VND over 24 sessions, 6 attended: 18 remain.
+        assert_eq!(reserved_credit_vnd(12_000_000, 24, 6), Some(9_000_000));
+        // Nothing attended keeps the whole reference tuition.
+        assert_eq!(reserved_credit_vnd(12_000_000, 24, 0), Some(12_000_000));
+        // Fully attended (or past the total) leaves zero, never negative.
+        assert_eq!(reserved_credit_vnd(12_000_000, 24, 24), Some(0));
+        assert_eq!(reserved_credit_vnd(12_000_000, 24, 30), Some(0));
+        // Integer VND, floored: 10,000,000 * 2 / 3.
+        assert_eq!(reserved_credit_vnd(10_000_000, 3, 1), Some(6_666_666));
+        // No reference tuition or no session total: no invented amount.
+        assert_eq!(reserved_credit_vnd(0, 24, 6), None);
+        assert_eq!(reserved_credit_vnd(12_000_000, 0, 0), None);
+    }
+
+    #[test]
+    fn transfer_review_needs_an_approver_other_than_the_proposer() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let proposer = "33333333-3333-4333-8333-333333333333";
+        let reviewer = "44444444-4444-4444-8444-444444444444";
+        // Second level: academic manager / super admin, not the proposer.
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER"] {
+            assert!(
+                can_review_transfer(&roles(&[role]), reviewer, Some(proposer)),
+                "{role} reviews another person's request"
+            );
+            assert!(
+                !can_review_transfer(&roles(&[role]), proposer, Some(proposer)),
+                "{role} never approves their own request"
+            );
+        }
+        // The coordinator proposes but never reviews, even someone
+        // else's request; other roles never review either.
+        for role in [
+            "CLASS_COORDINATOR",
+            "TEACHER",
+            "TA",
+            "EXAMINER",
+            "STUDENT",
+            "PARENT",
+            "PLATFORM_ADMIN",
+        ] {
+            assert!(
+                !can_review_transfer(&roles(&[role]), reviewer, Some(proposer)),
+                "{role} cannot review"
+            );
+        }
+        assert!(!can_review_transfer(&roles(&[]), reviewer, Some(proposer)));
+        // Propose/read roles are the three coordinator roles.
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"] {
+            assert!(
+                can_work_transfers(&roles(&[role])),
+                "{role} works transfers"
+            );
+        }
+        assert!(!can_work_transfers(&roles(&["TEACHER"])));
+        // Decision parsing is closed.
+        assert_eq!(
+            TransferDecision::parse("approve").expect("approve"),
+            TransferDecision::Approve
+        );
+        assert_eq!(
+            TransferDecision::parse(" Reject ").expect("reject"),
+            TransferDecision::Reject
+        );
+        assert!(TransferDecision::parse("approved").is_err());
+        assert_eq!(TransferDecision::Approve.resulting_status(), "approved");
+        assert_eq!(TransferDecision::Reject.resulting_status(), "rejected");
+    }
+
+    #[test]
+    fn transfer_list_filters_are_closed_sets() {
+        assert_eq!(
+            validate_transfer_filters(None, None).expect("no filters"),
+            (None, None)
+        );
+        assert_eq!(
+            validate_transfer_filters(Some("pending"), Some("deferral")).expect("filters"),
+            (Some("pending".to_string()), Some("deferral".to_string()))
+        );
+        assert!(validate_transfer_filters(Some("waiting"), None).is_err());
+        assert!(validate_transfer_filters(None, Some("pause")).is_err());
     }
 }

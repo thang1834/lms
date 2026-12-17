@@ -52,7 +52,7 @@ use crate::modules::auth::rbac::{self, Authorized};
 
 const CLASS_STATUSES: [&str; 4] = ["planned", "ongoing", "completed", "cancelled"];
 const SESSION_STATUSES: [&str; 3] = ["scheduled", "completed", "cancelled"];
-const ENROLLMENT_STATUSES: [&str; 3] = ["active", "withdrawn", "completed"];
+const ENROLLMENT_STATUSES: [&str; 4] = ["active", "withdrawn", "completed", "deferred"];
 /// Roles that read the whole center schedule. TEACHER is narrowed to
 /// own classes in the query itself.
 const SCHEDULE_MANAGER_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
@@ -312,8 +312,9 @@ pub struct ListClassStudentsQuery {
     pub page: Option<i64>,
     pub per_page: Option<i64>,
     pub search: Option<String>,
-    /// `active` (default listing includes `completed`), `withdrawn`
-    /// rows are soft-deleted and never listed.
+    /// `active` (default listing includes `completed` and
+    /// `deferred`), `withdrawn` rows are soft-deleted and never
+    /// listed.
     pub status: Option<String>,
 }
 
@@ -332,7 +333,8 @@ pub struct ClassEnrollment {
     pub student_user_id: String,
     pub student_name: String,
     pub student_email: String,
-    /// `active`, `withdrawn` or `completed`; only `active` occupies a seat.
+    /// `active`, `withdrawn`, `completed` or `deferred`; only
+    /// `active` occupies a seat.
     pub status: String,
     pub enrolled_at: String,
     pub withdrawn_at: Option<String>,
@@ -2529,7 +2531,7 @@ pub async fn list_class_students(
     let status = validate_choice(
         query.status.as_deref(),
         &ENROLLMENT_STATUSES,
-        "status must be active, withdrawn or completed.",
+        "status must be active, withdrawn, completed or deferred.",
     )?;
     let filter = "WHERE e.class_id = $1::uuid AND e.center_id = $2::uuid \
          AND e.deleted_at IS NULL \
