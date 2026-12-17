@@ -4736,6 +4736,1021 @@ pub async fn cancel_makeup_session(
     Ok(Envelope::ok(cancelled))
 }
 
+// ---------------------------------------------------------------------
+// Session incident reports (FR-COORD-INCIDENT-01)
+// ---------------------------------------------------------------------
+
+/// Roles that handle incidents (status/resolution) and read/report
+/// for the whole center (RBAC matrix section 3.3).
+const INCIDENT_COORDINATOR_ROLES: [&str; 3] =
+    ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"];
+/// Roles that may read and report incidents at all; TEACHER/TA are
+/// narrowed in the handler to sessions they effectively teach or
+/// assist (report) and to those sessions' incidents plus their own
+/// reports (read).
+const INCIDENT_READ_ROLES: [&str; 5] = [
+    "SUPER_ADMIN",
+    "ACADEMIC_MANAGER",
+    "CLASS_COORDINATOR",
+    "TEACHER",
+    "TA",
+];
+/// Description/immediate-action/resolution-note caps, mirrored by
+/// the CHECK constraints in migration 0035.
+const MAX_INCIDENT_DESCRIPTION_CHARS: usize = 2000;
+const MAX_INCIDENT_ACTION_CHARS: usize = 1000;
+
+/// Classified operational incident kind (FR-COORD-INCIDENT-01):
+/// facility failures, a teacher falling ill mid-session, or an
+/// emergency room/online-link change; `other` is the free-form
+/// fallback explained in the description.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum IncidentCategory {
+    PowerOutage,
+    NetworkOutage,
+    EquipmentFailure,
+    FacilityIssue,
+    TeacherUnavailable,
+    RoomOrLinkChange,
+    Other,
+}
+
+impl IncidentCategory {
+    fn as_str(self) -> &'static str {
+        match self {
+            IncidentCategory::PowerOutage => "power_outage",
+            IncidentCategory::NetworkOutage => "network_outage",
+            IncidentCategory::EquipmentFailure => "equipment_failure",
+            IncidentCategory::FacilityIssue => "facility_issue",
+            IncidentCategory::TeacherUnavailable => "teacher_unavailable",
+            IncidentCategory::RoomOrLinkChange => "room_or_link_change",
+            IncidentCategory::Other => "other",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "power_outage" => Ok(IncidentCategory::PowerOutage),
+            "network_outage" => Ok(IncidentCategory::NetworkOutage),
+            "equipment_failure" => Ok(IncidentCategory::EquipmentFailure),
+            "facility_issue" => Ok(IncidentCategory::FacilityIssue),
+            "teacher_unavailable" => Ok(IncidentCategory::TeacherUnavailable),
+            "room_or_link_change" => Ok(IncidentCategory::RoomOrLinkChange),
+            "other" => Ok(IncidentCategory::Other),
+            _ => Err(ApiError::validation(
+                "category must be power_outage, network_outage, \
+                 equipment_failure, facility_issue, \
+                 teacher_unavailable, room_or_link_change or other.",
+            )),
+        }
+    }
+
+    const ALL: [IncidentCategory; 7] = [
+        IncidentCategory::PowerOutage,
+        IncidentCategory::NetworkOutage,
+        IncidentCategory::EquipmentFailure,
+        IncidentCategory::FacilityIssue,
+        IncidentCategory::TeacherUnavailable,
+        IncidentCategory::RoomOrLinkChange,
+        IncidentCategory::Other,
+    ];
+}
+
+/// Reporter-assessed severity, kept for the board/technical report.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum IncidentSeverity {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl IncidentSeverity {
+    fn as_str(self) -> &'static str {
+        match self {
+            IncidentSeverity::Low => "low",
+            IncidentSeverity::Medium => "medium",
+            IncidentSeverity::High => "high",
+            IncidentSeverity::Critical => "critical",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "low" => Ok(IncidentSeverity::Low),
+            "medium" => Ok(IncidentSeverity::Medium),
+            "high" => Ok(IncidentSeverity::High),
+            "critical" => Ok(IncidentSeverity::Critical),
+            _ => Err(ApiError::validation(
+                "severity must be low, medium, high or critical.",
+            )),
+        }
+    }
+
+    const ALL: [IncidentSeverity; 4] = [
+        IncidentSeverity::Low,
+        IncidentSeverity::Medium,
+        IncidentSeverity::High,
+        IncidentSeverity::Critical,
+    ];
+}
+
+/// Handling lifecycle: `open` -> `in_progress` -> `resolved` ->
+/// `closed`, with `resolved` reopening to `in_progress` and
+/// `closed` terminal. An
+/// incident fixed on the spot may jump open -> resolved directly.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum IncidentStatus {
+    Open,
+    InProgress,
+    Resolved,
+    Closed,
+}
+
+impl IncidentStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            IncidentStatus::Open => "open",
+            IncidentStatus::InProgress => "in_progress",
+            IncidentStatus::Resolved => "resolved",
+            IncidentStatus::Closed => "closed",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_lowercase().as_str() {
+            "open" => Ok(IncidentStatus::Open),
+            "in_progress" => Ok(IncidentStatus::InProgress),
+            "resolved" => Ok(IncidentStatus::Resolved),
+            "closed" => Ok(IncidentStatus::Closed),
+            _ => Err(ApiError::validation(
+                "status must be open, in_progress, resolved or closed.",
+            )),
+        }
+    }
+
+    fn from_stored(raw: &str) -> Option<Self> {
+        match raw {
+            "open" => Some(IncidentStatus::Open),
+            "in_progress" => Some(IncidentStatus::InProgress),
+            "resolved" => Some(IncidentStatus::Resolved),
+            "closed" => Some(IncidentStatus::Closed),
+            _ => None,
+        }
+    }
+
+    const ALL: [IncidentStatus; 4] = [
+        IncidentStatus::Open,
+        IncidentStatus::InProgress,
+        IncidentStatus::Resolved,
+        IncidentStatus::Closed,
+    ];
+}
+
+/// Whether the lifecycle may move `from` -> `to`. Staying in the
+/// same status is allowed so the resolution note/severity can be
+/// corrected without a state change; closed never moves again.
+fn incident_transition_allowed(from: IncidentStatus, to: IncidentStatus) -> bool {
+    use IncidentStatus::{Closed, InProgress, Open, Resolved};
+    matches!(
+        (from, to),
+        (Open, Open | InProgress | Resolved)
+            | (InProgress, InProgress | Resolved)
+            | (Resolved, Resolved | InProgress | Closed)
+            | (Closed, Closed)
+    )
+}
+
+/// One validated incident report ready to store.
+struct ValidatedIncident {
+    category: IncidentCategory,
+    severity: IncidentSeverity,
+    description: String,
+    immediate_action: Option<String>,
+    occurred_at: Option<String>,
+}
+
+fn validate_incident(
+    category: &str,
+    severity: Option<&str>,
+    description: &str,
+    immediate_action: Option<&str>,
+    occurred_at: Option<&str>,
+) -> Result<ValidatedIncident, ApiError> {
+    let category = IncidentCategory::parse(category)?;
+    let severity = match severity.map(str::trim).filter(|value| !value.is_empty()) {
+        None => IncidentSeverity::Medium,
+        Some(value) => IncidentSeverity::parse(value)?,
+    };
+    let description = description.trim();
+    if description.is_empty() || description.chars().count() > MAX_INCIDENT_DESCRIPTION_CHARS {
+        return Err(ApiError::validation(
+            "description must be between 1 and 2000 characters.",
+        ));
+    }
+    let immediate_action = match immediate_action.map(str::trim) {
+        None | Some("") => None,
+        Some(value) if value.chars().count() <= MAX_INCIDENT_ACTION_CHARS => {
+            Some(value.to_string())
+        }
+        Some(_) => {
+            return Err(ApiError::validation(
+                "immediateAction must be at most 1000 characters.",
+            ))
+        }
+    };
+    let occurred_at = match occurred_at.map(str::trim) {
+        None | Some("") => None,
+        Some(value) if is_iso_timestamp(value) => Some(value.to_string()),
+        Some(_) => {
+            return Err(ApiError::validation(
+                "occurredAt must be an ISO-8601 timestamp with offset.",
+            ))
+        }
+    };
+    Ok(ValidatedIncident {
+        category,
+        severity,
+        description: description.to_string(),
+        immediate_action,
+        occurred_at,
+    })
+}
+
+/// One validated incident update: target status plus optional
+/// resolution note and severity correction.
+struct ValidatedIncidentUpdate {
+    status: IncidentStatus,
+    resolution_note: Option<String>,
+    severity: Option<IncidentSeverity>,
+}
+
+fn validate_incident_update(
+    status: &str,
+    resolution_note: Option<&str>,
+    severity: Option<&str>,
+) -> Result<ValidatedIncidentUpdate, ApiError> {
+    let status = IncidentStatus::parse(status)?;
+    let resolution_note = match resolution_note.map(str::trim) {
+        None | Some("") => None,
+        Some(value) if value.chars().count() <= MAX_INCIDENT_ACTION_CHARS => {
+            Some(value.to_string())
+        }
+        Some(_) => {
+            return Err(ApiError::validation(
+                "resolutionNote must be at most 1000 characters.",
+            ))
+        }
+    };
+    let severity = match severity.map(str::trim).filter(|value| !value.is_empty()) {
+        None => None,
+        Some(value) => Some(IncidentSeverity::parse(value)?),
+    };
+    Ok(ValidatedIncidentUpdate {
+        status,
+        resolution_note,
+        severity,
+    })
+}
+
+fn has_incident_role(roles: &[String], allowed: &[&str]) -> bool {
+    roles.iter().any(|role| allowed.contains(&role.as_str()))
+}
+
+/// Whether the caller reads/reports incidents for the whole center
+/// instead of only their own sessions.
+fn incident_whole_center(roles: &[String]) -> bool {
+    has_incident_role(roles, &INCIDENT_COORDINATOR_ROLES)
+}
+
+/// Validated incident list filters: (status, severity, category).
+type IncidentFilters = (Option<String>, Option<String>, Option<String>);
+
+/// Validates the optional list filters (status / severity /
+/// category); empty means unfiltered, unknown values are a
+/// validation error like the other coordinator lists.
+fn validate_incident_filters(
+    status: Option<&str>,
+    severity: Option<&str>,
+    category: Option<&str>,
+) -> Result<IncidentFilters, ApiError> {
+    let status = match status.map(str::trim).filter(|value| !value.is_empty()) {
+        None => None,
+        Some(value) => Some(IncidentStatus::parse(value)?.as_str().to_string()),
+    };
+    let severity = match severity.map(str::trim).filter(|value| !value.is_empty()) {
+        None => None,
+        Some(value) => Some(IncidentSeverity::parse(value)?.as_str().to_string()),
+    };
+    let category = match category.map(str::trim).filter(|value| !value.is_empty()) {
+        None => None,
+        Some(value) => Some(IncidentCategory::parse(value)?.as_str().to_string()),
+    };
+    Ok((status, severity, category))
+}
+
+/// Validates the optional summary window (occurred-at bounds,
+/// ISO-8601 with offset; empty means unbounded).
+fn validate_incident_window(
+    from: Option<&str>,
+    to: Option<&str>,
+) -> Result<(Option<String>, Option<String>), ApiError> {
+    let bound = |raw: Option<&str>| -> Result<Option<String>, ApiError> {
+        match raw.map(str::trim) {
+            None | Some("") => Ok(None),
+            Some(value) if is_iso_timestamp(value) => Ok(Some(value.to_string())),
+            Some(_) => Err(ApiError::validation(
+                "from/to must be ISO-8601 timestamps with offset.",
+            )),
+        }
+    };
+    Ok((bound(from)?, bound(to)?))
+}
+
+/// Report-incident request body; the session comes from the path.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateIncidentRequest {
+    /// `power_outage`, `network_outage`, `equipment_failure`,
+    /// `facility_issue`, `teacher_unavailable`,
+    /// `room_or_link_change` or `other`.
+    pub category: String,
+    /// `low`, `medium` (default), `high` or `critical`.
+    pub severity: Option<String>,
+    /// What happened, 1-2000 characters after trimming.
+    pub description: String,
+    /// Immediate action taken on the spot, at most 1000 characters.
+    pub immediate_action: Option<String>,
+    /// When it happened, ISO-8601 with offset; defaults to now.
+    pub occurred_at: Option<String>,
+}
+
+/// Update-incident request body (coordinator handling).
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateIncidentRequest {
+    /// `open`, `in_progress`, `resolved` or `closed`.
+    pub status: String,
+    /// How it was resolved, at most 1000 characters; required
+    /// (here or already stored) when resolving or closing.
+    pub resolution_note: Option<String>,
+    /// Optional severity correction.
+    pub severity: Option<String>,
+}
+
+/// One session incident report with its session/class resolved for
+/// display.
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionIncident {
+    pub id: String,
+    pub session_id: String,
+    pub class_id: String,
+    pub class_code: String,
+    pub class_name: String,
+    pub session_starts_at: String,
+    pub session_ends_at: String,
+    pub session_topic: Option<String>,
+    pub room_code: Option<String>,
+    pub room_name: Option<String>,
+    /// `power_outage`, `network_outage`, `equipment_failure`,
+    /// `facility_issue`, `teacher_unavailable`,
+    /// `room_or_link_change` or `other`.
+    pub category: String,
+    /// `low`, `medium`, `high` or `critical`.
+    pub severity: String,
+    /// `open`, `in_progress`, `resolved` or `closed`.
+    pub status: String,
+    pub description: String,
+    /// Immediate action taken on the spot; null when none recorded.
+    pub immediate_action: Option<String>,
+    /// Resolution handling note; null until recorded.
+    pub resolution_note: Option<String>,
+    pub occurred_at: String,
+    pub reported_by: Option<String>,
+    pub reported_by_name: Option<String>,
+    pub resolved_at: Option<String>,
+    pub resolved_by: Option<String>,
+    pub resolved_by_name: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// One labelled count of the incident summary.
+#[derive(Serialize, ToSchema, Clone, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IncidentCount {
+    pub key: String,
+    pub count: i64,
+}
+
+/// Incident totals for the board/technical report, computed on
+/// read over the caller's scope and the optional occurred-at
+/// window; every category/severity/status key is present, zero
+/// counts included, so the report shape is stable.
+#[derive(Serialize, ToSchema, Clone, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IncidentSummary {
+    pub total: i64,
+    /// Still needing handling (`open` + `in_progress`).
+    pub unresolved: i64,
+    /// Unresolved `critical` incidents.
+    pub critical_unresolved: i64,
+    pub by_category: Vec<IncidentCount>,
+    pub by_severity: Vec<IncidentCount>,
+    pub by_status: Vec<IncidentCount>,
+}
+
+/// Pure summary aggregation over grouped
+/// (category, severity, status, count) rows.
+fn summarize_incidents(rows: &[(String, String, String, i64)]) -> IncidentSummary {
+    let mut by_category: Vec<IncidentCount> = IncidentCategory::ALL
+        .iter()
+        .map(|category| IncidentCount {
+            key: category.as_str().to_string(),
+            count: 0,
+        })
+        .collect();
+    let mut by_severity: Vec<IncidentCount> = IncidentSeverity::ALL
+        .iter()
+        .map(|severity| IncidentCount {
+            key: severity.as_str().to_string(),
+            count: 0,
+        })
+        .collect();
+    let mut by_status: Vec<IncidentCount> = IncidentStatus::ALL
+        .iter()
+        .map(|status| IncidentCount {
+            key: status.as_str().to_string(),
+            count: 0,
+        })
+        .collect();
+    let mut total = 0_i64;
+    let mut unresolved = 0_i64;
+    let mut critical_unresolved = 0_i64;
+    for (category, severity, status, count) in rows {
+        total += count;
+        if let Some(slot) = by_category.iter_mut().find(|slot| &slot.key == category) {
+            slot.count += count;
+        }
+        if let Some(slot) = by_severity.iter_mut().find(|slot| &slot.key == severity) {
+            slot.count += count;
+        }
+        if let Some(slot) = by_status.iter_mut().find(|slot| &slot.key == status) {
+            slot.count += count;
+        }
+        if status == "open" || status == "in_progress" {
+            unresolved += count;
+            if severity == "critical" {
+                critical_unresolved += count;
+            }
+        }
+    }
+    IncidentSummary {
+        total,
+        unresolved,
+        critical_unresolved,
+        by_category,
+        by_severity,
+        by_status,
+    }
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct IncidentPageQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+    /// Optional `open` / `in_progress` / `resolved` / `closed`
+    /// filter.
+    pub status: Option<String>,
+    /// Optional `low` / `medium` / `high` / `critical` filter.
+    pub severity: Option<String>,
+    /// Optional category filter.
+    pub category: Option<String>,
+    /// Optional session filter.
+    pub session_id: Option<String>,
+    /// Optional class filter.
+    pub class_id: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct IncidentSummaryQuery {
+    /// Optional occurred-at lower bound, ISO-8601 with offset.
+    pub from: Option<String>,
+    /// Optional occurred-at upper bound, ISO-8601 with offset.
+    pub to: Option<String>,
+}
+
+fn incident_not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "INCIDENT_NOT_FOUND",
+        "Session incident not found.",
+    )
+}
+
+/// Requires the given incident permission, a center scope and an
+/// incident matrix role; returns the caller, their center id and
+/// their role codes (the scope checks use them again).
+async fn require_incident(
+    state: &AppState,
+    headers: &HeaderMap,
+    permission: &str,
+    allowed_roles: &[&str],
+) -> Result<(Authorized, String, Vec<String>), ApiError> {
+    let caller = rbac::require_permission(state, headers, permission).await?;
+    let center_id = require_center(&caller)?;
+    let roles = caller_roles(state, &caller).await?;
+    if !has_incident_role(&roles, allowed_roles) {
+        return Err(permission_denied());
+    }
+    Ok((caller, center_id, roles))
+}
+
+const INCIDENT_SELECT: &str = "SELECT i.id::text AS id, \
+     i.session_id::text AS session_id, \
+     i.class_id::text AS class_id, \
+     c.code AS class_code, c.name AS class_name, \
+     s.starts_at::text AS session_starts_at, \
+     s.ends_at::text AS session_ends_at, \
+     s.topic AS session_topic, \
+     r.code AS room_code, r.name AS room_name, \
+     i.category, i.severity, i.status, i.description, \
+     i.immediate_action, i.resolution_note, \
+     i.occurred_at::text AS occurred_at, \
+     i.reported_by::text AS reported_by, \
+     rep.full_name AS reported_by_name, \
+     i.resolved_at::text AS resolved_at, \
+     i.resolved_by::text AS resolved_by, \
+     res.full_name AS resolved_by_name, \
+     i.created_at::text AS created_at, \
+     i.updated_at::text AS updated_at \
+     FROM session_incidents i \
+     JOIN class_sessions s ON s.id = i.session_id \
+     JOIN classes c ON c.id = i.class_id \
+     LEFT JOIN rooms r ON r.id = s.room_id \
+     LEFT JOIN users rep ON rep.id = i.reported_by \
+     LEFT JOIN users res ON res.id = i.resolved_by";
+
+fn incident_from_row(row: &sqlx::postgres::PgRow) -> Result<SessionIncident, ApiError> {
+    Ok(SessionIncident {
+        id: row.try_get("id")?,
+        session_id: row.try_get("session_id")?,
+        class_id: row.try_get("class_id")?,
+        class_code: row.try_get("class_code")?,
+        class_name: row.try_get("class_name")?,
+        session_starts_at: row.try_get("session_starts_at")?,
+        session_ends_at: row.try_get("session_ends_at")?,
+        session_topic: row.try_get("session_topic")?,
+        room_code: row.try_get("room_code")?,
+        room_name: row.try_get("room_name")?,
+        category: row.try_get("category")?,
+        severity: row.try_get("severity")?,
+        status: row.try_get("status")?,
+        description: row.try_get("description")?,
+        immediate_action: row.try_get("immediate_action")?,
+        resolution_note: row.try_get("resolution_note")?,
+        occurred_at: row.try_get("occurred_at")?,
+        reported_by: row.try_get("reported_by")?,
+        reported_by_name: row.try_get("reported_by_name")?,
+        resolved_at: row.try_get("resolved_at")?,
+        resolved_by: row.try_get("resolved_by")?,
+        resolved_by_name: row.try_get("resolved_by_name")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+/// Loads one live incident of the center inside a transaction.
+async fn load_incident_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    incident_id: &str,
+) -> Result<SessionIncident, ApiError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{INCIDENT_SELECT} \
+         WHERE i.id = $1::uuid AND i.center_id = $2::uuid \
+           AND i.deleted_at IS NULL"
+    )))
+    .bind(incident_id)
+    .bind(center_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    row.as_ref()
+        .map(incident_from_row)
+        .transpose()?
+        .ok_or_else(incident_not_found)
+}
+
+/// Caller-scope fragment shared by the list and summary reads:
+/// coordinator roles see the whole center; TEACHER/TA only
+/// incidents they reported or of sessions they effectively teach
+/// or assist (session assignment, else class assignment).
+/// Parameters, in order: whole-center flag, caller id.
+const INCIDENT_SCOPE: &str = "($WHOLE OR i.reported_by = $CALLER::uuid \
+     OR COALESCE(s.teacher_id, c.teacher_id) = $CALLER::uuid \
+     OR COALESCE(s.assistant_id, c.assistant_id) = $CALLER::uuid)";
+
+fn incident_scope(whole_param: usize, caller_param: usize) -> String {
+    INCIDENT_SCOPE
+        .replace("$WHOLE", &format!("${whole_param}"))
+        .replace("$CALLER", &format!("${caller_param}"))
+}
+
+/// `POST /api/v1/coordinator/sessions/{id}/incidents` — report one
+/// operational incident for a session, with the audit row in the
+/// same transaction.
+#[utoipa::path(
+    post,
+    path = "/api/v1/coordinator/sessions/{id}/incidents",
+    tag = "coordinator",
+    description = "Report an operational incident for one class session (FR-COORD-INCIDENT-01): category power_outage/network_outage/equipment_failure/facility_issue/teacher_unavailable/room_or_link_change/other, severity low/medium (default)/high/critical, description 1-2000 characters, optional immediateAction up to 1000 characters (the on-the-spot handling, e.g. moved room or switched to the online link) and optional occurredAt ISO-8601 with offset (default now). The incident starts open; no Zalo/SMS/push alert is sent yet (phase-9 channel) — use the class broadcast to notify the class, this log is the operations record for the board/technical report. A missing, other-center or out-of-scope session answers SESSION_NOT_FOUND, a cancelled session SESSION_CANCELLED. Requires permission coordinator:incidents-report (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR whole center; TEACHER/TA only sessions they effectively teach or assist).",
+    params(("id" = String, Path, description = "Class session id")),
+    request_body = CreateIncidentRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Reported session incident", body = Envelope<SessionIncident>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn create_session_incident(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+    Json(body): Json<CreateIncidentRequest>,
+) -> Result<Json<Envelope<SessionIncident>>, ApiError> {
+    let (caller, center_id, roles) = require_incident(
+        &state,
+        &headers,
+        "coordinator:incidents-report",
+        &INCIDENT_READ_ROLES,
+    )
+    .await?;
+    let validated = validate_incident(
+        &body.category,
+        body.severity.as_deref(),
+        &body.description,
+        body.immediate_action.as_deref(),
+        body.occurred_at.as_deref(),
+    )?;
+    let session_id = session_id.trim();
+    if uuid::Uuid::parse_str(session_id).is_err() {
+        return Err(session_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Lock the session row so its class/staff assignment cannot
+    // change under the report; a missing or other-center session
+    // answers SESSION_NOT_FOUND like a missing record.
+    let session = sqlx::query(
+        "SELECT s.class_id::text AS class_id, s.status, \
+             COALESCE(s.teacher_id, c.teacher_id)::text \
+                 AS effective_teacher_id, \
+             COALESCE(s.assistant_id, c.assistant_id)::text \
+                 AS effective_assistant_id \
+         FROM class_sessions s \
+         JOIN classes c ON c.id = s.class_id \
+         WHERE s.id = $1::uuid AND s.center_id = $2::uuid \
+           AND s.deleted_at IS NULL AND c.deleted_at IS NULL \
+         FOR SHARE OF s",
+    )
+    .bind(session_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(session) = session else {
+        return Err(session_not_found());
+    };
+    let class_id: String = session.try_get("class_id")?;
+    let session_status: String = session.try_get("status")?;
+    let effective_teacher_id: Option<String> = session.try_get("effective_teacher_id")?;
+    let effective_assistant_id: Option<String> = session.try_get("effective_assistant_id")?;
+    // TEACHER/TA report only their own sessions; another teacher's
+    // session answers like a missing one so its existence (and
+    // staffing) is not leaked.
+    if !incident_whole_center(&roles)
+        && effective_teacher_id.as_deref() != Some(caller.user_id())
+        && effective_assistant_id.as_deref() != Some(caller.user_id())
+    {
+        return Err(session_not_found());
+    }
+    if session_status == "cancelled" {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "SESSION_CANCELLED",
+            "Class session has been cancelled.",
+        ));
+    }
+    let incident_id: String = sqlx::query_scalar(
+        "INSERT INTO session_incidents \
+             (center_id, session_id, class_id, category, severity, \
+              description, immediate_action, occurred_at, \
+              reported_by, created_by, updated_by) \
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, \
+                 COALESCE($8::timestamptz, now()), \
+                 $9::uuid, $9::uuid, $9::uuid) \
+         RETURNING id::text",
+    )
+    .bind(&center_id)
+    .bind(session_id)
+    .bind(&class_id)
+    .bind(validated.category.as_str())
+    .bind(validated.severity.as_str())
+    .bind(&validated.description)
+    .bind(&validated.immediate_action)
+    .bind(&validated.occurred_at)
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        "coordinator.incident_reported",
+        "session_incident",
+        &incident_id,
+    )
+    .await?;
+    let incident = load_incident_tx(&mut tx, &center_id, &incident_id).await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(incident))
+}
+
+/// `GET /api/v1/coordinator/incidents` — incident list, newest
+/// first, paginated 20 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/incidents",
+    tag = "coordinator",
+    description = "Session incident reports of the caller's center, newest first; optional status/severity/category/sessionId/classId filters, paginated page/perPage (default 20, max 100). Requires permission coordinator:incidents-read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR whole center; TEACHER/TA only incidents they reported or of sessions they effectively teach or assist).",
+    params(IncidentPageQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Incident page", body = Envelope<Vec<SessionIncident>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn list_session_incidents(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<IncidentPageQuery>,
+) -> Result<Json<Envelope<Vec<SessionIncident>>>, ApiError> {
+    let (caller, center_id, roles) = require_incident(
+        &state,
+        &headers,
+        "coordinator:incidents-read",
+        &INCIDENT_READ_ROLES,
+    )
+    .await?;
+    let (status, severity, category) = validate_incident_filters(
+        query.status.as_deref(),
+        query.severity.as_deref(),
+        query.category.as_deref(),
+    )?;
+    // A malformed session/class filter matches nothing instead of
+    // erroring, like the other list filters; it never widens scope.
+    let session_filter = query
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let class_filter = query
+        .class_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if session_filter
+        .as_deref()
+        .is_some_and(|value| uuid::Uuid::parse_str(value).is_err())
+        || class_filter
+            .as_deref()
+            .is_some_and(|value| uuid::Uuid::parse_str(value).is_err())
+    {
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
+        return Ok(Envelope::paged(Vec::new(), page_meta(page, per_page, 0)));
+    }
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+    let filter = format!(
+        "WHERE i.center_id = $1::uuid AND i.deleted_at IS NULL \
+         AND ($2::text IS NULL OR i.status = $2) \
+         AND ($3::text IS NULL OR i.severity = $3) \
+         AND ($4::text IS NULL OR i.category = $4) \
+         AND ($5::uuid IS NULL OR i.session_id = $5::uuid) \
+         AND ($6::uuid IS NULL OR i.class_id = $6::uuid) \
+         AND {}",
+        incident_scope(7, 8)
+    );
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM session_incidents i \
+         JOIN class_sessions s ON s.id = i.session_id \
+         JOIN classes c ON c.id = i.class_id {filter}"
+    )))
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(severity.as_deref())
+    .bind(category.as_deref())
+    .bind(session_filter.as_deref())
+    .bind(class_filter.as_deref())
+    .bind(incident_whole_center(&roles))
+    .bind(caller.user_id())
+    .fetch_one(&state.pool)
+    .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{INCIDENT_SELECT} {filter} \
+         ORDER BY i.created_at DESC, i.id DESC \
+         LIMIT $9 OFFSET $10"
+    )))
+    .bind(&center_id)
+    .bind(status.as_deref())
+    .bind(severity.as_deref())
+    .bind(category.as_deref())
+    .bind(session_filter.as_deref())
+    .bind(class_filter.as_deref())
+    .bind(incident_whole_center(&roles))
+    .bind(caller.user_id())
+    .bind(per_page)
+    .bind((page - 1) * per_page)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(incident_from_row(row)?);
+    }
+    Ok(Envelope::paged(items, page_meta(page, per_page, total)))
+}
+
+/// `PUT /api/v1/coordinator/incidents/{id}` — coordinator handling:
+/// move the lifecycle, record the resolution, correct severity.
+#[utoipa::path(
+    put,
+    path = "/api/v1/coordinator/incidents/{id}",
+    tag = "coordinator",
+    description = "Update incident handling (FR-COORD-INCIDENT-01): body status open/in_progress/resolved/closed with optional resolutionNote up to 1000 characters and optional severity correction. Allowed moves: open -> in_progress/resolved, in_progress -> resolved, resolved -> in_progress (reopen, clears resolvedBy/resolvedAt) or closed; staying in the same status only corrects the note/severity, closed is terminal, anything else answers INVALID_STATE_TRANSITION with details.incidentStatus. Resolving or closing requires a resolutionNote in the body or already stored. Resolving/closing stamps resolvedBy/resolvedAt. A missing or other-center incident answers INCIDENT_NOT_FOUND. Requires permission coordinator:incidents-update (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center).",
+    params(("id" = String, Path, description = "Session incident id")),
+    request_body = UpdateIncidentRequest,
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Updated session incident", body = Envelope<SessionIncident>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn update_session_incident(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(incident_id): Path<String>,
+    Json(body): Json<UpdateIncidentRequest>,
+) -> Result<Json<Envelope<SessionIncident>>, ApiError> {
+    let (caller, center_id, _roles) = require_incident(
+        &state,
+        &headers,
+        "coordinator:incidents-update",
+        &INCIDENT_COORDINATOR_ROLES,
+    )
+    .await?;
+    let validated = validate_incident_update(
+        &body.status,
+        body.resolution_note.as_deref(),
+        body.severity.as_deref(),
+    )?;
+    let incident_id = incident_id.trim();
+    if uuid::Uuid::parse_str(incident_id).is_err() {
+        return Err(incident_not_found());
+    }
+    let mut tx = state.pool.begin().await?;
+    // Lock the incident row so two handlers cannot race the
+    // lifecycle.
+    let current = sqlx::query(
+        "SELECT status, resolution_note FROM session_incidents \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL \
+         FOR UPDATE",
+    )
+    .bind(incident_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(current) = current else {
+        return Err(incident_not_found());
+    };
+    let current_status: String = current.try_get("status")?;
+    let stored_note: Option<String> = current.try_get("resolution_note")?;
+    let from = IncidentStatus::from_stored(&current_status).ok_or_else(incident_not_found)?;
+    if !incident_transition_allowed(from, validated.status) {
+        let mut error = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_STATE_TRANSITION",
+            "This incident cannot move to that status.",
+        );
+        error.details = Some(serde_json::json!({ "incidentStatus": current_status }));
+        return Err(error);
+    }
+    let resolution_note = validated.resolution_note.clone().or(stored_note);
+    if matches!(
+        validated.status,
+        IncidentStatus::Resolved | IncidentStatus::Closed
+    ) && resolution_note.is_none()
+    {
+        return Err(ApiError::validation(
+            "resolutionNote is required when resolving or closing an incident.",
+        ));
+    }
+    // Resolved/closed stamp the handler (keeping the first stamp
+    // when only correcting the note); reopening clears it, which
+    // the migration CHECK pairs with the status.
+    sqlx::query(
+        "UPDATE session_incidents \
+         SET status = $3, \
+             severity = COALESCE($4, severity), \
+             resolution_note = $5, \
+             resolved_at = CASE \
+                 WHEN $3 IN ('resolved', 'closed') \
+                     THEN COALESCE(resolved_at, now()) \
+                 ELSE NULL END, \
+             resolved_by = CASE \
+                 WHEN $3 IN ('resolved', 'closed') \
+                     THEN COALESCE(resolved_by, $6::uuid) \
+                 ELSE NULL END, \
+             updated_by = $6::uuid, updated_at = now() \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL",
+    )
+    .bind(incident_id)
+    .bind(&center_id)
+    .bind(validated.status.as_str())
+    .bind(validated.severity.map(IncidentSeverity::as_str))
+    .bind(resolution_note.as_deref())
+    .bind(caller.user_id())
+    .execute(&mut *tx)
+    .await?;
+    audit_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        match validated.status {
+            IncidentStatus::Resolved => "coordinator.incident_resolved",
+            IncidentStatus::Closed => "coordinator.incident_closed",
+            _ => "coordinator.incident_updated",
+        },
+        "session_incident",
+        incident_id,
+    )
+    .await?;
+    let incident = load_incident_tx(&mut tx, &center_id, incident_id).await?;
+    tx.commit().await?;
+    Ok(Envelope::ok(incident))
+}
+
+/// `GET /api/v1/coordinator/incidents/summary` — counts by
+/// category/severity/status for the board/technical report.
+#[utoipa::path(
+    get,
+    path = "/api/v1/coordinator/incidents/summary",
+    tag = "coordinator",
+    description = "Incident summary for the board of directors / technical team report (FR-COORD-INCIDENT-01): total, unresolved (open + in_progress), unresolved critical, and counts by category, severity and status with every key present (zero counts included), computed on read over the caller's scope and the optional from/to occurred-at window (ISO-8601 with offset). Requires permission coordinator:incidents-read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR whole center; TEACHER/TA only incidents they reported or of sessions they effectively teach or assist).",
+    params(IncidentSummaryQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Incident summary", body = Envelope<IncidentSummary>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn incident_summary(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<IncidentSummaryQuery>,
+) -> Result<Json<Envelope<IncidentSummary>>, ApiError> {
+    let (caller, center_id, roles) = require_incident(
+        &state,
+        &headers,
+        "coordinator:incidents-read",
+        &INCIDENT_READ_ROLES,
+    )
+    .await?;
+    let (from, to) = validate_incident_window(query.from.as_deref(), query.to.as_deref())?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT i.category, i.severity, i.status, count(*) AS total \
+         FROM session_incidents i \
+         JOIN class_sessions s ON s.id = i.session_id \
+         JOIN classes c ON c.id = i.class_id \
+         WHERE i.center_id = $1::uuid AND i.deleted_at IS NULL \
+           AND ($2::timestamptz IS NULL OR i.occurred_at >= $2::timestamptz) \
+           AND ($3::timestamptz IS NULL OR i.occurred_at <= $3::timestamptz) \
+           AND {} \
+         GROUP BY i.category, i.severity, i.status",
+        incident_scope(4, 5)
+    )))
+    .bind(&center_id)
+    .bind(from.as_deref())
+    .bind(to.as_deref())
+    .bind(incident_whole_center(&roles))
+    .bind(caller.user_id())
+    .fetch_all(&state.pool)
+    .await?;
+    let mut grouped = Vec::with_capacity(rows.len());
+    for row in &rows {
+        grouped.push((
+            row.try_get::<String, _>("category")?,
+            row.try_get::<String, _>("severity")?,
+            row.try_get::<String, _>("status")?,
+            row.try_get::<i64, _>("total")?,
+        ));
+    }
+    Ok(Envelope::ok(summarize_incidents(&grouped)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5542,5 +6557,164 @@ mod tests {
         );
         assert!(validate_makeup_filters(Some("pending"), None).is_err());
         assert!(validate_makeup_filters(None, Some("group")).is_err());
+    }
+    #[test]
+    fn incident_enums_parse_known_values_only() {
+        assert_eq!(
+            IncidentCategory::parse(" Power_Outage ").unwrap(),
+            IncidentCategory::PowerOutage
+        );
+        assert_eq!(
+            IncidentCategory::parse("teacher_unavailable").unwrap(),
+            IncidentCategory::TeacherUnavailable
+        );
+        assert!(IncidentCategory::parse("fire").is_err());
+        assert_eq!(
+            IncidentSeverity::parse("CRITICAL").unwrap(),
+            IncidentSeverity::Critical
+        );
+        assert!(IncidentSeverity::parse("urgent").is_err());
+        assert_eq!(
+            IncidentStatus::parse("in_progress").unwrap(),
+            IncidentStatus::InProgress
+        );
+        assert!(IncidentStatus::parse("pending").is_err());
+    }
+
+    #[test]
+    fn incident_validation_defaults_severity_and_caps_text() {
+        let validated = validate_incident(
+            "network_outage",
+            None,
+            "  LAN drop in lab 2  ",
+            Some(" switched to the online link "),
+            Some("2026-12-17T09:00:00+07:00"),
+        )
+        .unwrap();
+        assert_eq!(validated.severity, IncidentSeverity::Medium);
+        assert_eq!(validated.description, "LAN drop in lab 2");
+        assert_eq!(
+            validated.immediate_action.as_deref(),
+            Some("switched to the online link")
+        );
+        assert!(validate_incident("other", None, "   ", None, None).is_err());
+        assert!(validate_incident("other", Some("high"), "x", None, Some("17/12")).is_err());
+        let long = "x".repeat(MAX_INCIDENT_ACTION_CHARS + 1);
+        assert!(validate_incident("other", None, "x", Some(&long), None).is_err());
+        let update = validate_incident_update("resolved", Some(" fixed "), Some("low")).unwrap();
+        assert_eq!(update.status, IncidentStatus::Resolved);
+        assert_eq!(update.resolution_note.as_deref(), Some("fixed"));
+        assert_eq!(update.severity, Some(IncidentSeverity::Low));
+        assert!(validate_incident_update("done", None, None).is_err());
+    }
+
+    #[test]
+    fn incident_lifecycle_moves_forward_and_closed_is_terminal() {
+        use IncidentStatus::{Closed, InProgress, Open, Resolved};
+        for (from, to) in [
+            (Open, InProgress),
+            (Open, Resolved),
+            (InProgress, Resolved),
+            (Resolved, InProgress),
+            (Resolved, Closed),
+            (Open, Open),
+            (Closed, Closed),
+        ] {
+            assert!(incident_transition_allowed(from, to), "{from:?} -> {to:?}");
+        }
+        for (from, to) in [
+            (Open, Closed),
+            (InProgress, Open),
+            (InProgress, Closed),
+            (Resolved, Open),
+            (Closed, Open),
+            (Closed, InProgress),
+            (Closed, Resolved),
+        ] {
+            assert!(!incident_transition_allowed(from, to), "{from:?} -> {to:?}");
+        }
+    }
+
+    #[test]
+    fn incident_summary_counts_every_key_and_unresolved_critical() {
+        let rows = vec![
+            (
+                "power_outage".to_string(),
+                "critical".to_string(),
+                "open".to_string(),
+                2,
+            ),
+            (
+                "power_outage".to_string(),
+                "high".to_string(),
+                "resolved".to_string(),
+                1,
+            ),
+            (
+                "teacher_unavailable".to_string(),
+                "critical".to_string(),
+                "in_progress".to_string(),
+                1,
+            ),
+            (
+                "other".to_string(),
+                "low".to_string(),
+                "closed".to_string(),
+                3,
+            ),
+        ];
+        let summary = summarize_incidents(&rows);
+        assert_eq!(summary.total, 7);
+        assert_eq!(summary.unresolved, 3);
+        assert_eq!(summary.critical_unresolved, 3);
+        assert_eq!(summary.by_category.len(), 7);
+        assert_eq!(summary.by_severity.len(), 4);
+        assert_eq!(summary.by_status.len(), 4);
+        let count = |slots: &[IncidentCount], key: &str| {
+            slots.iter().find(|slot| slot.key == key).unwrap().count
+        };
+        assert_eq!(count(&summary.by_category, "power_outage"), 3);
+        assert_eq!(count(&summary.by_category, "network_outage"), 0);
+        assert_eq!(count(&summary.by_severity, "critical"), 3);
+        assert_eq!(count(&summary.by_status, "closed"), 3);
+        let empty = summarize_incidents(&[]);
+        assert_eq!(empty.total, 0);
+        assert!(empty.by_status.iter().all(|slot| slot.count == 0));
+    }
+
+    #[test]
+    fn incident_roles_and_filters_follow_the_matrix() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        for role in ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDINATOR"] {
+            assert!(has_incident_role(&roles(&[role]), &INCIDENT_READ_ROLES));
+            assert!(has_incident_role(
+                &roles(&[role]),
+                &INCIDENT_COORDINATOR_ROLES
+            ));
+            assert!(incident_whole_center(&roles(&[role])));
+        }
+        for role in ["TEACHER", "TA"] {
+            assert!(has_incident_role(&roles(&[role]), &INCIDENT_READ_ROLES));
+            assert!(!has_incident_role(
+                &roles(&[role]),
+                &INCIDENT_COORDINATOR_ROLES
+            ));
+            assert!(!incident_whole_center(&roles(&[role])));
+        }
+        for role in ["STUDENT", "PARENT", "EXAMINER", "PLATFORM_ADMIN"] {
+            assert!(!has_incident_role(&roles(&[role]), &INCIDENT_READ_ROLES));
+        }
+        assert_eq!(
+            validate_incident_filters(Some("open"), Some("high"), Some("other")).unwrap(),
+            (
+                Some("open".to_string()),
+                Some("high".to_string()),
+                Some("other".to_string())
+            )
+        );
+        assert!(validate_incident_filters(Some("pending"), None, None).is_err());
+        assert!(validate_incident_filters(None, Some("urgent"), None).is_err());
+        assert!(validate_incident_window(Some("2026-12-01T00:00:00+07:00"), None).is_ok());
+        assert!(validate_incident_window(None, Some("tomorrow")).is_err());
     }
 }

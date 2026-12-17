@@ -13,6 +13,9 @@
 //! (FR-MAKEUP-01/02/03) adds the absent-student needs queue with
 //! parallel-class suggestions, parallel-class and one-on-one
 //! makeup scheduling with conflict checks, and outcome
-//! confirmation that syncs the original attendance to `made_up`;
-//! incidents are a later slice of the same issue.
+//! confirmation that syncs the original attendance to `made_up`.
+//! The incident slice (FR-COORD-INCIDENT-01) adds the session
+//! incident log with category/severity, the immediate action taken,
+//! coordinator handling through `open`/`in_progress`/`resolved`/`closed`,
+//! and the summary counts for the board/technical report.
 pub mod handler;

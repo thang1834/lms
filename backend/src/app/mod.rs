@@ -437,6 +437,22 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
             put(coordinator_handler::approve_transfer_request),
         )
         .route(
+            "/api/v1/coordinator/sessions/{id}/incidents",
+            post(coordinator_handler::create_session_incident),
+        )
+        .route(
+            "/api/v1/coordinator/incidents",
+            get(coordinator_handler::list_session_incidents),
+        )
+        .route(
+            "/api/v1/coordinator/incidents/summary",
+            get(coordinator_handler::incident_summary),
+        )
+        .route(
+            "/api/v1/coordinator/incidents/{id}",
+            put(coordinator_handler::update_session_incident),
+        )
+        .route(
             "/api/v1/makeup-sessions/needs",
             get(coordinator_handler::list_makeup_needs),
         )

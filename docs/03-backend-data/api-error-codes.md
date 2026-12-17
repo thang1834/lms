@@ -178,6 +178,7 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `SESSION_NOT_STARTED` | 422 | Buổi học chưa bắt đầu. | Chỉ đánh giá/nộp bài sau khi buổi học diễn ra. |
 | `MAKEUP_SESSION_CONFLICT` | 409 | Lịch học bù bị trùng với lịch hiện có. | Chọn buổi bù khác sau khi tải lại lịch. |
 | `MAKEUP_SESSION_NOT_FOUND` | 404 | Không tìm thấy buổi học bù. | Tải lại danh sách học bù; buổi trung tâm khác hoặc ngoài phạm vi cũng trả mã này. |
+| `INCIDENT_NOT_FOUND` | 404 | Không tìm thấy sự cố buổi học. | Tải lại danh sách sự cố; sự cố trung tâm khác cũng trả mã này. |
 | `VERSION_CONFLICT` | 409 | Dữ liệu đã được người khác cập nhật. Vui lòng tải lại trước khi lưu. | Tải bản mới, cho người dùng so sánh/gộp thay đổi; không ghi đè mù. |
 | `INVALID_STATE_TRANSITION` | 422 | Thao tác không phù hợp với trạng thái hiện tại. | Tải lại trạng thái, ẩn thao tác không còn hợp lệ. |
 | `TRANSFER_ALREADY_PROCESSED` | 409 | Yêu cầu chuyển lớp/bảo lưu đã được xử lý. | Tải lại yêu cầu, hiện kết quả xử lý. |

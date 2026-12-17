@@ -958,6 +958,91 @@ export interface MakeupNeed {
   suggestions: MakeupParallelSuggestion[];
 }
 
+/** Classified operational incident kind (phase 5, issue #9). */
+export type IncidentCategory =
+  | 'power_outage'
+  | 'network_outage'
+  | 'equipment_failure'
+  | 'facility_issue'
+  | 'teacher_unavailable'
+  | 'room_or_link_change'
+  | 'other';
+
+/** Reporter-assessed incident severity. */
+export type IncidentSeverity = 'low' | 'medium' | 'high' | 'critical';
+
+/** Incident handling lifecycle; closed is terminal. */
+export type IncidentStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+
+/** Report an incident for the session named in the path. */
+export interface CreateIncidentRequest {
+  category: IncidentCategory;
+  /** Defaults to medium on the backend. */
+  severity?: IncidentSeverity | null;
+  /** 1-2000 characters. */
+  description: string;
+  /** Immediate action taken on the spot, at most 1000 characters. */
+  immediateAction?: string | null;
+  /** ISO-8601 with offset; defaults to now. */
+  occurredAt?: string | null;
+}
+
+/** Coordinator handling update; resolving/closing needs a note. */
+export interface UpdateIncidentRequest {
+  status: IncidentStatus;
+  /** At most 1000 characters. */
+  resolutionNote?: string | null;
+  severity?: IncidentSeverity | null;
+}
+
+/** One session incident report with its session/class resolved. */
+export interface SessionIncident {
+  id: string;
+  sessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  sessionStartsAt: string;
+  sessionEndsAt: string;
+  sessionTopic: string | null;
+  roomCode: string | null;
+  roomName: string | null;
+  category: IncidentCategory;
+  severity: IncidentSeverity;
+  status: IncidentStatus;
+  description: string;
+  immediateAction: string | null;
+  resolutionNote: string | null;
+  occurredAt: string;
+  reportedBy: string | null;
+  reportedByName: string | null;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  resolvedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One labelled count of the incident summary. */
+export interface IncidentCount {
+  key: string;
+  count: number;
+}
+
+/**
+ * Incident totals for the board/technical report; every
+ * category/severity/status key is present, zero counts included.
+ */
+export interface IncidentSummary {
+  total: number;
+  /** Still needing handling (open + in_progress). */
+  unresolved: number;
+  criticalUnresolved: number;
+  byCategory: IncidentCount[];
+  bySeverity: IncidentCount[];
+  byStatus: IncidentCount[];
+}
+
 /** The caller's own submission; score/feedback null until published. */
 export interface MySubmission {
   id: string;
