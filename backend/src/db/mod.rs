@@ -294,6 +294,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0034_makeup_sessions.sql")),
             false,
         ),
+        Migration::new(
+            35,
+            Cow::Borrowed("session_incidents"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0035_session_incidents.sql")),
+            false,
+        ),
     ])
 }
 
