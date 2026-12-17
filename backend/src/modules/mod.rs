@@ -9,6 +9,7 @@ pub mod campus;
 pub mod capstone;
 pub mod catalog;
 pub mod certificates;
+pub mod contracts;
 pub mod coordinator;
 pub mod discounts;
 pub mod discussions;

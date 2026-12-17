@@ -135,6 +135,18 @@ const MESSAGES: Record<string, string> = {
     'Thanh toán trực tuyến chưa được cấu hình. Liên hệ trung tâm để được hỗ trợ ghi danh.',
   IDEMPOTENCY_KEY_CONFLICT:
     'Yêu cầu này trùng khoá chống gửi lặp của một đơn khác. Tải lại trang rồi thử lại.',
+  CONTRACT_TEMPLATE_NOT_FOUND:
+    'Không tìm thấy mẫu hợp đồng này trong trung tâm của bạn, hoặc mẫu đã bị tắt. Tải lại danh sách mẫu hợp đồng.',
+  CONTRACT_TEMPLATE_CODE_ALREADY_EXISTS:
+    'Mã này đã được dùng cho một mẫu hợp đồng còn hiệu lực trong trung tâm. Chọn mã khác.',
+  CONTRACT_NOT_FOUND:
+    'Không tìm thấy hợp đồng này trong phạm vi của bạn. Tải lại danh sách hợp đồng.',
+  CONTRACT_ALREADY_SIGNED:
+    'Hợp đồng này đã được ký rồi. Tải lại để xem thông tin người ký và thời điểm ký.',
+  CONTRACT_CONTENT_TAMPERED:
+    'Nội dung hợp đồng không còn khớp mã băm SHA-256 đã lưu nên không thể ký. Liên hệ trung tâm để kiểm tra.',
+  CONTRACT_CODE_ALREADY_EXISTS:
+    'Chưa tạo được mã hợp đồng duy nhất. Bấm tạo lại để thử mã mới.',
   GRADING_SUGGESTION_NOT_FOUND:
     'Không tìm thấy gợi ý chấm này trong phạm vi của bạn. Tải lại danh sách bài nộp.',
   GRADING_SUGGESTION_NOT_DRAFT:

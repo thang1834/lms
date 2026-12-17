@@ -30,6 +30,7 @@ use crate::modules::campus::handler as campus;
 use crate::modules::capstone::handler as capstone;
 use crate::modules::catalog::handler as catalog;
 use crate::modules::certificates::handler as certificates;
+use crate::modules::contracts::handler as contracts;
 use crate::modules::coordinator::handler as coordinator;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
@@ -329,6 +330,19 @@ impl Modify for SecurityAddon {
         billing::get_course_order,
         billing::list_course_enrollments,
         billing::payment_webhook,
+        contracts::list_contract_templates,
+        contracts::create_contract_template,
+        contracts::get_contract_template,
+        contracts::update_contract_template,
+        contracts::delete_contract_template,
+        contracts::list_contracts,
+        contracts::create_contract,
+        contracts::get_contract,
+        contracts::issue_contract,
+        contracts::sign_contract,
+        contracts::void_contract,
+        contracts::delete_contract,
+        contracts::print_contract,
     ),
     components(schemas(
         Envelope<auth::TokenResponse>,
@@ -468,6 +482,11 @@ impl Modify for SecurityAddon {
         Envelope<billing::CourseOrder>,
         Envelope<Vec<billing::CourseOrder>>,
         Envelope<billing::PaymentWebhookAck>,
+        Envelope<Vec<contracts::ContractTemplate>>,
+        Envelope<contracts::ContractTemplate>,
+        Envelope<Vec<contracts::Contract>>,
+        Envelope<contracts::Contract>,
+        Envelope<contracts::PrintableContract>,
         ErrorEnvelope,
         ErrorBody,
         PageMeta,
@@ -735,6 +754,13 @@ impl Modify for SecurityAddon {
         billing::CheckoutCourseRequest,
         billing::PaymentWebhookAck,
         billing::PaymentWebhookResult,
+        contracts::ContractTemplate,
+        contracts::ContractTemplateRequest,
+        contracts::Contract,
+        contracts::CreateContractRequest,
+        contracts::SignContractRequest,
+        contracts::VoidContractRequest,
+        contracts::PrintableContract,
     )),
     tags(
         (name = "system", description = "Health and readiness probes"),
@@ -757,6 +783,7 @@ impl Modify for SecurityAddon {
         (name = "certificates", description = "Digital certificates: manager issuance with eligibility, revocation with an internal reason, scoped reads and public verification by code with minimal fields"),
         (name = "discounts", description = "Discount codes and promotions: manager CRUD with course scope and usage limits, checkout validation without consuming a use, and redemption under a row lock, scoped to the caller's center"),
         (name = "billing", description = "Course store checkout: free one-click enrollment, paid orders with discount redemption and a dynamic VietQR Napas247 payload, scoped order/enrollment reads, and the secret-authenticated Casso payment webhook that activates access exactly once"),
+        (name = "contracts", description = "Electronic training contracts: staff templates, draft creation for a student, issuing with an immutable content snapshot and SHA-256 digest, in-app signing by the student or a linked parent exactly once, voiding, and the printable HTML document, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
 )]
@@ -952,7 +979,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 248, "health/ready + 246 API operations");
+        assert_eq!(operations, 261, "health/ready + 259 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

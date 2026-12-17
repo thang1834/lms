@@ -28,6 +28,7 @@ use crate::modules::campus::handler as campus_handler;
 use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::certificates::handler as certificates_handler;
+use crate::modules::contracts::handler as contracts_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
@@ -808,6 +809,41 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/webhooks/payment",
             post(billing_handler::payment_webhook),
+        )
+        .route(
+            "/api/v1/contract-templates",
+            get(contracts_handler::list_contract_templates)
+                .post(contracts_handler::create_contract_template),
+        )
+        .route(
+            "/api/v1/contract-templates/{id}",
+            get(contracts_handler::get_contract_template)
+                .put(contracts_handler::update_contract_template)
+                .delete(contracts_handler::delete_contract_template),
+        )
+        .route(
+            "/api/v1/contracts",
+            get(contracts_handler::list_contracts).post(contracts_handler::create_contract),
+        )
+        .route(
+            "/api/v1/contracts/{id}",
+            get(contracts_handler::get_contract).delete(contracts_handler::delete_contract),
+        )
+        .route(
+            "/api/v1/contracts/{id}/issue",
+            post(contracts_handler::issue_contract),
+        )
+        .route(
+            "/api/v1/contracts/{id}/sign",
+            post(contracts_handler::sign_contract),
+        )
+        .route(
+            "/api/v1/contracts/{id}/void",
+            post(contracts_handler::void_contract),
+        )
+        .route(
+            "/api/v1/contracts/{id}/print",
+            get(contracts_handler::print_contract),
         )
         .route(
             "/api/v1/assignments/{id}/publish-grades",
