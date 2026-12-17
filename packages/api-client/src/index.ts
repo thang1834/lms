@@ -3485,6 +3485,133 @@ export interface TrashActionResult {
   action: 'restored' | 'purged';
 }
 
+/** Role of one member inside a teacher group. */
+export type TeacherGroupRole = 'owner' | 'admin' | 'member';
+
+/** One teacher group of the caller's center (feature 96). */
+export interface TeacherGroup {
+  id: string;
+  subjectId: string | null;
+  subjectName: string | null;
+  name: string;
+  description: string | null;
+  memberCount: number;
+  /** Caller's role in the group, or null when not a member. */
+  myRoleInGroup: TeacherGroupRole | null;
+  /** Pending invite/join_request of the caller, or null. */
+  myPendingRequestKind: 'invite' | 'join_request' | null;
+  /** Pending requests; only populated for owners/admins/manager. */
+  pendingRequestCount: number;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTeacherGroupRequest {
+  name: string;
+  description?: string | null;
+  subjectId?: string | null;
+}
+
+export interface UpdateTeacherGroupRequest {
+  name?: string;
+  description?: string | null;
+  subjectId?: string | null;
+}
+
+/** One active member of a teacher group. */
+export interface TeacherGroupMember {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  roleInGroup: TeacherGroupRole;
+  joinedAt: string;
+}
+
+export interface UpdateGroupMemberRequest {
+  roleInGroup: TeacherGroupRole;
+}
+
+export interface InviteToGroupRequest {
+  userId: string;
+  message?: string | null;
+}
+
+export interface JoinGroupRequest {
+  message?: string | null;
+}
+
+/** One invitation or join request with its lifecycle state. */
+export interface TeacherGroupRequest {
+  id: string;
+  groupId: string;
+  groupName: string;
+  userId: string;
+  userName: string;
+  kind: 'invite' | 'join_request';
+  status: 'pending' | 'accepted' | 'approved' | 'rejected' | 'declined';
+  message: string | null;
+  createdByName: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+/** One colleague who can be invited or granted class access. */
+export interface TeacherCandidate {
+  userId: string;
+  fullName: string;
+  email: string;
+  roles: string[];
+}
+
+/** In-class access level of a shared teacher. */
+export type SharedClassAccessLevel = 'view' | 'grade' | 'admin';
+
+/** One class the caller manages, teaches or is shared into. */
+export interface SharedClass {
+  classId: string;
+  classCode: string;
+  className: string;
+  classStatus: string;
+  courseName: string;
+  teacherId: string | null;
+  teacherName: string | null;
+  myRelation: 'manager' | 'main_teacher' | 'shared';
+  /** Access level for a shared teacher, else null. */
+  myAccessLevel: SharedClassAccessLevel | null;
+  sharedTeacherCount: number;
+}
+
+/** One colleague granted in-class access to a shared class. */
+export interface SharedClassTeacher {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  accessLevel: SharedClassAccessLevel;
+  groupId: string | null;
+  groupName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A shared class with every granted colleague. */
+export interface SharedClassDetail extends SharedClass {
+  teachers: SharedClassTeacher[];
+}
+
+export interface GrantSharedTeacherRequest {
+  userId: string;
+  accessLevel: SharedClassAccessLevel;
+  groupId?: string | null;
+}
+
+export interface UpdateSharedTeacherRequest {
+  accessLevel: SharedClassAccessLevel;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken: () => string | null;

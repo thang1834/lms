@@ -286,6 +286,17 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `TRASH_PARENT_DELETED` | 409 | Bản ghi cha vẫn đang bị xoá mềm. | Khôi phục cơ sở/môn/khoá/lớp/thư mục cha trước. |
 | `TRASH_PURGE_BLOCKED` | 409 | Còn bản ghi khác tham chiếu nên chưa xoá vĩnh viễn được. | Đọc `details.references` (bảng, số đang sống, số đã xoá mềm), xử lý các bản ghi đó trước. |
 | `TRASH_CONFIRMATION_MISMATCH` | 422 | Mã/tên xác nhận gõ lại chưa khớp. | Gõ lại chính xác `confirmationText` của bản ghi. |
+| `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |
+| `TEACHER_GROUP_NAME_ALREADY_EXISTS` | 409 | Đã có nhóm giáo viên đang sống trùng tên trong trung tâm. | Đổi tên khác rồi lưu lại. |
+| `TEACHER_GROUP_MEMBER_ALREADY_EXISTS` | 409 | Giáo viên đã là thành viên đang hoạt động của nhóm. | Không mời/xin tham gia lại; xem danh sách thành viên. |
+| `TEACHER_GROUP_MEMBER_NOT_FOUND` | 404 | Giáo viên không còn là thành viên của nhóm. | Tải lại danh sách thành viên. |
+| `TEACHER_GROUP_REQUEST_ALREADY_PENDING` | 409 | Đã có lời mời/yêu cầu tham gia đang chờ cho cặp nhóm–giáo viên này. | Chờ xử lý yêu cầu hiện tại hoặc rút/từ chối trước. |
+| `TEACHER_GROUP_REQUEST_NOT_FOUND` | 404 | Không tìm thấy lời mời/yêu cầu tham gia trong trung tâm. | Yêu cầu trung tâm khác/người khác cũng trả mã này; tải lại danh sách. |
+| `TEACHER_GROUP_REQUEST_NOT_PENDING` | 409 | Lời mời/yêu cầu đã được xử lý rồi. | Tải lại để xem trạng thái mới nhất, không xử lý lại. |
+| `TEACHER_GROUP_LAST_OWNER` | 409 | Đây là chủ nhóm duy nhất. | Nâng một thành viên khác lên chủ nhóm trước khi rời/hạ quyền/đưa ra, hoặc xoá nhóm. |
+| `SHARED_CLASS_NOT_FOUND` | 404 | Không tìm thấy lớp, hoặc lớp chưa chia sẻ với người gọi. | Lớp trung tâm khác cũng trả mã này; tải lại danh sách lớp dùng chung. |
+| `SHARED_CLASS_TEACHER_NOT_FOUND` | 404 | Giáo viên không còn quyền trong lớp. | Tải lại danh sách giáo viên dùng chung. |
+| `SHARED_CLASS_MAIN_TEACHER` | 409 | Giáo viên chính đã có toàn quyền trong lớp. | Không cấp quyền dùng chung cho giáo viên chính. |
 | `EXAM_MATRIX_ARCHIVED` | 422 | Mẫu ma trận đã lưu trữ nên không sinh đề được. | Kích hoạt lại mẫu (đưa trạng thái về `active`) hoặc chọn mẫu khác. |
 | `QUIZ_ATTEMPT_EXPIRED` | 422 | Đã hết thời gian làm bài. | Lượt đã chuyển `expired`; học viên bắt đầu lượt mới nếu còn lượt, hoặc liên hệ giáo viên. |
 | `QUIZ_ATTEMPT_IN_PROGRESS` | 409 | Bạn đang có một bài kiểm tra khác đang làm dở. | Đọc `details` (phiên đang dở: lượt, bài, hạn nộp), nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới; một học viên chỉ một phiên thi tại một thời điểm. |

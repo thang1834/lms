@@ -1166,7 +1166,13 @@ async fn load_class(
                     AND ae.examiner_user_id = $3::uuid \
                     AND ae.center_id = c.center_id \
                     AND ae.deleted_at IS NULL \
-                    AND a.deleted_at IS NULL))"
+                    AND a.deleted_at IS NULL) \
+              OR EXISTS( \
+                  SELECT 1 FROM shared_class_teachers sct \
+                  WHERE sct.class_id = c.id \
+                    AND sct.user_id = $3::uuid \
+                    AND sct.center_id = c.center_id \
+                    AND sct.deleted_at IS NULL))"
     )))
     .bind(class_id)
     .bind(center_id)
@@ -1399,7 +1405,13 @@ pub async fn list_classes(
                     AND ae.examiner_user_id = $7::uuid \
                     AND ae.center_id = c.center_id \
                     AND ae.deleted_at IS NULL \
-                    AND a.deleted_at IS NULL))";
+                    AND a.deleted_at IS NULL) \
+              OR EXISTS( \
+                  SELECT 1 FROM shared_class_teachers sct \
+                  WHERE sct.class_id = c.id \
+                    AND sct.user_id = $7::uuid \
+                    AND sct.center_id = c.center_id \
+                    AND sct.deleted_at IS NULL))";
     let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM classes c {filter}"
     )))

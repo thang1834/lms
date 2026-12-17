@@ -652,6 +652,35 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 
 > Đếm lại danh mục khi thêm mục này: tổng hàng endpoint trong các bảng mục 2.1–2.32 là 316 hàng (312 method+path duy nhất; 4 hàng liệt kê trùng chéo mục: `GET/PUT/DELETE /api/v1/question-bank/{id}` ở mục 2.17 và mục hỏi đáp, `POST /api/v1/submissions/{id}/voice-feedback` ở mục 2.20 và 2.30), lệch chuỗi số công bố tích luỹ trước đó (308 sau tính năng 95). Từ lát cắt này số danh mục tính theo hàng bảng thực tế: 316 → 319 hàng (312 → 315 duy nhất), OpenAPI 307 → 310 operation.
 
+### 2.34 Nhóm Giáo Viên & Lớp Dùng Chung (`teacher-groups`) — 20 endpoint
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/teacher-groups` | Danh sách nhóm bộ môn của trung tâm (lọc `q`/`subjectId`/`mine`), kèm vai trò của người gọi và yêu cầu đang chờ |
+| `POST` | `/api/v1/teacher-groups` | Tạo nhóm (người tạo là chủ nhóm đầu tiên) |
+| `PUT` | `/api/v1/teacher-groups/{id}` | Sửa nhóm (chủ/quản trị nhóm hoặc ACADEMIC_MANAGER) |
+| `DELETE` | `/api/v1/teacher-groups/{id}` | Xoá mềm nhóm (chủ nhóm hoặc ACADEMIC_MANAGER), giữ dữ liệu lớp |
+| `GET` | `/api/v1/teacher-groups/{id}/members` | Danh sách thành viên đang hoạt động |
+| `PUT` | `/api/v1/teacher-groups/{id}/members/{userId}` | Đổi vai trò trong nhóm (chủ nhóm hoặc ACADEMIC_MANAGER) |
+| `DELETE` | `/api/v1/teacher-groups/{id}/members/{userId}` | Đưa thành viên ra khỏi nhóm, hoặc tự rời nhóm |
+| `POST` | `/api/v1/teacher-groups/{id}/invitations` | Mời giáo viên cùng trung tâm vào nhóm |
+| `POST` | `/api/v1/teacher-groups/{id}/join-requests` | Xin tham gia nhóm |
+| `GET` | `/api/v1/teacher-group-requests` | Lời mời/yêu cầu của người gọi, hoặc của một nhóm khi có `groupId` |
+| `POST` | `/api/v1/teacher-group-requests/{id}/accept` | Người được mời chấp nhận lời mời |
+| `POST` | `/api/v1/teacher-group-requests/{id}/decline` | Từ chối lời mời, hoặc rút yêu cầu tham gia của mình |
+| `POST` | `/api/v1/teacher-group-requests/{id}/approve` | Duyệt yêu cầu tham gia (chủ/quản trị nhóm hoặc ACADEMIC_MANAGER) |
+| `POST` | `/api/v1/teacher-group-requests/{id}/reject` | Từ chối yêu cầu tham gia |
+| `GET` | `/api/v1/teacher-group-candidates` | Giáo viên cùng trung tâm có thể mời/cấp quyền |
+| `GET` | `/api/v1/shared-classes` | Lớp người gọi quản lý, dạy chính hoặc được chia sẻ, kèm quyền trong lớp |
+| `GET` | `/api/v1/shared-classes/{classId}` | Chi tiết lớp dùng chung và mọi giáo viên được cấp quyền |
+| `POST` | `/api/v1/shared-classes/{classId}/teachers` | Cấp/cập nhật quyền `view`/`grade`/`admin` trong lớp cho đồng nghiệp |
+| `PUT` | `/api/v1/shared-classes/{classId}/teachers/{userId}` | Đổi mức quyền trong lớp |
+| `DELETE` | `/api/v1/shared-classes/{classId}/teachers/{userId}` | Thu hồi quyền trong lớp (điểm đã chấm vẫn giữ) |
+
+Đã triển khai (GĐ9, tính năng 96, issue #168, migration `0056_teacher_groups_shared_classes`, module `teacher_group`): bốn bảng `teacher_groups` (nhóm bộ môn gắn `subject_id` tuỳ chọn, tên duy nhất không phân biệt hoa thường trong các nhóm đang sống của trung tâm), `teacher_group_members` (vai trò `owner`/`admin`/`member`), `teacher_group_requests` (lời mời và yêu cầu tham gia chung một bảng, vòng đời `pending → accepted`/`approved`/`rejected`/`declined`, tối đa một yêu cầu đang chờ cho mỗi cặp nhóm–người dùng) và `shared_class_teachers` (quyền trong lớp `view`/`grade`/`admin`, ghi nhận nhóm nguồn cấp quyền tuỳ chọn), đều gắn `center_id`, khoá ngoại tổ hợp chặn chéo tenant, đủ 6 audit fields + xoá mềm ADR-0005. Người tạo nhóm là chủ nhóm đầu tiên; chủ/quản trị nhóm hoặc ACADEMIC_MANAGER mời đồng nghiệp và duyệt/từ chối yêu cầu tham gia, người được mời tự chấp nhận/từ chối (quản trị không chấp nhận thay), người xin tham gia tự rút yêu cầu được, không tự duyệt yêu cầu của mình; chủ nhóm duy nhất không rời nhóm/hạ quyền/bị đưa ra được (`409 TEACHER_GROUP_LAST_OWNER`). Rời nhóm, bị đưa ra khỏi nhóm hay xoá nhóm chỉ xoá mềm quan hệ thành viên/yêu cầu đang chờ — lớp, bài tập, điểm và quyền lớp dùng chung cấp qua nhóm vẫn giữ nguyên, không mất dữ liệu lớp. Quyền trong lớp có hiệu lực thật và chỉ trong đúng lớp đó, không nâng quyền toàn trung tâm: `view` xem lớp (danh sách/chi tiết lớp, danh sách bài tập), `grade` thêm xem bài nộp, rubric và chấm bài (thường + rubric), `admin` thêm quản lý giáo viên dùng chung của lớp; tạo/sửa bài tập, công bố điểm, sổ điểm và sửa thông tin lớp vẫn thuộc giáo viên chính/quản lý (giả định chờ chủ dự án chốt). Cấp quyền do ACADEMIC_MANAGER, giáo viên chính hoặc người giữ quyền `admin` trong lớp; `view`/`grade` không quản lý được người khác, giáo viên chính không cần cấp quyền (`409 SHARED_CLASS_MAIN_TEACHER`), cấp lại cập nhật mức quyền tại chỗ, thu hồi xoá mềm và giữ điểm đã chấm. Quyền lưu trữ `teacher-groups:read` (SUPER_ADMIN giám sát/ACADEMIC_MANAGER/TEACHER), `teacher-groups:create`/`invite`/`approve` và `shared-classes:read`/`manage` (ACADEMIC_MANAGER/TEACHER, handler thu hẹp tiếp theo vai trò trong nhóm/lớp); TA/EXAMINER/CLASS_COORDINATOR/STUDENT/PARENT/PLATFORM_ADMIN không nhận quyền nào, chia sẻ chéo trung tâm chưa mở (ADR-0011). Mọi thao tác ghi audit `teacher_group.*`/`shared_class.*` cùng transaction; bản ghi trung tâm khác trả `*_NOT_FOUND` như không tồn tại. Frontend trang `/dashboard/teacher-groups` (lời mời/yêu cầu của tôi, tạo/sửa/xoá/rời nhóm, thành viên + mời + duyệt, lớp dùng chung + cấp/đổi/thu hồi quyền, bảng 20 dòng/trang, đủ 4 trạng thái).
+
+> Đếm lại danh mục khi thêm mục này: 319 → 339 hàng endpoint (315 → 335 method+path duy nhất; 4 hàng trùng chéo mục như đã ghi ở mục 2.33), OpenAPI 310 → 330 operation.
+
 ---
 
 ## 3. Bổ Sung Endpoint Theo Giai Đoạn

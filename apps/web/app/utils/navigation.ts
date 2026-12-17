@@ -287,6 +287,12 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Nhóm giáo viên & lớp dùng chung',
+    icon: 'i-lucide-users-round',
+    to: '/dashboard/teacher-groups',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'TEACHER'],
+  },
+  {
     label: 'Thùng rác',
     icon: 'i-lucide-trash-2',
     to: '/dashboard/trash',

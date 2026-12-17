@@ -461,6 +461,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0055_trash_permissions.sql")),
             false,
         ),
+        Migration::new(
+            56,
+            Cow::Borrowed("teacher_groups_shared_classes"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0056_teacher_groups_shared_classes.sql"
+            )),
+            false,
+        ),
     ])
 }
 
