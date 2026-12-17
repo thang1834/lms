@@ -147,6 +147,18 @@ const MESSAGES: Record<string, string> = {
     'Nội dung hợp đồng không còn khớp mã băm SHA-256 đã lưu nên không thể ký. Liên hệ trung tâm để kiểm tra.',
   CONTRACT_CODE_ALREADY_EXISTS:
     'Chưa tạo được mã hợp đồng duy nhất. Bấm tạo lại để thử mã mới.',
+  SALARY_GRADE_NOT_FOUND:
+    'Không tìm thấy bậc lương này trong trung tâm của bạn, hoặc bậc đã bị tắt. Tải lại danh sách bậc lương.',
+  SALARY_GRADE_CODE_ALREADY_EXISTS:
+    'Mã này đã được dùng cho một bậc lương còn hiệu lực trong trung tâm. Chọn mã khác.',
+  SALARY_GRADE_IN_USE:
+    'Bậc lương này đang được gán cho giáo viên nên chưa xoá được. Gán bậc khác cho các giáo viên đó trước.',
+  PAYROLL_NOT_FOUND:
+    'Không tìm thấy bảng lương này trong phạm vi của bạn. Tải lại danh sách bảng lương.',
+  PAYROLL_ALREADY_GENERATED:
+    'Tháng này đã có bảng lương rồi. Xoá bản nháp hiện tại nếu muốn tổng hợp lại từ đầu.',
+  PAYROLL_SELF_APPROVAL:
+    'Người tổng hợp bảng lương không tự duyệt hoặc tự chi trả được. Nhờ một quản lý khác duyệt.',
   GRADING_SUGGESTION_NOT_FOUND:
     'Không tìm thấy gợi ý chấm này trong phạm vi của bạn. Tải lại danh sách bài nộp.',
   GRADING_SUGGESTION_NOT_DRAFT:

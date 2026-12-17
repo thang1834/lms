@@ -34,6 +34,7 @@ use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::exams::handler as exams_handler;
 use crate::modules::lessons::handler as lessons_handler;
+use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::settings::handler as settings_handler;
@@ -844,6 +845,51 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/contracts/{id}/print",
             get(contracts_handler::print_contract),
+        )
+        .route(
+            "/api/v1/salary-grades",
+            get(payroll_handler::list_salary_grades).post(payroll_handler::create_salary_grade),
+        )
+        .route(
+            "/api/v1/salary-grades/assignments",
+            get(payroll_handler::list_salary_grade_assignments),
+        )
+        .route(
+            "/api/v1/salary-grades/assignments/{staffUserId}",
+            put(payroll_handler::assign_salary_grade),
+        )
+        .route(
+            "/api/v1/salary-grades/{id}",
+            put(payroll_handler::update_salary_grade).delete(payroll_handler::delete_salary_grade),
+        )
+        .route(
+            "/api/v1/payrolls/generate",
+            post(payroll_handler::generate_payroll),
+        )
+        .route("/api/v1/payrolls", get(payroll_handler::list_payrolls))
+        .route(
+            "/api/v1/payrolls/my-payslips",
+            get(payroll_handler::list_my_payslips),
+        )
+        .route(
+            "/api/v1/payrolls/{id}",
+            get(payroll_handler::get_payroll).delete(payroll_handler::delete_payroll),
+        )
+        .route(
+            "/api/v1/payrolls/{id}/lines/{lineId}/allowance",
+            put(payroll_handler::adjust_payroll_allowance),
+        )
+        .route(
+            "/api/v1/payrolls/{id}/approve",
+            post(payroll_handler::approve_payroll),
+        )
+        .route(
+            "/api/v1/payrolls/{id}/pay",
+            post(payroll_handler::pay_payroll),
+        )
+        .route(
+            "/api/v1/payrolls/{id}/payslip/{staffUserId}/print",
+            get(payroll_handler::print_payslip),
         )
         .route(
             "/api/v1/assignments/{id}/publish-grades",

@@ -240,6 +240,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR', 'STUDENT', 'PARENT'],
   },
   {
+    label: 'Bảng lương giáo viên',
+    icon: 'i-lucide-wallet',
+    to: '/dashboard/payroll',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'TEACHER', 'TA'],
+  },
+  {
     label: 'Hỏi đáp lớp học',
     icon: 'i-lucide-messages-square',
     to: '/dashboard/discussions',
