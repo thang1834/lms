@@ -4353,6 +4353,114 @@ export interface AnalyticsChurnRiskItem {
   followUpOverdue: boolean;
 }
 
+/**
+ * Backup & DR status registry (FR-BACKUP-01/02): recorded
+ * evidence of the external backup job, judged against
+ * RPO 24h / RTO 2h. The registry runs no backup itself.
+ */
+export type BackupRunStatus = 'succeeded' | 'failed';
+
+/** One recorded backup run; storageLabel is a label only. */
+export interface BackupRun {
+  id: string;
+  status: BackupRunStatus;
+  startedAt: string;
+  finishedAt: string;
+  durationSeconds: number;
+  sizeBytes: number | null;
+  sha256Checksum: string | null;
+  schemaVersion: string | null;
+  storageLabel: string | null;
+  errorSummary: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Record one finished run; success needs full evidence. */
+export interface RecordBackupRunRequest {
+  status: BackupRunStatus;
+  /** RFC 3339 with offset. */
+  startedAt: string;
+  finishedAt: string;
+  sizeBytes?: number | null;
+  sha256Checksum?: string | null;
+  schemaVersion?: string | null;
+  storageLabel?: string | null;
+  errorSummary?: string | null;
+}
+
+/** One recorded restore drill with its TC-BACKUP-02 checks. */
+export interface RestoreDrill {
+  id: string;
+  backupRunId: string;
+  status: BackupRunStatus;
+  startedAt: string;
+  finishedAt: string;
+  durationSeconds: number;
+  loginOk: boolean;
+  coreTableCountsOk: boolean;
+  attachmentOpenOk: boolean;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Record one drill; success requires every check true. */
+export interface RecordRestoreDrillRequest {
+  backupRunId: string;
+  status: BackupRunStatus;
+  startedAt: string;
+  finishedAt: string;
+  loginOk: boolean;
+  coreTableCountsOk: boolean;
+  attachmentOpenOk: boolean;
+  notes?: string | null;
+}
+
+export type BackupStatusLevel = 'healthy' | 'warning' | 'critical';
+
+export type BackupStatusReasonCode =
+  | 'NO_SUCCESSFUL_BACKUP'
+  | 'BACKUP_STALE'
+  | 'LATEST_BACKUP_FAILED'
+  | 'NO_RESTORE_DRILL'
+  | 'RESTORE_DRILL_OVERDUE'
+  | 'LATEST_RESTORE_DRILL_FAILED'
+  | 'RTO_EXCEEDED';
+
+export interface BackupStatusReason {
+  code: BackupStatusReasonCode;
+  severity: 'critical' | 'warning';
+}
+
+/** Retention evidence; reported, not enforced by the app. */
+export interface BackupRetention {
+  successfulLast30Days: number;
+  monthlyCoverageLast12Months: number;
+  dailyRetentionDays: number;
+  monthlyRetentionMonths: number;
+}
+
+/** Computed backup & DR status over the recorded evidence. */
+export interface BackupStatus {
+  status: BackupStatusLevel;
+  reasons: BackupStatusReason[];
+  generatedAt: string;
+  rpoHours: number;
+  rtoMinutes: number;
+  /** Assumed quarterly drill cadence, in days. */
+  drillIntervalDays: number;
+  latestRun: BackupRun | null;
+  latestSuccessfulBackup: BackupRun | null;
+  /** Age in hours times 100 (1250 = 12.5 hours). */
+  latestBackupAgeHoursX100: number | null;
+  latestSuccessfulDrill: RestoreDrill | null;
+  /** Drill duration in minutes times 100. */
+  latestDrillDurationMinutesX100: number | null;
+  daysSinceLatestSuccessfulDrill: number | null;
+  retention: BackupRetention;
+}
+
 /** Trash domains whose soft-deleted records can be restored. */
 export type TrashItemType =
   | 'campus'

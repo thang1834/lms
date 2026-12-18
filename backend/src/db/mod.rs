@@ -537,6 +537,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0065_analytics_kpis.sql")),
             false,
         ),
+        Migration::new(
+            66,
+            Cow::Borrowed("backup_dr_registry"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0066_backup_dr_registry.sql")),
+            false,
+        ),
     ])
 }
 
