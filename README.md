@@ -7,12 +7,13 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 `ACADEMIC_MANAGER`, `CLASS_COORDINATOR`, `TEACHER`, `TA`, `EXAMINER`,
 `STUDENT`, `PARENT`.
 
-> **Trạng thái hiện tại (18/12/2026): đang triển khai theo giai đoạn, chưa
+> **Trạng thái hiện tại (19/12/2026): đang triển khai theo giai đoạn, chưa
 > deploy.** Mã nguồn backend Rust (Axum + PostgreSQL), web Nuxt 4 và khung
 > Tauri 2 đã có trong repo; GĐ1–GĐ8 đã gộp vào `main`, GĐ9 (thông báo,
 > phân tích vận hành, sao lưu/DR, bảo mật, E2E) và các tính năng bổ sung
-> 92–103 đang được bổ sung theo lát cắt, mới nhất là hoá đơn học phí/công
-> nợ/trả góp/biên lai thu (#203). Hệ thống **chưa deploy**, chưa kiểm chứng
+> 92–103 đang được bổ sung theo lát cắt, mới nhất là khung ứng dụng Tauri
+> desktop/mobile dùng chung lớp nền tảng (#206) và sửa workflow báo CI khi
+> không còn PR mở (#207). Hệ thống **chưa deploy**, chưa kiểm chứng
 > đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri
 > thật; các mục còn lại trong danh mục vẫn là thiết kế đích chưa làm.
 
