@@ -1,9 +1,7 @@
 # Quy Tắc Git, Pull Request Và Review — LMS Center Platform
 
 > Quy tắc làm việc với git, nhánh, commit, pull request (PR), CI và GitHub
-> Project #12 cho LMS Center Platform. Repo hiện ở giai đoạn tài liệu,
-> chưa có mã nguồn; quy tắc này áp dụng ngay cho thay đổi tài liệu và giữ
-> nguyên khi bắt đầu code backend Rust (Axum/sqlx/PostgreSQL), web Nuxt 4
+> Project #12 cho LMS Center Platform. Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); quy tắc này áp dụng cho thay đổi tài liệu và code backend Rust (Axum/sqlx/PostgreSQL), web Nuxt 4
 > và desktop/mobile Tauri 2. Kế hoạch theo dõi tại GitHub Project #12 và
 > các issue của repo; MVP là GĐ0–GĐ3 cộng thông báo tối thiểu.
 >
@@ -153,7 +151,7 @@ Quy tắc vận hành PR:
 
 ## 7. Cập nhật GitHub Project #12 và issue
 
-- Project #12 là bảng kế hoạch duy nhất: tính năng (90 mục), endpoint API
+- Project #12 là bảng kế hoạch duy nhất: tính năng (103 mục), endpoint API
   (87 mục), giai đoạn GĐ0–GĐ9, nền tảng, ưu tiên và trạng thái. Không duy
   trì bảng kế hoạch song song trong tài liệu; tài liệu chỉ liên kết tới
   Project.

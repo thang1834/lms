@@ -1,7 +1,7 @@
 # Danh Mục Mã Lỗi API (API Error Codes)
 
 > **Dự án:** LMS Center Platform. **Ngày tài liệu:** 16/12/2026.
-> **Trạng thái:** repo chỉ có tài liệu, chưa có code; kế hoạch ở GitHub Project #12/issues. Hệ thống đích: 90 tính năng, 87 endpoint trong danh mục hiện tại, MVP GĐ0–GĐ3 + thông báo tối thiểu, backend Rust Axum/sqlx/PostgreSQL, web Nuxt 4 và desktop/mobile Tauri 2 dùng chung API `/api/v1`.
+> **Trạng thái:** đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); kế hoạch ở GitHub Project #12/issues. Hệ thống đích: 103 tính năng, 410 hàng endpoint (406 method+path duy nhất) trong danh mục hiện tại, MVP GĐ0–GĐ3 + thông báo tối thiểu, backend Rust Axum/sqlx/PostgreSQL, web Nuxt 4 và desktop/mobile Tauri 2 dùng chung API `/api/v1`.
 
 ## Mục đích và phạm vi
 

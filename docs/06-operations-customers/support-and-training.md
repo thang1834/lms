@@ -5,7 +5,7 @@
 > nhân, đồng thời biến phản hồi/lỗi thành issue có thể xử lý và kiểm chứng.
 > **Phạm vi:** tài liệu hướng dẫn theo vai trò, đào tạo nhân viên/học
 > viên/phụ huynh, FAQ, tiếp nhận và phân loại lỗi, SLA hỗ trợ đề xuất.
-> **Trạng thái:** thiết kế đích — repo hiện là docs-only, chưa có mã nguồn
+> **Trạng thái:** thiết kế đích — đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026)
 > và chưa có người dùng thật; SLA trong tài liệu là **đề xuất** để chủ dự án
 > chốt khi có trung tâm vận hành thật, không phải cam kết đã ký. Cập nhật:
 > 16/12/2026.

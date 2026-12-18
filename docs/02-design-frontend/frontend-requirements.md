@@ -4,7 +4,7 @@
 > Tauri 2 và mobile Tauri 2. Quy tắc áp dụng chung nằm ở
 > [`ui-design-rules.md`](../02-design-frontend/ui-design-rules.md); design tokens ở
 > [`../DESIGN.md`](../../DESIGN.md); quyết định nền tảng ở ADR-0006/0007/0009.
-> Cập nhật: 16/12/2026. Quy tắc backend tương ứng ở [`backend-rules.md`](../03-backend-data/backend-rules.md); danh mục API 87 endpoint ở [`api-specification.md`](../03-backend-data/api-specification.md). Trạng thái: áp dụng từ khi bắt đầu code giao diện.
+> Cập nhật: 16/12/2026. Quy tắc backend tương ứng ở [`backend-rules.md`](../03-backend-data/backend-rules.md); danh mục API 410 hàng endpoint (406 method+path duy nhất) ở [`api-specification.md`](../03-backend-data/api-specification.md). Trạng thái: áp dụng từ khi bắt đầu code giao diện.
 
 ## 1. Cách đọc tài liệu này
 

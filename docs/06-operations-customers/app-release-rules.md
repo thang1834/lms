@@ -6,7 +6,7 @@
 > API. **Phạm vi:** desktop (Windows/macOS/Linux) và mobile (iOS/Android);
 > web Nuxt 4 phát hành theo quy trình triển khai máy chủ, không thuộc tài
 > liệu này trừ điểm giao về tương thích API. **Trạng thái:** thiết kế đích —
-> repo hiện là docs-only, chưa có mã nguồn; quy tắc áp dụng từ khi bắt đầu
+> đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); quy tắc áp dụng từ khi bắt đầu
 > đóng gói app. Cập nhật: 16/12/2026.
 >
 > Tài liệu liên quan: [README](../README.md) ·
@@ -24,7 +24,7 @@
 ## 1. Nguyên tắc chung
 
 1. **Một codebase giao diện, hai vỏ Tauri.** Web, desktop, mobile dùng chung
-   giao diện Vue và API `/api/v1` (danh mục hiện tại 87 endpoint). Khác biệt
+   giao diện Vue và API `/api/v1` (danh mục hiện tại 410 hàng endpoint (406 method+path duy nhất)). Khác biệt
    nền tảng (thông báo hệ thống, in ấn, QR, ghi âm, lưu token) nằm ở lớp vỏ
    Tauri và plugin, không tạo API riêng trừ khi hành vi nghiệp vụ thật sự
    khác.

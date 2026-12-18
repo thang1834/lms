@@ -3,7 +3,7 @@
 > Kế hoạch kiểm thử bảo mật cho LMS Center Platform theo khung OWASP
 > ASVS và OWASP API Security Top 10, áp dụng cho backend Rust
 > (Axum/sqlx/PostgreSQL), web Nuxt 4 và desktop/mobile Tauri 2 với 8 vai
-> trò RBAC. Repo hiện ở giai đoạn tài liệu, chưa có mã nguồn; kế hoạch
+> trò RBAC. Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); kế hoạch
 > này định nghĩa cách kiểm chứng các quy tắc trong
 > [`security-rules.md`](../04-security-privacy/security-rules.md) ngay từ giai đoạn triển khai
 > đầu tiên, và là một phần cổng nghiệm thu MVP trong
@@ -14,7 +14,7 @@
 > [`rbac-permission-matrix.md`](../04-security-privacy/rbac-permission-matrix.md) (ma trận quyền
 > theo vai trò làm căn cứ kỳ vọng), [`test-plan.md`](../05-quality-process/test-plan.md) (chiến
 > lược kiểm thử chung), [`backend-rules.md`](../03-backend-data/backend-rules.md),
-> [`api-specification.md`](../03-backend-data/api-specification.md) (87 endpoint),
+> [`api-specification.md`](../03-backend-data/api-specification.md) (410 hàng endpoint (406 method+path duy nhất)),
 > [`privacy-and-compliance.md`](../04-security-privacy/privacy-and-compliance.md),
 > [`git-and-review-rules.md`](../05-quality-process/git-and-review-rules.md).
 
@@ -223,7 +223,7 @@ song và bỏ qua bước giao diện:
 
 - [ ] Production không lộ stack trace, thông tin phiên bản chi tiết,
   endpoint debug/diagnostic, OpenAPI nội bộ ngoài quyết định đã chốt.
-- [ ] Mọi endpoint trong OpenAPI khớp danh mục 87 endpoint và issue giai
+- [ ] Mọi endpoint trong OpenAPI khớp danh mục 410 hàng endpoint (406 method+path duy nhất) và issue giai
   đoạn; endpoint không tài liệu, version cũ, route thử nghiệm còn sót bị
   phát hiện và đóng hoặc ghi nhận có chủ đích.
 - [ ] Bí mật không nằm trong repo, lịch sử git, ảnh chụp, log CI; kiểm tra

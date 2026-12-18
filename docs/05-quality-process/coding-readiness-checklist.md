@@ -48,11 +48,11 @@
 
 ## 3. Tài liệu bắt buộc trước khi code
 
-- [ ] SRS và tính năng bổ sung 32–90 đã đồng bộ số liệu
+- [ ] SRS và tính năng bổ sung 32–103 đã đồng bộ số liệu
       ([`requirements.md`](../01-product/requirements.md)).
 - [ ] Kiến trúc, ERD, ADR-0001–0010 còn hiệu lực và không mâu thuẫn
       ([`architecture.md`](../03-backend-data/architecture.md), [`adr/`](../adr/)).
-- [ ] Danh mục 87 endpoint và mã lỗi
+- [ ] Danh mục 410 hàng endpoint (406 method+path duy nhất) và mã lỗi
       ([`api-specification.md`](../03-backend-data/api-specification.md),
       [`api-error-codes.md`](../03-backend-data/api-error-codes.md)).
 - [ ] Quy tắc backend/frontend/UI, database, bảo mật, phân quyền

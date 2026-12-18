@@ -1,7 +1,7 @@
 # Ma Trận Phân Quyền RBAC (RBAC Permission Matrix)
 
 > **Dự án:** LMS Center Platform. **Ngày tài liệu:** 16/12/2026.
-> **Trạng thái:** repo chỉ có tài liệu, chưa có code; kế hoạch ở GitHub Project #12/issues. Hệ thống đích: 90 tính năng, 87 endpoint trong danh mục hiện tại, MVP GĐ0–GĐ3 + thông báo tối thiểu, backend Rust Axum/sqlx/PostgreSQL modular monolith theo ADR-0010, web Nuxt 4 và desktop/mobile Tauri 2 dùng chung API `/api/v1`.
+> **Trạng thái:** đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); kế hoạch ở GitHub Project #12/issues. Hệ thống đích: 103 tính năng, 410 hàng endpoint (406 method+path duy nhất) trong danh mục hiện tại, MVP GĐ0–GĐ3 + thông báo tối thiểu, backend Rust Axum/sqlx/PostgreSQL modular monolith theo ADR-0010, web Nuxt 4 và desktop/mobile Tauri 2 dùng chung API `/api/v1`.
 
 ## Mục đích và phạm vi
 
@@ -385,7 +385,7 @@ gửi), xem danh sách học viên lớp phụ trách ở mức tối thiểu. T
 công bố điểm, sửa học phí/công nợ, xuất dữ liệu hàng loạt, xem dữ liệu lớp
 khác, quản trị người dùng.
 
-## Quyền dự kiến tính năng 92–103 (17/12/2026)
+## Quyền tính năng 92–103 (dự kiến 17/12/2026; đã triển khai, đồng bộ 18/12/2026)
 
 - `exam-client:use` STUDENT; `quiz-monitor:read/suspend/reassign/force-submit`
   TEACHER/EXAMINER phạm vi lớp/đề phụ trách, ACADEMIC_MANAGER toàn trung tâm.
@@ -452,3 +452,26 @@ khác, quản trị người dùng.
   lượt mới, buộc nộp kèm lý do; mọi thao tác ghi kiểm toán.
   SUPER_ADMIN/CLASS_COORDINATOR/TA/STUDENT/PARENT/PLATFORM_ADMIN không
   nhận quyền theo vai trò issue.
+- Ma trận đề (94), thư mục/nhãn/chia sẻ ngân hàng (95), gói luyện thi
+  (99) và in đề giấy/gói offline (100). **Đã triển khai** (issue
+  #166/#167/#171/#172, migration `0053`/`0054`/`0057`/`0058`): ma trận
+  và tổ chức ngân hàng dùng quyền khảo thí hiện có theo phạm vi
+  lớp/môn phụ trách (TEACHER lớp mình dạy, EXAMINER/ACADEMIC_MANAGER toàn
+  trung tâm), chia sẻ chỉ trong cùng trung tâm theo mức đọc/dùng/sửa và
+  thu hồi được, không chia sẻ xuyên trung tâm; `practice-packs:manage`
+  chỉ SUPER_ADMIN/ACADEMIC_MANAGER, `practice-packs:read` cho
+  CLASS_COORDINATOR/STUDENT/PARENT chỉ thấy gói mở bán, mua gói dùng
+  `payments:create`/`payments:read` như mua khoá học; `offline-exams:manage`
+  cho ACADEMIC_MANAGER/EXAMINER toàn trung tâm và TEACHER lớp mình dạy
+  (tạo/thu hồi/tải gói/xuất đáp án tách riêng, ghi kiểm toán),
+  `offline-exams:sync` cho STUDENT bài của chính mình hoặc nhân viên nêu
+  học viên từ máy giám thị. PLATFORM_ADMIN không nhận quyền nào (dữ liệu
+  tenant, ADR-0011).
+- Thùng rác (97) và thông báo thời gian thực (98). **Đã triển khai**
+  (issue #169/#170, migration `0055_trash_permissions`; 98 không
+  migration mới): khôi phục cho SUPER_ADMIN/ACADEMIC_MANAGER, xoá vĩnh
+  viễn chỉ SUPER_ADMIN kèm gõ lại mã/tên và chặn khi còn tham chiếu, mọi
+  thao tác ghi kiểm toán kèm snapshot; WebSocket thông báo dùng quyền
+  `notifications:read` của mọi vai trò tenant với vé dùng một lần gắn
+  trung tâm/người dùng/phiên đăng nhập, sự kiện chỉ tới đúng người nhận
+  trong cùng trung tâm.
