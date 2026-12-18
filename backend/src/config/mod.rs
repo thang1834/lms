@@ -180,6 +180,13 @@ pub struct NotificationSchedulerConfig {
     /// here delays only the notification, not the board
     /// flag).
     pub teacher_late_threshold_minutes: i64,
+    /// Minutes after the scheduled start by which student
+    /// attendance should be fully marked before the
+    /// headcount alert fires
+    /// (`NOTIFICATION_HEADCOUNT_THRESHOLD_MINUTES`, default
+    /// 15, an operational assumption pending the owner's
+    /// decision).
+    pub headcount_threshold_minutes: i64,
 }
 
 /// Beneficiary bank account and webhook secret for course
@@ -488,6 +495,11 @@ fn parse_notification_scheduler_config(
         teacher_late_threshold_minutes: bounded(
             "NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES",
             "10",
+            1..=1440,
+        )?,
+        headcount_threshold_minutes: bounded(
+            "NOTIFICATION_HEADCOUNT_THRESHOLD_MINUTES",
+            "15",
             1..=1440,
         )?,
     })
@@ -1207,6 +1219,10 @@ mod tests {
             config.notification_scheduler.teacher_late_threshold_minutes,
             10
         );
+        assert_eq!(
+            config.notification_scheduler.headcount_threshold_minutes,
+            15
+        );
 
         let mut pairs = base_pairs();
         pairs.extend([
@@ -1214,6 +1230,7 @@ mod tests {
             ("NOTIFICATION_SCHEDULER_INTERVAL_SECONDS", "120"),
             ("NOTIFICATION_REMINDER_LEAD_MINUTES", "1440"),
             ("NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES", "15"),
+            ("NOTIFICATION_HEADCOUNT_THRESHOLD_MINUTES", "20"),
         ]);
         let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
         assert!(!config.notification_scheduler.enabled);
@@ -1222,6 +1239,10 @@ mod tests {
         assert_eq!(
             config.notification_scheduler.teacher_late_threshold_minutes,
             15
+        );
+        assert_eq!(
+            config.notification_scheduler.headcount_threshold_minutes,
+            20
         );
 
         for (name, value) in [
@@ -1232,6 +1253,8 @@ mod tests {
             ("NOTIFICATION_REMINDER_LEAD_MINUTES", "soon"),
             ("NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES", "0"),
             ("NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES", "1441"),
+            ("NOTIFICATION_HEADCOUNT_THRESHOLD_MINUTES", "0"),
+            ("NOTIFICATION_HEADCOUNT_THRESHOLD_MINUTES", "1441"),
         ] {
             let mut pairs = base_pairs();
             pairs.push((name, value));
