@@ -1,6 +1,7 @@
 //! HTTP handlers for the operations analytics KPI summary
-//! (phase 9, issue #13, FR-ANALYTICS-01) and the teacher
-//! performance matrix (FR-ANALYTICS-03).
+//! (phase 9, issue #13, FR-ANALYTICS-01), the churn risk
+//! radar (FR-ANALYTICS-02) and the teacher performance
+//! matrix (FR-ANALYTICS-03).
 //!
 //! The summary is computed on read from the source tables of
 //! the caller's center only: active/deferred enrollments of
@@ -35,10 +36,11 @@ use sqlx::Row;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::app::AppState;
-use crate::http::{ApiError, Envelope, ErrorEnvelope};
+use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
 use crate::modules::coordinator::handler::{
-    CARE_QUEUE_CTE, CHURN_CONSECUTIVE_ABSENCE_THRESHOLD, CHURN_MISSING_ASSIGNMENT_THRESHOLD,
+    CareQueueClass, CARE_QUEUE_CTE, CHURN_CONSECUTIVE_ABSENCE_THRESHOLD,
+    CHURN_MISSING_ASSIGNMENT_THRESHOLD,
 };
 
 /// Roles that read the KPI summary for the whole center (RBAC
@@ -52,6 +54,30 @@ const DEFAULT_WINDOW_DAYS: i64 = 30;
 /// a summary never scans unbounded history.
 const MIN_WINDOW_DAYS: i64 = 1;
 const MAX_WINDOW_DAYS: i64 = 366;
+/// Churn radar cumulative-attendance threshold
+/// (FR-ANALYTICS-02 criterion 2): a student whose cumulative
+/// (present + late) / marked rate over actively enrolled
+/// planned/ongoing classes falls strictly below 70% is
+/// flagged `low_attendance`. The comparison uses the rounded
+/// basis-point rate the response reports, so the flag and the
+/// displayed percentage never disagree. Named constant, not
+/// per-center configuration: no operations settings table
+/// exists yet, like the care-queue thresholds.
+const CHURN_LOW_ATTENDANCE_RATE_BASIS_POINTS: i64 = 7_000;
+/// Minimum marked sessions before the cumulative rate is
+/// judged at all: below this many marks a single absence
+/// swings the rate past the threshold, so the student is
+/// only flagged by the other reasons. Assumption awaiting
+/// the project owner's decision.
+const CHURN_LOW_ATTENDANCE_MIN_MARKED: i64 = 5;
+/// Churn radar average-score threshold (FR-ANALYTICS-02
+/// criterion 3): a weighted average graded-assignment score
+/// strictly below 50/100 (5000 basis points of the assignment
+/// scale, `score / max_score` weighted by `assignments.weight`
+/// exactly like the class gradebook) is flagged
+/// `low_average_score`. Compared on the rounded basis-point
+/// average the response reports.
+const CHURN_LOW_AVERAGE_SCORE_BASIS_POINTS: i64 = 5_000;
 
 // ---------------------------------------------------------------------
 // DTOs
@@ -265,6 +291,89 @@ pub struct AnalyticsTeacherMatrix {
     /// When the matrix was computed, server timestamp text.
     pub generated_at: String,
     pub teachers: Vec<AnalyticsTeacherMatrixRow>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyticsChurnRiskQuery {
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
+}
+
+/// One flagged student of the churn risk radar
+/// (FR-ANALYTICS-02), computed on read as current state like
+/// the care queue: the reasons that flagged them, the
+/// underlying metric behind every reason and the latest care
+/// log with its follow-up appointment. The first two reasons
+/// come from the exact care-queue read model, so their
+/// metrics always match `GET /api/v1/coordinator/care-queue`;
+/// `low_attendance` and `low_average_score` are the radar's
+/// wider net, so the radar total can exceed the KPI summary's
+/// churn count (which stays the care-queue total).
+#[derive(Serialize, ToSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyticsChurnRiskItem {
+    pub student_id: String,
+    pub student_name: String,
+    pub student_email: String,
+    /// Planned/ongoing classes the student is actively
+    /// enrolled in.
+    pub classes: Vec<CareQueueClass>,
+    /// `CRITICAL` when the student carries at least two
+    /// reasons or either care-queue reason (the red flag of
+    /// FR-COORD-CARE-01); `WARNING` when only the radar's
+    /// wider reasons apply.
+    pub severity: String,
+    /// Any of `consecutive_absences`, `missing_assignments`,
+    /// `low_attendance`, `low_average_score`, in that order.
+    pub reasons: Vec<String>,
+    /// Leading run of unexcused absences among the most
+    /// recent marked sessions (care-queue metric).
+    pub consecutive_absence_count: i64,
+    /// Overdue published assignments without a live
+    /// submission (care-queue metric).
+    pub missing_assignment_count: i64,
+    /// Start of the most recent marked session when it was an
+    /// unexcused absence; null otherwise.
+    pub last_absent_session_at: Option<String>,
+    /// Earliest deadline among the missing assignments; null
+    /// when none are missing.
+    pub oldest_missing_assignment_due_at: Option<String>,
+    /// Cumulative marked attendance over actively enrolled
+    /// planned/ongoing classes (non-cancelled sessions that
+    /// already started).
+    pub attendance_marked_count: i64,
+    /// Cumulative present + late marks behind the rate.
+    pub attendance_attended_count: i64,
+    /// Cumulative (present + late) / marked in basis points,
+    /// excused in the denominator like the KPI summary; null
+    /// when nothing was ever marked. `low_attendance` needs
+    /// this strictly below 7000 (70%) over at least 5 marks.
+    pub attendance_rate_basis_points: Option<i64>,
+    /// Graded submissions of published assignments of actively
+    /// enrolled planned/ongoing classes.
+    pub graded_assignment_count: i64,
+    /// Weighted average graded score in basis points of the
+    /// assignment scale (5000 = 50/100): each submission
+    /// contributes `score / max_score * weight`, divided by
+    /// the summed weights, exactly like the class gradebook;
+    /// null when nothing was graded. `low_average_score`
+    /// needs this strictly below 5000.
+    pub average_score_basis_points: Option<i64>,
+    /// Latest care log time; null when outreach was never
+    /// recorded.
+    pub last_care_log_at: Option<String>,
+    /// Who the latest care log contacted; null with no log.
+    pub last_contacted_party: Option<String>,
+    /// Reason category of the latest care log; null with no
+    /// log.
+    pub last_reason_category: Option<String>,
+    /// Follow-up appointment of the latest care log; null
+    /// when none was agreed.
+    pub next_follow_up_at: Option<String>,
+    /// True when that follow-up appointment is already past.
+    pub follow_up_overdue: bool,
 }
 
 // ---------------------------------------------------------------------
@@ -491,6 +600,196 @@ fn sort_teacher_matrix(rows: &mut [AnalyticsTeacherMatrixRow]) {
             .then_with(|| a.display_name.cmp(&b.display_name))
             .then_with(|| a.teacher_id.cmp(&b.teacher_id))
     });
+}
+
+/// Raw per-student radar metrics read from the source tables;
+/// [`churn_risk_item`] derives the reasons, severity and rates
+/// from them so the classification is unit-testable without a
+/// database. The first fields are the care-queue read model's
+/// own metrics, reused verbatim.
+#[derive(Default, Clone)]
+struct ChurnRiskCounts {
+    student_id: String,
+    student_name: String,
+    student_email: String,
+    classes: Vec<CareQueueClass>,
+    consecutive_absence_count: i64,
+    missing_assignment_count: i64,
+    last_absent_session_at: Option<String>,
+    oldest_missing_assignment_due_at: Option<String>,
+    attendance_marked_count: i64,
+    attendance_attended_count: i64,
+    graded_assignment_count: i64,
+    average_score_basis_points: Option<i64>,
+    last_care_log_at: Option<String>,
+    last_contacted_party: Option<String>,
+    last_reason_category: Option<String>,
+    next_follow_up_at: Option<String>,
+    follow_up_overdue: bool,
+}
+
+/// Why a student is on the churn risk radar
+/// (FR-ANALYTICS-02). The first two are the care queue's red
+/// flags; the last two widen the net to cumulative attendance
+/// and average graded score.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ChurnRiskReason {
+    ConsecutiveAbsences,
+    MissingAssignments,
+    LowAttendance,
+    LowAverageScore,
+}
+
+impl ChurnRiskReason {
+    fn as_str(self) -> &'static str {
+        match self {
+            ChurnRiskReason::ConsecutiveAbsences => "consecutive_absences",
+            ChurnRiskReason::MissingAssignments => "missing_assignments",
+            ChurnRiskReason::LowAttendance => "low_attendance",
+            ChurnRiskReason::LowAverageScore => "low_average_score",
+        }
+    }
+}
+
+/// Pure radar classification over the four metrics. The
+/// care-queue thresholds are the shared constants, so a
+/// student flagged there is always flagged here for the same
+/// reason; cumulative attendance additionally needs the
+/// minimum marked sample, and an empty denominator (no marks,
+/// no graded work) never flags.
+fn churn_risk_reasons(counts: &ChurnRiskCounts) -> Vec<ChurnRiskReason> {
+    let mut reasons = Vec::new();
+    if counts.consecutive_absence_count >= CHURN_CONSECUTIVE_ABSENCE_THRESHOLD {
+        reasons.push(ChurnRiskReason::ConsecutiveAbsences);
+    }
+    if counts.missing_assignment_count >= CHURN_MISSING_ASSIGNMENT_THRESHOLD {
+        reasons.push(ChurnRiskReason::MissingAssignments);
+    }
+    if counts.attendance_marked_count >= CHURN_LOW_ATTENDANCE_MIN_MARKED {
+        if let Some(rate) = rate_basis_points(
+            counts.attendance_attended_count,
+            counts.attendance_marked_count,
+        ) {
+            if rate < CHURN_LOW_ATTENDANCE_RATE_BASIS_POINTS {
+                reasons.push(ChurnRiskReason::LowAttendance);
+            }
+        }
+    }
+    if counts.graded_assignment_count > 0 {
+        if let Some(average) = counts.average_score_basis_points {
+            if average < CHURN_LOW_AVERAGE_SCORE_BASIS_POINTS {
+                reasons.push(ChurnRiskReason::LowAverageScore);
+            }
+        }
+    }
+    reasons
+}
+
+/// Severity label of a flagged student: `CRITICAL` with at
+/// least two reasons or either care-queue red flag, else
+/// `WARNING` (only the radar's wider reasons). Assumption
+/// awaiting the project owner's decision.
+fn churn_risk_severity(reasons: &[ChurnRiskReason]) -> &'static str {
+    let care_queue_flag = reasons.iter().any(|reason| {
+        matches!(
+            reason,
+            ChurnRiskReason::ConsecutiveAbsences | ChurnRiskReason::MissingAssignments
+        )
+    });
+    if reasons.len() >= 2 || care_queue_flag {
+        "CRITICAL"
+    } else {
+        "WARNING"
+    }
+}
+
+/// Derives one radar item from raw metrics; `None` when no
+/// reason flags the student, so unflagged candidates never
+/// reach the response.
+fn churn_risk_item(counts: ChurnRiskCounts) -> Option<AnalyticsChurnRiskItem> {
+    let reasons = churn_risk_reasons(&counts);
+    if reasons.is_empty() {
+        return None;
+    }
+    Some(AnalyticsChurnRiskItem {
+        severity: churn_risk_severity(&reasons).to_string(),
+        reasons: reasons
+            .iter()
+            .map(|reason| reason.as_str().to_string())
+            .collect(),
+        attendance_rate_basis_points: rate_basis_points(
+            counts.attendance_attended_count,
+            counts.attendance_marked_count,
+        ),
+        student_id: counts.student_id,
+        student_name: counts.student_name,
+        student_email: counts.student_email,
+        classes: counts.classes,
+        consecutive_absence_count: counts.consecutive_absence_count,
+        missing_assignment_count: counts.missing_assignment_count,
+        last_absent_session_at: counts.last_absent_session_at,
+        oldest_missing_assignment_due_at: counts.oldest_missing_assignment_due_at,
+        attendance_marked_count: counts.attendance_marked_count,
+        attendance_attended_count: counts.attendance_attended_count,
+        graded_assignment_count: counts.graded_assignment_count,
+        average_score_basis_points: counts.average_score_basis_points,
+        last_care_log_at: counts.last_care_log_at,
+        last_contacted_party: counts.last_contacted_party,
+        last_reason_category: counts.last_reason_category,
+        next_follow_up_at: counts.next_follow_up_at,
+        follow_up_overdue: counts.follow_up_overdue,
+    })
+}
+
+/// Radar order: most reasons first, then `CRITICAL` before
+/// `WARNING`, overdue follow-ups, the largest
+/// missing-assignment and absence counts, the lowest
+/// cumulative attendance and average score (unmeasured last),
+/// then name and id so the order is stable across pages.
+fn sort_churn_risk(items: &mut [AnalyticsChurnRiskItem]) {
+    items.sort_by(|a, b| {
+        b.reasons
+            .len()
+            .cmp(&a.reasons.len())
+            .then_with(|| a.severity.cmp(&b.severity))
+            .then_with(|| b.follow_up_overdue.cmp(&a.follow_up_overdue))
+            .then_with(|| b.missing_assignment_count.cmp(&a.missing_assignment_count))
+            .then_with(|| {
+                b.consecutive_absence_count
+                    .cmp(&a.consecutive_absence_count)
+            })
+            .then_with(|| {
+                a.attendance_rate_basis_points
+                    .unwrap_or(i64::MAX)
+                    .cmp(&b.attendance_rate_basis_points.unwrap_or(i64::MAX))
+            })
+            .then_with(|| {
+                a.average_score_basis_points
+                    .unwrap_or(i64::MAX)
+                    .cmp(&b.average_score_basis_points.unwrap_or(i64::MAX))
+            })
+            .then_with(|| a.student_name.cmp(&b.student_name))
+            .then_with(|| a.student_id.cmp(&b.student_id))
+    });
+}
+
+/// One page of the sorted radar plus the flagged total, so
+/// pagination arithmetic is unit-testable without a database.
+/// `page`/`per_page` arrive already normalized (page from 1,
+/// perPage default 20, capped at 100).
+fn paginate_churn_risk(
+    items: Vec<AnalyticsChurnRiskItem>,
+    page: i64,
+    per_page: i64,
+) -> (Vec<AnalyticsChurnRiskItem>, i64) {
+    let total = i64::try_from(items.len()).unwrap_or(i64::MAX);
+    let start = usize::try_from((page - 1).saturating_mul(per_page)).unwrap_or(usize::MAX);
+    let page_items = items
+        .into_iter()
+        .skip(start)
+        .take(usize::try_from(per_page).unwrap_or(0))
+        .collect();
+    (page_items, total)
 }
 
 // ---------------------------------------------------------------------
@@ -927,6 +1226,147 @@ pub async fn analytics_teachers(
     }))
 }
 
+/// `GET /api/v1/admin/analytics/churn-risk` — the churn risk
+/// radar of the caller's center, computed on read as current
+/// state (FR-ANALYTICS-02), paginated 20 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/analytics/churn-risk",
+    tag = "analytics",
+    description = "Churn risk radar computed on read as current state (FR-ANALYTICS-02) over the caller's center only: active students actively enrolled in planned/ongoing classes flagged with any of consecutive_absences (leading run of at least 2 unexcused absences among the most recent marked sessions), missing_assignments (at least 3 overdue published assignments without a live submission), low_attendance (cumulative (present+late)/marked strictly below 70% over at least 5 marked sessions of non-cancelled sessions that already started, excused in the denominator) or low_average_score (weighted average graded-assignment score strictly below 50/100, each submission contributing score/max_score times assignments.weight over the summed weights exactly like the class gradebook; null average when nothing was graded). The first two reasons and their metrics come from the exact care-queue read model, so they always match GET /api/v1/coordinator/care-queue; the radar total can exceed that queue (and the KPI summary churn count) because of the two wider reasons. Each item carries the reasons, severity (CRITICAL with at least two reasons or either care-queue reason, else WARNING), every underlying metric, the actively enrolled classes and the latest care log with its follow-up appointment and overdue flag. Sorted by reason count descending, then severity, overdue follow-ups, missing count, absence streak, lowest attendance and average score, then name; paginated page/perPage (default 20, max 100). No aggregate state is stored. Requires permission analytics:read (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR, whole center; TEACHER is not granted yet, the same gate as the KPI summary).",
+    params(AnalyticsChurnRiskQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Churn risk radar page", body = Envelope<Vec<AnalyticsChurnRiskItem>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn analytics_churn_risk(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AnalyticsChurnRiskQuery>,
+) -> Result<Json<Envelope<Vec<AnalyticsChurnRiskItem>>>, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "analytics:read").await?;
+    let center_id = require_center(&caller)?;
+    if !can_read_analytics(&caller_roles(&state, &caller).await?) {
+        return Err(permission_denied());
+    }
+    let (page, per_page) = normalize_pagination(query.page, query.per_page);
+
+    // The care-queue read model verbatim, with its two
+    // thresholds bound to zero so `queue` yields every
+    // candidate with the care metrics instead of only the
+    // CRITICAL subset; the radar classification itself runs
+    // in Rust over the shared threshold constants, so the
+    // first two reasons can never drift from the care queue.
+    // Two laterals add the radar's wider metrics over the
+    // same actively enrolled planned/ongoing scope, every
+    // subquery scoped to the caller's center and live rows.
+    // $1 center id, $2/$3 zeroed care thresholds.
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{CARE_QUEUE_CTE}SELECT queue.student_id::text AS student_id, \
+             queue.student_name, queue.student_email, \
+             queue.classes::text AS classes, \
+             queue.consecutive_absence_count, \
+             queue.missing_assignment_count, \
+             queue.last_absent_session_at::text \
+                 AS last_absent_session_at, \
+             queue.oldest_missing_assignment_due_at::text \
+                 AS oldest_missing_assignment_due_at, \
+             queue.last_care_log_at::text AS last_care_log_at, \
+             queue.last_contacted_party, queue.last_reason_category, \
+             queue.next_follow_up_at::text AS next_follow_up_at, \
+             COALESCE(queue.follow_up_overdue, false) \
+                 AS follow_up_overdue, \
+             att.attendance_marked_count, \
+             att.attendance_attended_count, \
+             score.graded_assignment_count, \
+             score.average_score_basis_points \
+         FROM queue \
+         LEFT JOIN LATERAL ( \
+             SELECT count(*) AS attendance_marked_count, \
+                 count(*) FILTER ( \
+                     WHERE sa.status IN ('present', 'late')) \
+                     AS attendance_attended_count \
+             FROM student_attendance sa \
+             JOIN class_sessions s ON s.id = sa.session_id \
+                 AND s.center_id = $1::uuid \
+                 AND s.deleted_at IS NULL \
+                 AND s.status <> 'cancelled' \
+                 AND s.starts_at <= now() \
+             JOIN enrollments e ON e.class_id = sa.class_id \
+                 AND e.student_id = sa.student_id \
+                 AND e.center_id = $1::uuid \
+                 AND e.status = 'active' AND e.deleted_at IS NULL \
+             JOIN classes c ON c.id = sa.class_id \
+                 AND c.center_id = $1::uuid \
+                 AND c.deleted_at IS NULL \
+                 AND c.status IN ('planned', 'ongoing') \
+             WHERE sa.student_id = queue.student_id \
+               AND sa.center_id = $1::uuid \
+               AND sa.deleted_at IS NULL \
+         ) att ON true \
+         LEFT JOIN LATERAL ( \
+             SELECT count(*) AS graded_assignment_count, \
+                 CASE WHEN sum(a.weight) > 0 THEN \
+                     round(sum(sub.score / a.max_score * a.weight) \
+                         / sum(a.weight) * 10000)::bigint \
+                 END AS average_score_basis_points \
+             FROM assignment_submissions sub \
+             JOIN assignments a ON a.id = sub.assignment_id \
+                 AND a.center_id = $1::uuid \
+                 AND a.deleted_at IS NULL \
+                 AND a.status = 'published' \
+             JOIN enrollments e ON e.class_id = a.class_id \
+                 AND e.student_id = sub.student_id \
+                 AND e.center_id = $1::uuid \
+                 AND e.status = 'active' AND e.deleted_at IS NULL \
+             JOIN classes c ON c.id = a.class_id \
+                 AND c.center_id = $1::uuid \
+                 AND c.deleted_at IS NULL \
+                 AND c.status IN ('planned', 'ongoing') \
+             WHERE sub.student_id = queue.student_id \
+               AND sub.center_id = $1::uuid \
+               AND sub.deleted_at IS NULL \
+               AND sub.score IS NOT NULL \
+         ) score ON true"
+    )))
+    .bind(&center_id)
+    .bind(0_i64)
+    .bind(0_i64)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut items = Vec::new();
+    for row in &rows {
+        let classes: String = row.try_get("classes")?;
+        if let Some(item) = churn_risk_item(ChurnRiskCounts {
+            student_id: row.try_get("student_id")?,
+            student_name: row.try_get("student_name")?,
+            student_email: row.try_get("student_email")?,
+            classes: serde_json::from_str(&classes).unwrap_or_default(),
+            consecutive_absence_count: row.try_get("consecutive_absence_count")?,
+            missing_assignment_count: row.try_get("missing_assignment_count")?,
+            last_absent_session_at: row.try_get("last_absent_session_at")?,
+            oldest_missing_assignment_due_at: row.try_get("oldest_missing_assignment_due_at")?,
+            attendance_marked_count: row.try_get("attendance_marked_count")?,
+            attendance_attended_count: row.try_get("attendance_attended_count")?,
+            graded_assignment_count: row.try_get("graded_assignment_count")?,
+            average_score_basis_points: row.try_get("average_score_basis_points")?,
+            last_care_log_at: row.try_get("last_care_log_at")?,
+            last_contacted_party: row.try_get("last_contacted_party")?,
+            last_reason_category: row.try_get("last_reason_category")?,
+            next_follow_up_at: row.try_get("next_follow_up_at")?,
+            follow_up_overdue: row.try_get("follow_up_overdue")?,
+        }) {
+            items.push(item);
+        }
+    }
+    sort_churn_risk(&mut items);
+    let (page_items, total) = paginate_churn_risk(items, page, per_page);
+    Ok(Envelope::paged(
+        page_items,
+        page_meta(page, per_page, total),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1122,5 +1562,211 @@ mod tests {
                 "Chưa có feedback"
             ]
         );
+    }
+
+    fn churn_counts(name: &str) -> ChurnRiskCounts {
+        ChurnRiskCounts {
+            student_id: format!("id-{name}"),
+            student_name: name.to_string(),
+            student_email: format!("{name}@example.test"),
+            ..ChurnRiskCounts::default()
+        }
+    }
+
+    #[test]
+    fn churn_radar_flags_each_of_the_four_reasons() {
+        // Care-queue reasons reuse the shared thresholds.
+        let streak = churn_risk_item(ChurnRiskCounts {
+            consecutive_absence_count: 2,
+            ..churn_counts("streak")
+        })
+        .expect("two consecutive absences flag");
+        assert_eq!(streak.reasons, ["consecutive_absences"]);
+        assert_eq!(streak.severity, "CRITICAL");
+        let missing = churn_risk_item(ChurnRiskCounts {
+            missing_assignment_count: 3,
+            ..churn_counts("missing")
+        })
+        .expect("three missing assignments flag");
+        assert_eq!(missing.reasons, ["missing_assignments"]);
+        assert_eq!(missing.severity, "CRITICAL");
+        // 6/10 attended = 60% cumulative, past the minimum
+        // marked sample.
+        let attendance = churn_risk_item(ChurnRiskCounts {
+            attendance_marked_count: 10,
+            attendance_attended_count: 6,
+            ..churn_counts("attendance")
+        })
+        .expect("60% cumulative attendance flags");
+        assert_eq!(attendance.reasons, ["low_attendance"]);
+        assert_eq!(attendance.severity, "WARNING");
+        assert_eq!(attendance.attendance_rate_basis_points, Some(6_000));
+        // Weighted average 49.99/100.
+        let score = churn_risk_item(ChurnRiskCounts {
+            graded_assignment_count: 4,
+            average_score_basis_points: Some(4_999),
+            ..churn_counts("score")
+        })
+        .expect("average below 50/100 flags");
+        assert_eq!(score.reasons, ["low_average_score"]);
+        assert_eq!(score.severity, "WARNING");
+        // All four at once, in the documented order.
+        let all = churn_risk_item(ChurnRiskCounts {
+            consecutive_absence_count: 3,
+            missing_assignment_count: 5,
+            attendance_marked_count: 10,
+            attendance_attended_count: 5,
+            graded_assignment_count: 2,
+            average_score_basis_points: Some(3_000),
+            ..churn_counts("all")
+        })
+        .expect("every reason flags");
+        assert_eq!(
+            all.reasons,
+            [
+                "consecutive_absences",
+                "missing_assignments",
+                "low_attendance",
+                "low_average_score"
+            ]
+        );
+        assert_eq!(all.severity, "CRITICAL");
+        // Two wider reasons without a care-queue flag are
+        // still CRITICAL.
+        let wider_pair = churn_risk_item(ChurnRiskCounts {
+            attendance_marked_count: 10,
+            attendance_attended_count: 5,
+            graded_assignment_count: 1,
+            average_score_basis_points: Some(4_000),
+            ..churn_counts("wider")
+        })
+        .expect("two wider reasons flag");
+        assert_eq!(wider_pair.severity, "CRITICAL");
+    }
+
+    #[test]
+    fn churn_radar_boundaries_and_empty_denominators_do_not_flag() {
+        // Just under every threshold.
+        assert!(churn_risk_item(ChurnRiskCounts {
+            consecutive_absence_count: 1,
+            missing_assignment_count: 2,
+            ..churn_counts("under")
+        })
+        .is_none());
+        // Exactly 70% cumulative attendance is not below 70%.
+        assert!(churn_risk_item(ChurnRiskCounts {
+            attendance_marked_count: 10,
+            attendance_attended_count: 7,
+            ..churn_counts("seventy")
+        })
+        .is_none());
+        // Below 70% but under the minimum marked sample: one
+        // absence in a new class must not flag on rate alone.
+        assert!(churn_risk_item(ChurnRiskCounts {
+            attendance_marked_count: CHURN_LOW_ATTENDANCE_MIN_MARKED - 1,
+            attendance_attended_count: 0,
+            ..churn_counts("new")
+        })
+        .is_none());
+        // At the minimum sample the same rate does flag.
+        assert!(churn_risk_item(ChurnRiskCounts {
+            attendance_marked_count: CHURN_LOW_ATTENDANCE_MIN_MARKED,
+            attendance_attended_count: 3,
+            ..churn_counts("sampled")
+        })
+        .is_some());
+        // Exactly 50/100 is not below 50/100.
+        assert!(churn_risk_item(ChurnRiskCounts {
+            graded_assignment_count: 3,
+            average_score_basis_points: Some(5_000),
+            ..churn_counts("fifty")
+        })
+        .is_none());
+        // Empty denominators never flag: no marks, no graded
+        // work, and a stale average without graded work.
+        assert!(churn_risk_item(churn_counts("empty")).is_none());
+        assert!(churn_risk_item(ChurnRiskCounts {
+            average_score_basis_points: Some(1_000),
+            ..churn_counts("ungraded")
+        })
+        .is_none());
+    }
+
+    #[test]
+    fn churn_radar_sorts_by_reason_count_then_severity() {
+        let item = |name: &str, counts: ChurnRiskCounts| {
+            churn_risk_item(ChurnRiskCounts { ..counts }).unwrap_or_else(|| panic!("{name} flags"))
+        };
+        let mut items = vec![
+            item(
+                "warning",
+                ChurnRiskCounts {
+                    attendance_marked_count: 10,
+                    attendance_attended_count: 6,
+                    ..churn_counts("warning")
+                },
+            ),
+            item(
+                "critical-single",
+                ChurnRiskCounts {
+                    missing_assignment_count: 9,
+                    ..churn_counts("critical-single")
+                },
+            ),
+            item(
+                "two-reasons",
+                ChurnRiskCounts {
+                    consecutive_absence_count: 2,
+                    missing_assignment_count: 3,
+                    ..churn_counts("two-reasons")
+                },
+            ),
+            item(
+                "four-reasons",
+                ChurnRiskCounts {
+                    consecutive_absence_count: 4,
+                    missing_assignment_count: 6,
+                    attendance_marked_count: 10,
+                    attendance_attended_count: 4,
+                    graded_assignment_count: 2,
+                    average_score_basis_points: Some(2_500),
+                    ..churn_counts("four-reasons")
+                },
+            ),
+        ];
+        sort_churn_risk(&mut items);
+        let names: Vec<&str> = items
+            .iter()
+            .map(|item| item.student_name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["four-reasons", "two-reasons", "critical-single", "warning"]
+        );
+    }
+
+    #[test]
+    fn churn_radar_pagination_slices_the_sorted_total() {
+        let items: Vec<AnalyticsChurnRiskItem> = (0..45)
+            .map(|index| {
+                churn_risk_item(ChurnRiskCounts {
+                    missing_assignment_count: 3,
+                    ..churn_counts(&format!("student-{index:02}"))
+                })
+                .expect("missing assignments flag")
+            })
+            .collect();
+        let (first, total) = paginate_churn_risk(items.clone(), 1, 20);
+        assert_eq!(total, 45);
+        assert_eq!(first.len(), 20);
+        let (third, total) = paginate_churn_risk(items.clone(), 3, 20);
+        assert_eq!(total, 45);
+        assert_eq!(third.len(), 5);
+        let (past_end, total) = paginate_churn_risk(items, 4, 20);
+        assert_eq!(total, 45);
+        assert!(past_end.is_empty());
+        let (empty, total) = paginate_churn_risk(Vec::new(), 1, 20);
+        assert_eq!(total, 0);
+        assert!(empty.is_empty());
     }
 }

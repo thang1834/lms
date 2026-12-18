@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import type { AnalyticsKpis, AnalyticsTeacherMatrix } from '@lms/api-client';
+import type {
+  AnalyticsChurnRiskItem,
+  AnalyticsKpis,
+  AnalyticsTeacherMatrix,
+} from '@lms/api-client';
 
 // Operations analytics (phase 9, issue #13): the executive
-// KPI summary (FR-ANALYTICS-01) and the teacher performance
-// matrix (FR-ANALYTICS-03), read-only figures computed by the
+// KPI summary (FR-ANALYTICS-01), the churn risk radar
+// (FR-ANALYTICS-02) and the teacher performance matrix
+// (FR-ANALYTICS-03), read-only figures computed by the
 // server from the caller's center source data. Enrollment,
-// class and churn figures are current state; sessions,
-// attendance, revenue, teacher load and every matrix column
-// cover the selected window. The backend stays the
-// authorization gate
+// class and churn figures are current state (the radar does
+// not follow the window selector, like the care queue);
+// sessions, attendance, revenue, teacher load and every
+// matrix column cover the selected window. The backend
+// stays the authorization gate
 // (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR).
 const api = useApi();
 
@@ -26,6 +32,12 @@ const loadError = ref<string | null>(null);
 const teacherMatrix = ref<AnalyticsTeacherMatrix | null>(null);
 const matrixLoading = ref(false);
 const matrixError = ref<string | null>(null);
+const churnItems = ref<AnalyticsChurnRiskItem[]>([]);
+const churnTotal = ref(0);
+const churnPage = ref(1);
+const churnPerPage = 20;
+const churnLoading = ref(false);
+const churnError = ref<string | null>(null);
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat('vi-VN').format(value);
@@ -62,6 +74,31 @@ function formatFeedbackAverage(value: number | null): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value / 100)}/5`;
+}
+
+/** Average score basis points (4950) as a 49,5/100 label. */
+function formatAverageScore(value: number | null): string {
+  if (value === null) return '—';
+  return `${new Intl.NumberFormat('vi-VN', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(value / 100)}/100`;
+}
+
+/** Vietnamese label of one radar reason with its metric. */
+function churnReasonLabel(item: AnalyticsChurnRiskItem, reason: string): string {
+  switch (reason) {
+    case 'consecutive_absences':
+      return `Nghỉ ${formatNumber(item.consecutiveAbsenceCount)} buổi liên tiếp gần nhất`;
+    case 'missing_assignments':
+      return `Thiếu ${formatNumber(item.missingAssignmentCount)} bài tập quá hạn`;
+    case 'low_attendance':
+      return `Chuyên cần lũy kế ${formatBasisPoints(item.attendanceRateBasisPoints)} (${formatNumber(item.attendanceAttendedCount)}/${formatNumber(item.attendanceMarkedCount)} buổi)`;
+    case 'low_average_score':
+      return `Điểm trung bình ${formatAverageScore(item.averageScoreBasisPoints)} (${formatNumber(item.gradedAssignmentCount)} bài đã chấm)`;
+    default:
+      return reason;
+  }
 }
 
 /** Turnaround hours times 100 (1234) as a 12,34 giờ label. */
@@ -102,11 +139,40 @@ async function loadTeacherMatrix() {
   }
 }
 
+async function loadChurnRisk() {
+  churnLoading.value = true;
+  churnError.value = null;
+  try {
+    const params = new URLSearchParams({
+      page: String(churnPage.value),
+      perPage: String(churnPerPage),
+    });
+    const result = await api.getPage<AnalyticsChurnRiskItem>(
+      `/api/v1/admin/analytics/churn-risk?${params.toString()}`,
+    );
+    churnItems.value = result.items;
+    churnTotal.value = result.meta?.total ?? result.items.length;
+  } catch (error) {
+    churnError.value = errorMessage(error);
+    churnItems.value = [];
+    churnTotal.value = 0;
+  } finally {
+    churnLoading.value = false;
+  }
+}
+
 function loadAll() {
   void loadKpis();
   void loadTeacherMatrix();
+  void loadChurnRisk();
 }
-watch(windowDays, loadAll);
+// The radar is current state like the care queue, so the
+// window selector only reloads the windowed figures.
+watch(windowDays, () => {
+  void loadKpis();
+  void loadTeacherMatrix();
+});
+watch(churnPage, loadChurnRisk);
 onMounted(loadAll);
 </script>
 
@@ -286,6 +352,112 @@ onMounted(loadAll);
         </UCard>
       </div>
     </template>
+
+    <div class="space-y-3">
+      <div>
+        <h2 class="text-lg font-semibold tracking-tight">Radar nguy cơ bỏ học</h2>
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+          Trạng thái hiện tại (không theo khoảng thời gian đã chọn): học viên đang ghi
+          danh bị gắn cờ khi nghỉ từ 2 buổi liên tiếp gần nhất, thiếu từ 3 bài tập quá
+          hạn, chuyên cần lũy kế dưới 70% (từ 5 buổi đã điểm danh) hoặc điểm trung bình
+          bài đã chấm dưới 50/100. Hai lý do đầu khớp hàng đợi chăm sóc; radar rộng hơn
+          nên tổng có thể lớn hơn số nguy cơ ở thẻ KPI.
+          <NuxtLink to="/dashboard/care" class="underline">
+            Mở hàng đợi chăm sóc để can thiệp
+          </NuxtLink>
+        </p>
+      </div>
+
+      <div v-if="churnLoading" class="py-8 text-center text-sm text-neutral-500">
+        Đang tải radar nguy cơ bỏ học…
+      </div>
+      <div v-else-if="churnError" class="space-y-3 py-8 text-center">
+        <p class="text-sm text-red-600 dark:text-red-400">{{ churnError }}</p>
+        <UButton icon="i-lucide-refresh-cw" variant="soft" @click="loadChurnRisk">
+          Thử lại
+        </UButton>
+      </div>
+      <UCard v-else :ui="{ body: 'p-0 sm:p-0' }">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-neutral-200 dark:border-neutral-800">
+              <tr>
+                <th class="px-4 py-3 font-medium">Học viên</th>
+                <th class="px-4 py-3 font-medium">Mức cảnh báo</th>
+                <th class="px-4 py-3 font-medium">Lý do gắn cờ</th>
+                <th class="px-4 py-3 font-medium">Chăm sóc gần nhất</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="item in churnItems"
+                :key="item.studentId"
+                class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+              >
+                <td class="px-4 py-3">
+                  <p class="font-medium">{{ item.studentName }}</p>
+                  <p class="text-neutral-500 dark:text-neutral-400">
+                    {{ item.classes.map((cls) => cls.classCode).join(', ') }}
+                  </p>
+                </td>
+                <td class="px-4 py-3">
+                  <UBadge
+                    :color="item.severity === 'CRITICAL' ? 'error' : 'warning'"
+                    variant="soft"
+                  >
+                    {{ item.severity === 'CRITICAL' ? 'Nguy cơ cao' : 'Cần theo dõi' }}
+                  </UBadge>
+                </td>
+                <td class="px-4 py-3">
+                  <ul class="space-y-1">
+                    <li v-for="reason in item.reasons" :key="reason">
+                      {{ churnReasonLabel(item, reason) }}
+                    </li>
+                  </ul>
+                </td>
+                <td class="px-4 py-3">
+                  <template v-if="item.lastCareLogAt">
+                    {{ formatDateTime(item.lastCareLogAt) }}
+                    <span
+                      v-if="item.nextFollowUpAt"
+                      :class="
+                        item.followUpOverdue
+                          ? 'text-red-600 dark:text-red-400'
+                          : 'text-neutral-500 dark:text-neutral-400'
+                      "
+                    >
+                      · hẹn lại {{ formatDateTime(item.nextFollowUpAt)
+                      }}{{ item.followUpOverdue ? ' (quá hẹn)' : '' }}
+                    </span>
+                  </template>
+                  <span v-else class="text-neutral-500 dark:text-neutral-400">
+                    Chưa ghi nhận chăm sóc
+                  </span>
+                </td>
+              </tr>
+              <tr v-if="churnItems.length === 0">
+                <td
+                  colspan="4"
+                  class="px-4 py-8 text-center text-neutral-500 dark:text-neutral-400"
+                >
+                  Không có học viên nào bị gắn cờ nguy cơ bỏ học.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div
+          v-if="churnTotal > churnPerPage"
+          class="flex justify-end border-t border-neutral-200 px-4 py-3 dark:border-neutral-800"
+        >
+          <UPagination
+            v-model:page="churnPage"
+            :total="churnTotal"
+            :items-per-page="churnPerPage"
+          />
+        </div>
+      </UCard>
+    </div>
 
     <div class="space-y-3">
       <div>

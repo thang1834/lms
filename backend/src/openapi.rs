@@ -232,6 +232,7 @@ impl Modify for SecurityAddon {
         lessons::lesson_heartbeat,
         analytics::analytics_kpis,
         analytics::analytics_teachers,
+        analytics::analytics_churn_risk,
         coordinator::today_board,
         coordinator::send_broadcast,
         coordinator::list_session_broadcasts,
@@ -551,6 +552,7 @@ impl Modify for SecurityAddon {
         Envelope<lessons::HeartbeatResult>,
         Envelope<analytics::AnalyticsKpis>,
         Envelope<analytics::AnalyticsTeacherMatrix>,
+        Envelope<Vec<analytics::AnalyticsChurnRiskItem>>,
         Envelope<coordinator::CoordinatorTodayBoard>,
         Envelope<coordinator::ClassBroadcast>,
         Envelope<Vec<coordinator::ClassBroadcast>>,
@@ -859,6 +861,7 @@ impl Modify for SecurityAddon {
         analytics::AnalyticsTeacherKpis,
         analytics::AnalyticsTeacherMatrix,
         analytics::AnalyticsTeacherMatrixRow,
+        analytics::AnalyticsChurnRiskItem,
         coordinator::CoordinatorTodayBoard,
         coordinator::SendBroadcastRequest,
         coordinator::ClassBroadcast,
@@ -1103,7 +1106,7 @@ impl Modify for SecurityAddon {
         (name = "assignments", description = "Class assignments, student submissions, grading, the weighted gradebook, rubric criteria, examiner assignment and course gradebook weight configuration"),
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
-        (name = "analytics", description = "Operations analytics: the executive KPI summary and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, scoped to the caller's center"),
+        (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, scoped to the caller's center"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, and the student materials tracker, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
@@ -1219,6 +1222,7 @@ mod tests {
             "/api/v1/lessons/{id}/heartbeat",
             "/api/v1/admin/analytics/kpis",
             "/api/v1/admin/analytics/teachers",
+            "/api/v1/admin/analytics/churn-risk",
             "/api/v1/coordinator/shifts/today",
             "/api/v1/coordinator/sessions/{id}/broadcast",
             "/api/v1/coordinator/sessions/{id}/broadcasts",
@@ -1357,7 +1361,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 382, "health/ready + 380 API operations");
+        assert_eq!(operations, 383, "health/ready + 381 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

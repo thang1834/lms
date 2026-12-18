@@ -4312,6 +4312,47 @@ export interface AnalyticsTeacherMatrix {
   teachers: AnalyticsTeacherMatrixRow[];
 }
 
+/** Why a student is on the churn risk radar (FR-ANALYTICS-02). */
+export type AnalyticsChurnRiskReason =
+  | 'consecutive_absences'
+  | 'missing_assignments'
+  | 'low_attendance'
+  | 'low_average_score';
+
+/**
+ * One flagged student of the churn risk radar, computed on
+ * read as current state. The first two reasons and metrics
+ * match the coordinator care queue exactly; low_attendance
+ * (cumulative rate below 70% over at least 5 marks) and
+ * low_average_score (weighted average below 50/100) widen
+ * the net, so the radar total can exceed the care queue.
+ */
+export interface AnalyticsChurnRiskItem {
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  classes: CareQueueClass[];
+  /** CRITICAL with 2+ reasons or a care-queue reason, else WARNING. */
+  severity: 'CRITICAL' | 'WARNING';
+  reasons: AnalyticsChurnRiskReason[];
+  consecutiveAbsenceCount: number;
+  missingAssignmentCount: number;
+  lastAbsentSessionAt: string | null;
+  oldestMissingAssignmentDueAt: string | null;
+  attendanceMarkedCount: number;
+  attendanceAttendedCount: number;
+  /** Cumulative (present + late) / marked, basis points; null when unmarked. */
+  attendanceRateBasisPoints: number | null;
+  gradedAssignmentCount: number;
+  /** Weighted average score, basis points of scale (5000 = 50/100); null when ungraded. */
+  averageScoreBasisPoints: number | null;
+  lastCareLogAt: string | null;
+  lastContactedParty: CareContactedParty | null;
+  lastReasonCategory: CareReasonCategory | null;
+  nextFollowUpAt: string | null;
+  followUpOverdue: boolean;
+}
+
 /** Trash domains whose soft-deleted records can be restored. */
 export type TrashItemType =
   | 'campus'
