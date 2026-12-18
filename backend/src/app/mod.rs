@@ -27,6 +27,7 @@ use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
 use crate::modules::backup::handler as backup_handler;
 use crate::modules::billing::handler as billing_handler;
+use crate::modules::billing::invoices as invoices_handler;
 use crate::modules::billing::practice_packs as practice_packs_handler;
 use crate::modules::billing::refunds as refunds_handler;
 use crate::modules::campus::handler as campus_handler;
@@ -1049,6 +1050,24 @@ pub fn router_with_state(state: AppState) -> Router {
             "/api/v1/refunds/{id}/mark-paid",
             post(refunds_handler::mark_refund_paid),
         )
+        .route(
+            "/api/v1/invoices",
+            get(invoices_handler::list_invoices).post(invoices_handler::create_invoice),
+        )
+        .route(
+            "/api/v1/invoices/debt-summary",
+            get(invoices_handler::debt_summary),
+        )
+        .route("/api/v1/invoices/{id}", get(invoices_handler::get_invoice))
+        .route(
+            "/api/v1/invoices/{id}/void",
+            post(invoices_handler::void_invoice),
+        )
+        .route(
+            "/api/v1/invoices/{id}/installments/{installmentId}/payments",
+            post(invoices_handler::record_installment_payment),
+        )
+        .route("/api/v1/receipts", get(invoices_handler::list_receipts))
         .route(
             "/api/v1/refund-policy",
             get(refunds_handler::get_refund_policy).put(refunds_handler::update_refund_policy),

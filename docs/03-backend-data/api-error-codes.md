@@ -256,6 +256,12 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `REFUND_SESSIONS_EXCEEDED` | 422 | Số buổi đã học vượt tổng số buổi của khoá. | Kiểm tra lại số buổi đã học theo tổng buổi khoá học. |
 | `REFUND_SELF_APPROVAL` | 403 | Người tạo yêu cầu không tự duyệt/chi trả được. | ADR-0012 hai người: cần người thứ hai duyệt, từ chối hoặc ghi nhận chi trả. |
 | `REFUND_INVALID_TRANSITION` | 409 | Yêu cầu hoàn không ở trạng thái cho phép thao tác này. | Chỉ `pending` mới duyệt/từ chối, chỉ `approved` mới ghi nhận chi trả; tải lại trạng thái. |
+| `INVOICE_NOT_FOUND` | 404 | Không tìm thấy hoá đơn học phí này. | Hoá đơn ngoài trung tâm/phạm vi hoặc đã xoá cũng trả mã này. |
+| `INVOICE_ORDER_ALREADY_INVOICED` | 409 | Đơn này đã có hoá đơn còn hiệu lực. | Một đơn một hoá đơn; huỷ hoá đơn cũ (khi chưa thu) mới phát hành lại được. |
+| `INVOICE_HAS_PAYMENTS` | 409 | Hoá đơn đã có giao dịch thu nên không huỷ được. | Hoá đơn đã thu xử lý qua hoàn tiền/điều chỉnh theo ma trận RBAC 3.7. |
+| `INVOICE_ALREADY_VOID` | 409 | Hoá đơn này đã huỷ rồi. | Tải lại trạng thái hoá đơn. |
+| `INVOICE_VOID` | 409 | Hoá đơn đã huỷ không thu tiền được. | Phát hành hoá đơn mới thay thế. |
+| `INVOICE_PAYMENT_EXCEEDS_REMAINING` | 422 | Số tiền thu vượt phần còn lại của kỳ. | Thu tối đa bằng số còn lại của kỳ; phần thừa ghi kỳ khác/hoàn lại. |
 | `CONTRACT_TEMPLATE_NOT_FOUND` | 404 | Không tìm thấy mẫu hợp đồng này. | Mẫu ngoài trung tâm, đã xoá hoặc đã tắt khi tạo hợp đồng cũng trả mã này. |
 | `CONTRACT_TEMPLATE_CODE_ALREADY_EXISTS` | 409 | Mã mẫu hợp đồng đã tồn tại trong trung tâm. | Chọn mã khác; mã của mẫu đã xoá mềm dùng lại được. |
 | `CONTRACT_NOT_FOUND` | 404 | Không tìm thấy hợp đồng đào tạo này. | Hợp đồng ngoài phạm vi (học viên khác/con chưa liên kết/trung tâm khác) cũng trả mã này. |

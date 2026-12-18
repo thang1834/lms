@@ -178,6 +178,16 @@ const MESSAGES: Record<string, string> = {
     'Người tạo yêu cầu không được tự duyệt, từ chối hay ghi nhận chi trả yêu cầu hoàn của chính mình. Cần người thứ hai xử lý.',
   REFUND_INVALID_TRANSITION:
     'Yêu cầu hoàn học phí không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái mới nhất.',
+  INVOICE_NOT_FOUND:
+    'Không tìm thấy hoá đơn học phí này trong phạm vi của bạn. Tải lại danh sách hoá đơn.',
+  INVOICE_ORDER_ALREADY_INVOICED:
+    'Đơn mua khoá học này đã có hoá đơn còn hiệu lực. Huỷ hoá đơn cũ (khi chưa thu) rồi mới phát hành lại được.',
+  INVOICE_ALREADY_VOID: 'Hoá đơn này đã bị huỷ rồi. Tải lại danh sách hoá đơn.',
+  INVOICE_VOID: 'Hoá đơn này đã bị huỷ nên không ghi nhận thu được nữa. Phát hành hoá đơn mới thay thế.',
+  INVOICE_HAS_PAYMENTS:
+    'Hoá đơn đã có khoản thu nên không huỷ được. Chỉ hoá đơn chưa thu đồng nào mới huỷ được.',
+  INVOICE_PAYMENT_EXCEEDS_REMAINING:
+    'Số tiền thu vượt quá số còn lại của kỳ trả góp. Thu tối đa bằng số còn lại của kỳ, phần thừa ghi sang kỳ khác.',
   PAYMENT_NOT_CONFIGURED:
     'Thanh toán trực tuyến chưa được cấu hình. Liên hệ trung tâm để được hỗ trợ ghi danh.',
   IDEMPOTENCY_KEY_CONFLICT:
