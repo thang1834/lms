@@ -26,6 +26,14 @@
 //!   the broadcast itself stored, bridged into the unified
 //!   inbox so badge/toast/external channels cover it too.
 //!
+//! The scheduler's backup overdue alert reuses this delivery
+//! in the platform scope (migration 0067): the same batch
+//! shape with a null center, addressed only to center-less
+//! `PLATFORM_ADMIN` operators, because backup metadata is
+//! platform operations and must never land in a tenant
+//! inbox. [`emit_platform_system_trigger_tx`] is that entry
+//! point; everything below the scope check is shared.
+//!
 //! Delivery reuses the center rules: every channel
 //! (`IN_APP`/`EMAIL`/`ZALO`/`SMS`/`PUSH`) is requested and
 //! each recipient's per-category preference decides what is
@@ -125,7 +133,7 @@ pub async fn emit_trigger_tx(
     sender_user_id: &str,
     batch: TriggerBatch,
 ) -> Result<Vec<(String, Notification)>, ApiError> {
-    emit_trigger_inner_tx(tx, center_id, Some(sender_user_id), batch).await
+    emit_trigger_inner_tx(tx, Some(center_id), Some(sender_user_id), batch).await
 }
 
 /// Same delivery as [`emit_trigger_tx`] for events no user
@@ -140,12 +148,30 @@ pub async fn emit_system_trigger_tx(
     center_id: &str,
     batch: TriggerBatch,
 ) -> Result<Vec<(String, Notification)>, ApiError> {
-    emit_trigger_inner_tx(tx, center_id, None, batch).await
+    emit_trigger_inner_tx(tx, Some(center_id), None, batch).await
+}
+
+/// Platform-scope variant of [`emit_system_trigger_tx`] for
+/// system events that belong to no center (the backup
+/// overdue alert): rows carry a null `center_id`, recipients
+/// are re-verified as active center-less accounts, and the
+/// dedupe/preference unique indexes treat the null center as
+/// one scope (`NULLS NOT DISTINCT`, migration 0067), so the
+/// idempotency and channel-preference behaviour is identical
+/// to a tenant batch. Callers must resolve recipients
+/// through the platform gate themselves (system
+/// `PLATFORM_ADMIN` role plus the relevant permission); this
+/// function only enforces the center-less scope.
+pub async fn emit_platform_system_trigger_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    batch: TriggerBatch,
+) -> Result<Vec<(String, Notification)>, ApiError> {
+    emit_trigger_inner_tx(tx, None, None, batch).await
 }
 
 async fn emit_trigger_inner_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    center_id: &str,
+    center_id: Option<&str>,
     sender_user_id: Option<&str>,
     batch: TriggerBatch,
 ) -> Result<Vec<(String, Notification)>, ApiError> {
@@ -157,13 +183,16 @@ async fn emit_trigger_inner_tx(
         .iter()
         .map(|delivery| delivery.recipient_user_id.clone())
         .collect();
-    // Tenant + active re-verification inside the transaction:
-    // a recipient of another center, or deactivated since the
+    // Scope + active re-verification inside the transaction:
+    // a recipient of another center (or, in the platform
+    // scope, any tenant account), or deactivated since the
     // business scope was loaded, is never notified.
+    // `IS NOT DISTINCT FROM` makes the null platform scope
+    // match only center-less accounts.
     let active: HashSet<String> = sqlx::query_scalar::<_, String>(
         "SELECT id::text FROM users \
-         WHERE center_id = $1::uuid AND status = 'active' \
-           AND id::text = ANY($2)",
+         WHERE center_id IS NOT DISTINCT FROM $1::uuid \
+           AND status = 'active' AND id::text = ANY($2)",
     )
     .bind(center_id)
     .bind(&recipient_ids)
@@ -176,7 +205,8 @@ async fn emit_trigger_inner_tx(
                 email_enabled, zalo_enabled, sms_enabled, \
                 push_enabled \
          FROM notification_preferences \
-         WHERE center_id = $1::uuid AND category = $2 \
+         WHERE center_id IS NOT DISTINCT FROM $1::uuid \
+           AND category = $2 \
            AND user_id::text = ANY($3) AND deleted_at IS NULL",
     )
     .bind(center_id)
@@ -318,6 +348,20 @@ async fn emit_trigger_inner_tx(
 pub fn publish_trigger_events(
     state: &AppState,
     center_id: &str,
+    events: &[(String, Notification)],
+) {
+    publish_scoped_trigger_events(state, Some(center_id), events);
+}
+
+/// Platform-scope variant of [`publish_trigger_events`] for
+/// center-less operator inboxes (migration 0067).
+pub fn publish_platform_trigger_events(state: &AppState, events: &[(String, Notification)]) {
+    publish_scoped_trigger_events(state, None, events);
+}
+
+fn publish_scoped_trigger_events(
+    state: &AppState,
+    center_id: Option<&str>,
     events: &[(String, Notification)],
 ) {
     for (recipient_id, notification) in events {

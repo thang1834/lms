@@ -30,7 +30,11 @@
 //! notification answers the same `NOTIFICATION_NOT_FOUND` as
 //! a missing one. Template create/update/delete and each
 //! send write audit entries in the same transaction.
-//! `PLATFORM_ADMIN` receives none of these permissions.
+//! `PLATFORM_ADMIN` receives only `notifications:read`
+//! (migration 0067) for its own center-less platform inbox
+//! — the backup overdue alert lands there — and none of the
+//! send/template/outbox permissions, so a platform operator
+//! still cannot send into or inspect any center.
 
 use std::collections::HashMap;
 
@@ -515,6 +519,42 @@ pub(crate) async fn require_notifications(
         return Err(permission_denied());
     }
     Ok((caller, center_id, roles))
+}
+
+/// Whether an account may use the own-inbox surfaces
+/// (list/mark-read/preferences/WebSocket ticket): a tenant
+/// account with any tenant role, or a center-less
+/// `PLATFORM_ADMIN` operator reading its platform inbox
+/// (migration 0067). A center-less account without the
+/// platform role (for example the website-defaults
+/// `SUPER_ADMIN`) stays denied, exactly as `require_center`
+/// denied it before, and a tenant account never reaches the
+/// platform scope because its center scope is its own.
+fn own_inbox_allowed(center_id: Option<&str>, roles: &[String]) -> bool {
+    match center_id {
+        Some(_) => has_role(roles, &READ_ROLES),
+        None => has_role(roles, &["PLATFORM_ADMIN"]),
+    }
+}
+
+/// Own-inbox gate: `notifications:read` plus
+/// [`own_inbox_allowed`]. Answers the caller's scope —
+/// `Some(center_id)` for tenant accounts, `None` for the
+/// platform inbox — so every own-inbox query can scope with
+/// `center_id IS NOT DISTINCT FROM $n::uuid` and a caller
+/// only ever sees rows addressed to themselves in their own
+/// scope.
+pub(crate) async fn require_own_notifications(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Authorized, Option<String>), ApiError> {
+    let caller = rbac::require_permission(state, headers, "notifications:read").await?;
+    let roles = caller_roles(state, &caller).await?;
+    if !own_inbox_allowed(caller.center_id(), &roles) {
+        return Err(permission_denied());
+    }
+    let center_id = caller.center_id().map(ToString::to_string);
+    Ok((caller, center_id))
 }
 
 const TEMPLATE_COLUMNS: &str = "t.id::text AS id, t.code, t.name, t.category, \
@@ -1180,7 +1220,7 @@ pub async fn send_notification(
     tx.commit().await?;
     for (recipient_id, notification) in &realtime_events {
         state.realtime.publish(
-            &center_id,
+            Some(&center_id),
             recipient_id,
             &realtime::notification_created_event(notification),
         );
@@ -1226,7 +1266,7 @@ fn notification_from_row(row: &sqlx::postgres::PgRow) -> Result<Notification, Ap
     get,
     path = "/api/v1/notifications",
     tag = "notifications",
-    description = "The caller's own in-app inbox, newest first, paginated page/perPage (default 20, max 100), filtered by unreadOnly and category. Only notifications delivered to the caller are ever returned. Requires permission notifications:read.",
+    description = "The caller's own in-app inbox, newest first, paginated page/perPage (default 20, max 100), filtered by unreadOnly and category. Only notifications delivered to the caller are ever returned; a center-less PLATFORM_ADMIN reads its platform inbox (backup overdue alerts) the same way. Requires permission notifications:read.",
     params(ListNotificationsQuery),
     security(("bearer_auth" = [])),
     responses((status = 200, description = "Page of own notifications", body = Envelope<Vec<Notification>>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -1236,14 +1276,13 @@ pub async fn list_notifications(
     headers: HeaderMap,
     Query(query): Query<ListNotificationsQuery>,
 ) -> Result<Json<Envelope<Vec<Notification>>>, ApiError> {
-    let (caller, center_id, _roles) =
-        require_notifications(&state, &headers, "notifications:read", &READ_ROLES).await?;
+    let (caller, center_id) = require_own_notifications(&state, &headers).await?;
     let category = match query.category.as_deref() {
         None => None,
         Some(raw) => Some(validate_category(Some(raw))?),
     };
     let (page, per_page) = normalize_pagination(query.page, query.per_page);
-    let scope = "n.center_id = $1::uuid \
+    let scope = "n.center_id IS NOT DISTINCT FROM $1::uuid \
          AND n.recipient_user_id = $2::uuid \
          AND n.deleted_at IS NULL AND n.inbox_visible \
          AND ($3::boolean IS NOT TRUE OR n.read_at IS NULL) \
@@ -1251,7 +1290,7 @@ pub async fn list_notifications(
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM notifications n WHERE {scope}"
     )))
-    .bind(&center_id)
+    .bind(center_id.as_deref())
     .bind(caller.user_id())
     .bind(query.unread_only)
     .bind(category.as_deref())
@@ -1264,7 +1303,7 @@ pub async fn list_notifications(
          ORDER BY n.created_at DESC, n.id DESC \
          LIMIT $5 OFFSET $6"
     )))
-    .bind(&center_id)
+    .bind(center_id.as_deref())
     .bind(caller.user_id())
     .bind(query.unread_only)
     .bind(category.as_deref())
@@ -1297,8 +1336,7 @@ pub async fn mark_notification_read(
     headers: HeaderMap,
     Path(notification_id): Path<String>,
 ) -> Result<Json<Envelope<Notification>>, ApiError> {
-    let (caller, center_id, _roles) =
-        require_notifications(&state, &headers, "notifications:read", &READ_ROLES).await?;
+    let (caller, center_id) = require_own_notifications(&state, &headers).await?;
     if uuid::Uuid::parse_str(&notification_id).is_err() {
         return Err(notification_not_found());
     }
@@ -1306,12 +1344,12 @@ pub async fn mark_notification_read(
         "UPDATE notifications \
          SET read_at = COALESCE(read_at, now()), \
              updated_at = now(), updated_by = $3::uuid \
-         WHERE id = $1::uuid AND center_id = $2::uuid \
+         WHERE id = $1::uuid AND center_id IS NOT DISTINCT FROM $2::uuid \
            AND recipient_user_id = $3::uuid \
            AND deleted_at IS NULL AND inbox_visible",
     )
     .bind(&notification_id)
-    .bind(&center_id)
+    .bind(center_id.as_deref())
     .bind(caller.user_id())
     .execute(&state.pool)
     .await?;
@@ -1321,12 +1359,12 @@ pub async fn mark_notification_read(
     let row = sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT {NOTIFICATION_COLUMNS} FROM notifications n \
          LEFT JOIN users su ON su.id = n.sender_user_id \
-         WHERE n.id = $1::uuid AND n.center_id = $2::uuid \
+         WHERE n.id = $1::uuid AND n.center_id IS NOT DISTINCT FROM $2::uuid \
            AND n.recipient_user_id = $3::uuid \
            AND n.deleted_at IS NULL AND n.inbox_visible"
     )))
     .bind(&notification_id)
-    .bind(&center_id)
+    .bind(center_id.as_deref())
     .bind(caller.user_id())
     .fetch_optional(&state.pool)
     .await?;
@@ -1334,7 +1372,7 @@ pub async fn mark_notification_read(
         Some(row) => {
             let notification = notification_from_row(&row)?;
             state.realtime.publish(
-                &center_id,
+                center_id.as_deref(),
                 caller.user_id(),
                 &realtime::notification_read_event(&notification.id),
             );
@@ -1357,25 +1395,24 @@ pub async fn mark_all_notifications_read(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Envelope<serde_json::Value>>, ApiError> {
-    let (caller, center_id, _roles) =
-        require_notifications(&state, &headers, "notifications:read", &READ_ROLES).await?;
+    let (caller, center_id) = require_own_notifications(&state, &headers).await?;
     let updated = sqlx::query(
         "UPDATE notifications \
          SET read_at = now(), updated_at = now(), \
              updated_by = $2::uuid \
-         WHERE center_id = $1::uuid \
+         WHERE center_id IS NOT DISTINCT FROM $1::uuid \
            AND recipient_user_id = $2::uuid \
            AND deleted_at IS NULL AND inbox_visible \
            AND read_at IS NULL",
     )
-    .bind(&center_id)
+    .bind(center_id.as_deref())
     .bind(caller.user_id())
     .execute(&state.pool)
     .await?;
     let marked_count = i64::try_from(updated.rows_affected()).unwrap_or(0);
     if marked_count > 0 {
         state.realtime.publish(
-            &center_id,
+            center_id.as_deref(),
             caller.user_id(),
             &realtime::notification_read_all_event(marked_count),
         );
@@ -1398,23 +1435,22 @@ pub async fn get_notification_preferences(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Envelope<Vec<NotificationPreference>>>, ApiError> {
-    let (caller, center_id, _roles) =
-        require_notifications(&state, &headers, "notifications:read", &READ_ROLES).await?;
+    let (caller, center_id) = require_own_notifications(&state, &headers).await?;
     Ok(Envelope::ok(
-        own_preferences(&state, &center_id, caller.user_id()).await?,
+        own_preferences(&state, center_id.as_deref(), caller.user_id()).await?,
     ))
 }
 
 async fn own_preferences(
     state: &AppState,
-    center_id: &str,
+    center_id: Option<&str>,
     user_id: &str,
 ) -> Result<Vec<NotificationPreference>, ApiError> {
     let rows = sqlx::query(
         "SELECT category, in_app_enabled, email_enabled, \
                 zalo_enabled, sms_enabled, push_enabled \
          FROM notification_preferences \
-         WHERE center_id = $1::uuid AND user_id = $2::uuid \
+         WHERE center_id IS NOT DISTINCT FROM $1::uuid AND user_id = $2::uuid \
            AND deleted_at IS NULL",
     )
     .bind(center_id)
@@ -1462,8 +1498,7 @@ pub async fn update_notification_preferences(
     headers: HeaderMap,
     Json(body): Json<UpdatePreferencesRequest>,
 ) -> Result<Json<Envelope<Vec<NotificationPreference>>>, ApiError> {
-    let (caller, center_id, _roles) =
-        require_notifications(&state, &headers, "notifications:read", &READ_ROLES).await?;
+    let (caller, center_id) = require_own_notifications(&state, &headers).await?;
     if body.preferences.is_empty() || body.preferences.len() > CATEGORIES.len() {
         return Err(ApiError::validation(
             "preferences must list between 1 and 6 categories.",
@@ -1501,7 +1536,7 @@ pub async fn update_notification_preferences(
                  push_enabled = EXCLUDED.push_enabled, \
                  updated_at = now(), updated_by = EXCLUDED.updated_by",
         )
-        .bind(&center_id)
+        .bind(center_id.as_deref())
         .bind(caller.user_id())
         .bind(&preference.category)
         .bind(preference.in_app_enabled)
@@ -1514,7 +1549,7 @@ pub async fn update_notification_preferences(
     }
     tx.commit().await?;
     Ok(Envelope::ok(
-        own_preferences(&state, &center_id, caller.user_id()).await?,
+        own_preferences(&state, center_id.as_deref(), caller.user_id()).await?,
     ))
 }
 
@@ -1797,5 +1832,21 @@ mod tests {
             }
         };
         assert!(validate_template_terms(&bad_category, None).is_err());
+    }
+
+    #[test]
+    fn own_inbox_scope_admits_tenant_roles_and_platform_operator_only() {
+        let roles = |codes: &[&str]| codes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        // Tenant account with a tenant role: own center inbox.
+        assert!(own_inbox_allowed(Some("c1"), &roles(&["STUDENT"])));
+        assert!(own_inbox_allowed(Some("c1"), &roles(&["SUPER_ADMIN"])));
+        // Center-less platform operator: platform inbox.
+        assert!(own_inbox_allowed(None, &roles(&["PLATFORM_ADMIN"])));
+        // Center-less non-platform account stays denied, and
+        // a platform role inside a center does not open the
+        // tenant inbox either.
+        assert!(!own_inbox_allowed(None, &roles(&["SUPER_ADMIN"])));
+        assert!(!own_inbox_allowed(None, &roles(&[])));
+        assert!(!own_inbox_allowed(Some("c1"), &roles(&["PLATFORM_ADMIN"])));
     }
 }

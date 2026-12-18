@@ -316,6 +316,7 @@ export const NAV_ITEMS: NavItem[] = [
     icon: 'i-lucide-bell',
     to: '/dashboard/notifications',
     roles: [
+      'PLATFORM_ADMIN',
       'SUPER_ADMIN',
       'ACADEMIC_MANAGER',
       'CLASS_COORDINATOR',

@@ -544,6 +544,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0066_backup_dr_registry.sql")),
             false,
         ),
+        Migration::new(
+            67,
+            Cow::Borrowed("backup_overdue_alert"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0067_backup_overdue_alert.sql"
+            )),
+            false,
+        ),
     ])
 }
 

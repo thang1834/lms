@@ -729,6 +729,97 @@ async fn audit_tx(
     Ok(())
 }
 
+/// Computed status snapshot for the background backup
+/// overdue alert (scheduler): the same judgement
+/// `GET .../backup-status` serves, plus the two evidence
+/// ages the alert message quotes. Loaded inside the
+/// caller's transaction so the alert decision and the
+/// notification rows commit or roll back together.
+pub(crate) struct BackupAlertSnapshot {
+    /// `healthy`, `warning` or `critical`.
+    pub status: String,
+    pub reasons: Vec<BackupStatusReason>,
+    /// Age of the newest successful backup in whole hours;
+    /// `None` when no successful backup is recorded.
+    pub latest_backup_age_hours: Option<i64>,
+    /// Whole days since the newest successful restore
+    /// drill; `None` when none is recorded.
+    pub days_since_latest_successful_drill: Option<i64>,
+}
+
+pub(crate) async fn load_alert_snapshot_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+) -> Result<BackupAlertSnapshot, ApiError> {
+    // Same evidence subqueries as the status endpoint,
+    // minus the display/retention fields the alert does
+    // not quote.
+    let evidence = sqlx::query_as::<
+        _,
+        (
+            i64,
+            Option<String>,
+            Option<i64>,
+            Option<i64>,
+            Option<String>,
+            Option<i64>,
+            Option<i64>,
+            Option<i64>,
+        ),
+    >(
+        "SELECT extract(epoch FROM now())::bigint, \
+            (SELECT status FROM backup_runs WHERE deleted_at IS NULL \
+             ORDER BY finished_at DESC, created_at DESC LIMIT 1), \
+            (SELECT extract(epoch FROM finished_at)::bigint \
+             FROM backup_runs WHERE deleted_at IS NULL \
+             ORDER BY finished_at DESC, created_at DESC LIMIT 1), \
+            (SELECT extract(epoch FROM finished_at)::bigint \
+             FROM backup_runs \
+             WHERE deleted_at IS NULL AND status = 'succeeded' \
+             ORDER BY finished_at DESC, created_at DESC LIMIT 1), \
+            (SELECT status FROM restore_drills WHERE deleted_at IS NULL \
+             ORDER BY finished_at DESC, created_at DESC LIMIT 1), \
+            (SELECT extract(epoch FROM finished_at)::bigint \
+             FROM restore_drills WHERE deleted_at IS NULL \
+             ORDER BY finished_at DESC, created_at DESC LIMIT 1), \
+            (SELECT extract(epoch FROM finished_at)::bigint \
+             FROM restore_drills \
+             WHERE deleted_at IS NULL AND status = 'succeeded' \
+             ORDER BY finished_at DESC, created_at DESC LIMIT 1), \
+            (SELECT extract(epoch FROM finished_at - started_at)::bigint \
+             FROM restore_drills \
+             WHERE deleted_at IS NULL AND status = 'succeeded' \
+             ORDER BY finished_at DESC, created_at DESC LIMIT 1)",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let (
+        now_epoch,
+        latest_run_status,
+        latest_run_finished,
+        latest_success_finished,
+        latest_drill_status,
+        latest_drill_finished,
+        latest_drill_success_finished,
+        latest_drill_success_duration,
+    ) = evidence;
+    let inputs = StatusInputs {
+        now_epoch,
+        latest_run: latest_run_status.zip(latest_run_finished),
+        latest_successful_backup_finished_epoch: latest_success_finished,
+        latest_drill: latest_drill_status.zip(latest_drill_finished),
+        latest_successful_drill: latest_drill_success_finished.zip(latest_drill_success_duration),
+    };
+    let (status, reasons) = evaluate_status(&inputs);
+    Ok(BackupAlertSnapshot {
+        status,
+        reasons,
+        latest_backup_age_hours: latest_success_finished
+            .map(|finished| (now_epoch - finished).max(0) / 3600),
+        days_since_latest_successful_drill: latest_drill_success_finished
+            .map(|finished| (now_epoch - finished).max(0) / 86_400),
+    })
+}
+
 // ---------------------------------------------------------------------
 // Endpoints
 // ---------------------------------------------------------------------

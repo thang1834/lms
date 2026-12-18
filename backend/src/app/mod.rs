@@ -1527,6 +1527,7 @@ mod tests {
                 reminder_lead_minutes: 60,
                 teacher_late_threshold_minutes: 10,
                 headcount_threshold_minutes: 15,
+                backup_alert_enabled: true,
             },
         };
         router(pool, config)

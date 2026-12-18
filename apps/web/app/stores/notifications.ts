@@ -22,9 +22,11 @@ import {
  * the unread count keeps the badge honest, so real-time is
  * an accelerator over the inbox, never its replacement.
  *
- * Platform accounts hold no tenant inbox
- * (`notifications:read` is tenant-only), so they never
- * connect or poll.
+ * A center-less `PLATFORM_ADMIN` operator holds
+ * `notifications:read` for its platform inbox (migration
+ * 0067, backup overdue alerts), so it connects and polls
+ * exactly like a tenant account; other center-less
+ * accounts hold no inbox and never connect.
  */
 const POLL_INTERVAL_MS = 60_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
@@ -67,11 +69,13 @@ export const useNotificationsStore = defineStore('notifications', {
   actions: {
     eligible(): boolean {
       const auth = useAuthStore();
-      return (
-        auth.isSignedIn &&
-        auth.user?.centerId != null &&
-        auth.roles.some((role) => TENANT_ROLES.includes(role))
-      );
+      if (!auth.isSignedIn) return false;
+      // Tenant account: own center inbox. Center-less
+      // platform operator: platform inbox (backup alerts).
+      if (auth.user?.centerId != null) {
+        return auth.roles.some((role) => TENANT_ROLES.includes(role));
+      }
+      return auth.roles.includes('PLATFORM_ADMIN');
     },
 
     /** Starts (or restarts) the socket + polling fallback. */
