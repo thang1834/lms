@@ -3,15 +3,14 @@
 > Tiêu chí nghiệm thu cho MVP của LMS Center Platform: GĐ0 (chuẩn hoá
 > quyết định), GĐ1 (nền tảng, auth/RBAC), GĐ2 (dữ liệu nền), GĐ3 (lớp/
 > lịch/ghi danh, điểm danh/đánh giá) cộng thông báo tối thiểu, trên web
-> Nuxt 4 trước; desktop/mobile Tauri 2 ra mắt sau MVP. Repo hiện ở giai
-> đoạn tài liệu, chưa có mã nguồn; tài liệu này định nghĩa "xong" để khi
+> Nuxt 4 trước; desktop/mobile Tauri 2 ra mắt sau MVP. Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); tài liệu này định nghĩa "xong" để khi
 > triển khai, mỗi giai đoạn được nghiệm thu bằng bằng chứng kiểm chứng
 > được, không bằng cảm nhận.
 >
 > Cập nhật: 16/12/2026. Kế hoạch và trạng thái theo dõi tại GitHub
 > Project #12 và các issue giai đoạn. Tài liệu liên quan:
 > [`requirements.md`](../01-product/requirements.md), [`architecture.md`](../03-backend-data/architecture.md),
-> [`api-specification.md`](../03-backend-data/api-specification.md) (87 endpoint),
+> [`api-specification.md`](../03-backend-data/api-specification.md) (410 hàng endpoint (406 method+path duy nhất)),
 > [`backend-rules.md`](../03-backend-data/backend-rules.md), [`ui-design-rules.md`](../02-design-frontend/ui-design-rules.md),
 > [`frontend-requirements.md`](../02-design-frontend/frontend-requirements.md),
 > [`user-flows.md`](../01-product/user-flows.md), [`test-plan.md`](../05-quality-process/test-plan.md),
@@ -23,7 +22,7 @@
 ## 1. Phạm vi MVP và nguyên tắc nghiệm thu
 
 Phạm vi MVP giữ đúng GĐ0–GĐ3 cộng thông báo tối thiểu. Tính năng thuộc
-90 mục trên Project chỉ vào MVP khi được đánh dấu ưu tiên P0 và thuộc
+103 mục trên Project chỉ vào MVP khi được đánh dấu ưu tiên P0 và thuộc
 các giai đoạn trên; tính năng GĐ4 trở đi (học tập chuyên sâu, tài chính
 đầy đủ, bảng lương, khảo thí, đồ án, AI, desktop/mobile) **không** là
 điều kiện nghiệm thu MVP, kể cả khi đã có thiết kế trong tài liệu.
@@ -62,8 +61,8 @@ Mục tiêu: khóa các quyết định nền để code không phải làm lạ
   Clean Architecture thực dụng modular monolith (ADR-0010), RBAC 8 vai
   trò (ADR-0002), audit fields/soft delete (ADR-0005), Nuxt 4/Nuxt UI v4
   (ADR-0006), trạng thái UI/editor/phân trang (ADR-0007).
-- [ ] Tài liệu lõi không mâu thuẫn nhau về số liệu chốt: 8 vai trò, 90
-  tính năng, 87 endpoint, MVP GĐ0–GĐ3 + thông báo tối thiểu, bảng mặc
+- [ ] Tài liệu lõi không mâu thuẫn nhau về số liệu chốt: 8 vai trò, 103
+  tính năng, 410 hàng endpoint (406 method+path duy nhất), MVP GĐ0–GĐ3 + thông báo tối thiểu, bảng mặc
   định 20 dòng/trang; liên kết tương đối trong `docs/` trỏ đúng file.
 - [ ] Project #12 phản ánh đúng kế hoạch: epic và issue GĐ0–GĐ9, item
   tính năng/API có giai đoạn, nền tảng, ưu tiên; tiêu đề item API là

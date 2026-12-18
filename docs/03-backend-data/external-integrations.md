@@ -18,7 +18,7 @@ host, AI đa nhà cung cấp Gemini/Muse/custom provider. Câu hỏi mở còn l
 mục 9 phải được chủ dự án chốt trước khi triển khai từng tích hợp tương ứng. MVP (GĐ0–GĐ3) chỉ cần thông báo tối thiểu; thanh toán, video, hóa đơn
 điện tử và AI theo giai đoạn trong
 [GitHub Project #12](https://github.com/users/thang1834/projects/12). Kế hoạch
-gồm 90 tính năng và 87 endpoint danh mục; endpoint liên quan trực tiếp gồm
+gồm 103 tính năng và 410 hàng endpoint (406 method+path duy nhất) danh mục; endpoint liên quan trực tiếp gồm
 `POST /api/v1/courses/{id}/checkout`, `POST /api/v1/webhooks/payment` và nhóm
 thông báo trong [api-specification.md](../03-backend-data/api-specification.md).
 

@@ -2,7 +2,7 @@
 
 > Yêu cầu phi chức năng đo được cho toàn hệ thống. Mỗi mục có chỉ tiêu, cách
 > đo và giai đoạn áp dụng; chỉ tiêu là mục tiêu thiết kế để kiểm chứng, không
-> phải số liệu vận hành thật (hệ thống chưa có code). Liên quan:
+> phải số liệu vận hành thật (hệ thống chưa deploy, chưa có số đo vận hành thật). Liên quan:
 > [`design-principles.md`](../02-design-frontend/design-principles.md),
 > [`backend-rules.md`](../03-backend-data/backend-rules.md),
 > [`security-rules.md`](../04-security-privacy/security-rules.md),

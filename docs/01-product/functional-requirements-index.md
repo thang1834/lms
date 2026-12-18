@@ -11,7 +11,7 @@
 > [`security-testing-plan.md`](../04-security-privacy/security-testing-plan.md). Tài liệu này không
 > sao chép toàn bộ SRS, chỉ phục vụ truy vết và lập kế hoạch kiểm thử.
 > Ghi chú: `GĐ9*`/`P0*` là phần thông báo tối thiểu kéo sớm vào MVP.
-> Cập nhật: 17/12/2026 (bổ sung tính năng 91–103; 92–103 rút ý tưởng từ hệ thi trực tuyến GEO của chủ dự án, chỉ lấy ý tưởng tính năng, không sao chép mã nguồn).
+> Cập nhật: 18/12/2026 (đồng bộ trạng thái triển khai). Danh mục đủ **103 mục**: 31 phân hệ gốc, bổ sung 32–91 (91 = quản trị nền tảng & gói dịch vụ) và 92–103 rút ý tưởng từ hệ thi trực tuyến GEO của chủ dự án, chỉ lấy ý tưởng tính năng, không sao chép mã nguồn. Tính năng 92–103 đã gộp phía máy chủ + web ở PR #177–#188 (94→#177, 95→#178, 97→#179, 96→#180, 98→#181, 99→#182, 100→#183, 101→#184, 102→#185, 103→#186, 93→#187, 92→#188); các lát cắt tiếp theo #189–#203 (trigger/lịch thông báo, cảnh báo sĩ số, phân tích vận hành, sao lưu/DR, hardening, E2E, xuất kiểm toán, validation, hoàn học phí, hoá đơn/công nợ) và docs trạng thái #204 cũng đã gộp. **Chưa deploy**, chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật; khoá máy thật của 92 và giải mã offline của 100 thuộc app Tauri, nhà cung cấp email/Zalo/AI/CAPTCHA–OTP thật chờ chủ dự án chốt (xem mục 10 của [`requirements.md`](requirements.md)).
 
 | # | Tính năng | Giai đoạn | Ưu tiên | Nhóm API liên quan | Loại kiểm thử chính |
 | --- | --- | --- | --- | --- | --- |

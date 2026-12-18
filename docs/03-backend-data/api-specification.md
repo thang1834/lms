@@ -2,8 +2,8 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/03-backend-data/api-specification.md`  
-> **Phiên bản:** 3.1.0 (Đồng bộ 16/12/2026: bổ sung 18 endpoint xác thực/tài khoản, tổng danh mục 159 endpoint; quy tắc triển khai backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md))  
-> **Trạng thái:** Tài liệu thiết kế đích, repo chưa có code. Kế hoạch triển khai ở [Project](https://github.com/users/thang1834/projects/12) và các issue của repo (epic/giai đoạn #1–#15, tính năng bổ sung có issue riêng). Khi đã có code, **OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối** cho hợp đồng API; file này giữ vai trò quy ước + danh mục endpoint dự kiến phía tài liệu.
+> **Phiên bản:** 3.2.0 (Đồng bộ 18/12/2026 với tính năng 92–103 và các lát cắt tới #203: danh mục 410 hàng endpoint, 406 method+path duy nhất, mục 2.1–2.40; quy tắc triển khai backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md))  
+> **Trạng thái:** Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật. Kế hoạch triển khai ở [Project](https://github.com/users/thang1834/projects/12) và các issue của repo (epic/giai đoạn #1–#15, tính năng bổ sung có issue riêng). Khi đã có code, **OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối** cho hợp đồng API; file này giữ vai trò quy ước + danh mục endpoint dự kiến phía tài liệu.
 
 ---
 
@@ -62,9 +62,9 @@ Mọi phản hồi JSON dùng một envelope thống nhất:
 
 ---
 
-## 2. Danh Mục Endpoint Dự Kiến (148 endpoint)
+## 2. Danh Mục Endpoint (410 hàng, 406 method+path duy nhất)
 
-Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm điểm khởi đầu thiết kế) cộng 18 endpoint xác thực/tài khoản bổ sung ngày 16/12/2026 (đăng ký, OTP, kích hoạt, quên/đặt lại/đổi mật khẩu, làm mới/đăng xuất phiên, hồ sơ cá nhân, tạo học viên và tạo hàng loạt theo lớp). Đây **không phải** danh sách đầy đủ của hệ thống đích: mỗi issue giai đoạn (GĐ1–GĐ9, App) sẽ bổ sung endpoint của domain mình (ví dụ CRUD khoá học/lớp học đầy đủ, ghi danh, sổ điểm, hợp đồng) và cập nhật OpenAPI khi code. Con số thật hiện tại là **168 endpoint** (163 endpoint trước cộng 5 endpoint cấu hình trọng số sổ điểm theo khoá GĐ4 mục 2.9; trước đó 159 endpoint cộng 4 endpoint phân công giám khảo; trước đó 154 endpoint cộng 5 endpoint rubric tiêu chí chấm GĐ4 mục 2.9; trước đó 148 endpoint cộng 6 endpoint bài giảng video/tiến độ học mục 2.27; trước đó 139 endpoint cộng 9 endpoint hỏi đáp lớp học mục 2.26; trước đó nhóm assignment 8 endpoint thay 4 dự kiến cũ và nhóm attendance bổ sung 3 endpoint phụ huynh/cảnh báo) trong 26 nhóm domain, thay cho con số "105+" ghi ở tài liệu cũ. Danh mục này đồng bộ với view API của [GitHub Project #12](https://github.com/users/thang1834/projects/12).
+Danh mục gồm 410 hàng endpoint trong các bảng mục 2.1–2.40 (406 method+path duy nhất; 4 hàng liệt kê trùng chéo mục), đồng bộ 18/12/2026 với tính năng 92–103 (#177–#188) và các lát cắt tới #203. OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối cho hợp đồng API.
 
 ### 2.1 Xác Thực & Người Dùng (`auth`) — 18 endpoint
 
@@ -168,7 +168,7 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 | :--- | :--- | :--- |
 | `POST` | `/api/v1/courses/{courseId}/lessons/{lessonId}/heartbeat` | Client Heartbeat kiểm soát tua video |
 
-### 2.7 Cổng Mua Khóa Học, Gói Luyện Thi, Thanh Toán VietQR & Hoàn Học Phí (`billing`) — 23 endpoint
+### 2.7 Cổng Mua Khóa Học, Gói Luyện Thi, Thanh Toán VietQR & Hoàn Học Phí (`billing`) — 30 endpoint
 
 | Method | Path | Mô tả |
 | :--- | :--- | :--- |
@@ -832,15 +832,28 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 
 ## 3. Bổ Sung Endpoint Theo Giai Đoạn
 
-- **GĐ1 (nền tảng, auth/RBAC):** health/metrics, quản trị vai trò-quyền; nhóm auth/tài khoản mục 2.1 và 2.14 (99 endpoint danh mục) triển khai trong GĐ1–GĐ3 theo ưu tiên trên Project.
-- **GĐ2 (dữ liệu nền):** CRUD khoá học/chương/bài giảng/tài liệu, phòng học, cấu hình tích hợp.
-- **GĐ3 (lớp/lịch, điểm danh):** CRUD lớp/buổi học, ghi danh, điểm danh QR, đánh giá buổi học.
-- **GĐ4 (học tập):** CRUD bài tập, sổ điểm, tiến độ học, Q&A đầy đủ.
-- **GĐ5 (coordinator):** churn radar chi tiết, học bù, báo cáo phụ huynh.
-- **GĐ6 (giảng viên):** lịch rảnh, sổ sư phạm, ngân hàng bài tập, nhận xét giọng nói, whiteboard Vue-native, trợ lý chấm bài gợi ý nháp chờ duyệt (đã triển khai mục 2.19/2.22/2.29/2.30/2.31; nhà cung cấp AI thật chờ chốt nhà cung cấp/chi phí/dữ liệu gửi ra, hiện dùng bộ phân tích cục bộ).
-- **GĐ7 (khảo thí/chứng chỉ):** ngân hàng câu hỏi + sinh đề ngẫu nhiên + lượt thi tự chấm + đồng bộ điểm thi vào sổ điểm + chống gian lận cơ bản (một phiên thi, nhật ký chuyển tab/nộp muộn) đã triển khai mục 2.17, hội đồng giám khảo & chấm đồ án tốt nghiệp (nộp đồ án, phân công hội đồng, xếp lịch bảo vệ, phiếu chấm rubric, chốt đạt/chỉnh sửa theo vòng) đã triển khai mục 2.5; cấp/thu hồi chứng chỉ + xác thực công khai đã triển khai mục 2.10; còn tự động cấp khi hoàn thành, PDF chứng chỉ kèm QR và gộp điểm hội đồng vào sổ điểm lớp theo công thức thành phần.
-- **GĐ8 (tài chính):** đơn hàng/đối soát, hợp đồng PDF, phiếu lương.
-- **GĐ9/App:** đăng ký thiết bị nhận push, phiên bản app tối thiểu, analytics bổ sung.
-- **GĐ9/App (bổ sung 17/12/2026, tính năng 92–103):** endpoint dự kiến `exam-client` (phiên thi desktop, sự kiện toàn vẹn, gói đề offline), `quiz-monitor` (giám sát/tạm dừng/giao lại/buộc nộp), `paper-matrices`, `question-folders`/`question-labels`/chia sẻ ngân hàng, `teacher-groups`, `trash` (liệt kê/khôi phục/xoá vĩnh viễn), kênh WebSocket thông báo thời gian thực, `exam-packages` (gói luyện thi), `devices` (kích hoạt/thu hồi/phiên bản tối thiểu), CAPTCHA/OTP vào thi, `question-analytics`. Chi tiết endpoint chốt khi triển khai từng lát cắt, cập nhật OpenAPI cùng PR.
-
-Mỗi khi thêm endpoint: cập nhật OpenAPI qua `utoipa` trong cùng PR, sinh lại `packages/api-client`, và bổ sung dòng vào danh mục mục 2 nếu endpoint thuộc thiết kế dài hạn.
+- **GĐ1–GĐ8:** các nhóm mục 2.1–2.32 đã triển khai theo giai đoạn (nền
+  tảng/auth-RBAC, dữ liệu nền, lớp/lịch/ghi danh, học tập/chấm điểm, vận
+  hành lớp, giảng viên, khảo thí/chứng chỉ, tài chính gồm mua khoá/gói
+  luyện thi/hoàn học phí/hoá đơn–công nợ–biên lai).
+- **Tính năng 92–103 (#177–#188):** đã triển khai phía máy chủ + web —
+  ma trận đề và thư mục/nhãn/chia sẻ trong mục 2.17 (94/95), gói luyện
+  thi trong mục 2.7 (99), in đề giấy/gói offline trong mục 2.17 (100),
+  WebSocket thông báo trong mục 2.8 (98), thùng rác mục 2.33 (97), nhóm
+  giáo viên/lớp dùng chung mục 2.34 (96), thiết bị/phiên bản mục 2.35
+  (101), CAPTCHA/OTP mục 2.36 (102), phân tích câu hỏi mục 2.37 (103),
+  giám sát phòng thi mục 2.38 (93), ứng dụng thi an toàn mục 2.39 (92).
+  Tên dự kiến ban đầu `quiz-monitor`/`paper-matrices`/`question-library`
+  không dùng nữa; tên thật theo các mục trên.
+- **GĐ9 tiếp nối (#189–#203):** trigger/lịch thông báo và cảnh báo sĩ số
+  (mục 2.8/2.3), phân tích vận hành (mục 2.18), sao lưu/DR và cảnh báo
+  quá hạn sao lưu (mục 2.40), hardening header bảo mật, E2E smoke,
+  xuất kiểm toán CSV (mục 2.14), validation phía client, hoàn học phí
+  và hoá đơn/công nợ (mục 2.7). Docs trạng thái #204.
+- **Chưa kiểm chứng/chờ chốt:** hệ thống chưa deploy; chưa kiểm chứng
+  đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật; nhà cung cấp
+  email/Zalo/AI và CAPTCHA/OTP thật chờ chủ dự án chốt; khoá máy thật
+  (92) và giải mã offline trên máy phòng thi (100) thuộc app Tauri.
+  OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối cho hợp đồng
+  API; danh mục này là bản truy vết phía tài liệu (410 hàng, 406
+  method+path duy nhất — 4 hàng liệt kê trùng chéo mục).

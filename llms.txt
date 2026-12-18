@@ -1,5 +1,5 @@
 # LMS Center Platform
-> Hệ thống quản lý học tập, giảng viên và vận hành đào tạo đa hình thức (offline/online/hybrid) cho trung tâm đào tạo CNTT và đa ngành. Repo hiện ở giai đoạn tài liệu và kế hoạch (cập nhật 16/12/2026), chưa có mã nguồn; triển khai chỉ bắt đầu khi chủ dự án yêu cầu. Kế hoạch theo dõi tại GitHub Project https://github.com/users/thang1834/projects/12 (90 tính năng, 87 endpoint API) và các issue của thang1834/lms.
+> Hệ thống quản lý học tập, giảng viên và vận hành đào tạo đa hình thức (offline/online/hybrid) cho trung tâm đào tạo CNTT và đa ngành. Đang triển khai theo giai đoạn, chưa deploy (cập nhật 18/12/2026); GĐ1–GĐ8, tính năng 92–103 (#177–#188) và các lát cắt GĐ9/tài chính tới #203 đã gộp vào main, chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật. Kế hoạch theo dõi tại GitHub Project https://github.com/users/thang1834/projects/12 (103 tính năng, 410 hàng endpoint/406 method+path duy nhất) và các issue của thang1834/lms.
 
 ## Công nghệ đã chốt
 - Backend: Rust (Axum + Tokio + sqlx) + PostgreSQL, modular monolith theo domain (ADR-0008, thay thế Go-chi/go8 ở ADR-0001).
@@ -9,18 +9,18 @@
 - Monorepo dự kiến: backend/, apps/web|desktop|mobile, packages/ui|api-client|shared. API client TypeScript sinh tự động từ OpenAPI (utoipa).
 
 ## Tài liệu chính
-- [README.md]: Tổng quan, trạng thái docs-only, tính năng nổi bật, kiến trúc/tech stack, cấu trúc monorepo dự kiến, bảng tài liệu, kế hoạch.
+- [README.md]: Tổng quan, trạng thái triển khai, tính năng nổi bật, kiến trúc/tech stack, cấu trúc monorepo dự kiến, bảng tài liệu, kế hoạch.
 - [DESIGN.md]: Design tokens, UI theme (Sky/Ocean Blue & Emerald, cấm màu tím làm chủ đạo), Monaco Editor, Live Cockpit, thanh phân trang mặc định 20 dòng/trang.
-- [docs/requirements.md]: Đặc tả yêu cầu SRS, 31 phân hệ gốc + tính năng bổ sung 32-90 (mục 5), user stories kèm acceptance criteria.
+- [docs/requirements.md]: Đặc tả yêu cầu SRS, 31 phân hệ gốc + tính năng bổ sung 32–91 (mục 5) và 92–103 (mục 10), user stories kèm acceptance criteria.
 - [docs/architecture.md]: Kiến trúc hệ thống, ERD 59 bảng thiết kế, ma trận RBAC 8 vai trò.
-- [docs/api-specification.md]: Quy ước API và danh mục 87 endpoint dự kiến theo 23 nhóm domain.
+- [docs/api-specification.md]: Quy ước API và danh mục 410 hàng endpoint (406 method+path duy nhất) theo 40 nhóm mục 2.1–2.40.
 - [docs/backend-rules.md]: Quy tắc backend Rust: system design, design pattern, kiến trúc module, API/CSDL, bảo mật, job, quan trắc, kiểm thử.
 - [docs/ui-design-rules.md]: Quy tắc thiết kế UI ba nền tảng, bảng dữ liệu (loading/sticky/row actions/selection/sorting/column visibility/filters/pagination 20 dòng/trang/drag-drop), component Error/Alert/Icon/Kbd/Skeleton/Pagination/Modal/Toast/Editor.
 - [docs/frontend-requirements.md]: Requirement frontend chi tiết 73 component (props, variant/state, hành vi, nghiệm thu).
 - [docs/user-flows.md]: Sơ đồ luồng thao tác người dùng (Mermaid) và wireframe màn hình chính.
 - [docs/test-plan.md]: Chiến lược kiểm thử và ma trận test case nghiệp vụ.
 - [docs/design-principles.md]: Nguyên tắc thiết kế toàn hệ thống kèm hệ quả và kiểm chứng.
-- [docs/functional-requirements-index.md]: Truy vết 90 tính năng tới giai đoạn/ưu tiên/nhóm API/kiểm thử.
+- [docs/functional-requirements-index.md]: Truy vết 103 tính năng tới giai đoạn/ưu tiên/nhóm API/kiểm thử.
 - [docs/nonfunctional-requirements.md]: NFR đo được (hiệu năng, khả dụng, bảo mật, accessibility, chi phí).
 - [docs/glossary.md] / [docs/rbac-permission-matrix.md] / [docs/api-error-codes.md] / [docs/database-rules.md]: Thuật ngữ, ma trận phân quyền 8 vai trò, mã lỗi API, quy tắc CSDL.
 - [docs/security-rules.md] / [docs/security-testing-plan.md] / [docs/privacy-and-compliance.md]: Bảo mật theo thiết kế, kiểm thử bảo mật OWASP, quyền riêng tư/consent.
@@ -28,7 +28,7 @@
 - [docs/deployment-and-operations.md] / [docs/observability-and-slo.md] / [docs/external-integrations.md] / [docs/data-migration-and-import.md]: Triển khai/runbook, quan trắc/SLO, tích hợp ngoài, nhập/di trú dữ liệu.
 - [docs/app-release-rules.md] / [docs/support-and-training.md] / [docs/analytics-events.md] / [docs/platform-rules.md] / [docs/risk-register.md]: Phát hành app, hỗ trợ/đào tạo, sự kiện analytics, nền tảng dùng chung, sổ rủi ro.
 - [docs/conventions.md]: Quy ước đặt tên/comment tiếng Anh, bảng thuật ngữ Việt -> Anh, commit/PR.
-- [docs/adr/]: Quyết định kiến trúc ADR-0001 đến ADR-0011 (0001 Superseded by 0008, 0003 Deferred, 0010 Clean Architecture thực dụng, 0011 đa trung tâm/email+Zalo OA/Casso/YouTube unlisted/AI đa nhà cung cấp/quyền TA).
+- [docs/adr/]: Quyết định kiến trúc ADR-0001 đến ADR-0012 (0001 Superseded by 0008, 0003 Deferred, 0010 Clean Architecture thực dụng, 0011 đa trung tâm/email+Zalo OA/Casso/YouTube unlisted/AI đa nhà cung cấp/quyền TA, 0012 hoàn tiền/bảo lưu/dữ liệu trẻ em/quyền TA).
 - [CHANGELOG.md]: Lịch sử thay đổi tài liệu/kế hoạch.
 
 ## Nguyên tắc kiến trúc và quy ước
@@ -42,4 +42,4 @@
 8. **Tài khoản học viên:** đăng ký/OTP/kích hoạt/quên mật khẩu tự phục vụ; giáo vụ tạo lẻ và tạo hàng loạt theo lớp từ Excel, liên kết phụ huynh (api-specification mục 2.1/2.14).
 9. **Observability:** OpenTelemetry traces/metrics/logs, structured logging kèm request_id (ADR-0004), triển khai theo giai đoạn.
 10. **Quyết định sản phẩm/tích hợp (ADR-0011, 16/12/2026):** thiết kế đa trung tâm (center_id/tenant scope, cách ly dữ liệu) nhưng MVP vận hành 1 trung tâm; thông báo thật đầu tiên email + Zalo OA (SMS/push sau); webhook thanh toán Casso; video YouTube unlisted trước, tự host sau qua adapter nguồn video; AI chấm code qua adapter đa nhà cung cấp Gemini/Muse/custom provider, giới hạn chi phí/dữ liệu gửi ra; TA được điểm danh thay giáo viên, chấm bài, xem điểm trong lớp phụ trách (quyền TA khác chờ duyệt).
-11. **MVP:** GĐ0-GĐ3 (chuẩn hoá quyết định, nền tảng/auth-RBAC, dữ liệu nền, lớp/lịch/ghi danh, điểm danh/đánh giá) cộng thông báo tối thiểu; tính năng bổ sung 32-90 theo ưu tiên P0/P1/P2 trên Project.
+11. **MVP:** GĐ0-GĐ3 (chuẩn hoá quyết định, nền tảng/auth-RBAC, dữ liệu nền, lớp/lịch/ghi danh, điểm danh/đánh giá) cộng thông báo tối thiểu; tính năng bổ sung 32–103 theo ưu tiên P0/P1/P2 trên Project.

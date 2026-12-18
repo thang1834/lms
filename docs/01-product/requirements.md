@@ -2,8 +2,8 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/01-product/requirements.md`  
-> **Phiên bản:** 1.10.0 (Backend Rust, 3 nền tảng web/desktop/mobile; ghi nhận tính năng bổ sung 32–90 ở mục 5)  
-> **Ngày cập nhật:** 16/12/2026  
+> **Phiên bản:** 1.11.0 (Backend Rust, 3 nền tảng web/desktop/mobile; tính năng bổ sung 32–91 ở mục 5, 92–103 ở mục 10; tổng danh mục 103 mục)  
+> **Ngày cập nhật:** 18/12/2026 (đồng bộ trạng thái triển khai tới #204)  
 
 ---
 
@@ -17,7 +17,7 @@ Hệ thống chạy trên **ba nền tảng dùng chung một backend Rust API v
 - **Desktop app (Tauri 2, Windows/macOS/Linux):** ưu tiên SUPER_ADMIN, ACADEMIC_MANAGER, CLASS_COORDINATOR và TEACHER làm việc cả ngày trên máy tính (bảng ca hôm nay, live cockpit, chấm bài, in báo cáo).
 - **Mobile app (Tauri 2, iOS/Android; dự phòng Capacitor nếu spike không đạt):** ưu tiên STUDENT, PARENT, TEACHER, TA (lịch học, điểm danh QR, push notification, thanh toán VietQR, voice note).
 
-Backend: **Rust (Axum + Tokio + sqlx + PostgreSQL)**, OpenAPI sinh bằng `utoipa`. Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt, sẵn sàng i18n. Tài liệu này là đặc tả yêu cầu; hệ thống **chưa được triển khai** (repo hiện chỉ có tài liệu), kế hoạch theo dõi tại [GitHub Project #12](https://github.com/users/thang1834/projects/12) và các issue của repo. Quy tắc giao diện ở [`ui-design-rules.md`](../02-design-frontend/ui-design-rules.md) và [`frontend-requirements.md`](../02-design-frontend/frontend-requirements.md); quy tắc backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md); danh mục API ở [`api-specification.md`](../03-backend-data/api-specification.md).
+Backend: **Rust (Axum + Tokio + sqlx + PostgreSQL)**, OpenAPI sinh bằng `utoipa`. Mọi định danh và comment trong code viết tiếng Anh; chuỗi hiển thị cho người dùng tiếng Việt, sẵn sàng i18n. Tài liệu này là đặc tả yêu cầu; hệ thống **đang triển khai theo giai đoạn, chưa deploy** (GĐ1–GĐ8, tính năng 92–103 ở #177–#188 và các lát cắt #189–#203 đã gộp vào `main`; chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật), kế hoạch theo dõi tại [GitHub Project #12](https://github.com/users/thang1834/projects/12) và các issue của repo. Quy tắc giao diện ở [`ui-design-rules.md`](../02-design-frontend/ui-design-rules.md) và [`frontend-requirements.md`](../02-design-frontend/frontend-requirements.md); quy tắc backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md); danh mục API ở [`api-specification.md`](../03-backend-data/api-specification.md).
 
 Hệ thống giải quyết triệt để các bài toán vận hành thực tế:
 - **Chuẩn hóa quản trị RBAC phân cấp:** Phân định rõ quyền hạn giữa Super Admin, Quản lý đào tạo (xếp lớp, đánh giá giáo viên), Chuyên viên vận hành lớp (chăm sóc học viên, điều phối), Giảng viên, Học viên và Phụ huynh.
@@ -707,11 +707,12 @@ Cầu nối minh bạch với phụ huynh và đảm bảo học viên nhận đ
 
 ---
 
-## 5. Tính Năng Bổ Sung 32–90 (rà soát 15–16/12/2026)
+## 5. Tính Năng Bổ Sung 32–91 (rà soát 15–16/12/2026)
 
 Ngoài 31 phân hệ gốc ở mục 3, quá trình rà soát chuyên gia ngày 15–16/12/2026
-bổ sung các tính năng đánh số **32–90**, đưa tổng danh mục tính năng lên
-**90 mục**. Danh sách chi tiết, giai đoạn, nền tảng, ưu tiên (P0/P1/P2) và
+bổ sung các tính năng đánh số **32–91** (91 = quản trị nền tảng & gói dịch vụ
+cho công ty chủ quản, chi tiết ở mục 7–9), đưa tổng danh mục lên 91 mục;
+cộng tính năng 92–103 ở mục 10, tổng danh mục hiện là **103 mục**. Danh sách chi tiết, giai đoạn, nền tảng, ưu tiên (P0/P1/P2) và
 quyền sử dụng của từng mục được theo dõi tại view Tính năng của
 [GitHub Project #12](https://github.com/users/thang1834/projects/12) và issue
 riêng của từng tính năng; mục này chỉ ghi nhận phạm vi để SRS không lệch với
@@ -805,7 +806,7 @@ kinh doanh cấu hình lại tên/giá/giới hạn trong quản trị nền t�
 - Ngân sách kiểm thử xâm nhập độc lập và ASVS Level 3 là chi phí nội bộ của
   công ty chủ quản, **không tính riêng vào giá bán** cho khách hàng.
 
-## 10. Tính năng bổ sung 92–103 (tham khảo hệ GEO, 17/12/2026)
+## 10. Tính năng bổ sung 92–103 (tham khảo hệ GEO, 17/12/2026; đồng bộ trạng thái 18/12/2026)
 
 Rà soát bốn repo GEO (Guardian Exam Online) của chủ dự án — ứng dụng thi
 desktop chống gian lận (DLL/loader), API quản trị thi và giao diện quản trị —
@@ -813,6 +814,16 @@ rút ra các tính năng LMS chưa có. Chỉ lấy ý tưởng tính năng, kh�
 mã nguồn hay dữ liệu. Đối chiếu danh mục 1–91 để tránh trùng: chống gian lận
 web (44), phúc khảo (44), kênh Zalo/SMS/email (35), quản lý phát hành (87)
 và báo cáo quản trị (48) đã có nên không lặp lại.
+
+Trạng thái 18/12/2026: cả 12 tính năng 92–103 đã gộp phía máy chủ + web
+(PR #177–#188, issue #164–#175, migration `0053`–`0063` trừ 98 không
+migration mới), tiếp nối là trigger/lịch thông báo, cảnh báo sĩ số, phân
+tích vận hành, sao lưu/DR, hardening bảo mật, E2E, xuất kiểm toán,
+validation phía client, hoàn học phí và hoá đơn/công nợ (#189–#203), docs
+trạng thái #204. Hệ thống **chưa deploy**, chưa kiểm chứng đầu-cuối
+PostgreSQL/trình duyệt/Casso/Tauri thật; nhà cung cấp email/Zalo/AI và
+CAPTCHA/OTP thật chờ chủ dự án chốt, các giả định còn mở ghi ngay tại từng
+mục dưới đây và trong [`api-specification.md`](../03-backend-data/api-specification.md).
 
 - **92 Ứng dụng thi an toàn desktop (P1, Desktop/GĐ9):** chế độ thi khoá
   máy trong app Tauri — chặn chuyển ứng dụng, chụp màn hình, clipboard,
@@ -851,20 +862,46 @@ và báo cáo quản trị (48) đã có nên không lặp lại.
   lý do.
 - **94 Ma trận đề thi (P1, GĐ7 bổ sung):** mẫu ma trận theo
   chương/chủ đề × mức độ × dạng câu, sinh đề đúng ma trận, cảnh báo ô
-  thiếu câu hỏi, tái dùng mẫu giữa các kỳ.
+  thiếu câu hỏi, tái dùng mẫu giữa các kỳ. Đã triển khai phía máy chủ +
+  trang quản trị (issue #166, migration `0053_exam_matrix_templates`,
+  module `exams/matrix.rs`): mẫu theo môn (tuỳ chọn gắn khoá của môn), ô
+  chương/chủ đề × mức độ × dạng câu kèm số câu/điểm, sinh đề đúng ma trận
+  và báo ô thiếu câu hỏi thay vì sinh đề lệch.
 - **95 Thư mục/nhãn/chia sẻ ngân hàng (P1, GĐ7 bổ sung):** tổ chức câu
   hỏi và đề theo thư mục/nhãn, chia sẻ cho giáo viên/nhóm/trung tâm khác
-  theo quyền đọc/dùng/sửa, thu hồi chia sẻ.
+  theo quyền đọc/dùng/sửa, thu hồi chia sẻ. Đã triển khai phía máy chủ +
+  trang quản trị (issue #167, migration `0054_bank_folders_tags_shares`,
+  module `exams/organization.rs`): ba cây thư mục câu hỏi/đề/ma trận (tối
+  đa 5 cấp, chống vòng lặp), nhãn dùng chung toàn trung tâm, chia sẻ
+  đọc/dùng/sửa cho giáo viên/nhóm trong cùng trung tâm và thu hồi được;
+  chia sẻ xuyên trung tâm chưa mở (cách ly tenant ADR-0011).
 - **96 Nhóm giáo viên & lớp dùng chung (P1, GĐ9):** nhóm bộ môn, mời và
   duyệt yêu cầu tham gia, lớp dùng chung nhiều giáo viên với quyền theo
-  lớp (xem/chấm/quản trị), rời nhóm không mất dữ liệu lớp.
+  lớp (xem/chấm/quản trị), rời nhóm không mất dữ liệu lớp. Đã triển khai
+  phía máy chủ + trang quản trị (issue #168, migration
+  `0056_teacher_groups_shared_classes`, module `teacher_group`): nhóm bộ
+  môn, lời mời/yêu cầu tham gia có duyệt, quyền trong lớp dùng chung
+  `view`/`grade`/`admin` không nâng quyền toàn trung tâm, rời nhóm giữ
+  nguyên dữ liệu và điểm đã chấm.
 - **97 Thùng rác & khôi phục (P1, GĐ9):** danh sách bản ghi đã xoá mềm
   (lớp, đề, câu hỏi, khoá học) theo trung tâm, khôi phục trong hạn lưu
-  cấu hình được, xoá vĩnh viễn chỉ SUPER_ADMIN và ghi kiểm toán.
+  cấu hình được, xoá vĩnh viễn chỉ SUPER_ADMIN và ghi kiểm toán. Đã triển
+  khai phía máy chủ + trang quản trị (issue #169, migration
+  `0055_trash_permissions`, module `trash`): 10 domain dữ liệu
+  gốc/ngân hàng đề khôi phục an toàn được, hạn lưu dự kiến 90 ngày là giả
+  định chờ chủ dự án chốt (chỉ hiển thị/cảnh báo quá hạn, chưa có job tự
+  xoá), khôi phục SUPER_ADMIN/ACADEMIC_MANAGER, xoá vĩnh viễn chỉ
+  SUPER_ADMIN khi không còn bản ghi tham chiếu.
 - **98 Thông báo thời gian thực trong ứng dụng (P1, GĐ9):** kênh
   WebSocket đẩy sự kiện điểm mới, trả lời Q&A, cảnh báo vắng, sự cố buổi
   học tới web/desktop/mobile đang đăng nhập; bổ sung cho Zalo/SMS/email
-  (35), có trạng thái đã đọc và giới hạn kết nối theo phiên.
+  (35), có trạng thái đã đọc và giới hạn kết nối theo phiên. Đã triển
+  khai phía máy chủ + web (issue #170, không migration mới): vé WebSocket
+  dùng một lần 30 giây gắn trung tâm/người dùng/phiên (access token không
+  đi trong URL), đẩy thông báo mới và đồng bộ đã đọc, giới hạn 5
+  socket/phiên và 10/người dùng (giả định vận hành); trigger tự động theo
+  sự kiện nghiệp vụ đã bổ sung ở #189–#191, hub trong bộ nhớ tiến trình
+  nên triển khai nhiều instance cần bus dùng chung ở lát cắt sau.
 - **99 Gói luyện thi trả phí (P2, GĐ8 bổ sung):** bán gói lượt thi/thời
   hạn truy cập ngân hàng đề qua luồng thanh toán hiện có, trừ lượt nguyên
   tử, hết hạn không khoá dữ liệu đã làm. Đã triển khai (issue #171,

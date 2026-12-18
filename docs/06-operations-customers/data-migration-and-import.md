@@ -12,8 +12,7 @@ viên vào một lớp, và di trú dữ liệu nền (khóa học, lớp, lịc
 chuyển từ hệ cũ/spreadsheet sang LMS. Endpoint liên quan trong danh mục 87
 endpoint: `POST /api/v1/admin/students/bulk-import` và
 `POST /api/v1/admin/classes/{id}/students/bulk` (xem
-[api-specification.md](../03-backend-data/api-specification.md) mục 2.14). Repo hiện ở giai đoạn
-tài liệu (16/12/2026), chưa có mã nguồn; mẫu cột và quy tắc dưới đây là thiết
+[api-specification.md](../03-backend-data/api-specification.md) mục 2.14). Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); mẫu cột và quy tắc dưới đây là thiết
 kế đích để chốt trước khi code tính năng nhập, thuộc phạm vi MVP GĐ2–GĐ3
 (dữ liệu nền, lớp/ghi danh). Kế hoạch theo dõi ở
 [GitHub Project #12](https://github.com/users/thang1834/projects/12).

@@ -59,7 +59,7 @@ giai đoạn và ưu tiên của từng tính năng ở
 | Mobile app | Tauri 2 (iOS/Android) | Học viên, phụ huynh, giảng viên/TA; push, QR điểm danh, ghi âm; dự phòng Capacitor nếu spike không đạt — [ADR-0009](docs/adr/0009-multi-platform-web-desktop-mobile.md) |
 
 Ba bề mặt dùng chung một backend API `/api/v1` (danh mục hiện tại
-**87 endpoint**) và một codebase giao diện Vue. Thứ tự ra mắt dự kiến: web
+**410 hàng endpoint (406 method+path duy nhất)**) và một codebase giao diện Vue. Thứ tự ra mắt dự kiến: web
 trước trong MVP (GĐ0–GĐ3 cộng thông báo tối thiểu), rồi desktop và mobile.
 
 ### Cấu trúc monorepo dự kiến
@@ -78,7 +78,7 @@ docs/               # Tài liệu thiết kế (thư mục hiện có)
 DESIGN.md           # Design tokens
 ```
 
-Cấu trúc trên là thiết kế đích; các thư mục code chưa tồn tại trong repo.
+Cấu trúc trên là thiết kế đích; `backend/`, `apps/web/` và `packages/` đã có mã nguồn, app Tauri desktop/mobile đang được bổ sung theo lát cắt riêng và chưa kiểm chứng bản thật.
 
 ## Tài liệu
 
@@ -86,9 +86,9 @@ Mục lục tài liệu theo nhóm [01]–[07]: [docs/README.md](docs/README.md)
 
 | Tài liệu | Nội dung |
 | --- | --- |
-| [docs/requirements.md](docs/01-product/requirements.md) | Đặc tả yêu cầu (SRS): 31 phân hệ gốc, tính năng bổ sung 32–90, user stories |
+| [docs/requirements.md](docs/01-product/requirements.md) | Đặc tả yêu cầu (SRS): 31 phân hệ gốc, tính năng bổ sung 32–91 và 92–103, user stories |
 | [docs/architecture.md](docs/03-backend-data/architecture.md) | Kiến trúc hệ thống, ERD 59 bảng thiết kế, ma trận RBAC |
-| [docs/api-specification.md](docs/03-backend-data/api-specification.md) | Quy ước API và danh mục 87 endpoint dự kiến |
+| [docs/api-specification.md](docs/03-backend-data/api-specification.md) | Quy ước API và danh mục 410 hàng endpoint (406 method+path duy nhất) |
 | [docs/backend-rules.md](docs/03-backend-data/backend-rules.md) | Quy tắc backend Rust: system design, design pattern, module, bảo mật, vận hành |
 | [docs/validation-rules.md](docs/02-design-frontend/validation-rules.md) | Quy tắc validation dùng chung FE/BE theo từng loại dữ liệu |
 | [DESIGN.md](DESIGN.md) | Design tokens, theme, thành phần giao diện đặc thù |
@@ -97,7 +97,7 @@ Mục lục tài liệu theo nhóm [01]–[07]: [docs/README.md](docs/README.md)
 | [docs/user-flows.md](docs/01-product/user-flows.md) | Luồng thao tác người dùng và wireframe màn hình chính |
 | [docs/test-plan.md](docs/05-quality-process/test-plan.md) | Chiến lược kiểm thử và test case nghiệp vụ |
 | [docs/design-principles.md](docs/02-design-frontend/design-principles.md) | Nguyên tắc thiết kế toàn hệ thống: sản phẩm, UI/UX, backend, dữ liệu, bảo mật, vận hành |
-| [docs/functional-requirements-index.md](docs/01-product/functional-requirements-index.md) | Chỉ mục truy vết 90 tính năng tới giai đoạn, ưu tiên, nhóm API, loại kiểm thử |
+| [docs/functional-requirements-index.md](docs/01-product/functional-requirements-index.md) | Chỉ mục truy vết 103 tính năng tới giai đoạn, ưu tiên, nhóm API, loại kiểm thử |
 | [docs/nonfunctional-requirements.md](docs/05-quality-process/nonfunctional-requirements.md) | Yêu cầu phi chức năng đo được: hiệu năng, khả dụng, bảo mật, accessibility, chi phí |
 | [docs/glossary.md](docs/01-product/glossary.md) | Từ điển thuật ngữ nghiệp vụ Việt → Anh cho code/API/CSDL |
 | [docs/rbac-permission-matrix.md](docs/04-security-privacy/rbac-permission-matrix.md) | Ma trận phân quyền resource × action × 8 vai trò × phạm vi dữ liệu |
@@ -119,7 +119,7 @@ Mục lục tài liệu theo nhóm [01]–[07]: [docs/README.md](docs/README.md)
 | [docs/platform-rules.md](docs/03-backend-data/platform-rules.md) | Quy tắc nền tảng dùng chung: tìm kiếm, cache, job/outbox, feature flag, rate limit |
 | [docs/risk-register.md](docs/06-operations-customers/risk-register.md) | Sổ rủi ro, quyết định phạm vi MVP, câu hỏi mở |
 | [docs/conventions.md](docs/05-quality-process/conventions.md) | Quy ước mã nguồn, thuật ngữ Việt → Anh, commit/PR |
-| [docs/adr/](docs/adr/) | Quyết định kiến trúc ADR-0001 đến ADR-0011 |
+| [docs/adr/](docs/adr/) | Quyết định kiến trúc ADR-0001 đến ADR-0012 |
 | [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi tài liệu và kế hoạch |
 | [llms.txt](llms.txt) | Tóm tắt dự án cho công cụ AI |
 

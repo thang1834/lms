@@ -10,7 +10,7 @@ deploy kết thúc không lỗi.
 **Phạm vi.** Áp dụng cho backend Rust (Axum + Tokio + sqlx + PostgreSQL,
 modular monolith theo [ADR-0010](../adr/0010-pragmatic-clean-architecture.md)),
 web Nuxt 4, desktop/mobile Tauri 2 và các tiến trình worker. Tài liệu này là
-thiết kế đích: repo hiện ở giai đoạn tài liệu (16/12/2026), chưa có mã nguồn,
+thiết kế đích: đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026),
 chưa có môi trường đang chạy; mọi tên biến, ngưỡng và quy trình dưới đây là
 quy ước sẽ áp dụng từ GĐ0–GĐ1 của MVP (GĐ0–GĐ3 cộng thông báo tối thiểu),
 không phải mô tả hệ thống hiện hữu. Kế hoạch và trạng thái theo dõi ở

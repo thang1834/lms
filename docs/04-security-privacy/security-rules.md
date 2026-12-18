@@ -2,10 +2,8 @@
 
 > Quy tắc bảo mật bắt buộc khi thiết kế và triển khai LMS Center Platform:
 > backend Rust (Axum + Tokio + sqlx + PostgreSQL, modular monolith theo
-> ADR-0010), web Nuxt 4, desktop/mobile Tauri 2, 8 vai trò RBAC, 90 tính
-> năng và 87 endpoint trong danh mục hiện tại. Repo hiện ở giai đoạn tài
-> liệu, chưa có mã nguồn; tài liệu này là **quy tắc đích** áp dụng từ dòng
-> code đầu tiên, không mô tả một hệ thống đang vận hành.
+> ADR-0010), web Nuxt 4, desktop/mobile Tauri 2, 8 vai trò RBAC, 103 tính
+> năng và 410 hàng endpoint (406 method+path duy nhất) trong danh mục hiện tại. Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); tài liệu này là **quy tắc đích**, không mô tả một hệ thống đang vận hành.
 >
 > Cập nhật: 16/12/2026. Tài liệu liên quan: [`backend-rules.md`](../03-backend-data/backend-rules.md)
 > (kiến trúc module, API, cơ sở dữ liệu), [`architecture.md`](../03-backend-data/architecture.md)
