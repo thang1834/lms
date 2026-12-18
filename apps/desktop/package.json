@@ -1,0 +1,15 @@
+{
+  "name": "@lms/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "info": "tauri info",
+    "check:config": "python3 ../../scripts/check_tauri_shell.py"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -13,9 +13,10 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
-    "typecheck": "nuxt typecheck",
+    "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "typecheck": "nuxt typecheck"
   },
   "type": "module",
   "devDependencies": {

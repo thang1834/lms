@@ -1,0 +1,19 @@
+[package]
+name = "lms-desktop"
+version = "0.1.0"
+description = "LMS Center Platform desktop shell (Tauri 2 spike, issue #14/#15)"
+edition = "2021"
+
+# The library target is the mobile entry point; the binary target is the
+# desktop entry point. Both run the same `run()` in src/lib.rs.
+[lib]
+name = "lms_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

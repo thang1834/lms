@@ -1203,7 +1203,7 @@ Nhằm bảo đảm học viên của các khóa học tự học (Self-Paced) x
 
 ## 7. Cấu Trúc Mã Nguồn Dự Án (Monorepo Rust + Nuxt + Tauri)
 
-Cấu trúc đích của monorepo (chưa tồn tại, dựng ở issue GĐ1). Backend là Rust workspace theo domain; giao diện dùng chung cho web/desktop/mobile:
+Cấu trúc đích của monorepo. Hiện `backend/`, `apps/web`, `packages/api-client` đã có mã thật; `apps/desktop`/`apps/mobile` là lát chuẩn bị/spike vỏ Tauri 2 bọc bản build web (issue #14/#15, chưa build thiết bị thật/ký số), `packages/shared` chứa lớp abstraction `platform`, `packages/ui` mới có ghi chú chờ lát tách design system. Backend là Rust workspace theo domain; giao diện dùng chung cho web/desktop/mobile:
 
 ```text
 lms/
