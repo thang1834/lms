@@ -7,17 +7,20 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 `ACADEMIC_MANAGER`, `CLASS_COORDINATOR`, `TEACHER`, `TA`, `EXAMINER`,
 `STUDENT`, `PARENT`.
 
-> **Trạng thái hiện tại (16/12/2026): giai đoạn tài liệu và kế hoạch.**
-> Repo này hiện chỉ chứa tài liệu thiết kế và kế hoạch, **chưa có mã nguồn**
-> và chưa có bản chạy thử. Việc triển khai chỉ bắt đầu khi chủ dự án yêu
-> cầu, theo từng giai đoạn trong kế hoạch bên dưới. Mọi mô tả tính năng,
-> API và cấu trúc thư mục trong tài liệu là **thiết kế đích**, không phải
-> hệ thống đang vận hành.
+> **Trạng thái hiện tại (18/12/2026): đang triển khai theo giai đoạn, chưa
+> deploy.** Mã nguồn backend Rust (Axum + PostgreSQL), web Nuxt 4 và khung
+> Tauri 2 đã có trong repo; GĐ1–GĐ8 đã gộp vào `main`, GĐ9 (thông báo,
+> phân tích vận hành, sao lưu/DR, bảo mật, E2E) và các tính năng bổ sung
+> 92–103 đang được bổ sung theo lát cắt, mới nhất là hoá đơn học phí/công
+> nợ/trả góp/biên lai thu (#203). Hệ thống **chưa deploy**, chưa kiểm chứng
+> đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri
+> thật; các mục còn lại trong danh mục vẫn là thiết kế đích chưa làm.
 
-## Tính năng nổi bật (thiết kế đích)
+## Tính năng nổi bật
 
-Danh mục gồm **31 phân hệ gốc** và **tính năng bổ sung 32–90** (tổng 90 mục
-trên kế hoạch), trong đó nổi bật:
+Danh mục gồm **31 phân hệ gốc**, **tính năng bổ sung 32–91** và **92–103**
+(tổng 103 mục trên kế hoạch, theo dõi tại GitHub Project #12), trong đó
+nổi bật:
 
 - **Phân quyền động (Dynamic RBAC)** 8 vai trò, kiểm quyền theo phạm vi dữ
   liệu, chống IDOR, 2FA cho quản trị/giáo vụ.
@@ -125,8 +128,8 @@ Mục lục tài liệu theo nhóm [01]–[07]: [docs/README.md](docs/README.md)
 Kế hoạch chỉ theo dõi ở một nơi để tránh đối chiếu hai bản:
 
 - [GitHub Project #12 — LMS Center Platform](https://github.com/users/thang1834/projects/12):
-  board tổng quan, lộ trình theo giai đoạn, danh mục 90 tính năng, bảng
-  87 endpoint API (nhóm/role/method/path), MVP & ưu tiên, theo nền tảng.
+  board tổng quan, lộ trình theo giai đoạn, danh mục 103 tính năng, bảng
+  endpoint API (nhóm/role/method/path), MVP & ưu tiên, theo nền tảng.
 - [Epic #1](https://github.com/thang1834/lms/issues/1) và các issue giai
   đoạn GĐ0–GĐ9 cùng issue desktop/mobile; tính năng bổ sung có issue riêng.
 - MVP dự kiến: GĐ0 (chuẩn hoá quyết định) → GĐ1 (nền tảng, auth/RBAC) →
