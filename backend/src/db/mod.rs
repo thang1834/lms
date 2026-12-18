@@ -521,6 +521,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0063_exam_client.sql")),
             false,
         ),
+        Migration::new(
+            64,
+            Cow::Borrowed("notification_triggers"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0064_notification_triggers.sql"
+            )),
+            false,
+        ),
     ])
 }
 

@@ -52,6 +52,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
+use crate::modules::notifications::triggers;
 
 /// Roles that reach discussions for the whole center. TEACHER/TA
 /// are narrowed to assigned classes, STUDENT to enrolled classes,
@@ -1627,7 +1628,28 @@ pub async fn create_answer(
         &answer_id,
     )
     .await?;
+    let deliveries = triggers::qa_answer_deliveries_tx(
+        &mut tx,
+        &center_id,
+        &scope.question_id,
+        &answer_id,
+        caller.user_id(),
+    )
+    .await?;
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "qa_answer",
+            category: "LEARNING",
+            link_path: Some("/dashboard/discussions"),
+            deliveries,
+        },
+    )
+    .await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(
         load_question_detail(&state.pool, &center_id, &scope.question_id).await?,
     ))
@@ -2515,7 +2537,28 @@ pub async fn answer_from_snippet(
         &answer_id,
     )
     .await?;
+    let deliveries = triggers::qa_answer_deliveries_tx(
+        &mut tx,
+        &center_id,
+        &scope.question_id,
+        &answer_id,
+        caller.user_id(),
+    )
+    .await?;
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "qa_answer",
+            category: "LEARNING",
+            link_path: Some("/dashboard/discussions"),
+            deliveries,
+        },
+    )
+    .await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(
         load_question_detail(&state.pool, &center_id, &scope.question_id).await?,
     ))

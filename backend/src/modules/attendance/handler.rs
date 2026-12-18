@@ -78,6 +78,7 @@ use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
 use crate::modules::auth::token;
+use crate::modules::notifications::triggers;
 
 const ATTENDANCE_STATUSES: [&str; 4] = ["present", "absent", "excused", "late"];
 /// Roles that read/mark attendance for the whole center. TEACHER
@@ -1384,6 +1385,33 @@ pub async fn mark_session_attendance(
         error.details = Some(serde_json::json!({ "studentUserIds": not_enrolled }));
         return Err(error);
     }
+    // Previous statuses inside the same transaction decide
+    // which entries transition into absent/late and therefore
+    // alert the student and linked parents (phase 9 triggers).
+    let previous_rows = sqlx::query(
+        "SELECT student_id::text AS student_id, status \
+         FROM student_attendance \
+         WHERE session_id = $1::uuid AND deleted_at IS NULL",
+    )
+    .bind(&session.session_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let previous: std::collections::HashMap<String, String> = previous_rows
+        .iter()
+        .map(|row| {
+            Ok::<(String, String), ApiError>((row.try_get("student_id")?, row.try_get("status")?))
+        })
+        .collect::<Result<_, _>>()?;
+    let alert_transitions: Vec<(String, String)> = entries
+        .iter()
+        .filter(|entry| {
+            triggers::attendance_alert_transition(
+                previous.get(&entry.student_id).map(String::as_str),
+                &entry.status,
+            )
+        })
+        .map(|entry| (entry.student_id.clone(), entry.status.clone()))
+        .collect();
     for entry in &entries {
         sqlx::query(
             "INSERT INTO student_attendance ( \
@@ -1426,7 +1454,30 @@ pub async fn mark_session_attendance(
         &session.session_id,
     )
     .await?;
+    let class_label = format!("{} ({})", session.class_name, session.class_code);
+    let deliveries = triggers::attendance_alert_deliveries_tx(
+        &mut tx,
+        &center_id,
+        &session.session_id,
+        &class_label,
+        &session.starts_at,
+        &alert_transitions,
+    )
+    .await?;
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "attendance_alert",
+            category: "ATTENDANCE",
+            link_path: Some("/dashboard/attendance"),
+            deliveries,
+        },
+    )
+    .await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(
         load_attendance_sheet(&state.pool, &center_id, &session).await?,
     ))
@@ -2481,6 +2532,40 @@ pub async fn qr_checkin(
         &inserted.try_get::<String, _>("id")?,
     )
     .await?;
+    // A late QR self check-in alerts linked parents exactly
+    // like a staff-marked late transition.
+    let class_label = format!(
+        "{} ({})",
+        row.try_get::<String, _>("class_name")?,
+        row.try_get::<String, _>("class_code")?
+    );
+    let starts_at: String = row.try_get("starts_at")?;
+    let transitions = if triggers::attendance_alert_transition(None, status) {
+        vec![(caller.user_id().to_string(), status.to_string())]
+    } else {
+        Vec::new()
+    };
+    let deliveries = triggers::attendance_alert_deliveries_tx(
+        &mut tx,
+        &center_id,
+        &session_id,
+        &class_label,
+        &starts_at,
+        &transitions,
+    )
+    .await?;
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "attendance_alert",
+            category: "ATTENDANCE",
+            link_path: Some("/dashboard/attendance"),
+            deliveries,
+        },
+    )
+    .await?;
     let result = QrCheckinResult {
         session_id: session_id.clone(),
         class_id,
@@ -2493,6 +2578,7 @@ pub async fn qr_checkin(
         late_minutes,
     };
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok((StatusCode::CREATED, Envelope::ok(result)))
 }
 

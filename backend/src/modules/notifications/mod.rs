@@ -3,8 +3,12 @@
 //! a unified in-app inbox, per-user channel preferences and
 //! the external-delivery outbox live in `handler`; the
 //! real-time WebSocket push of new inbox rows and read-state
-//! sync lives in `realtime`. Provider workers for
+//! sync lives in `realtime`; automatic business-event
+//! triggers (attendance alerts, Q&A answers, published
+//! grades/feedback, session incidents, urgent broadcasts)
+//! live in `triggers`. Provider workers for
 //! Zalo/email/SMS/push are a later slice; this module only
 //! queues external deliveries, it never calls a provider.
 pub mod handler;
 pub mod realtime;
+pub mod triggers;
