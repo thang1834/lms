@@ -4267,6 +4267,51 @@ export interface AnalyticsKpis {
   teachers: AnalyticsTeacherKpis;
 }
 
+/**
+ * One teacher row of the performance matrix (FR-ANALYTICS-03).
+ * Rates are basis points (10000 = 100%) and null when the
+ * denominator is empty; session figures use the effective
+ * teacher of non-cancelled window sessions.
+ */
+export interface AnalyticsTeacherMatrixRow {
+  teacherId: string;
+  displayName: string;
+  sessionCount: number;
+  feedbackCount: number;
+  /** Mean feedback rating times 100 (467 = 4.67/5). */
+  feedbackAverageX100: number | null;
+  checkInCount: number;
+  onTimeCheckInCount: number;
+  lateCheckInCount: number;
+  /** On-time / checked-in; null when never checked in. */
+  punctualityRateBasisPoints: number | null;
+  /** Window sessions taught with no teacher check-in row. */
+  missingCheckInCount: number;
+  /** Submissions personally graded in the window (graded_by). */
+  gradedSubmissionCount: number;
+  /** Mean submitted-to-graded hours times 100 (1234 = 12.34h). */
+  averageGradingTurnaroundHoursX100: number | null;
+  attendanceMarkedCount: number;
+  /** (present + late) / marked on the teacher's sessions. */
+  attendanceRateBasisPoints: number | null;
+  capstoneFinalizedCount: number;
+  capstonePassedCount: number;
+  /** Passed / finalized capstone defenses in the window. */
+  capstonePassRateBasisPoints: number | null;
+}
+
+/**
+ * Teacher performance matrix of the caller's center, computed
+ * on read and sorted by feedback average descending with
+ * unrated teachers last.
+ */
+export interface AnalyticsTeacherMatrix {
+  windowDays: number;
+  windowStartAt: string;
+  generatedAt: string;
+  teachers: AnalyticsTeacherMatrixRow[];
+}
+
 /** Trash domains whose soft-deleted records can be restored. */
 export type TrashItemType =
   | 'campus'
