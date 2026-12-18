@@ -193,6 +193,21 @@ const [courseDescription, courseDescriptionAttrs] = courseForm.defineField('desc
 const [courseAudience] = courseForm.defineField('targetAudience');
 const [courseMinAge, courseMinAgeAttrs] = courseForm.defineField('minAge');
 const [courseMaxAge, courseMaxAgeAttrs] = courseForm.defineField('maxAge');
+// The age bounds are nullable in the schema (null clears the bound on
+// the server), while the number input models an empty value as
+// undefined; bridge the two without changing the submitted payload.
+const courseMinAgeModel = computed({
+  get: () => courseMinAge.value ?? undefined,
+  set: (value: number | undefined) => {
+    courseMinAge.value = value ?? null;
+  },
+});
+const courseMaxAgeModel = computed({
+  get: () => courseMaxAge.value ?? undefined,
+  set: (value: number | undefined) => {
+    courseMaxAge.value = value ?? null;
+  },
+});
 const [courseSessions, courseSessionsAttrs] = courseForm.defineField('totalSessions');
 const [courseDuration, courseDurationAttrs] = courseForm.defineField('sessionDurationMinutes');
 const [courseFee, courseFeeAttrs] = courseForm.defineField('tuitionFeeVnd');
@@ -438,7 +453,7 @@ const subjectOptions = computed(() =>
           </UFormField>
           <UFormField label="Tuổi tối thiểu" :error="courseForm.errors.value.minAge">
             <UInput
-              v-model="courseMinAge"
+              v-model="courseMinAgeModel"
               v-bind="courseMinAgeAttrs"
               type="number"
               min="3"
@@ -448,7 +463,7 @@ const subjectOptions = computed(() =>
           </UFormField>
           <UFormField label="Tuổi tối đa" :error="courseForm.errors.value.maxAge">
             <UInput
-              v-model="courseMaxAge"
+              v-model="courseMaxAgeModel"
               v-bind="courseMaxAgeAttrs"
               type="number"
               min="3"
