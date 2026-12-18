@@ -16,4 +16,8 @@ jobs:
           GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
         run: |
           PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "${{ github.event.workflow_run.head_branch }}" --json number --jq '.[0].number')
-          [ -n "$PR" ] && gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "CI ${{ github.event.workflow_run.conclusion }}: ${{ github.event.workflow_run.html_url }}"
+          if [ -z "$PR" ]; then
+            echo "No open pull request for branch ${{ github.event.workflow_run.head_branch }}; skipping CI report comment."
+            exit 0
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "CI ${{ github.event.workflow_run.conclusion }}: ${{ github.event.workflow_run.html_url }}"
