@@ -8,6 +8,25 @@ export default defineNuxtConfig({
       .pathname,
   },
   routeRules: {
+    // Security headers on every web response (phase 9 hardening,
+    // issue #13; security rules section 5). The CSP stays at the
+    // directives Nuxt can honour today -- no framing, no foreign
+    // base/form targets -- and tightens further only with nonce
+    // support; microphone stays self-only for voice-note feedback,
+    // every other device feature is denied.
+    '/**': {
+      headers: {
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+        'Content-Security-Policy':
+          "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        'Permissions-Policy':
+          'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(self), payment=(), usb=()',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'X-Permitted-Cross-Domain-Policies': 'none',
+      },
+    },
     // The portal needs the client-side session, so it renders as SPA.
     '/dashboard/**': { ssr: false },
   },

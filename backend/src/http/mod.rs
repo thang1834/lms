@@ -62,7 +62,11 @@ fn is_valid_request_id(value: &str) -> bool {
 /// logs one structured line per request. Only the method and path are
 /// logged — never the query string, headers or body, which can carry
 /// tokens and personal data.
-pub async fn request_context(request: Request, next: Next) -> Response {
+pub async fn request_context(
+    State(hsts_max_age_seconds): State<u64>,
+    request: Request,
+    next: Next,
+) -> Response {
     let request_id = request
         .headers()
         .get(&REQUEST_ID_HEADER)
@@ -81,9 +85,15 @@ pub async fn request_context(request: Request, next: Next) -> Response {
     if let Ok(value) = HeaderValue::from_str(&request_id) {
         headers.insert(REQUEST_ID_HEADER, value);
     }
-    // Baseline hardening for a JSON API: no MIME sniffing, no framing,
-    // no referrer leakage, and no caching — responses carry tokens and
-    // personal data, so shared/browser caches must not store them.
+    // Baseline hardening for a JSON API (phase 9, issue #13): no MIME
+    // sniffing, no framing, no referrer leakage, and no caching —
+    // responses carry tokens and personal data, so shared/browser
+    // caches must not store them. The backend serves JSON/text only
+    // (no HTML UI), so the CSP can deny every resource type outright;
+    // Permissions-Policy denies device features an API document never
+    // needs, and COOP/CORP keep cross-origin windows and no-cors
+    // embeds from reaching API responses (CORS-mode fetches from the
+    // allowlisted web origin are governed by the CORS layer).
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -96,8 +106,36 @@ pub async fn request_context(request: Request, next: Next) -> Response {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("frame-ancestors 'none'"),
+        HeaderValue::from_static(
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        ),
     );
+    headers.insert(
+        HeaderName::from_static("permissions-policy"),
+        HeaderValue::from_static(
+            "accelerometer=(), camera=(), geolocation=(), gyroscope=(), \
+             magnetometer=(), microphone=(), payment=(), usb=()",
+        ),
+    );
+    headers.insert(
+        HeaderName::from_static("cross-origin-opener-policy"),
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(
+        HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("same-site"),
+    );
+    headers.insert(
+        HeaderName::from_static("x-permitted-cross-domain-policies"),
+        HeaderValue::from_static("none"),
+    );
+    // HSTS only when the operator opted in for a real HTTPS
+    // environment (`HSTS_MAX_AGE_SECONDS` > 0); see AppConfig.
+    if hsts_max_age_seconds > 0 {
+        if let Ok(value) = HeaderValue::from_str(&format!("max-age={hsts_max_age_seconds}")) {
+            headers.insert(header::STRICT_TRANSPORT_SECURITY, value);
+        }
+    }
 
     tracing::info!(
         request_id = %request_id,
