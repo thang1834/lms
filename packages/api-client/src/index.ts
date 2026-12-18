@@ -1762,7 +1762,7 @@ export type BankQuestionType =
   | 'SHORT_ANSWER';
 export type QuizKind = 'quick' | 'midterm' | 'final_module';
 export type QuizStatus = 'draft' | 'published' | 'closed';
-export type QuizAttemptStatus = 'in_progress' | 'submitted' | 'expired';
+export type QuizAttemptStatus = 'in_progress' | 'submitted' | 'expired' | 'voided';
 /** Integrity signals a student client reports while in progress. */
 export type QuizAttemptClientEventType =
   | 'tab_hidden'
@@ -2104,7 +2104,19 @@ export interface QuizAttempt {
   status: QuizAttemptStatus;
   durationMinutes: number;
   startedAt: string;
+  /** Effective deadline including all paused time (feature 93). */
   deadlineAt: string;
+  /** True while a proctor pause holds this attempt. */
+  isPaused: boolean;
+  pausedAt: string | null;
+  /** Completed pause time folded into the deadline, seconds. */
+  pausedTotalSeconds: number;
+  pauseReason: string | null;
+  /** Set when a proctor voided this attempt to grant a fresh one. */
+  voidedAt: string | null;
+  voidReason: string | null;
+  /** Set when this submitted attempt was force-submitted. */
+  forceSubmitReason: string | null;
   submittedAt: string | null;
   score: number | null;
   maxScore: number;
@@ -2128,6 +2140,11 @@ export interface QuizAttemptSummary {
   studentName: string;
   attemptNumber: number;
   status: QuizAttemptStatus;
+  isPaused: boolean;
+  pausedAt: string | null;
+  pausedTotalSeconds: number;
+  /** Effective deadline including paused time. */
+  deadlineAt: string;
   startedAt: string;
   submittedAt: string | null;
   score: number | null;
@@ -2990,6 +3007,103 @@ export interface ItemAnalysisOverview {
   worstQuestions: ItemQuestionStat[];
   attemptsAnalyzed: number;
   truncated: boolean;
+}
+
+/** Integrity events of one type on one attempt (feature 93). */
+export interface ProctoringEventCount {
+  eventType: string;
+  count: number;
+}
+
+/**
+ * One row of the real-time proctoring board (feature 93):
+ * who is sitting which quiz, effective time left (frozen
+ * while paused) and integrity alerts. No paper/answer key.
+ */
+export interface ProctoredAttempt {
+  id: string;
+  quizId: string;
+  quizTitle: string;
+  quizKind: QuizKind;
+  classId: string;
+  classCode: string;
+  className: string;
+  studentId: string;
+  studentName: string;
+  attemptNumber: number;
+  status: QuizAttemptStatus;
+  isPaused: boolean;
+  pausedAt: string | null;
+  pausedTotalSeconds: number;
+  pauseReason: string | null;
+  startedAt: string;
+  /** Effective deadline including all paused time. */
+  deadlineAt: string;
+  /** Seconds to the effective deadline; negative when past. */
+  remainingSeconds: number;
+  submittedAt: string | null;
+  score: number | null;
+  maxScore: number;
+  correctCount: number | null;
+  totalQuestions: number;
+  submittedLate: boolean;
+  lateSeconds: number | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  forceSubmitReason: string | null;
+  integrityEventCount: number;
+  tabSwitchCount: number;
+  lastIntegrityEventType: string | null;
+  lastIntegrityEventAt: string | null;
+  integrityEventsByType: ProctoringEventCount[];
+  /** Advisory only; never changes a score. */
+  alertLevel: 'none' | 'watch' | 'alert';
+}
+
+/** One quiz row of the proctoring summary. */
+export interface ProctoringGroupSummary {
+  quizId: string;
+  quizTitle: string;
+  quizKind: QuizKind;
+  classId: string;
+  classCode: string;
+  className: string;
+  liveAttemptCount: number;
+  pausedAttemptCount: number;
+  alertAttemptCount: number;
+  integrityEventCount: number;
+  lastIntegrityEventAt: string | null;
+}
+
+/** Live proctoring totals plus per-quiz groups (feature 93). */
+export interface ProctoringSummary {
+  liveAttemptCount: number;
+  runningAttemptCount: number;
+  pausedAttemptCount: number;
+  alertAttemptCount: number;
+  integrityEventCount: number;
+  /** Integrity events on live attempts in the last 15 minutes. */
+  recentIntegrityEventCount: number;
+  quizCount: number;
+  classCount: number;
+  submittedLast24hCount: number;
+  groups: ProctoringGroupSummary[];
+}
+
+/**
+ * Proctor action body: reason required for reassign and
+ * force-submit, optional for pause/resume, max 500 chars.
+ */
+export interface ProctoringActionRequest {
+  reason?: string | null;
+}
+
+/** Reassign result: voided attempt plus the fresh grant. */
+export interface ProctoringReassignment {
+  attempt: ProctoredAttempt;
+  freshAttemptGranted: boolean;
+  remainingAttempts: number;
+  maxAttempts: number;
 }
 
 export type ContractType =

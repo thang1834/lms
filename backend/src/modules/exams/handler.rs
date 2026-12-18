@@ -43,7 +43,15 @@
 //! copy/paste attempts and late submissions -- are logged per
 //! attempt for staff review. The log only records; it never
 //! auto-penalizes a score, and full browser lockdown stays
-//! with subsystem 44.
+//! with subsystem 44. Real-time proctoring (feature 93,
+//! issue #165) lives in `proctoring`: pause keeps the
+//! attempt `in_progress` with `paused_at` set, so the
+//! one-live-session indexes keep holding and the effective
+//! deadline (`started_at + duration + paused_total_seconds`
+//! plus the current pause span) never eats paused time;
+//! reassign voids the attempt so it stops counting against
+//! the allowance, and force-submit grades with the same
+//! `grade_paper` rule as a student submit.
 //!
 //! Scope mirrors the earlier slices: the caller's `center_id`
 //! scopes every row, platform accounts are refused, and a
@@ -411,13 +419,33 @@ pub struct QuizAttempt {
     pub student_id: String,
     pub student_name: String,
     pub attempt_number: i64,
-    /// `in_progress`, `submitted` or `expired`.
+    /// `in_progress`, `submitted`, `expired` or `voided`
+    /// (voided by a proctor reassign, feature 93).
     pub status: String,
     pub duration_minutes: i64,
     pub started_at: String,
-    /// Nominal deadline (`startedAt` + duration); submitting
-    /// is accepted for a short grace period after it.
+    /// Effective deadline: `startedAt` + duration plus all
+    /// paused time (feature 93); submitting is accepted for
+    /// a short grace period after it.
     pub deadline_at: String,
+    /// True while a proctor pause holds this attempt: the
+    /// student cannot submit and the deadline is frozen.
+    pub is_paused: bool,
+    /// When the current pause started; null unless paused.
+    pub paused_at: Option<String>,
+    /// Completed pause time already folded into the
+    /// effective deadline, in seconds.
+    pub paused_total_seconds: i64,
+    /// Proctor's pause reason; null unless paused with one.
+    pub pause_reason: Option<String>,
+    /// When a proctor voided this attempt to grant a fresh
+    /// one (reassign); null unless `status` is `voided`.
+    pub voided_at: Option<String>,
+    /// Proctor's reassign reason; null unless voided.
+    pub void_reason: Option<String>,
+    /// Proctor's force-submit reason; null unless this
+    /// submitted attempt was force-submitted.
+    pub force_submit_reason: Option<String>,
     pub submitted_at: Option<String>,
     pub score: Option<f64>,
     pub max_score: f64,
@@ -448,6 +476,12 @@ pub struct QuizAttemptSummary {
     pub student_name: String,
     pub attempt_number: i64,
     pub status: String,
+    /// True while a proctor pause holds this attempt.
+    pub is_paused: bool,
+    pub paused_at: Option<String>,
+    pub paused_total_seconds: i64,
+    /// Effective deadline including paused time.
+    pub deadline_at: String,
     pub started_at: String,
     pub submitted_at: Option<String>,
     pub score: Option<f64>,
@@ -902,6 +936,28 @@ pub(crate) fn grade_answer(question: &SnapshotQuestion, answer: Option<&AttemptA
     }
 }
 
+/// Grades a whole paper against the snapshot key: the one
+/// grading rule shared by a student submit and a proctor
+/// force-submit (feature 93), so a forced score can never
+/// drift from a submitted one. Answers for questions
+/// outside the paper are ignored here; the student submit
+/// path rejects them before grading. Returns the rounded
+/// score and the correct count.
+pub(crate) fn grade_paper(paper: &[SnapshotQuestion], answers: &[AttemptAnswer]) -> (f64, i64) {
+    let mut score = 0.0;
+    let mut correct_count: i64 = 0;
+    for question in paper {
+        let answer = answers
+            .iter()
+            .find(|answer| answer.question_id == question.question_id);
+        if grade_answer(question, answer) {
+            score += question.points;
+            correct_count += 1;
+        }
+    }
+    (round_two_decimals(score), correct_count)
+}
+
 /// Validates the difficulty mix shared by create and update.
 fn validate_mix(easy: i64, medium: i64, hard: i64) -> Result<(), ApiError> {
     let total = easy + medium + hard;
@@ -980,11 +1036,11 @@ fn bank_question_not_found() -> ApiError {
     )
 }
 
-fn quiz_not_found() -> ApiError {
+pub(crate) fn quiz_not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "QUIZ_NOT_FOUND", "Quiz not found.")
 }
 
-fn attempt_not_found() -> ApiError {
+pub(crate) fn attempt_not_found() -> ApiError {
     ApiError::new(
         StatusCode::NOT_FOUND,
         "QUIZ_ATTEMPT_NOT_FOUND",
@@ -1135,7 +1191,8 @@ const QUIZ_COLUMNS: &str = "z.id::text AS id, z.class_id::text AS class_id, \
        AS attempt_count, \
      (SELECT count(*) FROM quiz_attempts a \
        WHERE a.quiz_id = z.id AND a.student_id = $3::uuid \
-         AND a.deleted_at IS NULL) AS my_attempt_count, \
+         AND a.deleted_at IS NULL AND a.status <> 'voided') \
+       AS my_attempt_count, \
      EXISTS (SELECT 1 FROM enrollments e \
        WHERE e.class_id = z.class_id AND e.student_id = $3::uuid \
          AND e.status = 'active' AND e.deleted_at IS NULL) \
@@ -2117,7 +2174,7 @@ pub async fn create_quiz(
     Ok((StatusCode::CREATED, Envelope::ok(scope.quiz)))
 }
 
-fn class_not_found() -> ApiError {
+pub(crate) fn class_not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "CLASS_NOT_FOUND", "Class not found.")
 }
 
@@ -2350,35 +2407,57 @@ pub async fn generate_quiz_paper(
 // Attempt handlers
 // ---------------------------------------------------------------------
 
-const ATTEMPT_COLUMNS: &str = "a.id::text AS id, a.quiz_id::text AS quiz_id, \
-     z.title AS quiz_title, a.class_id::text AS class_id, \
-     c.teacher_id::text AS class_teacher_id, \
-     a.student_id::text AS student_id, u.full_name AS student_name, \
-     a.attempt_number, a.status, z.duration_minutes, \
-     z.show_answers_after, \
-     a.started_at::text AS started_at, \
-     (a.started_at + make_interval(mins => z.duration_minutes))::text \
-       AS deadline_at, \
-     a.submitted_at::text AS submitted_at, \
-     a.score::float8 AS score, a.max_score::float8 AS max_score, \
-     a.correct_count, a.submitted_late, a.late_seconds, \
-     (SELECT count(*) FROM quiz_attempt_events ev \
-       WHERE ev.attempt_id = a.id AND ev.deleted_at IS NULL) \
-       AS integrity_event_count, \
-     (SELECT count(*) FROM quiz_attempt_events ev \
-       WHERE ev.attempt_id = a.id AND ev.deleted_at IS NULL \
-         AND ev.event_type = 'tab_hidden') \
-       AS tab_switch_count, \
-     a.paper::text AS paper, \
-     a.answers::text AS answers, \
-     EXISTS (SELECT 1 FROM parent_student_links l \
-       WHERE l.parent_user_id = $3::uuid \
-         AND l.student_user_id = a.student_id \
-         AND l.center_id = a.center_id \
-         AND l.deleted_at IS NULL) AS parent_linked, \
-     (now() > a.started_at \
-       + make_interval(mins => z.duration_minutes, secs => $4)) \
-       AS past_deadline";
+/// Effective deadline of an attempt (aliases `a` = attempt,
+/// `z` = quiz): start plus duration plus every paused
+/// second, including the current pause span while paused
+/// (feature 93). While paused the deadline therefore moves
+/// with `now()` and the remaining time stays frozen;
+/// resuming folds the span into `paused_total_seconds`.
+/// Shared by the attempt payload, the start/submit paths
+/// and the proctoring board so they can never disagree.
+pub(crate) const ATTEMPT_DEADLINE_EXPR: &str = "(a.started_at \
+     + make_interval(mins => z.duration_minutes, \
+         secs => a.paused_total_seconds \
+           + CASE WHEN a.paused_at IS NULL THEN 0 \
+               ELSE floor(extract(epoch FROM now() - a.paused_at))::bigint \
+             END))";
+
+fn attempt_columns() -> String {
+    format!(
+        "a.id::text AS id, a.quiz_id::text AS quiz_id, \
+         z.title AS quiz_title, a.class_id::text AS class_id, \
+         c.teacher_id::text AS class_teacher_id, \
+         a.student_id::text AS student_id, u.full_name AS student_name, \
+         a.attempt_number, a.status, z.duration_minutes, \
+         z.show_answers_after, \
+         a.started_at::text AS started_at, \
+         {ATTEMPT_DEADLINE_EXPR}::text AS deadline_at, \
+         (a.paused_at IS NOT NULL) AS is_paused, \
+         a.paused_at::text AS paused_at, \
+         a.paused_total_seconds::bigint AS paused_total_seconds, \
+         a.pause_reason, a.voided_at::text AS voided_at, \
+         a.void_reason, a.force_submit_reason, \
+         a.submitted_at::text AS submitted_at, \
+         a.score::float8 AS score, a.max_score::float8 AS max_score, \
+         a.correct_count, a.submitted_late, a.late_seconds, \
+         (SELECT count(*) FROM quiz_attempt_events ev \
+           WHERE ev.attempt_id = a.id AND ev.deleted_at IS NULL) \
+           AS integrity_event_count, \
+         (SELECT count(*) FROM quiz_attempt_events ev \
+           WHERE ev.attempt_id = a.id AND ev.deleted_at IS NULL \
+             AND ev.event_type = 'tab_hidden') \
+           AS tab_switch_count, \
+         a.paper::text AS paper, \
+         a.answers::text AS answers, \
+         EXISTS (SELECT 1 FROM parent_student_links l \
+           WHERE l.parent_user_id = $3::uuid \
+             AND l.student_user_id = a.student_id \
+             AND l.center_id = a.center_id \
+             AND l.deleted_at IS NULL) AS parent_linked, \
+         (now() > {ATTEMPT_DEADLINE_EXPR} \
+           + make_interval(secs => $4)) AS past_deadline"
+    )
+}
 
 /// Builds the attempt payload from its snapshot, scrubbing
 /// the answer key unless `reveal_key` allows it. Grading flags
@@ -2432,6 +2511,13 @@ fn attempt_from_row(
         duration_minutes: row.try_get("duration_minutes")?,
         started_at: row.try_get("started_at")?,
         deadline_at: row.try_get("deadline_at")?,
+        is_paused: row.try_get("is_paused")?,
+        paused_at: row.try_get("paused_at")?,
+        paused_total_seconds: row.try_get("paused_total_seconds")?,
+        pause_reason: row.try_get("pause_reason")?,
+        voided_at: row.try_get("voided_at")?,
+        void_reason: row.try_get("void_reason")?,
+        force_submit_reason: row.try_get("force_submit_reason")?,
         submitted_at: row.try_get("submitted_at")?,
         score: row.try_get("score")?,
         max_score: row.try_get("max_score")?,
@@ -2460,12 +2546,13 @@ async fn load_attempt_for_caller(
         return Err(attempt_not_found());
     }
     let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT {ATTEMPT_COLUMNS} FROM quiz_attempts a \
+        "SELECT {} FROM quiz_attempts a \
          JOIN quizzes z ON z.id = a.quiz_id \
          JOIN classes c ON c.id = a.class_id \
          JOIN users u ON u.id = a.student_id \
          WHERE a.id = $1::uuid AND a.center_id = $2::uuid \
-           AND a.deleted_at IS NULL"
+           AND a.deleted_at IS NULL",
+        attempt_columns()
     )))
     .bind(attempt_id)
     .bind(center_id)
@@ -2503,7 +2590,7 @@ async fn load_attempt_for_caller(
     post,
     path = "/api/v1/quizzes/{id}/attempts",
     tag = "exams",
-    description = "Start the caller's own attempt on a published, currently open quiz of a class they are actively enrolled in: the server draws a fresh randomized paper (exact difficulty mix, shuffled question and option order, answer key scrubbed) and stores it as the attempt snapshot. Starting again while an attempt is in progress returns that same attempt instead of a new paper; an in-progress attempt past its deadline is expired first. A student holds one live exam session at a time: an in-progress attempt on another quiz answers 409 QUIZ_ATTEMPT_IN_PROGRESS with details naming that session. A quiz that is not published or outside its window answers 422 QUIZ_NOT_OPEN, an exhausted allowance 409 QUIZ_ATTEMPT_LIMIT_REACHED, a bank that cannot cover the mix 422 QUIZ_QUESTION_BANK_INSUFFICIENT. Practice packs (feature 99): when a published pack covers the subject of a quick quiz, starting charges one credit atomically from the student's earliest-expiring usable entitlement in the same transaction; no usable pack answers 409 PRACTICE_PACK_REQUIRED, an expired one PRACTICE_PACK_EXPIRED and a spent one PRACTICE_PACK_CREDITS_EXHAUSTED, while midterm/final quizzes and subjects without a published pack stay free and past attempts/results are never locked. Exam OTP (feature 102): when the center policy enables it, starting a midterm/final_module exam consumes one verified exam OTP (see /quizzes/{id}/exam-otp/request + verify) in the start transaction, or answers 403 EXAM_OTP_REQUIRED creating nothing; quick quizzes are never gated and an in-progress attempt is returned without re-verification. Requires permission quiz-attempts:create (STUDENT only).",
+    description = "Start the caller's own attempt on a published, currently open quiz of a class they are actively enrolled in: the server draws a fresh randomized paper (exact difficulty mix, shuffled question and option order, answer key scrubbed) and stores it as the attempt snapshot. Starting again while an attempt is in progress returns that same attempt instead of a new paper; an in-progress attempt past its deadline is expired first. A student holds one live exam session at a time: an in-progress attempt on another quiz answers 409 QUIZ_ATTEMPT_IN_PROGRESS with details naming that session. A quiz that is not published or outside its window answers 422 QUIZ_NOT_OPEN, an exhausted allowance 409 QUIZ_ATTEMPT_LIMIT_REACHED (proctor-voided attempts do not count against the allowance, feature 93), a bank that cannot cover the mix 422 QUIZ_QUESTION_BANK_INSUFFICIENT. Practice packs (feature 99): when a published pack covers the subject of a quick quiz, starting charges one credit atomically from the student's earliest-expiring usable entitlement in the same transaction; no usable pack answers 409 PRACTICE_PACK_REQUIRED, an expired one PRACTICE_PACK_EXPIRED and a spent one PRACTICE_PACK_CREDITS_EXHAUSTED, while midterm/final quizzes and subjects without a published pack stay free and past attempts/results are never locked. Exam OTP (feature 102): when the center policy enables it, starting a midterm/final_module exam consumes one verified exam OTP (see /quizzes/{id}/exam-otp/request + verify) in the start transaction, or answers 403 EXAM_OTP_REQUIRED creating nothing; quick quizzes are never gated and an in-progress attempt is returned without re-verification. Requires permission quiz-attempts:create (STUDENT only).",
     params(("id" = String, Path, description = "Quiz id")),
     security(("bearer_auth" = [])),
     responses((status = 201, description = "Started attempt with its paper", body = Envelope<QuizAttempt>), (status = 200, description = "The in-progress attempt, returned unchanged", body = Envelope<QuizAttempt>), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
@@ -2543,9 +2630,11 @@ pub async fn start_attempt(
         .bind(&id)
         .fetch_one(&mut *tx)
         .await?;
-    // Expire stale in-progress attempts past their deadline
-    // (this quiz or any other) so an abandoned paper stops
-    // blocking a fresh start.
+    // Expire stale in-progress attempts past their effective
+    // deadline (this quiz or any other) so an abandoned
+    // paper stops blocking a fresh start. A proctor-paused
+    // attempt (feature 93) never expires: its deadline is
+    // frozen until a proctor resumes it.
     sqlx::query(
         "UPDATE quiz_attempts a SET status = 'expired', \
              updated_at = now(), updated_by = $2::uuid \
@@ -2553,8 +2642,10 @@ pub async fn start_attempt(
          WHERE z.id = a.quiz_id \
            AND a.student_id = $1::uuid \
            AND a.status = 'in_progress' AND a.deleted_at IS NULL \
+           AND a.paused_at IS NULL \
            AND now() > a.started_at + make_interval( \
-               mins => z.duration_minutes, secs => $3)",
+               mins => z.duration_minutes, \
+               secs => a.paused_total_seconds + $3)",
     )
     .bind(caller.user_id())
     .bind(caller.user_id())
@@ -2584,7 +2675,11 @@ pub async fn start_attempt(
         "SELECT a.id::text AS attempt_id, a.quiz_id::text AS quiz_id, \
              z.title AS quiz_title, \
              (a.started_at + make_interval( \
-                 mins => z.duration_minutes))::text AS deadline_at \
+                 mins => z.duration_minutes, \
+                 secs => a.paused_total_seconds \
+                   + CASE WHEN a.paused_at IS NULL THEN 0 \
+                       ELSE floor(extract(epoch FROM now() - a.paused_at))::bigint \
+                     END))::text AS deadline_at \
          FROM quiz_attempts a JOIN quizzes z ON z.id = a.quiz_id \
          WHERE a.student_id = $1::uuid AND a.quiz_id <> $2::uuid \
            AND a.status = 'in_progress' AND a.deleted_at IS NULL",
@@ -2607,8 +2702,23 @@ pub async fn start_attempt(
         }));
         return Err(error);
     }
+    // Voided attempts (proctor reassign, feature 93) do not
+    // count against the allowance: voiding is exactly how a
+    // proctor grants a fresh attempt. The attempt number
+    // still keeps increasing across voided attempts so the
+    // (quiz, student, attempt_number) unique index holds.
     let used: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM quiz_attempts \
+         WHERE quiz_id = $1::uuid AND student_id = $2::uuid \
+           AND deleted_at IS NULL AND status <> 'voided'",
+    )
+    .bind(&id)
+    .bind(caller.user_id())
+    .fetch_one(&mut *tx)
+    .await?;
+    let next_attempt_number: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(max(attempt_number), 0) + 1 \
+         FROM quiz_attempts \
          WHERE quiz_id = $1::uuid AND student_id = $2::uuid \
            AND deleted_at IS NULL",
     )
@@ -2679,7 +2789,7 @@ pub async fn start_attempt(
     .bind(&id)
     .bind(&scope.quiz.class_id)
     .bind(caller.user_id())
-    .bind(used + 1)
+    .bind(next_attempt_number)
     .bind(serde_json::to_string(&paper).map_err(|_| ApiError::internal())?)
     .bind(max_score)
     .fetch_one(&mut *tx)
@@ -2782,7 +2892,7 @@ pub async fn get_attempt(
     post,
     path = "/api/v1/quiz-attempts/{id}/submit",
     tag = "exams",
-    description = "Submit the caller's own in-progress attempt for immediate auto-grading against the paper snapshot: exact option-set match for choice questions, normalized text match for short answers, unanswered questions count as wrong. The response carries the score and, when the quiz sets showAnswersAfter, the per-question key with explanations. Submitting again answers 409 QUIZ_ATTEMPT_ALREADY_SUBMITTED; submitting after the nominal deadline but inside the short grace is accepted, flagged submittedLate with lateSeconds and logged as a server integrity event; submitting after the grace expires the attempt, logs late_submission_rejected and answers 422 QUIZ_ATTEMPT_EXPIRED. The best submitted attempt feeds the class gradebook quiz column. Requires permission quiz-attempts:submit (STUDENT only).",
+    description = "Submit the caller's own in-progress attempt for immediate auto-grading against the paper snapshot: exact option-set match for choice questions, normalized text match for short answers, unanswered questions count as wrong. The response carries the score and, when the quiz sets showAnswersAfter, the per-question key with explanations. Submitting again answers 409 QUIZ_ATTEMPT_ALREADY_SUBMITTED; a proctor-paused attempt answers 409 QUIZ_ATTEMPT_PAUSED and a proctor-voided one 409 QUIZ_ATTEMPT_VOIDED (feature 93), and the deadline already includes all paused time; submitting after the nominal deadline but inside the short grace is accepted, flagged submittedLate with lateSeconds and logged as a server integrity event; submitting after the grace expires the attempt, logs late_submission_rejected and answers 422 QUIZ_ATTEMPT_EXPIRED. The best submitted attempt feeds the class gradebook quiz column. Requires permission quiz-attempts:submit (STUDENT only).",
     params(("id" = String, Path, description = "Quiz attempt id")),
     request_body = SubmitAttemptRequest,
     security(("bearer_auth" = [])),
@@ -2804,11 +2914,14 @@ pub async fn submit_attempt(
         "SELECT a.student_id::text AS student_id, a.status, \
              a.quiz_id::text AS quiz_id, \
              a.paper::text AS paper, \
+             (a.paused_at IS NOT NULL) AS is_paused, \
              (now() > a.started_at + make_interval( \
-                 mins => z.duration_minutes, secs => $3)) \
+                 mins => z.duration_minutes, \
+                 secs => a.paused_total_seconds + $3)) \
                AS past_deadline, \
              floor(extract(epoch FROM now() - (a.started_at \
-                 + make_interval(mins => z.duration_minutes))))::bigint \
+                 + make_interval(mins => z.duration_minutes, \
+                     secs => a.paused_total_seconds))))::bigint \
                AS late_seconds \
          FROM quiz_attempts a JOIN quizzes z ON z.id = a.quiz_id \
          WHERE a.id = $1::uuid AND a.center_id = $2::uuid \
@@ -2832,6 +2945,25 @@ pub async fn submit_attempt(
             StatusCode::CONFLICT,
             "QUIZ_ATTEMPT_ALREADY_SUBMITTED",
             "This attempt has already been submitted.",
+        ));
+    }
+    if status == "voided" {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "QUIZ_ATTEMPT_VOIDED",
+            "This attempt was voided by a proctor; start the fresh attempt instead.",
+        ));
+    }
+    // A proctor pause (feature 93) blocks submitting (and
+    // therefore answering, since answers only arrive with
+    // the submit) until a proctor resumes the attempt; the
+    // deadline stays frozen meanwhile, so the pause itself
+    // can never expire the attempt.
+    if row.try_get::<bool, _>("is_paused")? {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "QUIZ_ATTEMPT_PAUSED",
+            "This attempt is paused by a proctor; wait for it to be resumed.",
         ));
     }
     if status == "expired" || row.try_get::<bool, _>("past_deadline")? {
@@ -2886,18 +3018,7 @@ pub async fn submit_attempt(
         }
         seen.push(answer.question_id.as_str());
     }
-    let mut score = 0.0;
-    let mut correct_count: i64 = 0;
-    for question in &paper {
-        let answer = body
-            .answers
-            .iter()
-            .find(|answer| answer.question_id == question.question_id);
-        if grade_answer(question, answer) {
-            score += question.points;
-            correct_count += 1;
-        }
-    }
+    let (score, correct_count) = grade_paper(&paper, &body.answers);
     // Inside the grace period but past the nominal deadline
     // the submit is accepted and flagged late, with a server
     // integrity event staff can review.
@@ -2914,7 +3035,7 @@ pub async fn submit_attempt(
     )
     .bind(&id)
     .bind(serde_json::to_string(&body.answers).map_err(|_| ApiError::internal())?)
-    .bind(round_two_decimals(score))
+    .bind(score)
     .bind(correct_count)
     .bind(caller.user_id())
     .bind(submitted_late)
@@ -2972,9 +3093,9 @@ pub async fn list_quiz_attempts(
         return Err(permission_denied());
     }
     if let Some(status) = query.status.as_deref() {
-        if !["in_progress", "submitted", "expired"].contains(&status) {
+        if !["in_progress", "submitted", "expired", "voided"].contains(&status) {
             return Err(ApiError::validation(
-                "status must be in_progress, submitted or expired.",
+                "status must be in_progress, submitted, expired or voided.",
             ));
         }
     }
@@ -2999,6 +3120,15 @@ pub async fn list_quiz_attempts(
     let rows = sqlx::query(
         "SELECT a.id::text AS id, a.student_id::text AS student_id, \
              u.full_name AS student_name, a.attempt_number, a.status, \
+             (a.paused_at IS NOT NULL) AS is_paused, \
+             a.paused_at::text AS paused_at, \
+             a.paused_total_seconds::bigint AS paused_total_seconds, \
+             (a.started_at + make_interval( \
+                 mins => z.duration_minutes, \
+                 secs => a.paused_total_seconds \
+                   + CASE WHEN a.paused_at IS NULL THEN 0 \
+                       ELSE floor(extract(epoch FROM now() - a.paused_at))::bigint \
+                     END))::text AS deadline_at, \
              a.started_at::text AS started_at, \
              a.submitted_at::text AS submitted_at, \
              a.score::float8 AS score, a.max_score::float8 AS max_score, \
@@ -3012,6 +3142,7 @@ pub async fn list_quiz_attempts(
                AS tab_switch_count, \
              jsonb_array_length(a.paper) AS total_questions \
          FROM quiz_attempts a JOIN users u ON u.id = a.student_id \
+         JOIN quizzes z ON z.id = a.quiz_id \
          WHERE a.quiz_id = $1::uuid AND a.center_id = $2::uuid \
            AND a.deleted_at IS NULL \
            AND ($3::text IS NULL OR a.status = $3) \
@@ -3033,6 +3164,10 @@ pub async fn list_quiz_attempts(
             student_name: row.try_get("student_name")?,
             attempt_number: row.try_get("attempt_number")?,
             status: row.try_get("status")?,
+            is_paused: row.try_get("is_paused")?,
+            paused_at: row.try_get("paused_at")?,
+            paused_total_seconds: row.try_get("paused_total_seconds")?,
+            deadline_at: row.try_get("deadline_at")?,
             started_at: row.try_get("started_at")?,
             submitted_at: row.try_get("submitted_at")?,
             score: row.try_get("score")?,
@@ -3450,6 +3585,18 @@ mod tests {
             points: Some(2.5),
             status: None,
         }
+    }
+
+    #[test]
+    fn grade_paper_matches_the_submit_rule() {
+        // The proctor force-submit (feature 93) grades with
+        // this same helper, including the empty-answers case
+        // of a student who never submitted anything.
+        let paper = vec![snapshot("easy-1", "EASY"), snapshot("easy-2", "EASY")];
+        let (score, correct) = grade_paper(&paper, &[answer(&["b"], None)]);
+        assert_eq!((score, correct), (1.0, 1));
+        let (score, correct) = grade_paper(&paper, &[]);
+        assert_eq!((score, correct), (0.0, 0));
     }
 
     #[test]

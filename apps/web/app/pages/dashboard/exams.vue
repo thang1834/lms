@@ -2282,7 +2282,11 @@ onMounted(() => {
                     ? 'Đã nộp'
                     : summary.status === 'expired'
                       ? 'Hết giờ'
-                      : 'Đang làm'
+                      : summary.status === 'voided'
+                        ? 'Đã huỷ cấp lượt mới'
+                        : summary.isPaused
+                          ? 'Đang tạm dừng'
+                          : 'Đang làm'
                 }}
               </UBadge>
               <span v-if="summary.score !== null">
@@ -2395,7 +2399,31 @@ onMounted(() => {
           {{ formatDateTime(attempt.deadlineAt) }}
         </p>
         <UAlert
-          v-if="attempt.status === 'in_progress'"
+          v-if="attempt.status === 'in_progress' && attempt.isPaused"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-pause-circle"
+          title="Lượt thi đang bị giám thị tạm dừng"
+          :description="`Bạn chưa nộp được bài trong lúc tạm dừng và thời gian làm bài đang được đóng băng. Chờ giám thị cho làm tiếp.${attempt.pauseReason ? ` Lý do: ${attempt.pauseReason}` : ''}`"
+        />
+        <UAlert
+          v-if="attempt.status === 'voided'"
+          color="error"
+          variant="soft"
+          icon="i-lucide-rotate-ccw"
+          title="Lượt thi này đã bị giám thị huỷ để cấp lượt mới"
+          :description="`Lượt huỷ không tính vào số lượt tối đa. Bắt đầu lượt thi mới nếu bài vẫn mở.${attempt.voidReason ? ` Lý do: ${attempt.voidReason}` : ''}`"
+        />
+        <UAlert
+          v-if="attempt.status === 'submitted' && attempt.forceSubmitReason"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-send"
+          title="Bài đã được giám thị buộc nộp"
+          :description="`Lý do: ${attempt.forceSubmitReason}`"
+        />
+        <UAlert
+          v-if="attempt.status === 'in_progress' && !attempt.isPaused"
           color="warning"
           variant="soft"
           icon="i-lucide-shield-alert"
@@ -2446,7 +2474,7 @@ onMounted(() => {
                       ? (question.selectedOptionIds ?? []).includes(option.id)
                       : (selected[question.questionId] ?? []).includes(option.id)
                   "
-                  :disabled="attempt.status !== 'in_progress'"
+                  :disabled="attempt.status !== 'in_progress' || attempt.isPaused"
                   @change="toggleOption(question, option.id)"
                 />
                 <span
@@ -2466,7 +2494,7 @@ onMounted(() => {
               v-model="answerTexts[question.questionId]"
               class="mt-2 w-full max-w-md"
               placeholder="Nhập câu trả lời ngắn"
-              :disabled="attempt.status !== 'in_progress'"
+              :disabled="attempt.status !== 'in_progress' || attempt.isPaused"
             />
             <p
               v-if="attempt.status === 'submitted' && question.acceptedAnswers?.length"
@@ -2492,6 +2520,7 @@ onMounted(() => {
         </ol>
         <UButton
           v-if="attempt.status === 'in_progress'"
+          :disabled="attempt.isPaused"
           icon="i-lucide-send"
           :loading="submitting"
           @click="submitAttempt"

@@ -10,8 +10,12 @@
 //! and encrypted offline packages (feature 100, issue
 //! #172) live in `offline`. Post-exam item analysis
 //! (feature 103, issue #175) lives in `item_analysis`.
+//! Real-time proctoring with pause, reassign and
+//! force-submit (feature 93, issue #165) lives in
+//! `proctoring`.
 pub mod handler;
 pub mod item_analysis;
 pub mod matrix;
 pub mod offline;
 pub mod organization;
+pub mod proctoring;

@@ -817,7 +817,18 @@ và báo cáo quản trị (48) đã có nên không lặp lại.
   về máy chủ. Vai trò: STUDENT thi, TEACHER/EXAMINER giám sát.
 - **93 Giám sát phòng thi thời gian thực (P1, GĐ9):** bảng giám sát lượt
   thi đang diễn ra theo lớp/đề, cảnh báo sự kiện toàn vẹn, tạm dừng lượt,
-  giao lại lượt mới, buộc nộp kèm lý do; mọi thao tác ghi kiểm toán.
+  giao lại lượt mới, buộc nộp kèm lý do; mọi thao tác ghi kiểm toán. Đã
+  triển khai phía máy chủ + trang quản trị (issue #165, migration
+  `0062_exam_proctoring`): bảng giám sát + tổng hợp theo đề/lớp (trang web
+  tự làm mới 10 giây, chưa dùng WebSocket riêng), cảnh báo từ nhật ký toàn
+  vẹn hiện có (mức `watch`/`alert` chỉ tham khảo, không tự trừ điểm), tạm
+  dừng đóng băng hạn nộp và chặn nộp bài — cho làm tiếp cộng đúng thời gian
+  đã dừng vào hạn, giao lại huỷ lượt cũ kèm lý do (không tính vào số lượt
+  tối đa, học viên tự bắt đầu lượt mới khi bài còn mở), buộc nộp kèm lý do
+  chấm bằng đúng quy tắc nộp bài thường trên đáp án đã lưu (chưa từng nộp
+  thì tính bài trống vì chưa có tự lưu đáp án); TEACHER chỉ lớp mình dạy,
+  EXAMINER/ACADEMIC_MANAGER toàn trung tâm, mọi thao tác ghi kiểm toán kèm
+  lý do.
 - **94 Ma trận đề thi (P1, GĐ7 bổ sung):** mẫu ma trận theo
   chương/chủ đề × mức độ × dạng câu, sinh đề đúng ma trận, cảnh báo ô
   thiếu câu hỏi, tái dùng mẫu giữa các kỳ.

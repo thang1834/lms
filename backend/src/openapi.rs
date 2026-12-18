@@ -42,6 +42,7 @@ use crate::modules::exams::item_analysis;
 use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::exams::offline as offline_exams;
 use crate::modules::exams::organization as bank_organization;
+use crate::modules::exams::proctoring;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
@@ -349,6 +350,12 @@ impl Modify for SecurityAddon {
         item_analysis::list_item_analysis_questions,
         item_analysis::get_quiz_item_analysis,
         item_analysis::get_class_item_analysis,
+        proctoring::get_proctoring_board,
+        proctoring::get_proctoring_summary,
+        proctoring::pause_attempt,
+        proctoring::resume_attempt,
+        proctoring::reassign_attempt,
+        proctoring::force_submit_attempt,
         offline_exams::create_offline_package,
         offline_exams::list_offline_packages,
         offline_exams::get_offline_package,
@@ -597,6 +604,10 @@ impl Modify for SecurityAddon {
         Envelope<Vec<item_analysis::ItemQuestionStat>>,
         Envelope<item_analysis::QuizItemAnalysis>,
         Envelope<item_analysis::ClassItemAnalysis>,
+        Envelope<Vec<proctoring::ProctoredAttempt>>,
+        Envelope<proctoring::ProctoringSummary>,
+        Envelope<proctoring::ProctoredAttempt>,
+        Envelope<proctoring::ProctoringReassignment>,
         Envelope<offline_exams::OfflinePackageCreated>,
         Envelope<offline_exams::OfflineExamPackage>,
         Envelope<Vec<offline_exams::OfflineExamPackage>>,
@@ -936,6 +947,12 @@ impl Modify for SecurityAddon {
         item_analysis::CountByKey,
         item_analysis::DeclaredDifficultyStat,
         item_analysis::ItemAnalysisOverview,
+        proctoring::ProctoringEventCount,
+        proctoring::ProctoredAttempt,
+        proctoring::ProctoringGroupSummary,
+        proctoring::ProctoringSummary,
+        proctoring::ProctoringActionRequest,
+        proctoring::ProctoringReassignment,
         offline_exams::OfflineExamPackage,
         offline_exams::OfflinePackageRequest,
         offline_exams::OfflinePackageCreated,
@@ -1283,6 +1300,12 @@ mod tests {
             "/api/v1/item-analysis/questions",
             "/api/v1/item-analysis/quizzes/{quizId}",
             "/api/v1/item-analysis/classes/{classId}",
+            "/api/v1/exam-proctoring/board",
+            "/api/v1/exam-proctoring/summary",
+            "/api/v1/exam-proctoring/attempts/{id}/pause",
+            "/api/v1/exam-proctoring/attempts/{id}/resume",
+            "/api/v1/exam-proctoring/attempts/{id}/reassign",
+            "/api/v1/exam-proctoring/attempts/{id}/force-submit",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -1290,7 +1313,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 366, "health/ready + 364 API operations");
+        assert_eq!(operations, 372, "health/ready + 370 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
