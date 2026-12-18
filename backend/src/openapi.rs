@@ -29,6 +29,7 @@ use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
 use crate::modules::backup::handler as backup;
 use crate::modules::billing::handler as billing;
+use crate::modules::billing::invoices;
 use crate::modules::billing::practice_packs;
 use crate::modules::billing::refunds;
 use crate::modules::campus::handler as campus;
@@ -420,6 +421,13 @@ impl Modify for SecurityAddon {
         refunds::mark_refund_paid,
         refunds::get_refund_policy,
         refunds::update_refund_policy,
+        invoices::create_invoice,
+        invoices::list_invoices,
+        invoices::debt_summary,
+        invoices::get_invoice,
+        invoices::void_invoice,
+        invoices::record_installment_payment,
+        invoices::list_receipts,
         practice_packs::list_practice_packs,
         practice_packs::create_practice_pack,
         practice_packs::get_practice_pack,
@@ -685,6 +693,11 @@ impl Modify for SecurityAddon {
         Envelope<refunds::CourseRefund>,
         Envelope<Vec<refunds::CourseRefund>>,
         Envelope<refunds::RefundPolicy>,
+        Envelope<invoices::TuitionInvoice>,
+        Envelope<Vec<invoices::TuitionInvoice>>,
+        Envelope<invoices::Receipt>,
+        Envelope<Vec<invoices::Receipt>>,
+        Envelope<invoices::DebtSummary>,
         Envelope<Vec<practice_packs::PracticePack>>,
         Envelope<practice_packs::PracticePack>,
         Envelope<Vec<practice_packs::PracticePackOrder>>,
@@ -1076,6 +1089,12 @@ impl Modify for SecurityAddon {
         refunds::DecideRefundRequest,
         refunds::MarkRefundPaidRequest,
         refunds::RefundPolicy,
+        invoices::TuitionInvoice,
+        invoices::InvoiceInstallment,
+        invoices::CreateInvoiceRequest,
+        invoices::RecordInvoicePaymentRequest,
+        invoices::Receipt,
+        invoices::DebtSummary,
         practice_packs::PracticePack,
         practice_packs::PracticePackRequest,
         practice_packs::CheckoutPracticePackRequest,
@@ -1360,6 +1379,12 @@ mod tests {
             "/api/v1/refunds/{id}/reject",
             "/api/v1/refunds/{id}/mark-paid",
             "/api/v1/refund-policy",
+            "/api/v1/invoices",
+            "/api/v1/invoices/debt-summary",
+            "/api/v1/invoices/{id}",
+            "/api/v1/invoices/{id}/void",
+            "/api/v1/invoices/{id}/installments/{installmentId}/payments",
+            "/api/v1/receipts",
             "/api/v1/trash",
             "/api/v1/trash/{type}/{id}/restore",
             "/api/v1/trash/{type}/{id}/purge",
@@ -1407,7 +1432,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 396, "health/ready + 394 API operations");
+        assert_eq!(operations, 403, "health/ready + 401 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

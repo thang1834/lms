@@ -284,6 +284,7 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `discounts:read/validate` | ● | ● | ● | ◐ | — | — | ◐ | ◐ | Validate không lộ giới hạn nội bộ/lượt còn lại chi tiết |
 | `discounts:create/update/delete` | ◐ | ● | — | — | — | — | — | — | ALL; xóa mềm, mã đã dùng không sửa giá trị hồi tố |
 | `practice-packs:manage` | ● | ● | — | — | — | — | — | — | ALL; cấu hình danh mục gói luyện thi, sửa/xoá không đổi gói đã cấp |
+| `invoices:*` (đã triển khai 0069) | ● | ◐ | ◐ | — | — | — | ◐ | ◐ | create SA/AM/CC, cancel SA/AM, read thêm STUDENT OWN/PARENT CHILD; ghi nhận thu `payments:create` thu hẹp SA/CC |
 | `practice-packs:read` | ● | ● | ◐ | — | — | — | ◐ | ◐ | Danh mục đang mở bán + gói đã cấp theo phạm vi; STUDENT OWN, PARENT CHILD |
 
 > Mã giảm giá (GĐ8, migration `0048_discount_codes`, FR-DISC-01/02) triển khai hai hàng `discounts:*` ở trên thành sáu quyền lưu trữ `discounts:read`/`create`/`update`/`delete`/`validate`/`redeem`: đọc danh sách + lịch sử lượt dùng cấp SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR (mã là bí mật có giá trị tiền nên TEACHER/STUDENT/PARENT không liệt kê mã, chỉ kiểm tra mã được cấp), tạo/sửa/xoá mềm cấp SUPER_ADMIN/ACADEMIC_MANAGER (mã đã có lượt dùng giữ nguyên điều kiện giá trị), validate cấp thêm TEACHER + STUDENT của mình + PARENT con đã liên kết và không lộ giới hạn nội bộ/lượt còn lại, redeem như validate trừ TEACHER (khoá dòng mã + tăng lượt có điều kiện trong cùng transaction, `reference` đơn/hoá đơn duy nhất theo trung tâm chống áp hai lần). TA/EXAMINER/`PLATFORM_ADMIN` không cấp.

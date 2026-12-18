@@ -2604,6 +2604,104 @@ export interface CourseRefund {
   createdAt: string;
 }
 
+export type TuitionInvoiceStatus = 'unpaid' | 'partially_paid' | 'paid' | 'void';
+
+export type InvoiceInstallmentStatus = 'unpaid' | 'partially_paid' | 'paid' | 'overdue';
+
+export type ReceiptMethod = 'cash' | 'bank_transfer' | 'vietqr';
+
+/**
+ * Create a tuition invoice split into installments. When
+ * `orderId` names a course order the server snapshots its
+ * final amount, so `totalAmountVnd` may be omitted; without
+ * an order the total is required.
+ */
+export interface CreateInvoiceRequest {
+  studentId: string;
+  courseId?: string | null;
+  orderId?: string | null;
+  title: string;
+  totalAmountVnd?: number | null;
+  /** Number of installments, 1-24. */
+  installmentCount: number;
+  /** First installment due date, YYYY-MM-DD. */
+  firstDueDate: string;
+  /** Days between consecutive installment due dates. */
+  intervalDays: number;
+}
+
+/** Record a collection against one installment; issues a receipt. */
+export interface RecordInvoicePaymentRequest {
+  amountVnd: number;
+  method: ReceiptMethod;
+  reference?: string | null;
+}
+
+/** One scheduled installment of a tuition invoice. */
+export interface InvoiceInstallment {
+  id: string;
+  sequence: number;
+  amountVnd: number;
+  paidAmountVnd: number;
+  remainingAmountVnd: number;
+  dueDate: string;
+  status: InvoiceInstallmentStatus;
+}
+
+/**
+ * One tuition invoice with its debt position. List responses
+ * carry an empty `installments` array; the detail response
+ * carries every installment.
+ */
+export interface TuitionInvoice {
+  id: string;
+  invoiceCode: string;
+  studentId: string;
+  studentName: string;
+  courseId: string | null;
+  courseCode: string | null;
+  courseName: string | null;
+  orderId: string | null;
+  orderCode: string | null;
+  title: string;
+  totalAmountVnd: number;
+  paidAmountVnd: number;
+  remainingAmountVnd: number;
+  status: TuitionInvoiceStatus;
+  dueDate: string;
+  installmentCount: number;
+  overdueInstallments: number;
+  createdAt: string;
+  installments: InvoiceInstallment[];
+}
+
+/** One receipt issued for an installment collection. */
+export interface Receipt {
+  id: string;
+  receiptCode: string;
+  invoiceId: string;
+  invoiceCode: string;
+  installmentId: string;
+  studentId: string;
+  studentName: string;
+  amountVnd: number;
+  method: ReceiptMethod;
+  reference: string | null;
+  receivedByName: string;
+  createdAt: string;
+}
+
+/** Center-wide tuition debt position (staff only). */
+export interface DebtSummary {
+  totalOutstandingVnd: number;
+  overdueAmountVnd: number;
+  overdueInvoices: number;
+  unpaidInvoices: number;
+  partiallyPaidInvoices: number;
+  paidInvoices: number;
+  collectedVnd: number;
+}
+
 export type PracticePackStatus = 'draft' | 'published' | 'archived';
 
 /**
