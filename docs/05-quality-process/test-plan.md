@@ -220,8 +220,9 @@ npm run typecheck
 npm run lint
 npm run test        # Vitest
 
-# 3. E2E web (Playwright)
-npx playwright test
+# 3. E2E web (Playwright): build trước, smoke chạy trên bản preview
+npm run build
+npm run test:e2e
 
 # 4. Desktop Tauri 2: build kiểm thử trên Windows/macOS/Linux (CI ma trận 3 HĐH)
 cd ../desktop
@@ -232,6 +233,17 @@ cd ../mobile
 npm run tauri android build
 npm run tauri ios build   # cần macOS/Xcode
 ```
+
+**Trạng thái E2E (GĐ9, issue #13):** nền Playwright smoke đã có trong
+`apps/web` (`playwright.config.ts` + `e2e/login.spec.ts`, Chromium, chạy
+trên bản build qua `nuxt preview` cổng 4173; CI job `e2e`). Bộ smoke hiện
+phủ trang đăng nhập `/{centerSlug}/login`: render form, header bảo mật,
+điều hướng quên mật khẩu và lỗi đăng nhập qua API mock `page.route` — không
+cần backend/PostgreSQL thật. Lần đầu chạy local cần
+`npx playwright install chromium`. Luồng chính sâu hơn (đăng nhập thật,
+điểm danh, nộp bài/thi, thanh toán VietQR) và ma trận
+Firefox/WebKit/mobile viewport ở mục 1 vẫn là kế hoạch, triển khai khi có
+môi trường seed dữ liệu cho E2E.
 
 ---
 
