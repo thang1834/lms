@@ -564,6 +564,10 @@ pub fn router_with_state(state: AppState) -> Router {
             get(analytics_handler::analytics_teachers),
         )
         .route(
+            "/api/v1/admin/analytics/churn-risk",
+            get(analytics_handler::analytics_churn_risk),
+        )
+        .route(
             "/api/v1/coordinator/shifts/today",
             get(coordinator_handler::today_board),
         )
