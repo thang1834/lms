@@ -1,12 +1,11 @@
 # Mục Lục Tài Liệu — LMS Center Platform
 
 Toàn bộ tài liệu nằm trong thư mục `docs/`, chia nhóm và đánh dấu theo thứ
-tự đọc. Quyết định kiến trúc nằm ở `adr/`. Kiểm tra liên kết nội bộ lần cuối
-16/12/2026: 474 liên kết, 0 liên kết hỏng.
+tự đọc. Quyết định kiến trúc nằm ở `adr/`. Kiểm tra liên kết nội bộ bằng `scripts/check_links.py` (CI job `docs`); số liên kết cập nhật ở CHANGELOG mỗi đợt đồng bộ.
 
 ## [01] Sản phẩm & Nghiệp vụ
 - [brd.md](01-product/brd.md) — yêu cầu kinh doanh, phạm vi, bên liên quan
-- [requirements.md](01-product/requirements.md) — yêu cầu sản phẩm, 90 tính năng, MVP, gói dịch vụ
+- [requirements.md](01-product/requirements.md) — yêu cầu sản phẩm, 103 tính năng, MVP, gói dịch vụ
 - [functional-requirements-index.md](01-product/functional-requirements-index.md) — truy vết functional requirement
 - [mvp-acceptance-criteria.md](01-product/mvp-acceptance-criteria.md) — tiêu chí nghiệm thu MVP
 - [user-flows.md](01-product/user-flows.md)
@@ -22,7 +21,7 @@ tự đọc. Quyết định kiến trúc nằm ở `adr/`. Kiểm tra liên k�
 ## [03] Backend & Dữ liệu
 - [architecture.md](03-backend-data/architecture.md) — kiến trúc, ERD, đa tenant
 - [backend-rules.md](03-backend-data/backend-rules.md) — quy tắc backend, checklist thiết kế, bài học go8
-- [api-specification.md](03-backend-data/api-specification.md) — danh mục 87 endpoint
+- [api-specification.md](03-backend-data/api-specification.md) — danh mục 410 hàng endpoint (406 method+path duy nhất)
 - [api-error-codes.md](03-backend-data/api-error-codes.md) — mã lỗi API
 - [database-rules.md](03-backend-data/database-rules.md) — quy tắc cơ sở dữ liệu
 - [platform-rules.md](03-backend-data/platform-rules.md) — nền tảng dùng chung, cache, job

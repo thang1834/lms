@@ -1,7 +1,7 @@
 # Từ Điển Thuật Ngữ (Glossary)
 
 > **Dự án:** LMS Center Platform — hệ thống quản lý học tập, giảng viên và vận hành đào tạo đa hình thức.
-> **Ngày tài liệu:** 16/12/2026. **Trạng thái:** repo hiện chỉ có tài liệu, chưa có code; kế hoạch triển khai ở GitHub Project #12 và các issue của repo. Hệ thống đích gồm 90 tính năng và 87 endpoint trong danh mục hiện tại; MVP là GĐ0–GĐ3 cộng thông báo tối thiểu.
+> **Ngày tài liệu:** 16/12/2026. **Trạng thái:** đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); kế hoạch triển khai ở GitHub Project #12 và các issue của repo. Hệ thống đích gồm 103 tính năng và 410 hàng endpoint (406 method+path duy nhất) trong danh mục hiện tại; MVP là GĐ0–GĐ3 cộng thông báo tối thiểu.
 
 ## Mục đích và phạm vi
 

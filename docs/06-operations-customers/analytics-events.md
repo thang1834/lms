@@ -6,7 +6,7 @@
 > — mà không thu thập dữ liệu thừa hoặc nhạy cảm. **Phạm vi:** sự kiện phía
 > client (web/desktop/mobile) và sự kiện nghiệp vụ phía máy chủ phục vụ đo
 > lường; không thay thế nhật ký kiểm toán, log vận hành hay báo cáo nghiệp
-> vụ chính thức. **Trạng thái:** thiết kế đích — repo hiện là docs-only, chưa
+> vụ chính thức. **Trạng thái:** thiết kế đích — đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026), chưa
 > có mã nguồn và chưa chọn nhà cung cấp analytics; danh mục này là hợp đồng
 > dữ liệu để triển khai sau. Cập nhật: 16/12/2026.
 >

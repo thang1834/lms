@@ -8,7 +8,7 @@ cầu cụ thể từ đầu tới cuối thay vì đoán.
 
 **Phạm vi.** Áp dụng cho backend Rust (Axum + Tokio + sqlx + PostgreSQL),
 worker nền, web Nuxt 4 và ứng dụng Tauri 2 trong phần báo lỗi phía client.
-Repo hiện ở giai đoạn tài liệu (16/12/2026), chưa có mã nguồn và chưa có số đo
+Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026) và chưa có số đo
 thật; mọi ngưỡng trong tài liệu này là **mục tiêu ban đầu để chốt và hiệu
 chỉnh bằng số đo thật sau khi chạy**, không phải cam kết đã đạt. Quan trắc có
 từ GĐ1 (log cấu trúc, `request_id`, health/metrics), ngăn xếp đầy đủ hoàn

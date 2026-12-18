@@ -4,9 +4,8 @@
 > MVP (giữ/cắt tính năng và lý do), quyết định đã chốt (ADR-0011) và câu hỏi
 > mở còn lại, để quyết định
 > không nằm rải rác trong chat và để rà soát lại khi bối cảnh thay đổi.
-> **Phạm vi:** toàn bộ kế hoạch 90 tính năng, 87 endpoint, 8 vai trò RBAC,
-> ba bề mặt web/desktop/mobile. **Trạng thái:** repo hiện là docs-only, chưa
-> có mã nguồn; mức độ rủi ro là đánh giá định tính tại thời điểm lập sổ
+> **Phạm vi:** toàn bộ kế hoạch 103 tính năng, 410 hàng endpoint (406 method+path duy nhất), 8 vai trò RBAC,
+> ba bề mặt web/desktop/mobile. **Trạng thái:** đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); mức độ rủi ro là đánh giá định tính tại thời điểm lập sổ
 > (16/12/2026), không phải số liệu đo. Chủ sở hữu ghi theo vai trò trách
 > nhiệm; chủ dự án chỉ định người cụ thể khi bắt đầu từng giai đoạn.
 >
@@ -42,7 +41,7 @@
 
 | Mã | Rủi ro | Mức | Giảm thiểu | Chủ sở hữu |
 | --- | --- | --- | --- | --- |
-| R-01 | Phạm vi 90 tính năng quá rộng, đội nhỏ làm dàn trải, MVP chậm hoặc chất lượng thấp | Cao | MVP khóa ở GĐ0–GĐ3 + thông báo tối thiểu (mục 3); tính năng ngoài MVP chỉ vào khi MVP vận hành được; mỗi giai đoạn có tiêu chí xong rõ trong issue | Chủ dự án |
+| R-01 | Phạm vi 103 tính năng quá rộng, đội nhỏ làm dàn trải, MVP chậm hoặc chất lượng thấp | Cao | MVP khóa ở GĐ0–GĐ3 + thông báo tối thiểu (mục 3); tính năng ngoài MVP chỉ vào khi MVP vận hành được; mỗi giai đoạn có tiêu chí xong rõ trong issue | Chủ dự án |
 | R-02 | Tauri 2 mobile (iOS/Android) không đạt yêu cầu push/QR/ghi âm/ổn định, phải chuyển Capacitor | Trung bình | Spike kỹ thuật sớm trước khi cam kết mobile; giao diện Vue và API dùng chung nên đổi vỏ không viết lại nghiệp vụ; dự phòng Capacitor đã ghi ở ADR-0009 | Trưởng kỹ thuật |
 | R-03 | Mất khóa ký ứng dụng (upload key Android, khóa updater, chứng chỉ) khiến không cập nhật được app đã phát hành | Cao | Khóa trong kho bí mật CI + sao lưu ngoại tuyến, diễn tập khôi phục trước bản stable đầu tiên, quy trình thu hồi/thay khóa theo [phát hành ứng dụng](../06-operations-customers/app-release-rules.md) mục 3 | Chủ dự án |
 | R-04 | App cũ không tương thích API mới, người dùng bị khóa khỏi hệ thống khi ép nâng cấp | Trung bình | API tương thích ngược trong `/api/v1`, hỗ trợ hai phiên bản app gần nhất, feature flag, quy trình ép nâng cấp có thông báo trước (app-release mục 6–7) | Trưởng kỹ thuật |
@@ -115,7 +114,7 @@ Project #12 và nhu cầu trung tâm thật.
 Chỉ mở giai đoạn tiếp theo khi: vòng vận hành cốt lõi chạy ổn định với dữ
 liệu thật của ít nhất một cơ sở, lỗi P1/P2 không tồn đọng, sao lưu đã diễn
 tập khôi phục, và câu hỏi mở liên quan tới giai đoạn đó đã chốt. Mở rộng
-theo từng nhóm tính năng có issue riêng, không mở toàn bộ 90 tính năng cùng
+theo từng nhóm tính năng có issue riêng, không mở toàn bộ 103 tính năng cùng
 lúc.
 
 ## 4. Quyết định đã chốt và câu hỏi mở
@@ -185,7 +184,7 @@ ký kiểm toán.
 
 ## Rủi ro từ review liên phòng ban 16/12/2026
 
-Scope creep 90 tính năng, chưa có mô hình giá đa trung tâm, chưa có bằng chứng người dùng thật, chính sách hoàn tiền/bảo lưu/dữ liệu trẻ em đã chốt ADR-0012, Project #12 cần kiểm chứng số lượng sau mỗi đợt bổ sung.
+Scope creep 103 tính năng, chưa có mô hình giá đa trung tâm, chưa có bằng chứng người dùng thật, chính sách hoàn tiền/bảo lưu/dữ liệu trẻ em đã chốt ADR-0012, Project #12 cần kiểm chứng số lượng sau mỗi đợt bổ sung.
 
 
 ## Cập nhật phạm vi 16/12/2026

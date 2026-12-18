@@ -7,7 +7,7 @@
 > hợp đồng API và tương thích ngược app cũ, webhook/idempotency và import —
 > mục 4–9)  
 > **Ngày cập nhật:** 16/12/2026  
-> Kiểm thử giao diện theo [`ui-design-rules.md`](../02-design-frontend/ui-design-rules.md) và [`frontend-requirements.md`](../02-design-frontend/frontend-requirements.md); kiểm thử backend theo [`backend-rules.md`](../03-backend-data/backend-rules.md) mục 12; vận hành và quan trắc theo [`deployment-and-operations.md`](../06-operations-customers/deployment-and-operations.md) và [`observability-and-slo.md`](../06-operations-customers/observability-and-slo.md); tích hợp ngoài theo [`external-integrations.md`](../03-backend-data/external-integrations.md); nhập dữ liệu theo [`data-migration-and-import.md`](../06-operations-customers/data-migration-and-import.md); phạm vi tính năng gồm 31 phân hệ gốc và tính năng bổ sung 32–90 ([`requirements.md`](../01-product/requirements.md) mục 5), danh mục API 87 endpoint ([`api-specification.md`](../03-backend-data/api-specification.md)). Repo hiện ở giai đoạn tài liệu, chưa có mã nguồn; mọi mục tiêu số trong tài liệu này là ngưỡng thiết kế để chốt và hiệu chỉnh bằng số đo thật, không phải kết quả đã đạt.
+> Kiểm thử giao diện theo [`ui-design-rules.md`](../02-design-frontend/ui-design-rules.md) và [`frontend-requirements.md`](../02-design-frontend/frontend-requirements.md); kiểm thử backend theo [`backend-rules.md`](../03-backend-data/backend-rules.md) mục 12; vận hành và quan trắc theo [`deployment-and-operations.md`](../06-operations-customers/deployment-and-operations.md) và [`observability-and-slo.md`](../06-operations-customers/observability-and-slo.md); tích hợp ngoài theo [`external-integrations.md`](../03-backend-data/external-integrations.md); nhập dữ liệu theo [`data-migration-and-import.md`](../06-operations-customers/data-migration-and-import.md); phạm vi tính năng gồm 31 phân hệ gốc và tính năng bổ sung 32–103 ([`requirements.md`](../01-product/requirements.md) mục 5), danh mục API 410 hàng endpoint (406 method+path duy nhất) ([`api-specification.md`](../03-backend-data/api-specification.md)). Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); mọi mục tiêu số trong tài liệu này là ngưỡng thiết kế để chốt và hiệu chỉnh bằng số đo thật, không phải kết quả đã đạt.
 
 ---
 
@@ -203,9 +203,9 @@ flowchart TD
 
 ---
 
-## 3. Lệnh Chạy Bộ Kiểm Thử Tự Động (dự kiến, khi có code)
+## 3. Lệnh Chạy Bộ Kiểm Thử Tự Động
 
-Repo hiện là tài liệu, chưa có code; các lệnh dưới đây là dự kiến cho giai đoạn triển khai (xem các issue giai đoạn và tính năng trên Project #12).
+Repo đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); các lệnh dưới đây là bộ lệnh kiểm thử hiện hành của repo (xem các issue giai đoạn và tính năng trên Project #12).
 
 ```bash
 # 1. Backend Rust: format, lint, test

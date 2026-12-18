@@ -4,8 +4,7 @@
 > quản lý đào tạo cho trung tâm, 8 vai trò RBAC, web Nuxt 4 và
 > desktop/mobile Tauri 2 dùng chung backend Rust/PostgreSQL. Học viên có
 > thể là trẻ em, vì vậy dữ liệu cá nhân trong hệ thống được xử lý theo
-> nguyên tắc tối thiểu, đúng mục đích và có đồng ý rõ ràng. Repo hiện ở
-> giai đoạn tài liệu, chưa có mã nguồn và chưa thu thập dữ liệu thật;
+> nguyên tắc tối thiểu, đúng mục đích và có đồng ý rõ ràng. Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026) và chưa thu thập dữ liệu thật;
 > tài liệu này là quy tắc đích phải có trước khi nhập dữ liệu thật đầu
 > tiên.
 >
