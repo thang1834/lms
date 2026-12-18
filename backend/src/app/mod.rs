@@ -204,6 +204,7 @@ pub fn router_with_state(state: AppState) -> Router {
     ));
     let metrics_registry = Arc::clone(&state.metrics);
     let request_timeout_budget = std::time::Duration::from_secs(config.request_timeout_seconds);
+    let hsts_max_age_seconds = config.hsts_max_age_seconds;
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
@@ -1447,7 +1448,10 @@ pub fn router_with_state(state: AppState) -> Router {
         ))
         // Trace id, security headers and one structured log line cover
         // every response, including the fallbacks above.
-        .layer(axum::middleware::from_fn(request_context))
+        .layer(axum::middleware::from_fn_with_state(
+            hsts_max_age_seconds,
+            request_context,
+        ))
         // Metrics recording wraps everything, so status and duration cover
         // rate-limit/CORS rejections too; `/metrics` scrapes themselves
         // are not counted.
@@ -1490,6 +1494,26 @@ mod tests {
         metrics_token: Option<String>,
         openapi_enabled: bool,
     ) -> Router {
+        test_router_with_hsts(
+            max_requests,
+            window_seconds,
+            metrics_token,
+            openapi_enabled,
+            0,
+        )
+    }
+
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test helper mirroring AppConfig flags"
+    )]
+    fn test_router_with_hsts(
+        max_requests: u32,
+        window_seconds: u64,
+        metrics_token: Option<String>,
+        openapi_enabled: bool,
+        hsts_max_age_seconds: u64,
+    ) -> Router {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://lms:lms@localhost:5432/lms")
             .unwrap();
@@ -1514,6 +1538,7 @@ mod tests {
             metrics_token,
             request_timeout_seconds: 30,
             openapi_enabled,
+            hsts_max_age_seconds,
             bootstrap_platform_admin: None,
             seed_demo_data: false,
             seed_demo_password: None,
@@ -1559,6 +1584,37 @@ mod tests {
         assert_eq!(headers["x-frame-options"], "DENY");
         assert_eq!(headers["referrer-policy"], "no-referrer");
         assert_eq!(headers["cache-control"], "no-store");
+        assert_eq!(
+            headers["content-security-policy"],
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        );
+        assert_eq!(
+            headers["permissions-policy"],
+            "accelerometer=(), camera=(), geolocation=(), gyroscope=(), \
+             magnetometer=(), microphone=(), payment=(), usb=()"
+        );
+        assert_eq!(headers["cross-origin-opener-policy"], "same-origin");
+        assert_eq!(headers["cross-origin-resource-policy"], "same-site");
+        assert_eq!(headers["x-permitted-cross-domain-policies"], "none");
+        // HSTS stays absent until the operator opts in for HTTPS.
+        assert!(!headers.contains_key("strict-transport-security"));
+    }
+
+    #[tokio::test]
+    async fn hsts_header_appears_only_when_configured() {
+        let response = test_router_with_hsts(30, 60, None, true, 31_536_000)
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.headers()["strict-transport-security"],
+            "max-age=31536000"
+        );
     }
 
     #[tokio::test]

@@ -83,6 +83,18 @@ pub struct AppConfig {
     /// the owner decides otherwise). When off, the route answers the
     /// generic 404 like an unknown path.
     pub openapi_enabled: bool,
+    /// `Strict-Transport-Security` max-age in seconds
+    /// (`HSTS_MAX_AGE_SECONDS`, phase 9 hardening, issue
+    /// #13). Defaults to `0` (header absent): security rules
+    /// section 5 puts HSTS only on a real HTTPS environment,
+    /// and the backend cannot tell whether TLS terminates in
+    /// front of it, so the operator opts in deliberately once
+    /// HTTPS is live (for example `31536000` for one year).
+    /// The emitted value is `max-age=<seconds>` only — no
+    /// `includeSubDomains` and no `preload`, because both
+    /// reach beyond this API host and preload is effectively
+    /// irreversible; widening them is a separate owner call.
+    pub hsts_max_age_seconds: u64,
     /// First platform admin to bootstrap at startup
     /// (`BOOTSTRAP_PLATFORM_ADMIN_EMAIL` / `_PASSWORD` / `_FULL_NAME`).
     /// `None` skips bootstrap with a warning; once any platform admin
@@ -286,6 +298,7 @@ impl std::fmt::Debug for AppConfig {
             )
             .field("request_timeout_seconds", &self.request_timeout_seconds)
             .field("openapi_enabled", &self.openapi_enabled)
+            .field("hsts_max_age_seconds", &self.hsts_max_age_seconds)
             .field("bootstrap_platform_admin", &self.bootstrap_platform_admin)
             .field("seed_demo_data", &self.seed_demo_data)
             .field(
@@ -439,6 +452,14 @@ impl AppConfig {
             metrics_token,
             request_timeout_seconds,
             openapi_enabled: parse_openapi_enabled(lookup("OPENAPI_ENABLED").as_deref())?,
+            hsts_max_age_seconds: lookup("HSTS_MAX_AGE_SECONDS")
+                .unwrap_or_else(|| "0".to_string())
+                .parse::<u64>()
+                .ok()
+                .filter(|value| *value <= 63_072_000)
+                .ok_or_else(|| {
+                    "HSTS_MAX_AGE_SECONDS must be a number between 0 and 63072000".to_string()
+                })?,
             bootstrap_platform_admin: parse_bootstrap_platform_admin(&lookup)?,
             seed_demo_data,
             seed_demo_password,
@@ -925,6 +946,7 @@ mod tests {
         assert_eq!(config.metrics_token, None);
         assert_eq!(config.request_timeout_seconds, 30);
         assert!(!config.openapi_enabled);
+        assert_eq!(config.hsts_max_age_seconds, 0);
         assert!(config.bootstrap_platform_admin.is_none());
         assert!(!config.seed_demo_data);
         assert_eq!(config.seed_demo_password, None);
@@ -1167,6 +1189,23 @@ mod tests {
         pairs.push(("OPENAPI_ENABLED", "yes"));
         let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
         assert_eq!(error, "OPENAPI_ENABLED must be true or false");
+    }
+
+    #[test]
+    fn hsts_max_age_is_opt_in_and_bounded() {
+        let mut pairs = base_pairs();
+        pairs.push(("HSTS_MAX_AGE_SECONDS", "31536000"));
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert_eq!(config.hsts_max_age_seconds, 31_536_000);
+        for value in ["-1", "63072001", "one-year"] {
+            let mut pairs = base_pairs();
+            pairs.push(("HSTS_MAX_AGE_SECONDS", value));
+            let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(
+                error.contains("HSTS_MAX_AGE_SECONDS"),
+                "value {value:?} gave error {error:?}"
+            );
+        }
     }
 
     #[test]
