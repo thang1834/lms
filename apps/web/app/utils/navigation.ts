@@ -306,6 +306,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Hoàn học phí',
+    icon: 'i-lucide-undo-2',
+    to: '/dashboard/refunds',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER'],
+  },
+  {
     label: 'Hợp đồng đào tạo',
     icon: 'i-lucide-file-signature',
     to: '/dashboard/contracts',

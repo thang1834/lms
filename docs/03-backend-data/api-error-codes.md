@@ -249,7 +249,13 @@ Kiểm tra trùng lịch/sĩ số và ghi dữ liệu phải nguyên tử ở m�
 | `OFFLINE_SUBMISSION_CONFLICT` | 409 | Học viên đã có bài nộp khác được đồng bộ cho gói đề này. | Bài đầu tiên được giữ nguyên; liên hệ quản lý đào tạo nếu cần xử lý ngoại lệ. |
 | `OFFLINE_STUDENT_NOT_ENROLLED` | 422 | Học viên không còn ghi danh hoạt động trong lớp của gói đề. | Kiểm tra ghi danh lớp trước khi đồng bộ lại. |
 | `PAYMENT_NOT_CONFIGURED` | 503 | Thanh toán trực tuyến chưa được cấu hình. | Checkout trả phí và webhook trả mã này khi thiếu cấu hình ngân hàng/bí mật; ghi danh miễn phí vẫn chạy. |
-| `REFUND_NOT_ALLOWED` | 422 | Giao dịch này chưa đủ điều kiện hoàn tiền theo quy định của trung tâm. | Liên hệ trung tâm; không tự tạo giao dịch âm. |
+| `REFUND_NOT_FOUND` | 404 | Không tìm thấy yêu cầu hoàn học phí này. | Yêu cầu ngoài trung tâm hoặc đã xoá cũng trả mã này. |
+| `REFUND_ORDER_NOT_PAID` | 409 | Đơn chưa thanh toán nên không thể hoàn học phí. | Chỉ đơn `paid` mới tạo được yêu cầu hoàn; đơn chờ/hết hạn/huỷ xử lý theo luồng đơn. |
+| `REFUND_ALREADY_EXISTS` | 409 | Đơn đã có yêu cầu hoàn chưa bị từ chối. | Một đơn chỉ một giao dịch hoàn; yêu cầu bị từ chối mới tạo lại được. |
+| `REFUND_AMOUNT_ZERO` | 422 | Số tiền hoàn tính ra bằng 0. | Đã học hết buổi, đơn 0 đồng (giảm 100%) hoặc phí hành chính ăn hết phần hoàn; kiểm tra buổi đã học/phí. |
+| `REFUND_SESSIONS_EXCEEDED` | 422 | Số buổi đã học vượt tổng số buổi của khoá. | Kiểm tra lại số buổi đã học theo tổng buổi khoá học. |
+| `REFUND_SELF_APPROVAL` | 403 | Người tạo yêu cầu không tự duyệt/chi trả được. | ADR-0012 hai người: cần người thứ hai duyệt, từ chối hoặc ghi nhận chi trả. |
+| `REFUND_INVALID_TRANSITION` | 409 | Yêu cầu hoàn không ở trạng thái cho phép thao tác này. | Chỉ `pending` mới duyệt/từ chối, chỉ `approved` mới ghi nhận chi trả; tải lại trạng thái. |
 | `CONTRACT_TEMPLATE_NOT_FOUND` | 404 | Không tìm thấy mẫu hợp đồng này. | Mẫu ngoài trung tâm, đã xoá hoặc đã tắt khi tạo hợp đồng cũng trả mã này. |
 | `CONTRACT_TEMPLATE_CODE_ALREADY_EXISTS` | 409 | Mã mẫu hợp đồng đã tồn tại trong trung tâm. | Chọn mã khác; mã của mẫu đã xoá mềm dùng lại được. |
 | `CONTRACT_NOT_FOUND` | 404 | Không tìm thấy hợp đồng đào tạo này. | Hợp đồng ngoài phạm vi (học viên khác/con chưa liên kết/trung tâm khác) cũng trả mã này. |

@@ -30,6 +30,7 @@ use crate::modules::auth::handler as auth;
 use crate::modules::backup::handler as backup;
 use crate::modules::billing::handler as billing;
 use crate::modules::billing::practice_packs;
+use crate::modules::billing::refunds;
 use crate::modules::campus::handler as campus;
 use crate::modules::capstone::handler as capstone;
 use crate::modules::catalog::handler as catalog;
@@ -411,6 +412,14 @@ impl Modify for SecurityAddon {
         billing::list_course_orders,
         billing::get_course_order,
         billing::list_course_enrollments,
+        refunds::create_refund,
+        refunds::list_refunds,
+        refunds::get_refund,
+        refunds::approve_refund,
+        refunds::reject_refund,
+        refunds::mark_refund_paid,
+        refunds::get_refund_policy,
+        refunds::update_refund_policy,
         practice_packs::list_practice_packs,
         practice_packs::create_practice_pack,
         practice_packs::get_practice_pack,
@@ -673,6 +682,9 @@ impl Modify for SecurityAddon {
         Envelope<billing::CourseOrder>,
         Envelope<Vec<billing::CourseOrder>>,
         Envelope<billing::PaymentWebhookAck>,
+        Envelope<refunds::CourseRefund>,
+        Envelope<Vec<refunds::CourseRefund>>,
+        Envelope<refunds::RefundPolicy>,
         Envelope<Vec<practice_packs::PracticePack>>,
         Envelope<practice_packs::PracticePack>,
         Envelope<Vec<practice_packs::PracticePackOrder>>,
@@ -1059,6 +1071,11 @@ impl Modify for SecurityAddon {
         billing::CheckoutCourseRequest,
         billing::PaymentWebhookAck,
         billing::PaymentWebhookResult,
+        refunds::CourseRefund,
+        refunds::CreateRefundRequest,
+        refunds::DecideRefundRequest,
+        refunds::MarkRefundPaidRequest,
+        refunds::RefundPolicy,
         practice_packs::PracticePack,
         practice_packs::PracticePackRequest,
         practice_packs::CheckoutPracticePackRequest,
@@ -1336,6 +1353,13 @@ mod tests {
             "/api/v1/course-orders/{id}",
             "/api/v1/course-enrollments",
             "/api/v1/webhooks/payment",
+            "/api/v1/course-orders/{id}/refunds",
+            "/api/v1/refunds",
+            "/api/v1/refunds/{id}",
+            "/api/v1/refunds/{id}/approve",
+            "/api/v1/refunds/{id}/reject",
+            "/api/v1/refunds/{id}/mark-paid",
+            "/api/v1/refund-policy",
             "/api/v1/trash",
             "/api/v1/trash/{type}/{id}/restore",
             "/api/v1/trash/{type}/{id}/purge",
@@ -1383,7 +1407,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 388, "health/ready + 386 API operations");
+        assert_eq!(operations, 396, "health/ready + 394 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
