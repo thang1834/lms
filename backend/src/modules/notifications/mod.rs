@@ -6,9 +6,13 @@
 //! sync lives in `realtime`; automatic business-event
 //! triggers (attendance alerts, Q&A answers, published
 //! grades/feedback, session incidents, urgent broadcasts)
-//! live in `triggers`. Provider workers for
+//! live in `triggers`; the time-driven session reminders
+//! and late-teacher alerts live in `scheduler`, a background
+//! worker emitting through the same trigger delivery.
+//! Provider workers for
 //! Zalo/email/SMS/push are a later slice; this module only
 //! queues external deliveries, it never calls a provider.
 pub mod handler;
 pub mod realtime;
+pub mod scheduler;
 pub mod triggers;

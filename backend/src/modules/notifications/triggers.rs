@@ -125,6 +125,30 @@ pub async fn emit_trigger_tx(
     sender_user_id: &str,
     batch: TriggerBatch,
 ) -> Result<Vec<(String, Notification)>, ApiError> {
+    emit_trigger_inner_tx(tx, center_id, Some(sender_user_id), batch).await
+}
+
+/// Same delivery as [`emit_trigger_tx`] for events no user
+/// caused — the background scheduler's session reminders and
+/// late-teacher alerts. The notification sender, creator and
+/// audit actor stay null (the schema allows it and the inbox
+/// renders a missing sender as a system message), so a
+/// system alert is never attributed to a person who did not
+/// send it.
+pub async fn emit_system_trigger_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    batch: TriggerBatch,
+) -> Result<Vec<(String, Notification)>, ApiError> {
+    emit_trigger_inner_tx(tx, center_id, None, batch).await
+}
+
+async fn emit_trigger_inner_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    sender_user_id: Option<&str>,
+    batch: TriggerBatch,
+) -> Result<Vec<(String, Notification)>, ApiError> {
     let deliveries = dedupe_deliveries(batch.deliveries);
     if deliveries.is_empty() {
         return Ok(Vec::new());
@@ -174,11 +198,17 @@ pub async fn emit_trigger_tx(
             },
         );
     }
-    let sender_name: Option<String> =
-        sqlx::query_scalar("SELECT full_name FROM users WHERE id = $1::uuid")
-            .bind(sender_user_id)
-            .fetch_optional(&mut **tx)
-            .await?;
+    let sender_name: Option<String> = match sender_user_id {
+        Some(sender_user_id) => {
+            sqlx::query_scalar("SELECT full_name FROM users WHERE id = $1::uuid")
+                .bind(sender_user_id)
+                .fetch_optional(&mut **tx)
+                .await?
+        }
+        // System event: no sender name, matching the null
+        // sender stored on the row.
+        None => None,
+    };
 
     let mut events: Vec<(String, Notification)> = Vec::new();
     let mut first_notification_id: Option<String> = None;

@@ -56,7 +56,7 @@ const BOARD_ROLES: [&str; 3] = ["SUPER_ADMIN", "ACADEMIC_MANAGER", "CLASS_COORDI
 /// before the watchdog raises its red flag (FR-COORD-SHIFT-02).
 /// A named constant, not per-center configuration: no operations
 /// settings table exists yet.
-const WATCHDOG_THRESHOLD_MINUTES: i64 = 10;
+pub(crate) const WATCHDOG_THRESHOLD_MINUTES: i64 = 10;
 /// Timezone the board date resolves in. Centers have no timezone
 /// column yet and the product operates in Vietnam; this becomes
 /// per-center configuration with that column.
