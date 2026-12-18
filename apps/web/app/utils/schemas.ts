@@ -4,6 +4,12 @@ import { z } from 'zod';
  * Shared form schemas (validation-rules.md): the client validates for
  * fast feedback, the backend re-validates for safety and stays the
  * source of truth for password policy.
+ *
+ * Required string fields repeat their first rule message in the
+ * `z.string({ message })` constructor: an untouched field is
+ * `undefined`, which fails the type check before any chained rule
+ * runs, and without the constructor message Zod would surface its
+ * default English text instead of the Vietnamese field message.
  */
 export const emailSchema = z
   .string({ message: 'Nhập email.' })
@@ -17,20 +23,20 @@ export const passwordSchema = z
 
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, 'Nhập mật khẩu.'),
+  password: z.string({ message: 'Nhập mật khẩu.' }).min(1, 'Nhập mật khẩu.'),
 });
 
 export const twoFactorSchema = z.object({
-  code: z.string().trim().regex(/^\d{6}$/, 'Mã xác thực gồm 6 chữ số.'),
+  code: z.string({ message: 'Mã xác thực gồm 6 chữ số.' }).trim().regex(/^\d{6}$/, 'Mã xác thực gồm 6 chữ số.'),
 });
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });
 
 export const resetPasswordSchema = z
   .object({
-    code: z.string().trim().min(1, 'Nhập mã đặt lại mật khẩu.'),
+    code: z.string({ message: 'Nhập mã đặt lại mật khẩu.' }).trim().min(1, 'Nhập mã đặt lại mật khẩu.'),
     newPassword: passwordSchema,
-    confirmPassword: z.string().min(1, 'Nhập lại mật khẩu mới.'),
+    confirmPassword: z.string({ message: 'Nhập lại mật khẩu mới.' }).min(1, 'Nhập lại mật khẩu mới.'),
   })
   .refine((value) => value.newPassword === value.confirmPassword, {
     message: 'Mật khẩu nhập lại chưa khớp.',
@@ -39,9 +45,9 @@ export const resetPasswordSchema = z
 
 export const activateSchema = z
   .object({
-    code: z.string().trim().min(1, 'Nhập mã kích hoạt.'),
+    code: z.string({ message: 'Nhập mã kích hoạt.' }).trim().min(1, 'Nhập mã kích hoạt.'),
     newPassword: passwordSchema,
-    confirmPassword: z.string().min(1, 'Nhập lại mật khẩu.'),
+    confirmPassword: z.string({ message: 'Nhập lại mật khẩu.' }).min(1, 'Nhập lại mật khẩu.'),
   })
   .refine((value) => value.newPassword === value.confirmPassword, {
     message: 'Mật khẩu nhập lại chưa khớp.',
@@ -50,9 +56,9 @@ export const activateSchema = z
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Nhập mật khẩu hiện tại.'),
+    currentPassword: z.string({ message: 'Nhập mật khẩu hiện tại.' }).min(1, 'Nhập mật khẩu hiện tại.'),
     newPassword: passwordSchema,
-    confirmPassword: z.string().min(1, 'Nhập lại mật khẩu mới.'),
+    confirmPassword: z.string({ message: 'Nhập lại mật khẩu mới.' }).min(1, 'Nhập lại mật khẩu mới.'),
   })
   .refine((value) => value.newPassword === value.confirmPassword, {
     message: 'Mật khẩu nhập lại chưa khớp.',
@@ -64,32 +70,32 @@ export const changePasswordSchema = z
   });
 
 export const registerSchema = z.object({
-  fullName: z.string().trim().min(2, 'Nhập họ tên.'),
+  fullName: z.string({ message: 'Nhập họ tên.' }).trim().min(2, 'Nhập họ tên.'),
   email: emailSchema,
   password: passwordSchema,
   role: z.enum(['student', 'parent']),
 });
 
 export const verifyOtpSchema = z.object({
-  code: z.string().trim().regex(/^\d{6}$/, 'Mã xác thực gồm 6 chữ số.'),
+  code: z.string({ message: 'Mã xác thực gồm 6 chữ số.' }).trim().regex(/^\d{6}$/, 'Mã xác thực gồm 6 chữ số.'),
 });
 
 export const createStaffSchema = z.object({
-  fullName: z.string().trim().min(2, 'Nhập họ tên.'),
+  fullName: z.string({ message: 'Nhập họ tên.' }).trim().min(2, 'Nhập họ tên.'),
   email: emailSchema,
   password: passwordSchema,
   roles: z.array(z.string()).min(1, 'Chọn ít nhất một vai trò.'),
 });
 
 export const createStudentSchema = z.object({
-  fullName: z.string().trim().min(2, 'Nhập họ tên.'),
+  fullName: z.string({ message: 'Nhập họ tên.' }).trim().min(2, 'Nhập họ tên.'),
   email: emailSchema,
 });
 
 export const resetUserPasswordSchema = z
   .object({
     newPassword: passwordSchema,
-    confirmPassword: z.string().min(1, 'Nhập lại mật khẩu tạm.'),
+    confirmPassword: z.string({ message: 'Nhập lại mật khẩu tạm.' }).min(1, 'Nhập lại mật khẩu tạm.'),
   })
   .refine((value) => value.newPassword === value.confirmPassword, {
     message: 'Mật khẩu nhập lại chưa khớp.',
@@ -130,23 +136,23 @@ const requiredIntegerSchema = (min: number, max: number, message: string) =>
     );
 
 export const createCenterSchema = z.object({
-  name: z.string().trim().min(2, 'Nhập tên trung tâm.').max(150, 'Tên trung tâm tối đa 150 ký tự.'),
+  name: z.string({ message: 'Nhập tên trung tâm.' }).trim().min(2, 'Nhập tên trung tâm.').max(150, 'Tên trung tâm tối đa 150 ký tự.'),
   slug: slugSchema(63, 'Slug gồm chữ thường, số và dấu gạch nối đơn, dài 2–63 ký tự.'),
-  servicePlanId: z.string().min(1, 'Chọn gói dịch vụ.'),
-  adminFullName: z.string().trim().min(2, 'Nhập họ tên quản trị đầu tiên.'),
+  servicePlanId: z.string({ message: 'Chọn gói dịch vụ.' }).min(1, 'Chọn gói dịch vụ.'),
+  adminFullName: z.string({ message: 'Nhập họ tên quản trị đầu tiên.' }).trim().min(2, 'Nhập họ tên quản trị đầu tiên.'),
   adminEmail: emailSchema,
   status: z.enum(['trial', 'active']),
 });
 
 export const editCenterSchema = z.object({
-  name: z.string().trim().min(2, 'Nhập tên trung tâm.').max(150, 'Tên trung tâm tối đa 150 ký tự.'),
+  name: z.string({ message: 'Nhập tên trung tâm.' }).trim().min(2, 'Nhập tên trung tâm.').max(150, 'Tên trung tâm tối đa 150 ký tự.'),
   // `none` is the select sentinel for detaching the plan (sent as null).
-  servicePlanId: z.string().min(1, 'Chọn gói dịch vụ.'),
+  servicePlanId: z.string({ message: 'Chọn gói dịch vụ.' }).min(1, 'Chọn gói dịch vụ.'),
   renewDays: optionalIntegerSchema(1, 3660, 'Số ngày gia hạn từ 1 đến 3660, hoặc để trống.'),
 });
 
 const servicePlanFields = {
-  name: z.string().trim().min(2, 'Nhập tên gói.').max(100, 'Tên gói tối đa 100 ký tự.'),
+  name: z.string({ message: 'Nhập tên gói.' }).trim().min(2, 'Nhập tên gói.').max(100, 'Tên gói tối đa 100 ký tự.'),
   monthlyPriceVnd: optionalIntegerSchema(
     0,
     1_000_000_000,
@@ -191,7 +197,7 @@ const codeSchema = z
 
 export const campusSchema = z.object({
   code: codeSchema,
-  name: z.string().trim().min(2, 'Nhập tên cơ sở.').max(120, 'Tên tối đa 120 ký tự.'),
+  name: z.string({ message: 'Nhập tên cơ sở.' }).trim().min(2, 'Nhập tên cơ sở.').max(120, 'Tên tối đa 120 ký tự.'),
   address: z.string().trim().max(300, 'Địa chỉ tối đa 300 ký tự.').optional(),
   phone: z
     .string()
@@ -205,9 +211,9 @@ export const campusSchema = z.object({
 });
 
 export const roomSchema = z.object({
-  campusId: z.string().min(1, 'Chọn cơ sở.'),
+  campusId: z.string({ message: 'Chọn cơ sở.' }).min(1, 'Chọn cơ sở.'),
   code: codeSchema,
-  name: z.string().trim().min(2, 'Nhập tên phòng.').max(120, 'Tên tối đa 120 ký tự.'),
+  name: z.string({ message: 'Nhập tên phòng.' }).trim().min(2, 'Nhập tên phòng.').max(120, 'Tên tối đa 120 ký tự.'),
   capacity: z.coerce
     .number({ message: 'Nhập sức chứa.' })
     .int('Sức chứa là số nguyên.')
@@ -219,16 +225,16 @@ export const roomSchema = z.object({
 
 export const subjectSchema = z.object({
   code: codeSchema,
-  name: z.string().trim().min(2, 'Nhập tên môn học.').max(160, 'Tên tối đa 160 ký tự.'),
+  name: z.string({ message: 'Nhập tên môn học.' }).trim().min(2, 'Nhập tên môn học.').max(160, 'Tên tối đa 160 ký tự.'),
   description: z.string().trim().max(2000, 'Mô tả tối đa 2000 ký tự.').optional(),
   status: z.enum(['active', 'inactive']),
 });
 
 export const courseSchema = z
   .object({
-    subjectId: z.string().min(1, 'Chọn môn học.'),
+    subjectId: z.string({ message: 'Chọn môn học.' }).min(1, 'Chọn môn học.'),
     code: codeSchema,
-    name: z.string().trim().min(2, 'Nhập tên khoá học.').max(160, 'Tên tối đa 160 ký tự.'),
+    name: z.string({ message: 'Nhập tên khoá học.' }).trim().min(2, 'Nhập tên khoá học.').max(160, 'Tên tối đa 160 ký tự.'),
     description: z.string().trim().max(2000, 'Mô tả tối đa 2000 ký tự.').optional(),
     targetAudience: z.enum(['children', 'students', 'working_learners', 'all']),
     minAge: z.coerce.number().int().min(3, 'Tuổi tối thiểu từ 3.').max(100).nullable().optional(),
@@ -257,10 +263,10 @@ export const courseSchema = z
 
 export const classSchema = z
   .object({
-    courseId: z.string().min(1, 'Chọn khoá học.'),
-    campusId: z.string().min(1, 'Chọn cơ sở.'),
+    courseId: z.string({ message: 'Chọn khoá học.' }).min(1, 'Chọn khoá học.'),
+    campusId: z.string({ message: 'Chọn cơ sở.' }).min(1, 'Chọn cơ sở.'),
     code: codeSchema,
-    name: z.string().trim().min(2, 'Nhập tên lớp.').max(160, 'Tên tối đa 160 ký tự.'),
+    name: z.string({ message: 'Nhập tên lớp.' }).trim().min(2, 'Nhập tên lớp.').max(160, 'Tên tối đa 160 ký tự.'),
     teacherId: z.string().trim().optional(),
     assistantId: z.string().trim().optional(),
     capacity: z.coerce
@@ -268,7 +274,7 @@ export const classSchema = z
       .int('Sĩ số là số nguyên.')
       .min(1, 'Sĩ số tối thiểu 1.')
       .max(500, 'Sĩ số tối đa 500.'),
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày khai giảng.'),
+    startDate: z.string({ message: 'Chọn ngày khai giảng.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày khai giảng.'),
     endDate: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$|^$/, 'Ngày kết thúc chưa đúng định dạng.')
@@ -285,8 +291,8 @@ export const generateSessionsSchema = z
     weekdays: z
       .array(z.number().int().min(1).max(7))
       .min(1, 'Chọn ít nhất một thứ trong tuần.'),
-    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ bắt đầu dạng HH:MM.'),
-    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ kết thúc dạng HH:MM.'),
+    startTime: z.string({ message: 'Giờ bắt đầu dạng HH:MM.' }).regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ bắt đầu dạng HH:MM.'),
+    endTime: z.string({ message: 'Giờ kết thúc dạng HH:MM.' }).regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ kết thúc dạng HH:MM.'),
     roomId: z.string().trim().optional(),
     fromDate: z
       .string()
@@ -310,9 +316,9 @@ export const generateSessionsSchema = z
 export const sessionSchema = z
   .object({
     roomId: z.string().trim().optional(),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày học.'),
-    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ bắt đầu dạng HH:MM.'),
-    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ kết thúc dạng HH:MM.'),
+    date: z.string({ message: 'Chọn ngày học.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày học.'),
+    startTime: z.string({ message: 'Giờ bắt đầu dạng HH:MM.' }).regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ bắt đầu dạng HH:MM.'),
+    endTime: z.string({ message: 'Giờ kết thúc dạng HH:MM.' }).regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Giờ kết thúc dạng HH:MM.'),
     topic: z.string().trim().max(300, 'Chủ đề tối đa 300 ký tự.').optional(),
   })
   .refine((value) => value.endTime > value.startTime, {
@@ -321,7 +327,7 @@ export const sessionSchema = z
   });
 
 export const enrollStudentSchema = z.object({
-  studentUserId: z.string().trim().min(1, 'Chọn học viên hoặc nhập mã tài khoản học viên.'),
+  studentUserId: z.string({ message: 'Chọn học viên hoặc nhập mã tài khoản học viên.' }).trim().min(1, 'Chọn học viên hoặc nhập mã tài khoản học viên.'),
 });
 
 export const bulkEnrollSchema = z.object({

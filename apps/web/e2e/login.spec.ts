@@ -36,6 +36,40 @@ test.describe('center login page', () => {
     await expect(page.getByRole('heading', { name: 'Quên mật khẩu' })).toBeVisible();
   });
 
+  test('blocks submit with empty fields and shows field errors', async ({ page }) => {
+    let loginRequests = 0;
+    await page.route('**/api/v1/auth/login', async (route) => {
+      loginRequests += 1;
+      await route.abort();
+    });
+
+    await page.goto(LOGIN_PATH);
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+
+    // Client validation (VeeValidate + Zod) must stop the submit before
+    // any API call and surface the per-field messages.
+    await expect(page.getByText('Nhập email.')).toBeVisible();
+    await expect(page.getByText('Nhập mật khẩu.')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${LOGIN_PATH}$`));
+    expect(loginRequests).toBe(0);
+  });
+
+  test('blocks submit when only the password is missing', async ({ page }) => {
+    let loginRequests = 0;
+    await page.route('**/api/v1/auth/login', async (route) => {
+      loginRequests += 1;
+      await route.abort();
+    });
+
+    await page.goto(LOGIN_PATH);
+    await page.getByPlaceholder('ban@trungtam.vn').fill('hoc-vien@trungtam.vn');
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+
+    await expect(page.getByText('Nhập mật khẩu.')).toBeVisible();
+    await expect(page.getByText('Nhập email.')).toHaveCount(0);
+    expect(loginRequests).toBe(0);
+  });
+
   test('shows the invalid-credentials error from a mocked API', async ({ page }) => {
     let requestBody: Record<string, unknown> | null = null;
     await page.route('**/api/v1/auth/login', async (route) => {
