@@ -35,6 +35,7 @@ use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
+use crate::modules::exams::exam_client as exam_client_handler;
 use crate::modules::exams::handler as exams_handler;
 use crate::modules::exams::item_analysis as item_analysis_handler;
 use crate::modules::exams::matrix as exam_matrix_handler;
@@ -328,6 +329,32 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/exam-proctoring/attempts/{id}/force-submit",
             post(exam_proctoring_handler::force_submit_attempt),
+        )
+        .route(
+            "/api/v1/exam-client/sessions",
+            get(exam_client_handler::list_own_exam_client_sessions)
+                .post(exam_client_handler::start_exam_client_session),
+        )
+        .route(
+            "/api/v1/exam-client/supervision",
+            get(exam_client_handler::list_exam_client_supervision),
+        )
+        .route(
+            "/api/v1/exam-client/sessions/{id}",
+            get(exam_client_handler::get_exam_client_session),
+        )
+        .route(
+            "/api/v1/exam-client/sessions/{id}/heartbeat",
+            post(exam_client_handler::heartbeat_exam_client_session),
+        )
+        .route(
+            "/api/v1/exam-client/sessions/{id}/events",
+            get(exam_client_handler::list_exam_client_events)
+                .post(exam_client_handler::report_exam_client_event),
+        )
+        .route(
+            "/api/v1/exam-client/sessions/{id}/end",
+            post(exam_client_handler::end_exam_client_session),
         )
         .route(
             "/api/v1/admin/users",

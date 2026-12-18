@@ -3106,6 +3106,126 @@ export interface ProctoringReassignment {
   maxAttempts: number;
 }
 
+/** Exam-client platform; `web` is the browser seam (feature 92). */
+export type ExamClientPlatform =
+  | 'windows'
+  | 'macos'
+  | 'linux'
+  | 'android'
+  | 'ios'
+  | 'web';
+
+/** `tauri` is the future desktop client, `web` the browser seam. */
+export type ExamClientKind = 'tauri' | 'web';
+
+export type ExamClientSessionStatus = 'active' | 'ended' | 'expired';
+
+export type ExamClientEndReason = 'submitted' | 'abandoned' | 'expired';
+
+/** Client-reported integrity event types (feature 92). */
+export type ExamClientEventType =
+  | 'app_switch'
+  | 'screenshot_attempt'
+  | 'clipboard_copy'
+  | 'clipboard_paste'
+  | 'shortcut_attempt'
+  | 'focus_loss'
+  | 'fullscreen_exit'
+  | 'tab_hidden'
+  | 'window_blur';
+
+/**
+ * Preflight snapshot of one exam-client session. Booleans
+ * are client-reported (null = not run); `versionOk` and
+ * `minimumVersion` are evaluated by the server against the
+ * feature-101 policy. Advisory only.
+ */
+export interface ExamClientPreflight {
+  networkOk: boolean | null;
+  networkLatencyMs: number | null;
+  audioOk: boolean | null;
+  fontOk: boolean | null;
+  displayOk: boolean | null;
+  versionOk: boolean;
+  minimumVersion: string | null;
+  status: 'passed' | 'warning' | 'failed';
+}
+
+/**
+ * One secure exam-client session (feature 92). Lock-down
+ * flags are client claims; `status` is the effective state
+ * (an active session past its lifetime reads `expired`).
+ */
+export interface ExamClientSession {
+  id: string;
+  studentId: string;
+  studentName: string;
+  quizId: string;
+  quizTitle: string;
+  quizKind: QuizKind;
+  classId: string;
+  classCode: string;
+  className: string;
+  attemptId: string | null;
+  platform: ExamClientPlatform;
+  clientKind: ExamClientKind;
+  appVersion: string;
+  deviceName: string | null;
+  osVersion: string | null;
+  status: ExamClientSessionStatus;
+  endReason: ExamClientEndReason | null;
+  preflight: ExamClientPreflight;
+  fullscreenActive: boolean;
+  kioskActive: boolean;
+  startedAt: string;
+  lastHeartbeatAt: string;
+  heartbeatCount: number;
+  isStale: boolean;
+  expiresAt: string;
+  endedAt: string | null;
+  eventCount: number;
+  criticalEventCount: number;
+  lastEventType: string | null;
+  lastEventAt: string | null;
+}
+
+/** One integrity event with its server-derived severity. */
+export interface ExamClientEvent {
+  id: string;
+  sessionId: string;
+  attemptId: string | null;
+  eventType: ExamClientEventType;
+  severity: 'info' | 'warning' | 'critical';
+  detail: string | null;
+  occurredAt: string;
+}
+
+/** Preflight checks the client ran; absent = not run. */
+export interface ExamClientPreflightReport {
+  networkOk?: boolean | null;
+  networkLatencyMs?: number | null;
+  audioOk?: boolean | null;
+  fontOk?: boolean | null;
+  displayOk?: boolean | null;
+}
+
+/**
+ * Start one exam-client session, bound to the caller's own
+ * in-progress `attemptId` or a published enrolled `quizId`.
+ */
+export interface StartExamClientSessionRequest {
+  quizId?: string | null;
+  attemptId?: string | null;
+  platform: ExamClientPlatform;
+  clientKind: ExamClientKind;
+  appVersion: string;
+  deviceName?: string | null;
+  osVersion?: string | null;
+  preflight?: ExamClientPreflightReport | null;
+  fullscreenActive?: boolean | null;
+  kioskActive?: boolean | null;
+}
+
 export type ContractType =
   | 'TRAINING_COMMITMENT'
   | 'TUITION_INSTALLMENT'

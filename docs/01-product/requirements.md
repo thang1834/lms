@@ -814,7 +814,23 @@ và báo cáo quản trị (48) đã có nên không lặp lại.
   máy trong app Tauri — chặn chuyển ứng dụng, chụp màn hình, clipboard,
   phím tắt hệ thống trong phạm vi hệ điều hành cho phép; kiểm tra trước
   giờ thi (âm thanh, phông chữ, mạng, phiên bản app); nhật ký sự kiện gửi
-  về máy chủ. Vai trò: STUDENT thi, TEACHER/EXAMINER giám sát.
+  về máy chủ. Vai trò: STUDENT thi, TEACHER/EXAMINER giám sát. Đã triển
+  khai phía máy chủ + bản web (issue #164, migration `0063_exam_client`):
+  phiên thi an toàn gắn đề (kiểm tra trước giờ thi) hoặc lượt thi đang làm
+  của chính học viên, kiểm tra mạng/âm thanh/phông chữ/màn hình do client
+  báo, phiên bản app máy chủ đối chiếu chính sách tối thiểu tính năng 101
+  (ép cập nhật thì trả `426 APP_VERSION_TOO_OLD`, không tạo phiên), trạng
+  thái khoá máy client khai (toàn màn hình/kiosk), heartbeat 30 giây, sự
+  kiện toàn vẹn (chuyển ứng dụng, chụp màn hình, clipboard, phím tắt, mất
+  tiêu điểm…) máy chủ gán mức `info`/`warning`/`critical` và ghi kèm vào
+  nhật ký lượt thi để bảng giám sát tính năng 93 cảnh báo, kết thúc
+  `submitted`/`abandoned`, quá 12 giờ tự hết hạn, một học viên một phiên
+  đang hoạt động (bắt đầu phiên mới đóng phiên cũ là `abandoned`); giám
+  sát cho ACADEMIC_MANAGER/EXAMINER toàn trung tâm, TEACHER lớp mình dạy.
+  Mọi khai báo của client chỉ tham khảo, không tự trừ điểm, không chặn
+  luồng thi hiện tại. Khoá máy thật ở mức hệ điều hành thuộc lát cắt app
+  Tauri (repo chưa có app desktop); việc bắt buộc dùng ứng dụng thi an
+  toàn theo từng đề chưa chốt, mặc định không bắt buộc.
 - **93 Giám sát phòng thi thời gian thực (P1, GĐ9):** bảng giám sát lượt
   thi đang diễn ra theo lớp/đề, cảnh báo sự kiện toàn vẹn, tạm dừng lượt,
   giao lại lượt mới, buộc nộp kèm lý do; mọi thao tác ghi kiểm toán. Đã

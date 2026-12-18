@@ -12,7 +12,10 @@
 //! (feature 103, issue #175) lives in `item_analysis`.
 //! Real-time proctoring with pause, reassign and
 //! force-submit (feature 93, issue #165) lives in
-//! `proctoring`.
+//! `proctoring`. Secure exam-client sessions with
+//! preflight, lock-down claims and integrity events
+//! (feature 92, issue #164) live in `exam_client`.
+pub mod exam_client;
 pub mod handler;
 pub mod item_analysis;
 pub mod matrix;

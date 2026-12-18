@@ -119,6 +119,12 @@ const MESSAGES: Record<string, string> = {
     'Lượt thi này không còn đang diễn ra nên không thao tác được nữa. Tải lại bảng giám sát.',
   QUIZ_ATTEMPT_VOIDED:
     'Lượt thi này đã bị giám thị huỷ để cấp lượt mới. Bắt đầu lượt thi mới nếu bài vẫn mở.',
+  EXAM_CLIENT_SESSION_NOT_FOUND:
+    'Không tìm thấy phiên thi an toàn này. Tải lại danh sách phiên thi.',
+  EXAM_CLIENT_SESSION_NOT_ACTIVE:
+    'Phiên thi an toàn này đã kết thúc rồi. Bắt đầu phiên mới nếu cần thi tiếp.',
+  EXAM_CLIENT_SESSION_EXPIRED:
+    'Phiên thi an toàn đã hết hạn. Bắt đầu phiên mới rồi vào thi lại.',
   CAPSTONE_PROJECT_NOT_FOUND:
     'Không tìm thấy đồ án này trong phạm vi của bạn. Tải lại danh sách đồ án.',
   CAPSTONE_PROJECT_EXISTS:
