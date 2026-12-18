@@ -5,9 +5,12 @@
 > chứng được nguồn gốc, và không bị kẹt ở phiên bản không còn tương thích với
 > API. **Phạm vi:** desktop (Windows/macOS/Linux) và mobile (iOS/Android);
 > web Nuxt 4 phát hành theo quy trình triển khai máy chủ, không thuộc tài
-> liệu này trừ điểm giao về tương thích API. **Trạng thái:** thiết kế đích —
-> repo hiện là docs-only, chưa có mã nguồn; quy tắc áp dụng từ khi bắt đầu
-> đóng gói app. Cập nhật: 16/12/2026.
+> liệu này trừ điểm giao về tương thích API. **Trạng thái:** thiết kế đích;
+> repo đã có mã nguồn web/backend và lát chuẩn bị/spike vỏ Tauri
+> (`apps/desktop`, `apps/mobile`, lớp `platform` ở `packages/shared`,
+> issue #14/#15) nhưng **chưa build thiết bị thật, chưa ký số, chưa
+> auto-update/push, chưa lưu token ở kho bảo mật hệ điều hành**; quy tắc
+> dưới đây áp dụng từ khi bắt đầu đóng gói app thật. Cập nhật: 18/12/2026.
 >
 > Tài liệu liên quan: [README](../README.md) ·
 > [ADR-0009 đa nền tảng](../adr/0009-multi-platform-web-desktop-mobile.md) ·

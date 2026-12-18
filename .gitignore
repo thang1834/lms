@@ -1,8 +1,11 @@
 /target
 backend/target
+apps/*/src-tauri/target
+apps/*/src-tauri/gen
 node_modules
 .nuxt
 .output
 .env
 test-results/
 playwright-report/
+apps/web/dist

@@ -6,6 +6,7 @@ export default defineNuxtConfig({
     // to source inside the monorepo until packages are published.
     '@lms/api-client': new URL('../../packages/api-client/src/index.ts', import.meta.url)
       .pathname,
+    '@lms/shared': new URL('../../packages/shared/src/index.ts', import.meta.url).pathname,
   },
   routeRules: {
     // Security headers on every web response (phase 9 hardening,

@@ -6,6 +6,7 @@ const notifications = useNotificationsStore();
 const route = useRoute();
 const colorMode = useColorMode();
 const toast = useToast();
+const platform = usePlatform();
 
 // Real-time notifications (feature 98): the socket + badge
 // live for the whole signed-in portal session, across pages.
@@ -79,6 +80,9 @@ async function signOut() {
         <p class="truncate text-sm font-medium">{{ auth.user?.fullName }}</p>
         <p class="truncate text-xs text-neutral-500 dark:text-neutral-400">
           {{ auth.user?.email }}
+        </p>
+        <p class="truncate text-xs text-neutral-500 dark:text-neutral-400">
+          {{ platform.labelVi }}
         </p>
         <div class="mt-2 flex flex-wrap gap-1">
           <UBadge v-for="role in auth.roles" :key="role" color="neutral" variant="subtle">
