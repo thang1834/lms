@@ -13,10 +13,13 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
-    "typecheck": "nuxt typecheck"
+    "typecheck": "nuxt typecheck",
+    "preview": "nuxt preview",
+    "test:e2e": "playwright test"
   },
   "type": "module",
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",
     "typescript": "^6.0.3",
