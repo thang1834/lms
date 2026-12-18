@@ -1500,6 +1500,7 @@ mod tests {
                 interval_seconds: 60,
                 reminder_lead_minutes: 60,
                 teacher_late_threshold_minutes: 10,
+                headcount_threshold_minutes: 15,
             },
         };
         router(pool, config)

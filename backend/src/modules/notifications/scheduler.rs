@@ -44,6 +44,19 @@
 //!   alerts, so a worker that was down over a weekend does
 //!   not spam stale warnings on Monday; the board flag and
 //!   the missing timesheet still surface them.
+//! - headcount alert: a `scheduled` session of a live class
+//!   with actively enrolled students whose attendance is
+//!   still not fully marked once the configured threshold
+//!   after the scheduled start is reached (default 15
+//!   minutes) alerts the center coordinators plus the
+//!   effective teacher/assistant, once per recipient per
+//!   session, with the marked/enrolled counts. Fully
+//!   marked sessions and classes with no active enrollment
+//!   never alert; the same 24-hour lookback bound as the
+//!   late alert keeps stale sessions history. The alert is
+//!   a snapshot at the threshold: marking the rest later
+//!   does not retract it, and the dedupe key stops a
+//!   second copy even if attendance is edited afterwards.
 //!
 //! System events carry no sender: the notification sender
 //! and audit actor stay null instead of attributing the
@@ -88,6 +101,7 @@ pub struct SchedulerScanReport {
     pub centers_failed: usize,
     pub session_reminders: usize,
     pub teacher_late_alerts: usize,
+    pub headcount_alerts: usize,
 }
 
 /// Starts the scheduler worker when enabled. The first scan
@@ -106,6 +120,7 @@ pub fn spawn_notification_scheduler(state: AppState) {
         interval_seconds = settings.interval_seconds,
         reminder_lead_minutes = settings.reminder_lead_minutes,
         teacher_late_threshold_minutes = settings.teacher_late_threshold_minutes,
+        headcount_threshold_minutes = settings.headcount_threshold_minutes,
         "starting notification scheduler"
     );
     tokio::spawn(async move {
@@ -117,6 +132,7 @@ pub fn spawn_notification_scheduler(state: AppState) {
                 Ok(report) => {
                     if report.session_reminders > 0
                         || report.teacher_late_alerts > 0
+                        || report.headcount_alerts > 0
                         || report.centers_failed > 0
                     {
                         tracing::info!(?report, "notification scheduler scan finished");
@@ -153,10 +169,11 @@ pub async fn run_scheduler_scan(state: &AppState) -> Result<SchedulerScanReport,
     let mut report = SchedulerScanReport::default();
     for center_id in &center_ids {
         match scan_center(state, center_id, settings).await {
-            Ok((reminders, late_alerts)) => {
+            Ok((reminders, late_alerts, headcount_alerts)) => {
                 report.centers_scanned += 1;
                 report.session_reminders += reminders;
                 report.teacher_late_alerts += late_alerts;
+                report.headcount_alerts += headcount_alerts;
             }
             Err(error) => {
                 // One center's failure (a constraint, a
@@ -176,20 +193,26 @@ pub async fn run_scheduler_scan(state: &AppState) -> Result<SchedulerScanReport,
 
 /// Scans one center in one transaction, commits, then
 /// publishes the inserted inbox rows over the WebSocket
-/// hub. Returns `(session_reminders, teacher_late_alerts)`
-/// inbox-visible insert counts.
+/// hub. Returns `(session_reminders, teacher_late_alerts,
+/// headcount_alerts)` inbox-visible insert counts.
 async fn scan_center(
     state: &AppState,
     center_id: &str,
     settings: &NotificationSchedulerConfig,
-) -> Result<(usize, usize), ApiError> {
+) -> Result<(usize, usize, usize), ApiError> {
     let mut tx = state.pool.begin().await?;
     let reminder_events = emit_session_reminders_tx(&mut tx, center_id, settings).await?;
     let late_events = emit_teacher_late_alerts_tx(&mut tx, center_id, settings).await?;
-    let counts = (reminder_events.len(), late_events.len());
+    let headcount_events = emit_headcount_alerts_tx(&mut tx, center_id, settings).await?;
+    let counts = (
+        reminder_events.len(),
+        late_events.len(),
+        headcount_events.len(),
+    );
     tx.commit().await?;
     triggers::publish_trigger_events(state, center_id, &reminder_events);
     triggers::publish_trigger_events(state, center_id, &late_events);
+    triggers::publish_trigger_events(state, center_id, &headcount_events);
     Ok(counts)
 }
 
@@ -571,19 +594,7 @@ async fn emit_teacher_late_alerts_tx(
     if sessions.is_empty() {
         return Ok(Vec::new());
     }
-    // Coordinators of the center, the same audience as a
-    // newly reported session incident.
-    let coordinator_ids: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT u.id::text FROM users u \
-         JOIN user_roles ur ON ur.user_id = u.id \
-         JOIN roles r ON r.id = ur.role_id \
-         WHERE u.center_id = $1::uuid AND u.status = 'active' \
-           AND r.code IN ('SUPER_ADMIN', 'ACADEMIC_MANAGER', \
-                          'CLASS_COORDINATOR')",
-    )
-    .bind(center_id)
-    .fetch_all(&mut **tx)
-    .await?;
+    let coordinator_ids = coordinator_ids_tx(tx, center_id).await?;
     let mut events = Vec::new();
     for session in &sessions {
         let (self_deliveries, coordinator_deliveries) = teacher_late_deliveries(
@@ -613,6 +624,218 @@ async fn emit_teacher_late_alerts_tx(
                     category: "SCHEDULE",
                     link_path: Some("/dashboard/coordinator-today"),
                     deliveries: coordinator_deliveries,
+                },
+            )
+            .await?,
+        );
+    }
+    Ok(events)
+}
+
+// ---------------------------------------------------------------------
+// Headcount alerts
+// ---------------------------------------------------------------------
+
+/// Coordinators of the center (`SUPER_ADMIN`/
+/// `ACADEMIC_MANAGER`/`CLASS_COORDINATOR`), the same
+/// audience as a newly reported session incident.
+async fn coordinator_ids_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+) -> Result<Vec<String>, ApiError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT u.id::text FROM users u \
+         JOIN user_roles ur ON ur.user_id = u.id \
+         JOIN roles r ON r.id = ur.role_id \
+         WHERE u.center_id = $1::uuid AND u.status = 'active' \
+           AND r.code IN ('SUPER_ADMIN', 'ACADEMIC_MANAGER', \
+                          'CLASS_COORDINATOR')",
+    )
+    .bind(center_id)
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+/// One session whose attendance is not fully marked past
+/// the headcount threshold.
+struct HeadcountSession {
+    session_id: String,
+    class_label: String,
+    starts_at_label: String,
+    teacher_id: Option<String>,
+    assistant_id: Option<String>,
+    enrolled_count: i64,
+    marked_count: i64,
+}
+
+/// Whether a session raises the headcount alert: scheduled,
+/// threshold reached within the lookback bound, at least
+/// one actively enrolled student, and fewer marked
+/// attendance rows than active enrollments. The scan query
+/// applies the same bounds; this pure form pins the
+/// semantics.
+fn headcount_due(
+    session_status: &str,
+    seconds_since_start: i64,
+    threshold_minutes: i64,
+    enrolled_count: i64,
+    marked_count: i64,
+) -> bool {
+    session_status == "scheduled"
+        && seconds_since_start >= threshold_minutes * 60
+        && seconds_since_start <= LATE_ALERT_LOOKBACK_HOURS * 3600
+        && enrolled_count > 0
+        && marked_count < enrolled_count
+}
+
+fn headcount_message(
+    class_label: &str,
+    starts_at_label: &str,
+    threshold_minutes: i64,
+    enrolled_count: i64,
+    marked_count: i64,
+) -> (String, String) {
+    let missing_count = enrolled_count - marked_count;
+    (
+        "Điểm danh chưa đủ sĩ số buổi học".to_string(),
+        format!(
+            "Buổi học lớp {class_label} bắt đầu lúc {starts_at_label} đã qua \
+             {threshold_minutes} phút nhưng điểm danh mới ghi nhận \
+             {marked_count}/{enrolled_count} học viên (còn thiếu \
+             {missing_count}). Vui lòng bổ sung điểm danh hoặc kiểm tra \
+             sĩ số thực tế của buổi học."
+        ),
+    )
+}
+
+/// Headcount-alert copies for one session: coordinators
+/// plus the effective teacher/assistant, each exactly once
+/// even when one person holds several of those roles.
+fn headcount_deliveries(
+    session: &HeadcountSession,
+    coordinator_ids: &[String],
+    threshold_minutes: i64,
+) -> Vec<TriggerDelivery> {
+    let (title, body) = headcount_message(
+        &session.class_label,
+        &session.starts_at_label,
+        threshold_minutes,
+        session.enrolled_count,
+        session.marked_count,
+    );
+    let dedupe_key = format!("headcount:{}", session.session_id);
+    let mut recipients: Vec<String> = coordinator_ids.to_vec();
+    recipients.extend(session.teacher_id.clone());
+    recipients.extend(session.assistant_id.clone());
+    recipients.sort();
+    recipients.dedup();
+    recipients
+        .into_iter()
+        .map(|recipient_user_id| TriggerDelivery {
+            recipient_user_id,
+            dedupe_key: dedupe_key.clone(),
+            title: title.clone(),
+            body: body.clone(),
+        })
+        .collect()
+}
+
+async fn emit_headcount_alerts_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    center_id: &str,
+    settings: &NotificationSchedulerConfig,
+) -> Result<Vec<(String, Notification)>, ApiError> {
+    // Marked counts only attendance rows of actively
+    // enrolled students, so a withdrawn student's old row
+    // cannot mask a missing mark; both counts stay inside
+    // the center through the enrollment/attendance
+    // center_id filters.
+    let rows = sqlx::query(
+        "SELECT s.id::text AS session_id, \
+                c.name || ' (' || c.code || ')' AS class_label, \
+                to_char(s.starts_at AT TIME ZONE $4, 'HH24:MI DD/MM/YYYY') \
+                    AS starts_at_label, \
+                COALESCE(s.teacher_id, c.teacher_id)::text AS teacher_id, \
+                COALESCE(s.assistant_id, c.assistant_id)::text AS assistant_id, \
+                s.status AS session_status, \
+                floor(extract(epoch FROM (now() - s.starts_at)))::bigint \
+                    AS seconds_since_start, \
+                (SELECT count(*) FROM enrollments e \
+                 WHERE e.center_id = s.center_id \
+                   AND e.class_id = s.class_id \
+                   AND e.status = 'active' AND e.deleted_at IS NULL) \
+                    AS enrolled_count, \
+                (SELECT count(*) FROM student_attendance a \
+                 JOIN enrollments e \
+                   ON e.center_id = a.center_id \
+                  AND e.class_id = a.class_id \
+                  AND e.student_id = a.student_id \
+                  AND e.status = 'active' AND e.deleted_at IS NULL \
+                 WHERE a.center_id = s.center_id \
+                   AND a.session_id = s.id AND a.deleted_at IS NULL) \
+                    AS marked_count \
+         FROM class_sessions s \
+         JOIN classes c ON c.id = s.class_id AND c.center_id = s.center_id \
+         WHERE s.center_id = $1::uuid AND s.deleted_at IS NULL \
+           AND s.status = 'scheduled' \
+           AND c.deleted_at IS NULL AND c.status IN ('planned', 'ongoing') \
+           AND s.starts_at <= now() - make_interval(mins => $2::int) \
+           AND s.starts_at >= now() - make_interval(hours => $3::int) \
+         ORDER BY s.starts_at, s.id \
+         LIMIT $5",
+    )
+    .bind(center_id)
+    .bind(i32::try_from(settings.headcount_threshold_minutes).unwrap_or(i32::MAX))
+    .bind(i32::try_from(LATE_ALERT_LOOKBACK_HOURS).unwrap_or(i32::MAX))
+    .bind(DISPLAY_TIMEZONE)
+    .bind(MAX_SESSIONS_PER_SCAN)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut sessions: Vec<HeadcountSession> = Vec::with_capacity(rows.len());
+    for row in &rows {
+        // The pure rule decides: fully marked sessions and
+        // classes without active enrollment are filtered
+        // here so the boundary semantics live in one tested
+        // place, not only in SQL.
+        if !headcount_due(
+            &row.try_get::<String, _>("session_status")?,
+            row.try_get("seconds_since_start")?,
+            settings.headcount_threshold_minutes,
+            row.try_get("enrolled_count")?,
+            row.try_get("marked_count")?,
+        ) {
+            continue;
+        }
+        sessions.push(HeadcountSession {
+            session_id: row.try_get("session_id")?,
+            class_label: row.try_get("class_label")?,
+            starts_at_label: row.try_get("starts_at_label")?,
+            teacher_id: row.try_get("teacher_id")?,
+            assistant_id: row.try_get("assistant_id")?,
+            enrolled_count: row.try_get("enrolled_count")?,
+            marked_count: row.try_get("marked_count")?,
+        });
+    }
+    if sessions.is_empty() {
+        return Ok(Vec::new());
+    }
+    let coordinator_ids = coordinator_ids_tx(tx, center_id).await?;
+    let mut events = Vec::new();
+    for session in &sessions {
+        let deliveries = headcount_deliveries(
+            session,
+            &coordinator_ids,
+            settings.headcount_threshold_minutes,
+        );
+        events.extend(
+            triggers::emit_system_trigger_tx(
+                tx,
+                center_id,
+                TriggerBatch {
+                    kind: "headcount",
+                    category: "ATTENDANCE",
+                    link_path: Some("/dashboard/attendance"),
+                    deliveries,
                 },
             )
             .await?,
@@ -776,5 +999,66 @@ mod tests {
             .iter()
             .chain(coordinator_deliveries.iter())
             .all(|delivery| delivery.dedupe_key == "teacher-late:s9"));
+    }
+
+    #[test]
+    fn headcount_alert_fires_only_when_marking_is_incomplete() {
+        // Threshold reached, some students unmarked.
+        assert!(headcount_due("scheduled", 15 * 60, 15, 20, 12));
+        assert!(headcount_due("scheduled", 15 * 60, 15, 20, 0));
+        assert!(headcount_due(
+            "scheduled",
+            LATE_ALERT_LOOKBACK_HOURS * 3600,
+            15,
+            20,
+            19
+        ));
+        // Before the threshold: still time to mark.
+        assert!(!headcount_due("scheduled", 15 * 60 - 1, 15, 20, 0));
+        // Fully marked: no alert.
+        assert!(!headcount_due("scheduled", 30 * 60, 15, 20, 20));
+        // No active enrollment: nothing to mark.
+        assert!(!headcount_due("scheduled", 30 * 60, 15, 0, 0));
+        // Cancelled/completed sessions never alert.
+        assert!(!headcount_due("cancelled", 30 * 60, 15, 20, 0));
+        assert!(!headcount_due("completed", 30 * 60, 15, 20, 0));
+        // Stale sessions are history, not fresh alerts.
+        assert!(!headcount_due(
+            "scheduled",
+            LATE_ALERT_LOOKBACK_HOURS * 3600 + 1,
+            15,
+            20,
+            0
+        ));
+    }
+
+    #[test]
+    fn headcount_alert_covers_coordinators_and_staff_once() {
+        let session = HeadcountSession {
+            session_id: "s7".to_string(),
+            class_label: "Robotics (ROBO-101)".to_string(),
+            starts_at_label: "18:00 18/12/2026".to_string(),
+            teacher_id: Some("teacher".to_string()),
+            assistant_id: Some("assistant".to_string()),
+            enrolled_count: 20,
+            marked_count: 12,
+        };
+        // The teacher also coordinates: exactly one copy.
+        let deliveries = headcount_deliveries(
+            &session,
+            &["coordinator".to_string(), "teacher".to_string()],
+            15,
+        );
+        let recipients: Vec<&str> = deliveries
+            .iter()
+            .map(|delivery| delivery.recipient_user_id.as_str())
+            .collect();
+        assert_eq!(recipients, vec!["assistant", "coordinator", "teacher"]);
+        assert!(deliveries
+            .iter()
+            .all(|delivery| delivery.dedupe_key == "headcount:s7"));
+        assert!(deliveries[0].body.contains("12/20"));
+        assert!(deliveries[0].body.contains("còn thiếu 8"));
+        assert!(deliveries[0].body.contains("15 phút"));
     }
 }
