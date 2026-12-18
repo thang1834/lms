@@ -7,6 +7,7 @@
 use std::net::SocketAddr;
 use std::process::ExitCode;
 
+use lms_backend::modules::notifications::scheduler;
 use lms_backend::{app, bootstrap, config::AppConfig, db, shutdown};
 
 #[tokio::main]
@@ -59,7 +60,14 @@ async fn main() -> ExitCode {
     // `with_connect_info` exposes the real TCP peer address to the
     // auth rate limiter; without it every request would share the
     // limiter's `unknown` bucket.
-    let service = app::router(pool, config).into_make_service_with_connect_info::<SocketAddr>();
+    // Background notification scheduler (session reminders,
+    // late-teacher alerts) shares the application state so
+    // its WebSocket pushes reach the same hub as request
+    // traffic. It is a detached worker: a scan failure is
+    // logged and retried next interval, never fatal here.
+    let state = app::build_state(pool, config);
+    scheduler::spawn_notification_scheduler(state.clone());
+    let service = app::router_with_state(state).into_make_service_with_connect_info::<SocketAddr>();
     // Graceful shutdown: on SIGINT (Ctrl+C) or SIGTERM (Docker/systemd
     // stop) Axum stops accepting new connections and waits for in-flight
     // requests to finish before this future resolves, so a deploy or

@@ -131,6 +131,55 @@ pub struct AppConfig {
     /// finds it unavailable and CAPTCHA challenges fail open
     /// instead of blocking real users. Redacted in `Debug`.
     pub captcha_provider_secret: Option<String>,
+    /// Background notification scheduler settings
+    /// (`NOTIFICATION_SCHEDULER_ENABLED`,
+    /// `NOTIFICATION_SCHEDULER_INTERVAL_SECONDS`,
+    /// `NOTIFICATION_REMINDER_LEAD_MINUTES`,
+    /// `NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES`): the
+    /// worker that reminds students/teacher/assistant about
+    /// upcoming sessions and alerts coordinators plus the
+    /// teacher when no teacher check-in lands after the
+    /// scheduled start. Enabled by default because the
+    /// reminders are the product behaviour, not an opt-in
+    /// integration; an operator can still switch it off per
+    /// deployment (for example a read-only replica). The
+    /// numeric defaults are explicit assumptions pending
+    /// the owner's decision, documented on
+    /// [`NotificationSchedulerConfig`].
+    pub notification_scheduler: NotificationSchedulerConfig,
+}
+
+/// Background notification scheduler configuration (phase 9,
+/// issue #13). Every value is operational configuration with
+/// a documented default assumption, tunable per deployment
+/// without a code change; none of them is a secret.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotificationSchedulerConfig {
+    /// Whether the worker runs at all
+    /// (`NOTIFICATION_SCHEDULER_ENABLED`, default `true`).
+    pub enabled: bool,
+    /// Seconds between scans
+    /// (`NOTIFICATION_SCHEDULER_INTERVAL_SECONDS`, default
+    /// 60): frequent enough that a 10-minute late alert is
+    /// never more than about a minute behind, cheap enough
+    /// for the indexed session window queries.
+    pub interval_seconds: u64,
+    /// Minutes before the scheduled start at which the
+    /// session reminder becomes due
+    /// (`NOTIFICATION_REMINDER_LEAD_MINUTES`, default 60).
+    /// One reminder per recipient per session, guarded by
+    /// the notification dedupe key; a session created or a
+    /// student enrolled inside the window is reminded on
+    /// the next scan.
+    pub reminder_lead_minutes: i64,
+    /// Minutes after the scheduled start without a teacher
+    /// check-in before the late alert fires
+    /// (`NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES`,
+    /// default 10, the same threshold as the coordinator
+    /// today-board watchdog FR-COORD-SHIFT-02; raising it
+    /// here delays only the notification, not the board
+    /// flag).
+    pub teacher_late_threshold_minutes: i64,
 }
 
 /// Beneficiary bank account and webhook secret for course
@@ -238,6 +287,7 @@ impl std::fmt::Debug for AppConfig {
                 "captcha_provider_secret",
                 &self.captcha_provider_secret.as_ref().map(|_| "<redacted>"),
             )
+            .field("notification_scheduler", &self.notification_scheduler)
             .finish()
     }
 }
@@ -378,6 +428,7 @@ impl AppConfig {
             voice_feedback_retention_days,
             payment: parse_payment_config(&lookup)?,
             captcha_provider_secret: parse_captcha_provider_secret(&lookup)?,
+            notification_scheduler: parse_notification_scheduler_config(&lookup)?,
         })
     }
 }
@@ -392,6 +443,55 @@ const PAYMENT_WEBHOOK_SECRET_MIN_LENGTH: usize = 16;
 
 /// Minimum length for the external CAPTCHA provider secret.
 const CAPTCHA_PROVIDER_SECRET_MIN_LENGTH: usize = 16;
+
+/// Parses the background notification scheduler settings.
+/// Unlike the opt-in integrations this worker defaults to
+/// enabled: reminders and late-teacher alerts are expected
+/// product behaviour once deployed, and the dedupe key
+/// makes a scan idempotent, so running it is the safe
+/// default. A typo in any value fails fast instead of
+/// silently disabling or mis-timing alerts.
+fn parse_notification_scheduler_config(
+    lookup: &impl Fn(&str) -> Option<String>,
+) -> Result<NotificationSchedulerConfig, String> {
+    let enabled = match lookup("NOTIFICATION_SCHEDULER_ENABLED")
+        .as_deref()
+        .map(str::trim)
+    {
+        None | Some("" | "true" | "1") => true,
+        Some("false" | "0") => false,
+        Some(_) => return Err("NOTIFICATION_SCHEDULER_ENABLED must be true or false".to_string()),
+    };
+    let bounded = |name: &str, default: &str, range: std::ops::RangeInclusive<i64>| {
+        lookup(name)
+            .unwrap_or_else(|| default.to_string())
+            .parse::<i64>()
+            .ok()
+            .filter(|value| range.contains(value))
+            .ok_or_else(|| {
+                format!(
+                    "{name} must be a number between {} and {}",
+                    range.start(),
+                    range.end()
+                )
+            })
+    };
+    Ok(NotificationSchedulerConfig {
+        enabled,
+        interval_seconds: u64::try_from(bounded(
+            "NOTIFICATION_SCHEDULER_INTERVAL_SECONDS",
+            "60",
+            10..=3600,
+        )?)
+        .unwrap_or(60),
+        reminder_lead_minutes: bounded("NOTIFICATION_REMINDER_LEAD_MINUTES", "60", 5..=10_080)?,
+        teacher_late_threshold_minutes: bounded(
+            "NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES",
+            "10",
+            1..=1440,
+        )?,
+    })
+}
 
 /// Parses the optional external CAPTCHA provider secret
 /// (feature 102). Unset/blank means no external provider is
@@ -1091,6 +1191,52 @@ mod tests {
             let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
             assert!(error.contains(name), "{name} gave {error}");
             assert!(!error.contains(value) || name == "PAYMENT_ORDER_TTL_MINUTES");
+        }
+    }
+
+    #[test]
+    fn notification_scheduler_defaults_on_and_is_bounded() {
+        // Enabled by default with the documented assumptions:
+        // 60-second scans, reminders 60 minutes ahead, late
+        // alert at the 10-minute watchdog threshold.
+        let config = AppConfig::from_lookup(lookup(&base_pairs())).unwrap();
+        assert!(config.notification_scheduler.enabled);
+        assert_eq!(config.notification_scheduler.interval_seconds, 60);
+        assert_eq!(config.notification_scheduler.reminder_lead_minutes, 60);
+        assert_eq!(
+            config.notification_scheduler.teacher_late_threshold_minutes,
+            10
+        );
+
+        let mut pairs = base_pairs();
+        pairs.extend([
+            ("NOTIFICATION_SCHEDULER_ENABLED", "false"),
+            ("NOTIFICATION_SCHEDULER_INTERVAL_SECONDS", "120"),
+            ("NOTIFICATION_REMINDER_LEAD_MINUTES", "1440"),
+            ("NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES", "15"),
+        ]);
+        let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
+        assert!(!config.notification_scheduler.enabled);
+        assert_eq!(config.notification_scheduler.interval_seconds, 120);
+        assert_eq!(config.notification_scheduler.reminder_lead_minutes, 1440);
+        assert_eq!(
+            config.notification_scheduler.teacher_late_threshold_minutes,
+            15
+        );
+
+        for (name, value) in [
+            ("NOTIFICATION_SCHEDULER_ENABLED", "yes"),
+            ("NOTIFICATION_SCHEDULER_INTERVAL_SECONDS", "9"),
+            ("NOTIFICATION_SCHEDULER_INTERVAL_SECONDS", "3601"),
+            ("NOTIFICATION_REMINDER_LEAD_MINUTES", "4"),
+            ("NOTIFICATION_REMINDER_LEAD_MINUTES", "soon"),
+            ("NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES", "0"),
+            ("NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES", "1441"),
+        ] {
+            let mut pairs = base_pairs();
+            pairs.push((name, value));
+            let error = AppConfig::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(error.contains(name), "{name}={value} gave {error:?}");
         }
     }
 

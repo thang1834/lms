@@ -175,20 +175,33 @@ async fn openapi_document(
 }
 
 /// Builds the application router with the shared state.
+/// Builds the shared application state. Split from
+/// [`router`] so `main` can hand the same state (pool,
+/// configuration, real-time hub) to the background
+/// notification scheduler before serving traffic.
+pub fn build_state(pool: PgPool, config: AppConfig) -> AppState {
+    AppState {
+        pool,
+        config: Arc::new(config),
+        metrics: Arc::new(HttpMetrics::new()),
+        realtime: Arc::new(notifications_realtime::RealtimeHub::new()),
+    }
+}
+
 pub fn router(pool: PgPool, config: AppConfig) -> Router {
+    router_with_state(build_state(pool, config))
+}
+
+/// Assembles the HTTP router around already-built state.
+pub fn router_with_state(state: AppState) -> Router {
+    let config = &state.config;
     let cors_allowed_origins = Arc::new(config.cors_allowed_origins.clone());
     let auth_rate_limiter = Arc::new(AuthRateLimiter::new(
         config.auth_rate_limit_max_requests,
         config.auth_rate_limit_window_seconds,
     ));
-    let metrics_registry = Arc::new(HttpMetrics::new());
+    let metrics_registry = Arc::clone(&state.metrics);
     let request_timeout_budget = std::time::Duration::from_secs(config.request_timeout_seconds);
-    let state = AppState {
-        pool,
-        config: Arc::new(config),
-        metrics: Arc::clone(&metrics_registry),
-        realtime: Arc::new(notifications_realtime::RealtimeHub::new()),
-    };
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
@@ -1482,6 +1495,12 @@ mod tests {
             voice_feedback_retention_days: 180,
             payment: None,
             captcha_provider_secret: None,
+            notification_scheduler: crate::config::NotificationSchedulerConfig {
+                enabled: false,
+                interval_seconds: 60,
+                reminder_lead_minutes: 60,
+                teacher_late_threshold_minutes: 10,
+            },
         };
         router(pool, config)
     }
