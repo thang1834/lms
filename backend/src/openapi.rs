@@ -126,6 +126,7 @@ impl Modify for SecurityAddon {
         admin::invite_user,
         admin::list_user_sessions,
         admin::list_audit_logs,
+        admin::export_audit_logs,
         admin::create_student,
         admin::bulk_import_students,
         admin::link_parent_student,
@@ -1172,6 +1173,7 @@ mod tests {
             "/api/v1/admin/users",
             "/api/v1/admin/students/bulk-import",
             "/api/v1/admin/parents/link-student",
+            "/api/v1/admin/audit-logs/export",
             "/api/v1/settings/website",
             "/api/v1/admin/settings/website",
             "/api/v1/platform/service-plans",
@@ -1381,7 +1383,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 387, "health/ready + 385 API operations");
+        assert_eq!(operations, 388, "health/ready + 386 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

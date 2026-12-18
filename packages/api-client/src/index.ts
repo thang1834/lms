@@ -97,6 +97,19 @@ export interface CreateStudentResponse extends AdminUser {
   expiresAt: string;
 }
 
+export interface AuditLogEntry {
+  id: number;
+  centerId: string | null;
+  actorUserId: string | null;
+  actorEmail: string | null;
+  actorFullName: string | null;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface AdminUserSession {
   id: string;
   deviceType: string;

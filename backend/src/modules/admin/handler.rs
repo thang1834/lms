@@ -5,7 +5,8 @@
 //! `SUPER_ADMIN` passes these checks in practice.
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::Response;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -1134,6 +1135,23 @@ pub struct ListAuditLogsQuery {
     pub action: Option<String>,
     pub entity: Option<String>,
     pub actor_user_id: Option<String>,
+    /// Inclusive `YYYY-MM-DD` day in `Asia/Ho_Chi_Minh`.
+    pub from: Option<String>,
+    /// Inclusive `YYYY-MM-DD` day in `Asia/Ho_Chi_Minh`.
+    pub to: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ExportAuditLogsQuery {
+    pub action: Option<String>,
+    pub entity: Option<String>,
+    pub actor_user_id: Option<String>,
+    /// Inclusive `YYYY-MM-DD` day in `Asia/Ho_Chi_Minh`.
+    pub from: Option<String>,
+    /// Inclusive `YYYY-MM-DD` day in `Asia/Ho_Chi_Minh`.
+    pub to: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -1166,9 +1184,161 @@ type AuditLogRow = (
     String,
 );
 
+/// Hard cap on one synchronous CSV export. The export endpoint fetches
+/// one row past the cap so truncation is reported in a response header
+/// instead of silently dropping history; narrower date filters are the
+/// way to export older slices (no stored export file yet -- object
+/// storage is an owner decision, so the download is synchronous).
+const AUDIT_LOG_EXPORT_MAX_ROWS: i64 = 10_000;
+
+/// Scope + filter predicate shared by the list and the CSV export, so an
+/// export can never widen beyond what the same caller could list
+/// (RBAC matrix: exports apply the same scope as listing). Binds:
+/// $1 caller center, $2 action, $3 entity, $4 actor, $5 from day,
+/// $6 to day. Days are `Asia/Ho_Chi_Minh` calendar days, both inclusive.
+const AUDIT_LOG_FILTER: &str = "WHERE ($1::uuid IS NULL OR a.center_id = $1::uuid) \
+     AND ($2::text IS NULL OR a.action = $2) \
+     AND ($3::text IS NULL OR a.entity = $3) \
+     AND ($4::uuid IS NULL OR a.actor_user_id = $4::uuid) \
+     AND ($5::date IS NULL OR a.created_at >= ($5::date)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') \
+     AND ($6::date IS NULL OR a.created_at < (($6::date) + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')";
+
+const AUDIT_LOG_COLUMNS: &str = "a.id, a.center_id::text, a.actor_user_id::text, \
+        u.email, u.full_name, a.action, a.entity, a.entity_id, \
+        a.metadata::text, a.created_at::text";
+
+/// Cleaned audit-log filters borrowed from the query DTOs.
+struct AuditLogFilters<'a> {
+    action: Option<&'a str>,
+    entity: Option<&'a str>,
+    actor_user_id: Option<&'a str>,
+    from: Option<&'a str>,
+    to: Option<&'a str>,
+}
+
+/// True for a real `YYYY-MM-DD` calendar day (leap years included), so a
+/// malformed range is a validation error instead of a database cast
+/// failure. ISO days compare correctly as plain strings.
+fn is_valid_audit_day(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    let digits = |range: std::ops::Range<usize>| -> Option<u32> {
+        value
+            .get(range)?
+            .chars()
+            .try_fold(0_u32, |acc, ch| ch.to_digit(10).map(|d| acc * 10 + d))
+    };
+    let (Some(year), Some(month), Some(day)) = (digits(0..4), digits(5..7), digits(8..10)) else {
+        return false;
+    };
+    if !(1..=12).contains(&month) || day == 0 {
+        return false;
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let month_days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    day <= month_days
+}
+
+/// Cleans and validates the shared filters. `Ok(None)` means a malformed
+/// actor id, which matches nothing instead of erroring, mirroring how an
+/// unknown filter value behaves; a malformed or reversed day range is a
+/// validation error because silently ignoring it would export more
+/// history than the caller asked for.
+fn parse_audit_log_filters<'a>(
+    action: Option<&'a str>,
+    entity: Option<&'a str>,
+    actor_user_id: Option<&'a str>,
+    from: Option<&'a str>,
+    to: Option<&'a str>,
+) -> Result<Option<AuditLogFilters<'a>>, ApiError> {
+    let from = clean_filter(from);
+    let to = clean_filter(to);
+    for day in [from, to].into_iter().flatten() {
+        if !is_valid_audit_day(day) {
+            return Err(ApiError::validation(
+                "from and to must be YYYY-MM-DD calendar days.",
+            ));
+        }
+    }
+    if let (Some(from), Some(to)) = (from, to) {
+        if from > to {
+            return Err(ApiError::validation("from must not be after to."));
+        }
+    }
+    let actor_user_id = clean_filter(actor_user_id);
+    if actor_user_id.is_some_and(|value| uuid::Uuid::parse_str(value).is_err()) {
+        return Ok(None);
+    }
+    Ok(Some(AuditLogFilters {
+        action: clean_filter(action),
+        entity: clean_filter(entity),
+        actor_user_id,
+        from,
+        to,
+    }))
+}
+
+/// One CSV cell (RFC 4180 quoting) with spreadsheet formula injection
+/// neutralized: a cell whose first meaningful character is `=`, `+`,
+/// `-`, `@`, tab or carriage return gets a leading apostrophe so Excel /
+/// Sheets show it as text instead of evaluating audit metadata or a
+/// crafted actor name as a formula.
+fn audit_csv_cell(value: &str) -> String {
+    let meaningful = value.trim_start_matches([' ', '\t']);
+    let guarded = if meaningful.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
+    } else {
+        value.to_string()
+    };
+    if guarded.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", guarded.replace('"', "\"\""))
+    } else {
+        guarded
+    }
+}
+
+/// Renders audit rows as a UTF-8 CSV document with a BOM (so Excel reads
+/// Vietnamese headers/names correctly) and CRLF line endings.
+fn render_audit_log_csv(rows: &[AuditLogRow]) -> String {
+    let mut csv = String::from(
+        "\u{feff}ID,Thời gian,Trung tâm ID,Người thực hiện ID,Email người thực hiện,\
+         Họ tên người thực hiện,Hành động,Đối tượng,ID đối tượng,Siêu dữ liệu (JSON)\r\n",
+    );
+    for row in rows {
+        let cells = [
+            row.0.to_string(),
+            row.9.clone(),
+            row.1.clone().unwrap_or_default(),
+            row.2.clone().unwrap_or_default(),
+            row.3.clone().unwrap_or_default(),
+            row.4.clone().unwrap_or_default(),
+            row.5.clone(),
+            row.6.clone(),
+            row.7.clone().unwrap_or_default(),
+            row.8.clone(),
+        ];
+        let line = cells
+            .iter()
+            .map(|cell| audit_csv_cell(cell))
+            .collect::<Vec<_>>()
+            .join(",");
+        csv.push_str(&line);
+        csv.push_str("\r\n");
+    }
+    csv
+}
+
 /// `GET /api/v1/admin/audit-logs` — newest first, paginated, filterable by
-/// action, entity and actor. Scope filtering happens before counting, so
-/// `total` never leaks another center's activity; platform-level rows
+/// action, entity, actor and an inclusive `Asia/Ho_Chi_Minh` day range
+/// (`from`/`to`). Scope filtering happens before counting, so `total`
+/// never leaks another center's activity; platform-level rows
 /// (`center_id` NULL) are visible only to a caller without a center. The
 /// `ACADEMIC_MANAGER` conditional grant (◐, training logs in scope) lands
 /// with campus/class scope enforcement; until then only `SUPER_ADMIN` holds
@@ -1189,40 +1359,39 @@ pub async fn list_audit_logs(
 ) -> Result<Json<Envelope<Vec<AuditLogEntry>>>, ApiError> {
     let caller = rbac::require_permission(&state, &headers, "audit-logs:read").await?;
     let (page, per_page) = normalize_pagination(query.page, query.per_page);
-    let action = clean_filter(query.action.as_deref());
-    let entity = clean_filter(query.entity.as_deref());
-    // A malformed actor id matches nothing instead of erroring, mirroring
-    // how an unknown filter value behaves.
-    let actor_filter = clean_filter(query.actor_user_id.as_deref());
-    if actor_filter.is_some_and(|value| uuid::Uuid::parse_str(value).is_err()) {
+    let Some(filters) = parse_audit_log_filters(
+        query.action.as_deref(),
+        query.entity.as_deref(),
+        query.actor_user_id.as_deref(),
+        query.from.as_deref(),
+        query.to.as_deref(),
+    )?
+    else {
         return Ok(Envelope::paged(Vec::new(), page_meta(page, per_page, 0)));
-    }
-    let actor_user_id = actor_filter;
+    };
 
-    let filter = "WHERE ($1::uuid IS NULL OR a.center_id = $1::uuid) \
-         AND ($2::text IS NULL OR a.action = $2) \
-         AND ($3::text IS NULL OR a.entity = $3) \
-         AND ($4::uuid IS NULL OR a.actor_user_id = $4::uuid)";
     let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM audit_logs a {filter}"
+        "SELECT count(*) FROM audit_logs a {AUDIT_LOG_FILTER}"
     )))
     .bind(caller.center_id())
-    .bind(action)
-    .bind(entity)
-    .bind(actor_user_id)
+    .bind(filters.action)
+    .bind(filters.entity)
+    .bind(filters.actor_user_id)
+    .bind(filters.from)
+    .bind(filters.to)
     .fetch_one(&state.pool)
     .await?;
     let rows = sqlx::query_as::<_, AuditLogRow>(sqlx::AssertSqlSafe(format!(
-        "SELECT a.id, a.center_id::text, a.actor_user_id::text, \
-                u.email, u.full_name, a.action, a.entity, a.entity_id, \
-                a.metadata::text, a.created_at::text \
+        "SELECT {AUDIT_LOG_COLUMNS} \
          FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id \
-         {filter} ORDER BY a.created_at DESC, a.id DESC LIMIT $5 OFFSET $6"
+         {AUDIT_LOG_FILTER} ORDER BY a.created_at DESC, a.id DESC LIMIT $7 OFFSET $8"
     )))
     .bind(caller.center_id())
-    .bind(action)
-    .bind(entity)
-    .bind(actor_user_id)
+    .bind(filters.action)
+    .bind(filters.entity)
+    .bind(filters.actor_user_id)
+    .bind(filters.from)
+    .bind(filters.to)
     .bind(per_page)
     .bind((page - 1) * per_page)
     .fetch_all(&state.pool)
@@ -1245,6 +1414,99 @@ pub async fn list_audit_logs(
             .collect(),
         page_meta(page, per_page, total),
     ))
+}
+
+/// `GET /api/v1/admin/audit-logs/export` — the same scope and filters as
+/// the list, as a synchronous CSV download (newest first, capped at
+/// `AUDIT_LOG_EXPORT_MAX_ROWS` rows; `x-audit-export-truncated` reports
+/// whether older rows were left out). Exporting is itself audited
+/// (`admin.audit_logs_exported` with row count, truncation flag and the
+/// filters used) and the export event is written after the rows are
+/// read, so it never appears inside its own file; if the audit write
+/// fails the download fails closed instead of leaving an untracked copy
+/// of the log.
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/audit-logs/export",
+    tag = "admin",
+    description = "Audit log entries in scope as a CSV download, newest first, capped at 10000 rows. Requires permission audit-logs:read; the export itself is audit-logged.",
+    params(ExportAuditLogsQuery),
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "CSV document (UTF-8 with BOM); x-audit-export-rows and x-audit-export-truncated headers report the row count and truncation", content_type = "text/csv", body = String), (status = "4XX", description = "Error envelope with a stable machine-readable code (see api-error-codes.md)", body = ErrorEnvelope), (status = 500, description = "INTERNAL_ERROR", body = ErrorEnvelope))
+)]
+pub async fn export_audit_logs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ExportAuditLogsQuery>,
+) -> Result<Response, ApiError> {
+    let caller = rbac::require_permission(&state, &headers, "audit-logs:read").await?;
+    let filters = parse_audit_log_filters(
+        query.action.as_deref(),
+        query.entity.as_deref(),
+        query.actor_user_id.as_deref(),
+        query.from.as_deref(),
+        query.to.as_deref(),
+    )?;
+
+    // A malformed actor id matches nothing, exactly like the list.
+    let mut rows = match &filters {
+        Some(filters) => {
+            sqlx::query_as::<_, AuditLogRow>(sqlx::AssertSqlSafe(format!(
+                "SELECT {AUDIT_LOG_COLUMNS} \
+                 FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id \
+                 {AUDIT_LOG_FILTER} ORDER BY a.created_at DESC, a.id DESC LIMIT $7"
+            )))
+            .bind(caller.center_id())
+            .bind(filters.action)
+            .bind(filters.entity)
+            .bind(filters.actor_user_id)
+            .bind(filters.from)
+            .bind(filters.to)
+            .bind(AUDIT_LOG_EXPORT_MAX_ROWS + 1)
+            .fetch_all(&state.pool)
+            .await?
+        }
+        None => Vec::new(),
+    };
+    let truncated = i64::try_from(rows.len()).unwrap_or(i64::MAX) > AUDIT_LOG_EXPORT_MAX_ROWS;
+    if truncated {
+        rows.truncate(usize::try_from(AUDIT_LOG_EXPORT_MAX_ROWS).unwrap_or(usize::MAX));
+    }
+    let exported_rows = rows.len();
+
+    let metadata = serde_json::json!({
+        "rows": exported_rows,
+        "truncated": truncated,
+        "action": filters.as_ref().and_then(|f| f.action),
+        "entity": filters.as_ref().and_then(|f| f.entity),
+        "actorUserId": filters.as_ref().and_then(|f| f.actor_user_id),
+        "from": filters.as_ref().and_then(|f| f.from),
+        "to": filters.as_ref().and_then(|f| f.to),
+    });
+    sqlx::query(
+        "INSERT INTO audit_logs (center_id, actor_user_id, action, entity, entity_id, metadata) \
+         VALUES ($1::uuid, $2::uuid, 'admin.audit_logs_exported', 'audit_log', NULL, $3::jsonb)",
+    )
+    .bind(caller.center_id())
+    .bind(caller.user_id())
+    .bind(metadata.to_string())
+    .execute(&state.pool)
+    .await?;
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/csv; charset=utf-8")
+        .header(
+            header::CONTENT_DISPOSITION,
+            "attachment; filename=\"audit-logs.csv\"",
+        )
+        .header("x-audit-export-rows", exported_rows.to_string())
+        .header(
+            "x-audit-export-truncated",
+            if truncated { "true" } else { "false" },
+        )
+        .body(axum::body::Body::from(render_audit_log_csv(&rows)))
+        .map_err(|_| ApiError::internal())
 }
 
 #[derive(Deserialize, ToSchema, IntoParams)]
@@ -1578,6 +1840,95 @@ mod tests {
             clean_filter(Some(" admin.user_locked ")),
             Some("admin.user_locked")
         );
+    }
+
+    #[test]
+    fn audit_day_validation_accepts_real_days_only() {
+        for valid in ["2026-12-18", "2024-02-29", "2000-02-29", "2026-01-31"] {
+            assert!(is_valid_audit_day(valid), "{valid}");
+        }
+        for invalid in [
+            "2026-02-29",
+            "1900-02-29",
+            "2026-04-31",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-12-00",
+            "2026-12-32",
+            "18-12-2026",
+            "2026/12/18",
+            "2026-1-8",
+            "2026-12-18T00:00:00",
+            "",
+        ] {
+            assert!(!is_valid_audit_day(invalid), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn audit_filters_reject_bad_ranges_and_match_nothing_on_bad_actor() {
+        let reversed =
+            parse_audit_log_filters(None, None, None, Some("2026-12-18"), Some("2026-12-01"));
+        assert_eq!(reversed.err().map(|e| e.code), Some("VALIDATION_FAILED"));
+        let malformed = parse_audit_log_filters(None, None, None, Some("18/12/2026"), None);
+        assert_eq!(malformed.err().map(|e| e.code), Some("VALIDATION_FAILED"));
+        // A malformed actor id matches nothing instead of erroring.
+        assert!(
+            parse_audit_log_filters(None, None, Some("not-a-uuid"), None, None)
+                .unwrap()
+                .is_none()
+        );
+        let ok = parse_audit_log_filters(
+            Some(" admin.user_locked "),
+            None,
+            None,
+            Some("2026-12-01"),
+            Some("2026-12-18"),
+        )
+        .unwrap()
+        .expect("valid filters");
+        assert_eq!(ok.action, Some("admin.user_locked"));
+        assert_eq!(ok.from, Some("2026-12-01"));
+        assert_eq!(ok.to, Some("2026-12-18"));
+    }
+
+    #[test]
+    fn audit_csv_cells_quote_and_neutralize_formulas() {
+        assert_eq!(audit_csv_cell("plain"), "plain");
+        assert_eq!(audit_csv_cell("a,b"), "\"a,b\"");
+        assert_eq!(audit_csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(audit_csv_cell("line1\nline2"), "\"line1\nline2\"");
+        for formula in ["=2+2", "+2+2", "-2+2", "@SUM(A1)", "  =2+2", "\t=2+2"] {
+            assert!(
+                audit_csv_cell(formula).starts_with('\''),
+                "{formula} must be neutralized"
+            );
+        }
+    }
+
+    #[test]
+    fn audit_csv_document_has_bom_header_and_crlf_rows() {
+        let rows = vec![(
+            7_i64,
+            Some("center-1".to_string()),
+            None,
+            Some("admin@example.com".to_string()),
+            Some("Nguyễn Văn A".to_string()),
+            "admin.user_locked".to_string(),
+            "user".to_string(),
+            Some("user-1".to_string()),
+            "{\"reason\":\"x,y\"}".to_string(),
+            "2026-12-18 10:00:00+07".to_string(),
+        )];
+        let csv = render_audit_log_csv(&rows);
+        assert!(csv.starts_with("\u{feff}ID,Thời gian,"), "{csv}");
+        assert!(csv.contains("\r\n7,2026-12-18 10:00:00+07,center-1,,admin@example.com,"));
+        assert!(
+            csv.contains("\"{\"\"reason\"\":\"\"x,y\"\"}\"\r\n"),
+            "{csv}"
+        );
+        // An empty export is still a valid header-only document.
+        assert_eq!(render_audit_log_csv(&[]).matches("\r\n").count(), 1);
     }
 
     #[test]
