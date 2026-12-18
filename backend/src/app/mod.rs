@@ -401,6 +401,10 @@ pub fn router_with_state(state: AppState) -> Router {
             get(admin_handler::list_audit_logs),
         )
         .route(
+            "/api/v1/admin/audit-logs/export",
+            get(admin_handler::export_audit_logs),
+        )
+        .route(
             "/api/v1/admin/students",
             post(admin_handler::create_student),
         )

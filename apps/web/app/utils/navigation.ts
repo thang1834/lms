@@ -51,6 +51,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN'],
   },
   {
+    label: 'Nhật ký kiểm toán',
+    icon: 'i-lucide-scroll-text',
+    to: '/dashboard/admin/audit-logs',
+    roles: ['SUPER_ADMIN'],
+  },
+  {
     label: 'Cơ sở & phòng học',
     icon: 'i-lucide-building',
     to: '/dashboard/campuses',
