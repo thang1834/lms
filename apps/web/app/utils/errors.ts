@@ -164,6 +164,20 @@ const MESSAGES: Record<string, string> = {
     'Học viên đã có quyền học khoá này rồi. Không cần mua lại.',
   ORDER_NOT_FOUND:
     'Không tìm thấy đơn mua khoá học này trong phạm vi của bạn. Tải lại danh sách đơn.',
+  REFUND_NOT_FOUND:
+    'Không tìm thấy yêu cầu hoàn học phí này trong trung tâm của bạn. Tải lại danh sách hoàn học phí.',
+  REFUND_ORDER_NOT_PAID:
+    'Đơn này chưa thanh toán nên không thể hoàn học phí. Chỉ đơn đã thanh toán mới tạo được yêu cầu hoàn.',
+  REFUND_ALREADY_EXISTS:
+    'Đơn này đã có yêu cầu hoàn học phí chưa bị từ chối. Kiểm tra danh sách hoàn học phí trước khi tạo thêm.',
+  REFUND_AMOUNT_ZERO:
+    'Số tiền hoàn tính ra bằng 0 (đã học hết buổi, đơn 0 đồng hoặc phí hành chính ăn hết phần hoàn). Kiểm tra lại số buổi đã học và phí hành chính.',
+  REFUND_SESSIONS_EXCEEDED:
+    'Số buổi đã học vượt quá tổng số buổi của khoá học. Kiểm tra lại số buổi đã học.',
+  REFUND_SELF_APPROVAL:
+    'Người tạo yêu cầu không được tự duyệt, từ chối hay ghi nhận chi trả yêu cầu hoàn của chính mình. Cần người thứ hai xử lý.',
+  REFUND_INVALID_TRANSITION:
+    'Yêu cầu hoàn học phí không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái mới nhất.',
   PAYMENT_NOT_CONFIGURED:
     'Thanh toán trực tuyến chưa được cấu hình. Liên hệ trung tâm để được hỗ trợ ghi danh.',
   IDEMPOTENCY_KEY_CONFLICT:

@@ -9,3 +9,8 @@
 //! and reuse the same checkout and webhook flow.
 pub mod handler;
 pub mod practice_packs;
+/// Tuition refunds for paid course orders (phase 8,
+/// ADR-0012, migration 0068): two-person approval,
+/// pro-rated amounts and the per-center fee live in
+/// `refunds`.
+pub mod refunds;

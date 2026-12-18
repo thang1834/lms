@@ -2544,6 +2544,66 @@ export interface CourseOrder {
   createdAt: string;
 }
 
+export type RefundStatus = 'pending' | 'approved' | 'rejected' | 'paid';
+
+/** Create a refund request; the server computes the amount. */
+export interface CreateRefundRequest {
+  /** Sessions already attended; 0 refunds 100% (ADR-0012). */
+  attendedSessions: number;
+  reason: string;
+}
+
+/** Approve or reject a pending refund (note required to reject). */
+export interface DecideRefundRequest {
+  note?: string | null;
+}
+
+/** Record the manual payout of an approved refund. */
+export interface MarkRefundPaidRequest {
+  payoutMethod: 'bank_transfer' | 'cash';
+  payoutReference?: string | null;
+}
+
+/** Per-center refund policy: partial-study administrative fee. */
+export interface RefundPolicy {
+  adminFeeVnd: number;
+}
+
+/**
+ * One tuition refund transaction (ADR-0012): its own record
+ * with an amount snapshot and a two-person trail; the
+ * requester never decides or pays out their own refund.
+ */
+export interface CourseRefund {
+  id: string;
+  refundCode: string;
+  orderId: string;
+  orderCode: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  studentId: string;
+  studentName: string;
+  status: RefundStatus;
+  orderFinalAmountVnd: number;
+  totalSessions: number;
+  attendedSessions: number;
+  grossRefundVnd: number;
+  adminFeeVnd: number;
+  refundAmountVnd: number;
+  reason: string;
+  requestedById: string;
+  requestedByName: string;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  payoutMethod: 'bank_transfer' | 'cash' | null;
+  payoutReference: string | null;
+  paidByName: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
 export type PracticePackStatus = 'draft' | 'published' | 'archived';
 
 /**
