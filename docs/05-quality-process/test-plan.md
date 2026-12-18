@@ -235,12 +235,19 @@ npm run tauri ios build   # cần macOS/Xcode
 ```
 
 **Trạng thái E2E (GĐ9, issue #13):** nền Playwright smoke đã có trong
-`apps/web` (`playwright.config.ts` + `e2e/login.spec.ts`, Chromium, chạy
-trên bản build qua `nuxt preview` cổng 4173; CI job `e2e`). Bộ smoke hiện
-phủ trang đăng nhập `/{centerSlug}/login`: render form, header bảo mật,
-điều hướng quên mật khẩu và lỗi đăng nhập qua API mock `page.route` — không
-cần backend/PostgreSQL thật. Lần đầu chạy local cần
-`npx playwright install chromium`. Luồng chính sâu hơn (đăng nhập thật,
+`apps/web` (`playwright.config.ts`, Chromium, chạy trên bản build qua
+`nuxt preview` cổng 4173; CI job `e2e`). Bộ smoke hiện có 8 test:
+`e2e/login.spec.ts` phủ trang đăng nhập `/{centerSlug}/login` (render
+form, header bảo mật, điều hướng quên mật khẩu, validation chặn submit
+trống/thiếu mật khẩu và lỗi đăng nhập qua API mock `page.route`), còn
+`e2e/dashboard-subject-form.spec.ts` chứng minh validation chặn submit
+trên form dashboard thật (tạo môn học ở `/dashboard/subjects`: submit
+trống/mã sai/thiếu tên hiện lỗi tiếng Việt và không gọi API tạo mới,
+sửa đúng thì POST gửi đúng một lần). Spec dashboard dùng helper chung
+`e2e/support/dashboard-session.ts` để mock phiên đăng nhập (refresh
+token trong `sessionStorage` + mock `POST /api/v1/auth/refresh` và
+badge thông báo) — không cần backend/PostgreSQL thật. Lần đầu chạy
+local cần `npx playwright install chromium`. Luồng chính sâu hơn (đăng nhập thật,
 điểm danh, nộp bài/thi, thanh toán VietQR) và ma trận
 Firefox/WebKit/mobile viewport ở mục 1 vẫn là kế hoạch, triển khai khi có
 môi trường seed dữ liệu cho E2E.
