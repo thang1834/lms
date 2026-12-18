@@ -327,6 +327,9 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `QUIZ_ATTEMPT_NOT_PAUSED` | 409 | Lượt thi không ở trạng thái tạm dừng. | Tải lại bảng giám sát trước khi cho làm tiếp (tính năng 93). |
 | `QUIZ_ATTEMPT_NOT_IN_PROGRESS` | 409 | Lượt thi không còn đang diễn ra. | Lượt đã nộp/hết giờ/đã huỷ thì không tạm dừng/giao lại/buộc nộp được nữa; tải lại bảng giám sát (tính năng 93). |
 | `QUIZ_ATTEMPT_VOIDED` | 409 | Lượt thi đã bị giám thị huỷ để cấp lượt mới. | Học viên bắt đầu lượt mới nếu bài còn mở; lượt huỷ không tính vào số lượt tối đa (tính năng 93). |
+| `EXAM_CLIENT_SESSION_NOT_FOUND` | 404 | Không tìm thấy phiên thi an toàn, hoặc phiên ngoài phạm vi người gọi. | Phiên của học viên khác/trung tâm khác cũng trả mã này; tải lại danh sách phiên (tính năng 92). |
+| `EXAM_CLIENT_SESSION_NOT_ACTIVE` | 409 | Phiên thi an toàn đã kết thúc. | Heartbeat/báo sự kiện trên phiên đã đóng bị từ chối; bắt đầu phiên mới nếu cần thi tiếp (tính năng 92). |
+| `EXAM_CLIENT_SESSION_EXPIRED` | 409 | Phiên thi an toàn đã quá hạn 12 giờ. | Phiên được đóng là `expired` kèm kiểm toán; học viên bắt đầu phiên mới (tính năng 92). |
 | `CAPSTONE_ALREADY_EVALUATED` | 409 | Bạn đã nộp phiếu chấm cho đồ án này. | Xem phiếu của mình; sửa qua luồng điều chỉnh nếu đủ quyền và còn kỳ chấm. |
 | `CAPSTONE_PROJECT_NOT_FOUND` | 404 | Không tìm thấy đồ án này trong phạm vi của bạn. | Tải lại danh sách đồ án; không phân biệt không tồn tại và ngoài phạm vi quyền. |
 | `CAPSTONE_PROJECT_EXISTS` | 409 | Học viên đã có một đồ án trong lớp này. | Mở đồ án hiện có để cập nhật hoặc nộp lại sau khi cần chỉnh sửa. |

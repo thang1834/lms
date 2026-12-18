@@ -37,6 +37,7 @@ use crate::modules::coordinator::handler as coordinator;
 use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
+use crate::modules::exams::exam_client;
 use crate::modules::exams::handler as exams;
 use crate::modules::exams::item_analysis;
 use crate::modules::exams::matrix as exam_matrix;
@@ -356,6 +357,14 @@ impl Modify for SecurityAddon {
         proctoring::resume_attempt,
         proctoring::reassign_attempt,
         proctoring::force_submit_attempt,
+        exam_client::start_exam_client_session,
+        exam_client::list_own_exam_client_sessions,
+        exam_client::list_exam_client_supervision,
+        exam_client::get_exam_client_session,
+        exam_client::heartbeat_exam_client_session,
+        exam_client::report_exam_client_event,
+        exam_client::list_exam_client_events,
+        exam_client::end_exam_client_session,
         offline_exams::create_offline_package,
         offline_exams::list_offline_packages,
         offline_exams::get_offline_package,
@@ -608,6 +617,10 @@ impl Modify for SecurityAddon {
         Envelope<proctoring::ProctoringSummary>,
         Envelope<proctoring::ProctoredAttempt>,
         Envelope<proctoring::ProctoringReassignment>,
+        Envelope<exam_client::ExamClientSession>,
+        Envelope<Vec<exam_client::ExamClientSession>>,
+        Envelope<exam_client::ExamClientEvent>,
+        Envelope<Vec<exam_client::ExamClientEvent>>,
         Envelope<offline_exams::OfflinePackageCreated>,
         Envelope<offline_exams::OfflineExamPackage>,
         Envelope<Vec<offline_exams::OfflineExamPackage>>,
@@ -953,6 +966,14 @@ impl Modify for SecurityAddon {
         proctoring::ProctoringSummary,
         proctoring::ProctoringActionRequest,
         proctoring::ProctoringReassignment,
+        exam_client::ExamClientPreflight,
+        exam_client::ExamClientSession,
+        exam_client::ExamClientEvent,
+        exam_client::PreflightReport,
+        exam_client::StartExamClientSessionRequest,
+        exam_client::ExamClientHeartbeatRequest,
+        exam_client::ReportExamClientEventRequest,
+        exam_client::EndExamClientSessionRequest,
         offline_exams::OfflineExamPackage,
         offline_exams::OfflinePackageRequest,
         offline_exams::OfflinePackageCreated,
@@ -1306,6 +1327,12 @@ mod tests {
             "/api/v1/exam-proctoring/attempts/{id}/resume",
             "/api/v1/exam-proctoring/attempts/{id}/reassign",
             "/api/v1/exam-proctoring/attempts/{id}/force-submit",
+            "/api/v1/exam-client/sessions",
+            "/api/v1/exam-client/supervision",
+            "/api/v1/exam-client/sessions/{id}",
+            "/api/v1/exam-client/sessions/{id}/heartbeat",
+            "/api/v1/exam-client/sessions/{id}/events",
+            "/api/v1/exam-client/sessions/{id}/end",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -1313,7 +1340,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 372, "health/ready + 370 API operations");
+        assert_eq!(operations, 380, "health/ready + 378 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

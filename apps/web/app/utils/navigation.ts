@@ -246,6 +246,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['ACADEMIC_MANAGER', 'TEACHER', 'EXAMINER'],
   },
   {
+    label: 'Ứng dụng thi an toàn',
+    icon: 'i-lucide-shield-check',
+    to: '/dashboard/exam-client',
+    roles: ['ACADEMIC_MANAGER', 'TEACHER', 'EXAMINER', 'STUDENT'],
+  },
+  {
     label: 'Phân tích câu hỏi sau thi',
     icon: 'i-lucide-list-checks',
     to: '/dashboard/item-analysis',

@@ -75,6 +75,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `item-analysis:read` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); phân tích câu hỏi sau thi, gợi ý sửa/loại chỉ tham khảo, không tự sửa ngân hàng (tính năng 103) |
 | `exam-proctoring:read` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); bảng giám sát phòng thi + cảnh báo toàn vẹn, đề/lớp ngoài phạm vi trả `QUIZ_NOT_FOUND`/`CLASS_NOT_FOUND` (tính năng 93) |
 | `exam-proctoring:manage` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); tạm dừng/cho làm tiếp/giao lại/buộc nộp lượt thi, giao lại + buộc nộp bắt buộc lý do, mọi thao tác ghi kiểm toán (tính năng 93) |
+| `exam-client:use` | — | — | — | — | — | — | ● | — | OWN; phiên thi an toàn của chính học viên: kiểm tra trước giờ thi, heartbeat, sự kiện toàn vẹn, kết thúc phiên; phiên của học viên khác trả `EXAM_CLIENT_SESSION_NOT_FOUND` (tính năng 92) |
+| `exam-client:read` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); giám sát phiên thi an toàn + nhật ký sự kiện, mở một phiên ghi kiểm toán, đề/lớp ngoài phạm vi trả `QUIZ_NOT_FOUND`/`CLASS_NOT_FOUND` (tính năng 92) |
 
 > Thùng rác & khôi phục (tính năng 97, issue #169, migration `0055_trash_permissions`) thêm hai hàng `trash:*` ở mục 3.1 thành ba quyền lưu trữ `trash:read`/`restore`/`purge`: đọc/khôi phục cấp SUPER_ADMIN + ACADEMIC_MANAGER (vai trò ghi trong issue, giả định chờ chủ dự án chốt — tài liệu yêu cầu cũ từng ghi chỉ Super Admin khôi phục), xoá vĩnh viễn chỉ SUPER_ADMIN. Hạn lưu giả định 90 ngày chỉ hiển thị ngày hết hạn dự kiến, chưa chạy job tự dọn phá huỷ. Domain lịch sử/giao dịch chưa vào thùng rác.
 
@@ -380,6 +382,17 @@ khác, quản trị người dùng.
 
 - `exam-client:use` STUDENT; `quiz-monitor:read/suspend/reassign/force-submit`
   TEACHER/EXAMINER phạm vi lớp/đề phụ trách, ACADEMIC_MANAGER toàn trung tâm.
+  **Đã triển khai (tính năng 92, issue #164, migration
+  `0063_exam_client`):** `exam-client:use` chỉ STUDENT cho phiên của chính
+  mình (gắn đề đã công bố + ghi danh, hoặc lượt thi đang làm của chính
+  mình; bắt đầu phiên mới đóng phiên đang hoạt động cũ là `abandoned`),
+  thêm `exam-client:read` cho ACADEMIC_MANAGER/EXAMINER (toàn trung tâm)
+  và TEACHER (chỉ lớp mình dạy) để giám sát phiên + nhật ký sự kiện, mở
+  một phiên ghi kiểm toán. Giám sát phòng thi theo dự kiến
+  `quiz-monitor:*` đã triển khai ở tính năng 93 dưới tên
+  `exam-proctoring:read`/`manage` (xem mục dưới). SUPER_ADMIN/
+  CLASS_COORDINATOR/TA/PARENT/PLATFORM_ADMIN không nhận quyền nào của
+  tính năng 92.
 - `paper-matrices:*`, `question-library:share` TEACHER/ACADEMIC_MANAGER;
   chia sẻ xuyên trung tâm cần SUPER_ADMIN duyệt.
 - `teacher-groups:create/invite/approve` TEACHER/ACADEMIC_MANAGER; quyền
