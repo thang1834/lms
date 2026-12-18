@@ -44,6 +44,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
+use crate::modules::notifications::triggers;
 
 /// Roles that read the today board for the whole center (RBAC
 /// matrix section 3.3). The permission alone is not enough: a
@@ -1019,7 +1020,32 @@ pub async fn send_broadcast(
         .bind(caller.user_id())
         .fetch_one(&mut *tx)
         .await?;
+    // Bridge the urgent broadcast into the unified inbox for
+    // exactly its stored recipient snapshot, so badge, toast
+    // and external channels cover it too.
+    let recipient_ids: Vec<String> = recipients
+        .iter()
+        .map(|(user_id, _kind)| user_id.clone())
+        .collect();
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "class_broadcast",
+            category: "SCHEDULE",
+            link_path: Some("/dashboard/broadcasts"),
+            deliveries: triggers::broadcast_deliveries(
+                &broadcast_id,
+                &validated.title,
+                &validated.message,
+                &recipient_ids,
+            ),
+        },
+    )
+    .await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(ClassBroadcast {
         id: broadcast_id,
         session_id: session_id.trim().to_string(),
@@ -5471,8 +5497,28 @@ pub async fn create_session_incident(
         &incident_id,
     )
     .await?;
+    let deliveries = triggers::incident_created_deliveries_tx(
+        &mut tx,
+        &center_id,
+        &incident_id,
+        caller.user_id(),
+    )
+    .await?;
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "incident_created",
+            category: "SCHEDULE",
+            link_path: Some("/dashboard/incidents"),
+            deliveries,
+        },
+    )
+    .await?;
     let incident = load_incident_tx(&mut tx, &center_id, &incident_id).await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(incident))
 }
 
@@ -5692,7 +5738,38 @@ pub async fn update_session_incident(
     )
     .await?;
     let incident = load_incident_tx(&mut tx, &center_id, incident_id).await?;
+    // Announce only entering resolved/closed from an open
+    // state; note corrections in the same status stay silent.
+    let deliveries = if matches!(
+        validated.status,
+        IncidentStatus::Resolved | IncidentStatus::Closed
+    ) && !matches!(from, IncidentStatus::Resolved | IncidentStatus::Closed)
+    {
+        triggers::incident_resolved_deliveries_tx(
+            &mut tx,
+            &center_id,
+            incident_id,
+            caller.user_id(),
+            incident.resolved_at.as_deref().unwrap_or_default(),
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "incident_resolved",
+            category: "SCHEDULE",
+            link_path: Some("/dashboard/incidents"),
+            deliveries,
+        },
+    )
+    .await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(incident))
 }
 

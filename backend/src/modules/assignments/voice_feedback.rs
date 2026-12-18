@@ -55,6 +55,8 @@ use utoipa::ToSchema;
 use crate::app::AppState;
 use crate::http::{ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
+use crate::modules::notifications::handler::Notification;
+use crate::modules::notifications::triggers;
 use crate::storage::{self, StorageError};
 
 /// Roles that record in grading scope. The permission alone is
@@ -640,15 +642,19 @@ pub async fn create_voice_feedback(
         duration_seconds,
     )
     .await;
-    if let Err(error) = inserted {
-        if let Err(cleanup) = adapter.delete(&storage_key) {
-            tracing::error!(
-                %cleanup,
-                "voice feedback cleanup after failed insert also failed"
-            );
+    let trigger_events = match inserted {
+        Ok(events) => events,
+        Err(error) => {
+            if let Err(cleanup) = adapter.delete(&storage_key) {
+                tracing::error!(
+                    %cleanup,
+                    "voice feedback cleanup after failed insert also failed"
+                );
+            }
+            return Err(error);
         }
-        return Err(error);
-    }
+    };
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(
         load_note(&state, &center_id, &note_id, caller.user_id()).await?,
     ))
@@ -672,7 +678,7 @@ async fn insert_note(
     format: AudioFormat,
     body: &[u8],
     duration_seconds: i32,
-) -> Result<(), ApiError> {
+) -> Result<Vec<(String, Notification)>, ApiError> {
     let size_bytes = i64::try_from(body.len()).unwrap_or(i64::MAX);
     let mut tx = state.pool.begin().await?;
     sqlx::query(
@@ -710,8 +716,25 @@ async fn insert_note(
         note_id,
     )
     .await?;
+    // Announce only when grades are already published, like
+    // a grade update; the note id stamps the dedupe key.
+    let deliveries =
+        triggers::grade_updated_deliveries_tx(&mut tx, center_id, &scope.submission_id, note_id)
+            .await?;
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "voice_feedback",
+            category: "LEARNING",
+            link_path: Some("/dashboard/assignments"),
+            deliveries,
+        },
+    )
+    .await?;
     tx.commit().await?;
-    Ok(())
+    Ok(trigger_events)
 }
 
 /// `GET /api/v1/submissions/{id}/voice-feedback` — live,

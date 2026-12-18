@@ -106,6 +106,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
+use crate::modules::notifications::triggers;
 
 /// Roles that read assignments/gradebook for the whole center.
 /// TEACHER/TA are narrowed to assigned classes, STUDENT to enrolled
@@ -2304,7 +2305,31 @@ pub async fn grade_submission(
         &submission_id,
     )
     .await?;
+    // Announce only when grades are already published; the
+    // helper returns nothing while unpublished so a result
+    // never leaks through a notification.
+    let graded_at: Option<String> = row.try_get("graded_at")?;
+    let deliveries = triggers::grade_updated_deliveries_tx(
+        &mut tx,
+        &center_id,
+        &submission_id,
+        graded_at.as_deref().unwrap_or_default(),
+    )
+    .await?;
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "grade_updated",
+            category: "LEARNING",
+            link_path: Some("/dashboard/assignments"),
+            deliveries,
+        },
+    )
+    .await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(SubmissionEntry {
         submission_id: row.try_get("submission_id")?,
         student_user_id: row.try_get("student_user_id")?,
@@ -2351,18 +2376,35 @@ pub async fn publish_grades(
         return Err(assignment_not_found());
     };
     let mut tx = state.pool.begin().await?;
-    sqlx::query(
+    // Lock the assignment row so the publish transition (and
+    // its announcement) is decided against the live state,
+    // not the scope loaded before the transaction.
+    let was_published: Option<bool> = sqlx::query_scalar(
+        "SELECT grades_published FROM assignments \
+         WHERE id = $1::uuid AND center_id = $2::uuid \
+           AND deleted_at IS NULL FOR UPDATE",
+    )
+    .bind(&scope.assignment_id)
+    .bind(&center_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(was_published) = was_published else {
+        return Err(assignment_not_found());
+    };
+    let published_at: Option<String> = sqlx::query_scalar(
         "UPDATE assignments \
          SET grades_published = $3, \
              grades_published_at = CASE WHEN $3 THEN now() ELSE NULL END, \
              updated_at = now() \
-         WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL",
+         WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL \
+         RETURNING grades_published_at::text",
     )
     .bind(&scope.assignment_id)
     .bind(&center_id)
     .bind(request.published)
-    .execute(&mut *tx)
-    .await?;
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
     audit_tx(
         &mut tx,
         &center_id,
@@ -2376,7 +2418,34 @@ pub async fn publish_grades(
         &scope.assignment_id,
     )
     .await?;
+    // Announce only the unpublished -> published transition,
+    // to graded students and their linked parents; hiding
+    // grades again never notifies.
+    let deliveries = if request.published && !was_published {
+        triggers::grades_published_deliveries_tx(
+            &mut tx,
+            &center_id,
+            &scope.assignment_id,
+            published_at.as_deref().unwrap_or_default(),
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "grades_published",
+            category: "LEARNING",
+            link_path: Some("/dashboard/assignments"),
+            deliveries,
+        },
+    )
+    .await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(
         load_assignment(
             &state.pool,
@@ -3681,7 +3750,7 @@ pub async fn grade_submission_rubric(
          SET score = $3::numeric, feedback = $4, \
              graded_by = $5::uuid, graded_at = now(), updated_at = now() \
          WHERE id = $1::uuid AND center_id = $2::uuid AND deleted_at IS NULL \
-         RETURNING id::text",
+         RETURNING graded_at::text",
     )
     .bind(&submission_id)
     .bind(&center_id)
@@ -3702,7 +3771,27 @@ pub async fn grade_submission_rubric(
         &submission_id,
     )
     .await?;
+    let deliveries = triggers::grade_updated_deliveries_tx(
+        &mut tx,
+        &center_id,
+        &submission_id,
+        updated.as_deref().unwrap_or_default(),
+    )
+    .await?;
+    let trigger_events = triggers::emit_trigger_tx(
+        &mut tx,
+        &center_id,
+        caller.user_id(),
+        triggers::TriggerBatch {
+            kind: "grade_updated",
+            category: "LEARNING",
+            link_path: Some("/dashboard/assignments"),
+            deliveries,
+        },
+    )
+    .await?;
     tx.commit().await?;
+    triggers::publish_trigger_events(&state, &center_id, &trigger_events);
     Ok(Envelope::ok(
         load_submission_rubric_grade(
             &state.pool,
