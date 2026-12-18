@@ -18,6 +18,7 @@ use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
+use crate::modules::analytics::handler as analytics_handler;
 use crate::modules::anti_abuse::handler as anti_abuse_handler;
 use crate::modules::assignments::grading_suggestions as grading_suggestions_handler;
 use crate::modules::assignments::handler as assignments_handler;
@@ -553,6 +554,10 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/attendance/alerts",
             get(attendance_handler::list_attendance_alerts),
+        )
+        .route(
+            "/api/v1/admin/analytics/kpis",
+            get(analytics_handler::analytics_kpis),
         )
         .route(
             "/api/v1/coordinator/shifts/today",

@@ -1,6 +1,7 @@
 //! Domain modules of the modular monolith. Each module owns its handlers,
 //! service and repository following the pragmatic Clean Architecture rules.
 pub mod admin;
+pub mod analytics;
 pub mod anti_abuse;
 pub mod assignments;
 pub mod attendance;

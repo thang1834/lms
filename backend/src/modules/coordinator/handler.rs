@@ -1303,8 +1303,8 @@ const MAX_CARE_AGREED_ACTION_CHARS: usize = 1000;
 /// CRITICAL severity. Named constants, not per-center
 /// configuration: no operations settings table exists yet, like
 /// the watchdog threshold.
-const CHURN_CONSECUTIVE_ABSENCE_THRESHOLD: i64 = 2;
-const CHURN_MISSING_ASSIGNMENT_THRESHOLD: i64 = 3;
+pub(crate) const CHURN_CONSECUTIVE_ABSENCE_THRESHOLD: i64 = 2;
+pub(crate) const CHURN_MISSING_ASSIGNMENT_THRESHOLD: i64 = 3;
 
 /// Who the coordinator actually reached during outreach.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1851,7 +1851,7 @@ pub async fn list_care_history(
 /// either way). Missing assignments are published, past their
 /// deadline, due after the student enrolled, and without a live
 /// submission.
-const CARE_QUEUE_CTE: &str = "WITH candidates AS ( \
+pub(crate) const CARE_QUEUE_CTE: &str = "WITH candidates AS ( \
          SELECT DISTINCT u.id AS student_id, \
              u.full_name AS student_name, u.email AS student_email \
          FROM users u \

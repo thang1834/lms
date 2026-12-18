@@ -4202,6 +4202,71 @@ export function notificationWsUrl(
   return `${base}${ticket.wsPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
 }
 
+/** Enrollment state of planned/ongoing classes (FR-ANALYTICS-01). */
+export interface AnalyticsEnrollmentKpis {
+  activeStudentCount: number;
+  activeEnrollmentCount: number;
+  deferredEnrollmentCount: number;
+}
+
+/** Class state and seat occupancy in basis points (10000 = 100%). */
+export interface AnalyticsClassKpis {
+  plannedClassCount: number;
+  ongoingClassCount: number;
+  openClassCount: number;
+  totalCapacity: number;
+  seatOccupancyBasisPoints: number | null;
+}
+
+/** Sessions starting inside the reporting window. */
+export interface AnalyticsSessionKpis {
+  sessionCount: number;
+  completedSessionCount: number;
+  cancelledSessionCount: number;
+}
+
+/** Marked attendance in the window; rate is (present+late)/marked in basis points. */
+export interface AnalyticsAttendanceKpis {
+  markedCount: number;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  attendanceRateBasisPoints: number | null;
+}
+
+/** Orders settled in the window, integer VND. */
+export interface AnalyticsRevenueKpis {
+  paidOrderCount: number;
+  courseRevenueVnd: number;
+  practicePackRevenueVnd: number;
+  paidRevenueVnd: number;
+}
+
+/** Teacher load over non-cancelled window sessions by effective teacher. */
+export interface AnalyticsTeacherKpis {
+  activeTeacherCount: number;
+  teachersWithSessionsCount: number;
+  teacherSessionCount: number;
+  maxTeacherSessionCount: number;
+  /** Sessions per teaching teacher times 100 (250 = 2.5). */
+  averageTeacherSessionsX100: number | null;
+}
+
+/** Operations KPI summary of the caller's center, computed on read. */
+export interface AnalyticsKpis {
+  windowDays: number;
+  windowStartAt: string;
+  generatedAt: string;
+  enrollments: AnalyticsEnrollmentKpis;
+  classes: AnalyticsClassKpis;
+  sessions: AnalyticsSessionKpis;
+  attendance: AnalyticsAttendanceKpis;
+  churnRiskCount: number;
+  revenue: AnalyticsRevenueKpis;
+  teachers: AnalyticsTeacherKpis;
+}
+
 /** Trash domains whose soft-deleted records can be restored. */
 export type TrashItemType =
   | 'campus'

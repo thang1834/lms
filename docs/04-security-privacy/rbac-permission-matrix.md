@@ -78,6 +78,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `exam-client:use` | — | — | — | — | — | — | ● | — | OWN; phiên thi an toàn của chính học viên: kiểm tra trước giờ thi, heartbeat, sự kiện toàn vẹn, kết thúc phiên; phiên của học viên khác trả `EXAM_CLIENT_SESSION_NOT_FOUND` (tính năng 92) |
 | `exam-client:read` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); giám sát phiên thi an toàn + nhật ký sự kiện, mở một phiên ghi kiểm toán, đề/lớp ngoài phạm vi trả `QUIZ_NOT_FOUND`/`CLASS_NOT_FOUND` (tính năng 92) |
 
+> Chỉ số điều hành (GĐ9, issue #13, FR-ANALYTICS-01, migration `0065_analytics_kpis`) cấp `analytics:read` cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR toàn trung tâm (phạm vi CAMPUS/CLASS của điều phối chờ phân công cơ sở như các màn điều phối khác); TEACHER chưa cấp ở lát cắt này vì bản tổng hợp có doanh thu toàn trung tâm mà ma trận không cho giáo viên xem — bản thu phạm vi lớp mình dạy, không tài chính, là lát cắt sau. PLATFORM_ADMIN không cấp.
+
 > Thùng rác & khôi phục (tính năng 97, issue #169, migration `0055_trash_permissions`) thêm hai hàng `trash:*` ở mục 3.1 thành ba quyền lưu trữ `trash:read`/`restore`/`purge`: đọc/khôi phục cấp SUPER_ADMIN + ACADEMIC_MANAGER (vai trò ghi trong issue, giả định chờ chủ dự án chốt — tài liệu yêu cầu cũ từng ghi chỉ Super Admin khôi phục), xoá vĩnh viễn chỉ SUPER_ADMIN. Hạn lưu giả định 90 ngày chỉ hiển thị ngày hết hạn dự kiến, chưa chạy job tự dọn phá huỷ. Domain lịch sử/giao dịch chưa vào thùng rác.
 
 ### 3.2 Môn học, khóa học và nội dung
