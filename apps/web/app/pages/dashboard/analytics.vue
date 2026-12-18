@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import type { AnalyticsKpis } from '@lms/api-client';
+import type { AnalyticsKpis, AnalyticsTeacherMatrix } from '@lms/api-client';
 
-// Operations analytics KPI summary (phase 9, issue #13,
-// FR-ANALYTICS-01): read-only executive figures computed by
-// the server from the caller's center source data. Enrollment,
+// Operations analytics (phase 9, issue #13): the executive
+// KPI summary (FR-ANALYTICS-01) and the teacher performance
+// matrix (FR-ANALYTICS-03), read-only figures computed by the
+// server from the caller's center source data. Enrollment,
 // class and churn figures are current state; sessions,
-// attendance, revenue and teacher load cover the selected
-// window. The backend stays the authorization gate
+// attendance, revenue, teacher load and every matrix column
+// cover the selected window. The backend stays the
+// authorization gate
 // (SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR).
 const api = useApi();
 
@@ -21,6 +23,9 @@ const windowOptions = [
 const kpis = ref<AnalyticsKpis | null>(null);
 const loading = ref(false);
 const loadError = ref<string | null>(null);
+const teacherMatrix = ref<AnalyticsTeacherMatrix | null>(null);
+const matrixLoading = ref(false);
+const matrixError = ref<string | null>(null);
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat('vi-VN').format(value);
@@ -50,6 +55,24 @@ function formatDateTime(value: string): string {
   }).format(new Date(value));
 }
 
+/** Feedback average times 100 (467) as a 4,67/5 label. */
+function formatFeedbackAverage(value: number | null): string {
+  if (value === null) return '—';
+  return `${new Intl.NumberFormat('vi-VN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value / 100)}/5`;
+}
+
+/** Turnaround hours times 100 (1234) as a 12,34 giờ label. */
+function formatTurnaroundHours(value: number | null): string {
+  if (value === null) return '—';
+  return `${new Intl.NumberFormat('vi-VN', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(value / 100)} giờ`;
+}
+
 async function loadKpis() {
   loading.value = true;
   loadError.value = null;
@@ -64,8 +87,27 @@ async function loadKpis() {
     loading.value = false;
   }
 }
-watch(windowDays, loadKpis);
-onMounted(loadKpis);
+async function loadTeacherMatrix() {
+  matrixLoading.value = true;
+  matrixError.value = null;
+  try {
+    teacherMatrix.value = await api.get<AnalyticsTeacherMatrix>(
+      `/api/v1/admin/analytics/teachers?windowDays=${windowDays.value}`,
+    );
+  } catch (error) {
+    matrixError.value = errorMessage(error);
+    teacherMatrix.value = null;
+  } finally {
+    matrixLoading.value = false;
+  }
+}
+
+function loadAll() {
+  void loadKpis();
+  void loadTeacherMatrix();
+}
+watch(windowDays, loadAll);
+onMounted(loadAll);
 </script>
 
 <template>
@@ -85,7 +127,7 @@ onMounted(loadKpis);
       <UFormField label="Khoảng thời gian">
         <USelect v-model="windowDays" :items="windowOptions" class="w-56" />
       </UFormField>
-      <UButton icon="i-lucide-refresh-cw" variant="soft" :loading="loading" @click="loadKpis">
+      <UButton icon="i-lucide-refresh-cw" variant="soft" :loading="loading" @click="loadAll">
         Làm mới
       </UButton>
       <p v-if="kpis" class="text-sm text-neutral-500 dark:text-neutral-400">
@@ -99,7 +141,7 @@ onMounted(loadKpis);
     </div>
     <div v-else-if="loadError" class="space-y-3 py-8 text-center">
       <p class="text-sm text-red-600 dark:text-red-400">{{ loadError }}</p>
-      <UButton icon="i-lucide-refresh-cw" variant="soft" @click="loadKpis">Thử lại</UButton>
+      <UButton icon="i-lucide-refresh-cw" variant="soft" @click="loadAll">Thử lại</UButton>
     </div>
 
     <template v-else-if="kpis">
@@ -244,5 +286,101 @@ onMounted(loadKpis);
         </UCard>
       </div>
     </template>
+
+    <div class="space-y-3">
+      <div>
+        <h2 class="text-lg font-semibold tracking-tight">Ma trận đánh giá giảng viên</h2>
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+          Xếp theo điểm hài lòng trung bình từ phản hồi của học viên trong kỳ đã chọn
+          (giáo viên chưa có phản hồi xếp cuối). Đúng giờ tính trên số buổi đã check-in,
+          buổi dạy chưa check-in ghi riêng; tốc độ chấm bài chỉ tính bài do chính giáo
+          viên chấm; tỷ lệ đồ án đạt tính theo lớp giáo viên đang phụ trách và buổi bảo
+          vệ trong kỳ.
+        </p>
+      </div>
+
+      <div v-if="matrixLoading" class="py-8 text-center text-sm text-neutral-500">
+        Đang tải ma trận giảng viên…
+      </div>
+      <div v-else-if="matrixError" class="space-y-3 py-8 text-center">
+        <p class="text-sm text-red-600 dark:text-red-400">{{ matrixError }}</p>
+        <UButton icon="i-lucide-refresh-cw" variant="soft" @click="loadTeacherMatrix">
+          Thử lại
+        </UButton>
+      </div>
+      <UCard v-else-if="teacherMatrix" :ui="{ body: 'p-0 sm:p-0' }">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-neutral-200 dark:border-neutral-800">
+              <tr>
+                <th class="px-4 py-3 font-medium">Giảng viên</th>
+                <th class="px-4 py-3 font-medium">Buổi dạy</th>
+                <th class="px-4 py-3 font-medium">Hài lòng</th>
+                <th class="px-4 py-3 font-medium">Đúng giờ</th>
+                <th class="px-4 py-3 font-medium">Chấm bài</th>
+                <th class="px-4 py-3 font-medium">Chuyên cần lớp</th>
+                <th class="px-4 py-3 font-medium">Đồ án đạt</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="teacher in teacherMatrix.teachers"
+                :key="teacher.teacherId"
+                class="border-b border-neutral-100 last:border-0 dark:border-neutral-900"
+              >
+                <td class="px-4 py-3 font-medium">{{ teacher.displayName }}</td>
+                <td class="px-4 py-3">{{ formatNumber(teacher.sessionCount) }}</td>
+                <td class="px-4 py-3">
+                  {{ formatFeedbackAverage(teacher.feedbackAverageX100) }}
+                  <span class="text-neutral-500 dark:text-neutral-400">
+                    ({{ formatNumber(teacher.feedbackCount) }} phản hồi)
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  {{ formatBasisPoints(teacher.punctualityRateBasisPoints) }}
+                  <span class="text-neutral-500 dark:text-neutral-400">
+                    ({{ formatNumber(teacher.onTimeCheckInCount) }}/{{
+                      formatNumber(teacher.checkInCount)
+                    }}
+                    check-in<template v-if="teacher.missingCheckInCount > 0">
+                      · {{ formatNumber(teacher.missingCheckInCount) }} buổi chưa
+                      check-in</template
+                    >)
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  {{ formatTurnaroundHours(teacher.averageGradingTurnaroundHoursX100) }}
+                  <span class="text-neutral-500 dark:text-neutral-400">
+                    ({{ formatNumber(teacher.gradedSubmissionCount) }} bài)
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  {{ formatBasisPoints(teacher.attendanceRateBasisPoints) }}
+                  <span class="text-neutral-500 dark:text-neutral-400">
+                    ({{ formatNumber(teacher.attendanceMarkedCount) }} lượt điểm danh)
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  {{ formatBasisPoints(teacher.capstonePassRateBasisPoints) }}
+                  <span class="text-neutral-500 dark:text-neutral-400">
+                    ({{ formatNumber(teacher.capstonePassedCount) }}/{{
+                      formatNumber(teacher.capstoneFinalizedCount)
+                    }})
+                  </span>
+                </td>
+              </tr>
+              <tr v-if="teacherMatrix.teachers.length === 0">
+                <td
+                  colspan="7"
+                  class="px-4 py-8 text-center text-neutral-500 dark:text-neutral-400"
+                >
+                  Chưa có giảng viên nào trong trung tâm.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </UCard>
+    </div>
   </div>
 </template>
