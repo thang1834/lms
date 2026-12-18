@@ -187,6 +187,17 @@ pub struct NotificationSchedulerConfig {
     /// 15, an operational assumption pending the owner's
     /// decision).
     pub headcount_threshold_minutes: i64,
+    /// Whether the scan also judges the recorded backup
+    /// evidence and alerts platform operators while the
+    /// computed backup status is warning or critical
+    /// (`NOTIFICATION_BACKUP_ALERT_ENABLED`, default
+    /// `true`, FR-BACKUP-01/02). Separate from `enabled` so
+    /// an operator can silence backup alerts (for example
+    /// while the external backup job is being set up and
+    /// the registry is still empty) without losing session
+    /// reminders; the once-per-day dedupe already bounds
+    /// the volume either way.
+    pub backup_alert_enabled: bool,
 }
 
 /// Beneficiary bank account and webhook secret for course
@@ -461,14 +472,13 @@ const CAPTCHA_PROVIDER_SECRET_MIN_LENGTH: usize = 16;
 fn parse_notification_scheduler_config(
     lookup: &impl Fn(&str) -> Option<String>,
 ) -> Result<NotificationSchedulerConfig, String> {
-    let enabled = match lookup("NOTIFICATION_SCHEDULER_ENABLED")
-        .as_deref()
-        .map(str::trim)
-    {
-        None | Some("" | "true" | "1") => true,
-        Some("false" | "0") => false,
-        Some(_) => return Err("NOTIFICATION_SCHEDULER_ENABLED must be true or false".to_string()),
+    let boolean = |name: &str| match lookup(name).as_deref().map(str::trim) {
+        None | Some("" | "true" | "1") => Ok(true),
+        Some("false" | "0") => Ok(false),
+        Some(_) => Err(format!("{name} must be true or false")),
     };
+    let enabled = boolean("NOTIFICATION_SCHEDULER_ENABLED")?;
+    let backup_alert_enabled = boolean("NOTIFICATION_BACKUP_ALERT_ENABLED")?;
     let bounded = |name: &str, default: &str, range: std::ops::RangeInclusive<i64>| {
         lookup(name)
             .unwrap_or_else(|| default.to_string())
@@ -502,6 +512,7 @@ fn parse_notification_scheduler_config(
             "15",
             1..=1440,
         )?,
+        backup_alert_enabled,
     })
 }
 
@@ -1223,6 +1234,7 @@ mod tests {
             config.notification_scheduler.headcount_threshold_minutes,
             15
         );
+        assert!(config.notification_scheduler.backup_alert_enabled);
 
         let mut pairs = base_pairs();
         pairs.extend([
@@ -1231,6 +1243,7 @@ mod tests {
             ("NOTIFICATION_REMINDER_LEAD_MINUTES", "1440"),
             ("NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES", "15"),
             ("NOTIFICATION_HEADCOUNT_THRESHOLD_MINUTES", "20"),
+            ("NOTIFICATION_BACKUP_ALERT_ENABLED", "false"),
         ]);
         let config = AppConfig::from_lookup(lookup(&pairs)).unwrap();
         assert!(!config.notification_scheduler.enabled);
@@ -1244,6 +1257,7 @@ mod tests {
             config.notification_scheduler.headcount_threshold_minutes,
             20
         );
+        assert!(!config.notification_scheduler.backup_alert_enabled);
 
         for (name, value) in [
             ("NOTIFICATION_SCHEDULER_ENABLED", "yes"),
@@ -1255,6 +1269,7 @@ mod tests {
             ("NOTIFICATION_TEACHER_LATE_THRESHOLD_MINUTES", "1441"),
             ("NOTIFICATION_HEADCOUNT_THRESHOLD_MINUTES", "0"),
             ("NOTIFICATION_HEADCOUNT_THRESHOLD_MINUTES", "1441"),
+            ("NOTIFICATION_BACKUP_ALERT_ENABLED", "yes"),
         ] {
             let mut pairs = base_pairs();
             pairs.push((name, value));

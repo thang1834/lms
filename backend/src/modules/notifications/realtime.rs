@@ -12,7 +12,10 @@
 //! 256-bit random value that lives 30 seconds, is bound to
 //! the caller's center, user and login session (`sid`), is
 //! stored only as a SHA-256 hash, and is consumed by the
-//! first handshake that presents it. A cross-site page cannot
+//! first handshake that presents it. A center-less
+//! `PLATFORM_ADMIN` operator mints the same ticket for its
+//! platform inbox (migration 0067); its scope is the null
+//! center, which no tenant connection can ever share. A cross-site page cannot
 //! mint a ticket (the mint endpoint needs the bearer token),
 //! so the socket is not exposed to cross-site WebSocket
 //! hijacking.
@@ -62,7 +65,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::app::AppState;
 use crate::http::{ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::token;
-use crate::modules::notifications::handler::{require_notifications, Notification, READ_ROLES};
+use crate::modules::notifications::handler::{require_own_notifications, Notification};
 
 /// Seconds a minted ticket stays redeemable.
 pub const TICKET_TTL_SECONDS: u64 = 30;
@@ -101,10 +104,12 @@ pub struct NotificationWsQuery {
 }
 
 /// Who a consumed ticket (and therefore the socket) belongs
-/// to. Center and user scope every event the socket may see.
+/// to. Center and user scope every event the socket may
+/// see; a null center is the platform-operator scope
+/// (migration 0067), never a tenant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RealtimeIdentity {
-    pub center_id: String,
+    pub center_id: Option<String>,
     pub user_id: String,
     pub session_id: String,
 }
@@ -123,7 +128,7 @@ struct Connection {
 #[derive(Default)]
 struct HubInner {
     tickets: HashMap<String, Ticket>,
-    connections: HashMap<(String, String), Vec<Connection>>,
+    connections: HashMap<(Option<String>, String), Vec<Connection>>,
     next_connection_id: u64,
 }
 
@@ -256,10 +261,12 @@ impl RealtimeHub {
 
     /// Hands one serialized event to every live connection of
     /// exactly this `(center, user)` pair and answers how
-    /// many sockets took it. Dead registrations are pruned.
-    pub fn publish(&self, center_id: &str, user_id: &str, event: &str) -> usize {
+    /// many sockets took it. A null center addresses the
+    /// platform-operator scope only. Dead registrations are
+    /// pruned.
+    pub fn publish(&self, center_id: Option<&str>, user_id: &str, event: &str) -> usize {
         let mut inner = self.lock();
-        let key = (center_id.to_string(), user_id.to_string());
+        let key = (center_id.map(ToString::to_string), user_id.to_string());
         let Some(connections) = inner.connections.get_mut(&key) else {
             return 0;
         };
@@ -351,8 +358,7 @@ pub async fn create_notification_ws_ticket(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<Envelope<NotificationWsTicket>>), ApiError> {
-    let (caller, center_id, _roles) =
-        require_notifications(&state, &headers, "notifications:read", &READ_ROLES).await?;
+    let (caller, center_id) = require_own_notifications(&state, &headers).await?;
     let ticket = state.realtime.issue_ticket(RealtimeIdentity {
         center_id,
         user_id: caller.user_id().to_string(),
@@ -389,10 +395,11 @@ pub async fn notification_ws(
         .ok_or_else(ticket_invalid)?;
     let unread_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM notifications \
-         WHERE center_id = $1::uuid AND recipient_user_id = $2::uuid \
+         WHERE center_id IS NOT DISTINCT FROM $1::uuid \
+           AND recipient_user_id = $2::uuid \
            AND deleted_at IS NULL AND inbox_visible AND read_at IS NULL",
     )
-    .bind(&identity.center_id)
+    .bind(identity.center_id.as_deref())
     .bind(&identity.user_id)
     .fetch_one(&state.pool)
     .await?;
@@ -501,7 +508,7 @@ mod tests {
 
     fn identity(center: &str, user: &str, session: &str) -> RealtimeIdentity {
         RealtimeIdentity {
-            center_id: center.to_string(),
+            center_id: Some(center.to_string()),
             user_id: user.to_string(),
             session_id: session.to_string(),
         }
@@ -537,11 +544,27 @@ mod tests {
         // the same center: neither may receive the event.
         hub.register(&identity("c2", "u1", "s1"), tx_b);
         hub.register(&identity("c1", "u2", "s1"), tx_c);
-        assert_eq!(hub.publish("c1", "u1", "{\"type\":\"x\"}"), 1);
+        assert_eq!(hub.publish(Some("c1"), "u1", "{\"type\":\"x\"}"), 1);
         assert_eq!(rx_a.try_recv().unwrap().as_ref(), "{\"type\":\"x\"}");
         assert!(rx_b.try_recv().is_err());
         assert!(rx_c.try_recv().is_err());
-        assert_eq!(hub.publish("c9", "u9", "{}"), 0);
+        assert_eq!(hub.publish(Some("c9"), "u9", "{}"), 0);
+        // The platform scope (null center) is its own pair:
+        // a tenant connection of the same user id never
+        // receives a platform event and vice versa.
+        let (tx_platform, mut rx_platform) = mpsc::unbounded_channel();
+        hub.register(
+            &RealtimeIdentity {
+                center_id: None,
+                user_id: "u1".to_string(),
+                session_id: "s1".to_string(),
+            },
+            tx_platform,
+        );
+        assert_eq!(hub.publish(None, "u1", "{\"type\":\"p\"}"), 1);
+        assert_eq!(rx_platform.try_recv().unwrap().as_ref(), "{\"type\":\"p\"}");
+        assert!(rx_a.try_recv().is_err());
+        assert!(rx_b.try_recv().is_err());
     }
 
     #[test]
@@ -558,13 +581,16 @@ mod tests {
             receivers[0].try_recv(),
             Err(mpsc::error::TryRecvError::Disconnected)
         ));
-        assert_eq!(hub.publish("c1", "u1", "{}"), MAX_CONNECTIONS_PER_SESSION);
+        assert_eq!(
+            hub.publish(Some("c1"), "u1", "{}"),
+            MAX_CONNECTIONS_PER_SESSION
+        );
         // A different session of the same user is unaffected
         // by the per-session cap.
         let (tx, mut rx) = mpsc::unbounded_channel();
         hub.register(&identity("c1", "u1", "s2"), tx);
         assert_eq!(
-            hub.publish("c1", "u1", "{}"),
+            hub.publish(Some("c1"), "u1", "{}"),
             MAX_CONNECTIONS_PER_SESSION + 1
         );
         assert!(rx.try_recv().is_ok());
@@ -576,7 +602,7 @@ mod tests {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let connection_id = hub.register(&identity("c1", "u1", "s1"), tx);
         hub.unregister(&identity("c1", "u1", "s1"), connection_id);
-        assert_eq!(hub.publish("c1", "u1", "{}"), 0);
+        assert_eq!(hub.publish(Some("c1"), "u1", "{}"), 0);
         assert!(matches!(
             rx.try_recv(),
             Err(mpsc::error::TryRecvError::Disconnected)
@@ -586,8 +612,8 @@ mod tests {
         let (tx, rx) = mpsc::unbounded_channel();
         hub.register(&identity("c1", "u1", "s1"), tx);
         drop(rx);
-        assert_eq!(hub.publish("c1", "u1", "{}"), 0);
-        assert_eq!(hub.publish("c1", "u1", "{}"), 0);
+        assert_eq!(hub.publish(Some("c1"), "u1", "{}"), 0);
+        assert_eq!(hub.publish(Some("c1"), "u1", "{}"), 0);
     }
 
     #[test]

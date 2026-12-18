@@ -44,6 +44,23 @@
 //!   alerts, so a worker that was down over a weekend does
 //!   not spam stale warnings on Monday; the board flag and
 //!   the missing timesheet still surface them.
+//! - backup overdue alert: the computed backup/DR status
+//!   (FR-BACKUP-01/02, module `backup`) judged from the
+//!   recorded registry evidence on every scan; while it is
+//!   `warning` or `critical` the center-less platform
+//!   operators (system `PLATFORM_ADMIN` role holding
+//!   `backup:read`, the same gate as the backup endpoints)
+//!   are alerted in the platform scope (null center,
+//!   migration 0067), at most once per recipient per status
+//!   level per `Asia/Ho_Chi_Minh` day through the dedupe key
+//!   `backup-overdue:{status}:{yyyymmdd}`. A healthy status
+//!   sends nothing, an escalation from warning to critical
+//!   inside one day alerts again under the new level, and a
+//!   reason change inside the same level waits for the next
+//!   day — the backup page stays the source of truth. This
+//!   scan is platform-wide, not per center, and runs in its
+//!   own transaction after the center scans; its failure is
+//!   logged and counted separately, never starving them.
 //! - headcount alert: a `scheduled` session of a live class
 //!   with actively enrolled students whose attendance is
 //!   still not fully marked once the configured threshold
@@ -73,6 +90,7 @@ use sqlx::Row;
 use crate::app::AppState;
 use crate::config::NotificationSchedulerConfig;
 use crate::http::ApiError;
+use crate::modules::backup::handler::{load_alert_snapshot_tx, BackupAlertSnapshot};
 use crate::modules::notifications::handler::Notification;
 use crate::modules::notifications::triggers::{self, TriggerBatch, TriggerDelivery};
 
@@ -102,6 +120,8 @@ pub struct SchedulerScanReport {
     pub session_reminders: usize,
     pub teacher_late_alerts: usize,
     pub headcount_alerts: usize,
+    pub backup_alerts: usize,
+    pub platform_scan_failed: bool,
 }
 
 /// Starts the scheduler worker when enabled. The first scan
@@ -121,6 +141,7 @@ pub fn spawn_notification_scheduler(state: AppState) {
         reminder_lead_minutes = settings.reminder_lead_minutes,
         teacher_late_threshold_minutes = settings.teacher_late_threshold_minutes,
         headcount_threshold_minutes = settings.headcount_threshold_minutes,
+        backup_alert_enabled = settings.backup_alert_enabled,
         "starting notification scheduler"
     );
     tokio::spawn(async move {
@@ -133,7 +154,9 @@ pub fn spawn_notification_scheduler(state: AppState) {
                     if report.session_reminders > 0
                         || report.teacher_late_alerts > 0
                         || report.headcount_alerts > 0
+                        || report.backup_alerts > 0
                         || report.centers_failed > 0
+                        || report.platform_scan_failed
                     {
                         tracing::info!(?report, "notification scheduler scan finished");
                     }
@@ -184,6 +207,20 @@ pub async fn run_scheduler_scan(state: &AppState) -> Result<SchedulerScanReport,
                     error_code = error.code,
                     center_id,
                     "notification scheduler scan failed for one center; continuing"
+                );
+            }
+        }
+    }
+    // Platform-wide backup scan, independent of the center
+    // scans above: one transaction, one failure domain.
+    if settings.backup_alert_enabled {
+        match scan_platform_backup(state).await {
+            Ok(alerts) => report.backup_alerts = alerts,
+            Err(error) => {
+                report.platform_scan_failed = true;
+                tracing::error!(
+                    error_code = error.code,
+                    "notification scheduler backup scan failed; continuing"
                 );
             }
         }
@@ -844,9 +881,170 @@ async fn emit_headcount_alerts_tx(
     Ok(events)
 }
 
+// ---------------------------------------------------------------------
+// Backup overdue alerts (platform scope)
+// ---------------------------------------------------------------------
+
+/// Whether a computed backup status raises the proactive
+/// alert: anything but healthy. An unknown status string
+/// never alerts — the status vocabulary is closed
+/// (`healthy`/`warning`/`critical` in module `backup`), so
+/// a new value must opt in here deliberately.
+fn backup_alert_due(status: &str) -> bool {
+    matches!(status, "warning" | "critical")
+}
+
+/// One alert per recipient per status level per
+/// `Asia/Ho_Chi_Minh` day: repeat scans inside the day insert
+/// nothing through the dedupe key, an escalation to a worse
+/// level the same day still alerts, and a problem that
+/// persists re-alerts the next day instead of going silent
+/// forever.
+fn backup_alert_dedupe_key(status: &str, day_label: &str) -> String {
+    format!("backup-overdue:{status}:{day_label}")
+}
+
+/// Vietnamese label of one backup status reason code (the
+/// codes module `backup` computes). An unknown code is
+/// shown raw so a new reason is visible in the alert
+/// instead of silently dropped.
+fn backup_reason_label(code: &str) -> &str {
+    match code {
+        "NO_SUCCESSFUL_BACKUP" => "chưa có bản sao lưu thành công nào được ghi nhận",
+        "BACKUP_STALE" => "bản sao lưu thành công gần nhất đã quá hạn RPO 24 giờ",
+        "LATEST_BACKUP_FAILED" => "lần sao lưu gần nhất thất bại",
+        "NO_RESTORE_DRILL" => "chưa có diễn tập khôi phục thành công nào được ghi nhận",
+        "RESTORE_DRILL_OVERDUE" => "diễn tập khôi phục đã quá hạn định kỳ",
+        "LATEST_RESTORE_DRILL_FAILED" => "diễn tập khôi phục gần nhất thất bại",
+        "RTO_EXCEEDED" => "diễn tập khôi phục gần nhất vượt mục tiêu RTO 2 giờ",
+        other => other,
+    }
+}
+
+fn backup_alert_message(snapshot: &BackupAlertSnapshot) -> (String, String) {
+    let title = if snapshot.status == "critical" {
+        "Cảnh báo nghiêm trọng: sao lưu quá hạn".to_string()
+    } else {
+        "Cảnh báo sao lưu cần chú ý".to_string()
+    };
+    let reasons = snapshot
+        .reasons
+        .iter()
+        .map(|reason| backup_reason_label(&reason.code))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let backup_age = match snapshot.latest_backup_age_hours {
+        Some(hours) => format!(" Bản sao lưu thành công gần nhất cách đây {hours} giờ."),
+        None => String::new(),
+    };
+    let drill_age = match snapshot.days_since_latest_successful_drill {
+        Some(days) => format!(" Diễn tập khôi phục thành công gần nhất cách đây {days} ngày."),
+        None => String::new(),
+    };
+    (
+        title,
+        format!(
+            "Trạng thái sao lưu & khôi phục hiện ở mức {}: {reasons}.{backup_age}{drill_age} \
+             Mở trang Sao lưu & khôi phục để xem bằng chứng và xử lý; cảnh báo này \
+             lặp lại tối đa một lần mỗi ngày cho mỗi mức cảnh báo.",
+            snapshot.status
+        ),
+    )
+}
+
+/// Backup-alert copies for the platform operators, each
+/// exactly once even if an account somehow resolves twice.
+fn backup_alert_deliveries(
+    snapshot: &BackupAlertSnapshot,
+    operator_ids: &[String],
+    day_label: &str,
+) -> Vec<TriggerDelivery> {
+    let (title, body) = backup_alert_message(snapshot);
+    let dedupe_key = backup_alert_dedupe_key(&snapshot.status, day_label);
+    let mut recipients: Vec<String> = operator_ids.to_vec();
+    recipients.sort();
+    recipients.dedup();
+    recipients
+        .into_iter()
+        .map(|recipient_user_id| TriggerDelivery {
+            recipient_user_id,
+            dedupe_key: dedupe_key.clone(),
+            title: title.clone(),
+            body: body.clone(),
+        })
+        .collect()
+}
+
+/// Platform operators allowed to see backup metadata: active
+/// center-less accounts holding the system `PLATFORM_ADMIN`
+/// role and the `backup:read` permission — the same gate
+/// `require_platform_permission` applies to the backup
+/// endpoints, so the alert can never reach a tenant account
+/// or a custom role holding the permission alone.
+async fn platform_operator_ids_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+) -> Result<Vec<String>, ApiError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT u.id::text FROM users u \
+         JOIN user_roles ur ON ur.user_id = u.id \
+         JOIN roles r ON r.id = ur.role_id \
+         JOIN role_permissions rp ON rp.role_id = r.id \
+         JOIN permissions p ON p.id = rp.permission_id \
+         WHERE u.center_id IS NULL AND u.status = 'active' \
+           AND r.code = 'PLATFORM_ADMIN' AND r.center_id IS NULL \
+           AND p.code = 'backup:read'",
+    )
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+/// One platform backup scan in its own transaction: judge
+/// the recorded evidence, alert the operators while the
+/// status is warning/critical, commit, then push over the
+/// WebSocket hub. Returns the inbox-visible insert count
+/// (repeat scans inside the day insert and count nothing).
+async fn scan_platform_backup(state: &AppState) -> Result<usize, ApiError> {
+    let mut tx = state.pool.begin().await?;
+    let snapshot = load_alert_snapshot_tx(&mut tx).await?;
+    if !backup_alert_due(&snapshot.status) {
+        // Healthy: send nothing. The read-only transaction
+        // still commits cleanly; nothing was written.
+        tx.commit().await?;
+        return Ok(0);
+    }
+    let operator_ids = platform_operator_ids_tx(&mut tx).await?;
+    if operator_ids.is_empty() {
+        // No operator account exists yet (bootstrap pending):
+        // nothing to alert, and no row is parked anywhere a
+        // tenant could read it.
+        tx.commit().await?;
+        return Ok(0);
+    }
+    let day_label: String = sqlx::query_scalar("SELECT to_char(now() AT TIME ZONE $1, 'YYYYMMDD')")
+        .bind(DISPLAY_TIMEZONE)
+        .fetch_one(&mut *tx)
+        .await?;
+    let deliveries = backup_alert_deliveries(&snapshot, &operator_ids, &day_label);
+    let events = triggers::emit_platform_system_trigger_tx(
+        &mut tx,
+        TriggerBatch {
+            kind: "backup_overdue",
+            category: "SYSTEM",
+            link_path: Some("/dashboard/backup"),
+            deliveries,
+        },
+    )
+    .await?;
+    let count = events.len();
+    tx.commit().await?;
+    triggers::publish_platform_trigger_events(state, &events);
+    Ok(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modules::backup::handler::BackupStatusReason;
     use crate::modules::coordinator::handler::WATCHDOG_THRESHOLD_MINUTES;
 
     fn reminder_session() -> ReminderSession {
@@ -1060,5 +1258,109 @@ mod tests {
         assert!(deliveries[0].body.contains("12/20"));
         assert!(deliveries[0].body.contains("còn thiếu 8"));
         assert!(deliveries[0].body.contains("15 phút"));
+    }
+
+    fn backup_snapshot(status: &str, codes: &[&str]) -> BackupAlertSnapshot {
+        BackupAlertSnapshot {
+            status: status.to_string(),
+            reasons: codes
+                .iter()
+                .map(|code| BackupStatusReason {
+                    code: code.to_string(),
+                    severity: if status == "critical" {
+                        "critical".to_string()
+                    } else {
+                        "warning".to_string()
+                    },
+                })
+                .collect(),
+            latest_backup_age_hours: Some(31),
+            days_since_latest_successful_drill: Some(10),
+        }
+    }
+
+    #[test]
+    fn backup_alert_fires_only_for_warning_and_critical() {
+        assert!(backup_alert_due("warning"));
+        assert!(backup_alert_due("critical"));
+        // Healthy sends nothing, and an unknown status never
+        // alerts until it opts in deliberately.
+        assert!(!backup_alert_due("healthy"));
+        assert!(!backup_alert_due(""));
+        assert!(!backup_alert_due("unknown"));
+    }
+
+    #[test]
+    fn backup_alert_dedupes_per_status_level_per_day() {
+        // Same level, same day: repeat scans insert nothing.
+        assert_eq!(
+            backup_alert_dedupe_key("critical", "20261218"),
+            "backup-overdue:critical:20261218"
+        );
+        // Escalation inside the day is a new key, so the
+        // worse level still alerts; the next day re-alerts a
+        // persisting problem instead of going silent.
+        assert_ne!(
+            backup_alert_dedupe_key("warning", "20261218"),
+            backup_alert_dedupe_key("critical", "20261218")
+        );
+        assert_ne!(
+            backup_alert_dedupe_key("critical", "20261218"),
+            backup_alert_dedupe_key("critical", "20261219")
+        );
+    }
+
+    #[test]
+    fn backup_alert_covers_each_operator_once_with_reason_labels() {
+        let snapshot = backup_snapshot("critical", &["BACKUP_STALE", "LATEST_BACKUP_FAILED"]);
+        let deliveries = backup_alert_deliveries(
+            &snapshot,
+            &[
+                "operator-2".to_string(),
+                "operator-1".to_string(),
+                "operator-1".to_string(),
+            ],
+            "20261218",
+        );
+        let recipients: Vec<&str> = deliveries
+            .iter()
+            .map(|delivery| delivery.recipient_user_id.as_str())
+            .collect();
+        assert_eq!(recipients, vec!["operator-1", "operator-2"]);
+        assert!(deliveries
+            .iter()
+            .all(|delivery| delivery.dedupe_key == "backup-overdue:critical:20261218"));
+        assert!(deliveries[0].title.contains("nghiêm trọng"));
+        assert!(deliveries[0].body.contains("quá hạn RPO 24 giờ"));
+        assert!(deliveries[0].body.contains("lần sao lưu gần nhất thất bại"));
+        assert!(deliveries[0].body.contains("cách đây 31 giờ"));
+        assert!(deliveries[0].body.contains("cách đây 10 ngày"));
+    }
+
+    #[test]
+    fn backup_alert_warning_wording_and_unknown_reason_stays_visible() {
+        let mut snapshot = backup_snapshot("warning", &["NO_RESTORE_DRILL", "FUTURE_REASON"]);
+        snapshot.latest_backup_age_hours = None;
+        snapshot.days_since_latest_successful_drill = None;
+        let (title, body) = backup_alert_message(&snapshot);
+        assert!(title.contains("cần chú ý"));
+        assert!(body.contains("chưa có diễn tập khôi phục"));
+        // Unknown codes are shown raw, never dropped, and
+        // missing evidence ages are omitted, not invented.
+        assert!(body.contains("FUTURE_REASON"));
+        assert!(!body.contains("cách đây"));
+        // Every reason code module `backup` computes today
+        // has a Vietnamese label.
+        for code in [
+            "NO_SUCCESSFUL_BACKUP",
+            "BACKUP_STALE",
+            "LATEST_BACKUP_FAILED",
+            "NO_RESTORE_DRILL",
+            "RESTORE_DRILL_OVERDUE",
+            "LATEST_RESTORE_DRILL_FAILED",
+            "RTO_EXCEEDED",
+        ] {
+            assert_ne!(backup_reason_label(code), code, "{code} needs a label");
+        }
     }
 }
