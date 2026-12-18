@@ -37,6 +37,12 @@ export const NAV_ITEMS: NavItem[] = [
     to: '/dashboard/platform',
     roles: ['PLATFORM_ADMIN'],
   },
+  {
+    label: 'Sao lưu & khôi phục',
+    icon: 'i-lucide-database-backup',
+    to: '/dashboard/backup',
+    roles: ['PLATFORM_ADMIN'],
+  },
   { label: 'Vận hành trung tâm', icon: 'i-lucide-school', to: '/dashboard', roles: STAFF },
   {
     label: 'Quản trị tài khoản',

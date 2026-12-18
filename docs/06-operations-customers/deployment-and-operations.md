@@ -91,7 +91,7 @@ giá trị thật, và `.env` thật không bao giờ commit.
 | `LOG_LEVEL`, `LOG_FORMAT` | Không | Production dùng JSON; xem [observability-and-slo.md](../06-operations-customers/observability-and-slo.md) |
 | `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_ARG` | Khi bật tracing | Theo ADR-0004; tỉ lệ lấy mẫu đặt theo tải và chi phí lưu trữ |
 | `WORKER_ENABLED`, `WORKER_CONCURRENCY`, `JOB_MAX_ATTEMPTS`, `JOB_BACKOFF_BASE_SECONDS` | Không | Worker gửi thông báo/xử lý outbox; tắt worker phải là quyết định có ghi lại, không phải trạng thái quên bật lại |
-| `BACKUP_*` (đích lưu, lịch, số bản giữ) | Ở production | Chỉ tên biến; thông tin xác thực đích sao lưu ở kho bí mật |
+| `BACKUP_*` (đích lưu, lịch, số bản giữ) | Ở production | Chỉ tên biến; thông tin xác thực đích sao lưu ở kho bí mật. Tiến trình sao lưu bên ngoài (chưa chốt đích/lịch/khoá) ghi kết quả từng lần chạy và diễn tập khôi phục vào sổ đăng ký qua `POST /api/v1/admin/backup-runs` + `POST /api/v1/admin/restore-drills` bằng tài khoản PLATFORM_ADMIN; ứng dụng không tự chạy `pg_dump`/mã hoá/đẩy cloud/khôi phục và không đọc biến `BACKUP_*` nào — trạng thái RPO 24 giờ/RTO 2 giờ/lưu trữ xem ở `/dashboard/backup` |
 
 ### 2.3. Tích hợp bên ngoài
 

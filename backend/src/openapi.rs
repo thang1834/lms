@@ -27,6 +27,7 @@ use crate::modules::assignments::handler as assignments;
 use crate::modules::assignments::voice_feedback;
 use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
+use crate::modules::backup::handler as backup;
 use crate::modules::billing::handler as billing;
 use crate::modules::billing::practice_packs;
 use crate::modules::campus::handler as campus;
@@ -233,6 +234,10 @@ impl Modify for SecurityAddon {
         analytics::analytics_kpis,
         analytics::analytics_teachers,
         analytics::analytics_churn_risk,
+        backup::record_backup_run,
+        backup::list_backup_runs,
+        backup::record_restore_drill,
+        backup::backup_status,
         coordinator::today_board,
         coordinator::send_broadcast,
         coordinator::list_session_broadcasts,
@@ -553,6 +558,10 @@ impl Modify for SecurityAddon {
         Envelope<analytics::AnalyticsKpis>,
         Envelope<analytics::AnalyticsTeacherMatrix>,
         Envelope<Vec<analytics::AnalyticsChurnRiskItem>>,
+        Envelope<backup::BackupRun>,
+        Envelope<Vec<backup::BackupRun>>,
+        Envelope<backup::RestoreDrill>,
+        Envelope<backup::BackupStatus>,
         Envelope<coordinator::CoordinatorTodayBoard>,
         Envelope<coordinator::ClassBroadcast>,
         Envelope<Vec<coordinator::ClassBroadcast>>,
@@ -862,6 +871,13 @@ impl Modify for SecurityAddon {
         analytics::AnalyticsTeacherMatrix,
         analytics::AnalyticsTeacherMatrixRow,
         analytics::AnalyticsChurnRiskItem,
+        backup::RecordBackupRunRequest,
+        backup::BackupRun,
+        backup::RecordRestoreDrillRequest,
+        backup::RestoreDrill,
+        backup::BackupStatus,
+        backup::BackupStatusReason,
+        backup::BackupRetention,
         coordinator::CoordinatorTodayBoard,
         coordinator::SendBroadcastRequest,
         coordinator::ClassBroadcast,
@@ -1107,6 +1123,7 @@ impl Modify for SecurityAddon {
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
         (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, scoped to the caller's center"),
+        (name = "backup", description = "Backup & DR status registry: recorded backup runs and restore drills of the external backup job with computed RPO/RTO/retention status, platform operator only; the registry runs no pg_dump, upload or restore itself"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, and the student materials tracker, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
@@ -1223,6 +1240,9 @@ mod tests {
             "/api/v1/admin/analytics/kpis",
             "/api/v1/admin/analytics/teachers",
             "/api/v1/admin/analytics/churn-risk",
+            "/api/v1/admin/backup-runs",
+            "/api/v1/admin/restore-drills",
+            "/api/v1/admin/backup-status",
             "/api/v1/coordinator/shifts/today",
             "/api/v1/coordinator/sessions/{id}/broadcast",
             "/api/v1/coordinator/sessions/{id}/broadcasts",
@@ -1361,7 +1381,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 383, "health/ready + 381 API operations");
+        assert_eq!(operations, 387, "health/ready + 385 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

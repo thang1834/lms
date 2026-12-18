@@ -340,6 +340,8 @@ const MESSAGES: Record<string, string> = {
     'Giáo viên này không còn quyền trong lớp. Tải lại danh sách giáo viên dùng chung.',
   SHARED_CLASS_MAIN_TEACHER:
     'Giáo viên chính của lớp đã có toàn quyền trong lớp, không cần cấp thêm quyền dùng chung.',
+  BACKUP_RUN_NOT_FOUND:
+    'Không tìm thấy lần sao lưu này. Tải lại danh sách sao lưu rồi chọn lại.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };

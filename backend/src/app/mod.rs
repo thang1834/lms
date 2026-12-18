@@ -25,6 +25,7 @@ use crate::modules::assignments::handler as assignments_handler;
 use crate::modules::assignments::voice_feedback as voice_feedback_handler;
 use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
+use crate::modules::backup::handler as backup_handler;
 use crate::modules::billing::handler as billing_handler;
 use crate::modules::billing::practice_packs as practice_packs_handler;
 use crate::modules::campus::handler as campus_handler;
@@ -566,6 +567,18 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/admin/analytics/churn-risk",
             get(analytics_handler::analytics_churn_risk),
+        )
+        .route(
+            "/api/v1/admin/backup-runs",
+            get(backup_handler::list_backup_runs).post(backup_handler::record_backup_run),
+        )
+        .route(
+            "/api/v1/admin/restore-drills",
+            post(backup_handler::record_restore_drill),
+        )
+        .route(
+            "/api/v1/admin/backup-status",
+            get(backup_handler::backup_status),
         )
         .route(
             "/api/v1/coordinator/shifts/today",

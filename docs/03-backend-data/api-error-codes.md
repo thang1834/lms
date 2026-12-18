@@ -88,6 +88,7 @@ Lưu ý triển khai: token sai thuật toán/chữ ký/khóa, sai `iss`/`aud`/l
 | --- | :---: | --- | --- |
 | `PERMISSION_DENIED` | 403 | Bạn không có quyền thực hiện thao tác này. | Ẩn/vô hiệu chức năng sau khi tải lại quyền; không thử lại. |
 | `RESOURCE_NOT_FOUND` | 404 | Không tìm thấy dữ liệu yêu cầu. | Quay về danh sách thuộc phạm vi của mình, tải lại dữ liệu. |
+| `BACKUP_RUN_NOT_FOUND` | 404 | Không tìm thấy lần sao lưu này. | Tải lại danh sách sao lưu rồi chọn lại bản đã diễn tập khôi phục. |
 | `METHOD_NOT_ALLOWED` | 405 | Thao tác không được hỗ trợ trên dữ liệu này. | Không thử lại; kiểm tra lại phiên bản ứng dụng/API. |
 | `STUDENT_NOT_FOUND` | 404 | Không tìm thấy học viên. | Như `RESOURCE_NOT_FOUND`; không suy luận học viên thuộc lớp khác. |
 | `CLASS_NOT_FOUND` | 404 | Không tìm thấy lớp học. | Tải lại danh sách lớp được phép xem. |

@@ -794,6 +794,19 @@ Danh mục gồm 69 endpoint trích từ đặc tả cũ (giữ method/path làm
 
 > Đếm lại danh mục khi thêm mục này: 382 → 390 hàng endpoint (378 → 386 method+path duy nhất; 4 hàng trùng chéo mục như đã ghi ở mục 2.33), OpenAPI 372 → 380 operation.
 
+### 2.40 Sao Lưu & Khôi Phục Thảm Họa (`backup`) — 4 endpoint
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `POST` | `/api/v1/admin/backup-runs` | Ghi nhận một lần sao lưu của tiến trình bên ngoài |
+| `GET` | `/api/v1/admin/backup-runs` | Danh sách lần sao lưu, mới nhất trước, phân trang |
+| `POST` | `/api/v1/admin/restore-drills` | Ghi nhận một lần diễn tập khôi phục |
+| `GET` | `/api/v1/admin/backup-status` | Trạng thái RPO/RTO/lưu trữ tính từ sổ đăng ký |
+
+Đã triển khai lát cắt sổ đăng ký/trạng thái (GĐ9, issue #13, FR-BACKUP-01/02, migration `0066_backup_dr_registry`, module `backup`): hai bảng `backup_runs`/`restore_drills` (không gắn `center_id` vì sao lưu bao phủ toàn bộ CSDL mọi trung tâm; đủ 6 audit fields + xoá mềm ADR-0005) và 4 endpoint `POST|GET /api/v1/admin/backup-runs`, `POST /api/v1/admin/restore-drills`, `GET /api/v1/admin/backup-status`. **Ranh giới nói rõ: đây chỉ là sổ đăng ký/trạng thái — hệ thống không chạy `pg_dump`, không mã hoá AES-256, không đẩy cloud storage và không khôi phục**; lịch 02:00, đích lưu, khoá mã hoá và thông tin xác thực là quyết định hạ tầng của chủ dự án chưa chốt, khi có tiến trình sao lưu bên ngoài thì tiến trình đó (hoặc người vận hành) ghi từng lần chạy/diễn tập vào sổ này. Ghi lần sao lưu: `status` succeeded/failed, `startedAt`/`finishedAt` RFC 3339 có offset (kết thúc không trước bắt đầu, không ở tương lai quá 5 phút lệch đồng hồ), bản thành công bắt buộc `sizeBytes` > 0, `sha256Checksum` 64 hex, `schemaVersion`, `storageLabel` chỉ là nhãn (chặn URL/thông tin xác thực) và không có `errorSummary`, bản thất bại bắt buộc `errorSummary`; danh sách mới nhất trước phân trang mặc định 20/tối đa 100. Ghi diễn tập gắn `backupRunId` phải tồn tại (không có trả `404 BACKUP_RUN_NOT_FOUND`), bản thành công bắt buộc cả ba kiểm tra TC-BACKUP-02 `loginOk`/`coreTableCountsOk`/`attachmentOpenOk` đều đạt. Trạng thái tính khi đọc: tổng thể `healthy`/`warning`/`critical` kèm `reasons[]` mã máy đọc, bản thành công gần nhất + tuổi giờ ×100 so RPO 24 giờ, diễn tập thành công gần nhất + thời lượng phút ×100 so RTO 2 giờ + số ngày từ lần diễn tập, bằng chứng lưu trữ (số bản thành công 30 ngày, số tháng có bản trong 12 tháng; chỉ báo cáo, không tự xoá bản cũ). Quy tắc: chưa có bản thành công nào hoặc bản gần nhất quá 24 giờ là `critical` (job hàng ngày quá 24 giờ nghĩa là đã lỡ một lần chạy); lần chạy/diễn tập gần nhất thất bại khi bằng chứng cũ còn tươi, chưa diễn tập thành công, diễn tập quá hạn hoặc vượt RTO là `warning`. Quyền `backup:read`/`backup:record` chỉ cấp PLATFORM_ADMIN (siêu dữ liệu sao lưu là vận hành nền tảng, không phải dữ liệu tenant; SUPER_ADMIN trong trung tâm không cấp) và handler qua cổng `require_platform_permission` như gói dịch vụ nên vai tuỳ biến có quyền một mình vẫn bị chặn; ghi sổ kèm audit `backup.run_recorded`/`backup.restore_drill_recorded` cùng transaction. Frontend trang `/dashboard/backup` (menu chỉ PLATFORM_ADMIN: thẻ trạng thái + lý do, bản gần nhất/diễn tập/lưu trữ, bảng 20 dòng/trang, form ghi lần sao lưu + diễn tập); type `BackupRun`/`RestoreDrill`/`BackupStatus` vào `packages/api-client`. Danh mục API 390 → 394 hàng (386 → 390 duy nhất; mục 2.40 mới 4 endpoint), OpenAPI 383 → 387 operation. **Giả định chờ chủ dự án chốt:** diễn tập định kỳ hiểu là hàng quý (92 ngày; FR-BACKUP-02 chỉ nói định kỳ), trạng thái lưu trữ chỉ báo cáo không lái mức cảnh báo, chưa có cảnh báo chủ động khi sao lưu lỡ hạn; chưa deploy, chưa kiểm chứng PostgreSQL thật/trình duyệt thật.
+
+> Đếm lại danh mục khi thêm mục này: 390 → 394 hàng endpoint (386 → 390 method+path duy nhất), OpenAPI 383 → 387 operation.
+
 ---
 
 ## 3. Bổ Sung Endpoint Theo Giai Đoạn

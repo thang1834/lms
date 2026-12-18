@@ -6,6 +6,7 @@ pub mod anti_abuse;
 pub mod assignments;
 pub mod attendance;
 pub mod auth;
+pub mod backup;
 pub mod billing;
 pub mod campus;
 pub mod capstone;
