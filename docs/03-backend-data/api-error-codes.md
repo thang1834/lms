@@ -322,6 +322,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `EXAM_MATRIX_ARCHIVED` | 422 | Mẫu ma trận đã lưu trữ nên không sinh đề được. | Kích hoạt lại mẫu (đưa trạng thái về `active`) hoặc chọn mẫu khác. |
 | `QUIZ_ATTEMPT_EXPIRED` | 422 | Đã hết thời gian làm bài. | Lượt đã chuyển `expired`; học viên bắt đầu lượt mới nếu còn lượt, hoặc liên hệ giáo viên. |
 | `QUIZ_ATTEMPT_IN_PROGRESS` | 409 | Bạn đang có một bài kiểm tra khác đang làm dở. | Đọc `details` (phiên đang dở: lượt, bài, hạn nộp), nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới; một học viên chỉ một phiên thi tại một thời điểm. |
+| `QUIZ_ATTEMPT_PAUSED` | 409 | Lượt thi đang bị giám thị tạm dừng. | Học viên chờ giám thị cho làm tiếp rồi mới nộp; hạn nộp đóng băng trong lúc dừng (tính năng 93). |
+| `QUIZ_ATTEMPT_ALREADY_PAUSED` | 409 | Lượt thi đã tạm dừng rồi. | Tải lại bảng giám sát; không tạm dừng lại (tính năng 93). |
+| `QUIZ_ATTEMPT_NOT_PAUSED` | 409 | Lượt thi không ở trạng thái tạm dừng. | Tải lại bảng giám sát trước khi cho làm tiếp (tính năng 93). |
+| `QUIZ_ATTEMPT_NOT_IN_PROGRESS` | 409 | Lượt thi không còn đang diễn ra. | Lượt đã nộp/hết giờ/đã huỷ thì không tạm dừng/giao lại/buộc nộp được nữa; tải lại bảng giám sát (tính năng 93). |
+| `QUIZ_ATTEMPT_VOIDED` | 409 | Lượt thi đã bị giám thị huỷ để cấp lượt mới. | Học viên bắt đầu lượt mới nếu bài còn mở; lượt huỷ không tính vào số lượt tối đa (tính năng 93). |
 | `CAPSTONE_ALREADY_EVALUATED` | 409 | Bạn đã nộp phiếu chấm cho đồ án này. | Xem phiếu của mình; sửa qua luồng điều chỉnh nếu đủ quyền và còn kỳ chấm. |
 | `CAPSTONE_PROJECT_NOT_FOUND` | 404 | Không tìm thấy đồ án này trong phạm vi của bạn. | Tải lại danh sách đồ án; không phân biệt không tồn tại và ngoài phạm vi quyền. |
 | `CAPSTONE_PROJECT_EXISTS` | 409 | Học viên đã có một đồ án trong lớp này. | Mở đồ án hiện có để cập nhật hoặc nộp lại sau khi cần chỉnh sửa. |

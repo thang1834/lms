@@ -73,6 +73,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `anti-abuse:manage` | ● | — | — | — | — | — | — | — | ALL trong trung tâm; bật/tắt CAPTCHA đăng ký/đăng nhập bất thường và OTP thi quan trọng, ghi kiểm toán (tính năng 102) |
 | `exam-otp:request/verify` | — | — | — | — | — | — | ● | — | OWN; yêu cầu/xác minh OTP vào kỳ thi quan trọng của chính mình, bài ngoài phạm vi trả `QUIZ_NOT_FOUND` (tính năng 102) |
 | `item-analysis:read` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); phân tích câu hỏi sau thi, gợi ý sửa/loại chỉ tham khảo, không tự sửa ngân hàng (tính năng 103) |
+| `exam-proctoring:read` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); bảng giám sát phòng thi + cảnh báo toàn vẹn, đề/lớp ngoài phạm vi trả `QUIZ_NOT_FOUND`/`CLASS_NOT_FOUND` (tính năng 93) |
+| `exam-proctoring:manage` | — | ● | — | ● | — | ● | — | — | ALL với ACADEMIC_MANAGER/EXAMINER; TEACHER chỉ lớp mình dạy (CLASS); tạm dừng/cho làm tiếp/giao lại/buộc nộp lượt thi, giao lại + buộc nộp bắt buộc lý do, mọi thao tác ghi kiểm toán (tính năng 93) |
 
 > Thùng rác & khôi phục (tính năng 97, issue #169, migration `0055_trash_permissions`) thêm hai hàng `trash:*` ở mục 3.1 thành ba quyền lưu trữ `trash:read`/`restore`/`purge`: đọc/khôi phục cấp SUPER_ADMIN + ACADEMIC_MANAGER (vai trò ghi trong issue, giả định chờ chủ dự án chốt — tài liệu yêu cầu cũ từng ghi chỉ Super Admin khôi phục), xoá vĩnh viễn chỉ SUPER_ADMIN. Hạn lưu giả định 90 ngày chỉ hiển thị ngày hết hạn dự kiến, chưa chạy job tự dọn phá huỷ. Domain lịch sử/giao dịch chưa vào thùng rác.
 
@@ -420,3 +422,13 @@ khác, quản trị người dùng.
   ACADEMIC_MANAGER/EXAMINER (toàn trung tâm) và TEACHER (chỉ lớp mình
   dạy; đề/lớp ngoài phạm vi trả `QUIZ_NOT_FOUND`/`CLASS_NOT_FOUND`).
   SUPER_ADMIN/PLATFORM_ADMIN không nhận quyền theo vai trò issue.
+- Giám sát phòng thi thời gian thực. **Đã triển khai (tính năng 93,
+  issue #165, migration `0062_exam_proctoring`):**
+  `exam-proctoring:read`/`exam-proctoring:manage` cho
+  ACADEMIC_MANAGER/EXAMINER (toàn trung tâm) và TEACHER (chỉ lớp mình
+  dạy; đề/lớp/lượt ngoài phạm vi trả
+  `QUIZ_NOT_FOUND`/`CLASS_NOT_FOUND`/`QUIZ_ATTEMPT_NOT_FOUND`). Tạm dừng
+  đóng băng hạn nộp và chặn nộp bài, giao lại huỷ lượt cũ kèm lý do để cấp
+  lượt mới, buộc nộp kèm lý do; mọi thao tác ghi kiểm toán.
+  SUPER_ADMIN/CLASS_COORDINATOR/TA/STUDENT/PARENT/PLATFORM_ADMIN không
+  nhận quyền theo vai trò issue.

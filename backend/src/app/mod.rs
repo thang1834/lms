@@ -40,6 +40,7 @@ use crate::modules::exams::item_analysis as item_analysis_handler;
 use crate::modules::exams::matrix as exam_matrix_handler;
 use crate::modules::exams::offline as offline_exams_handler;
 use crate::modules::exams::organization as bank_organization_handler;
+use crate::modules::exams::proctoring as exam_proctoring_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
@@ -303,6 +304,30 @@ pub fn router(pool: PgPool, config: AppConfig) -> Router {
         .route(
             "/api/v1/item-analysis/classes/{classId}",
             get(item_analysis_handler::get_class_item_analysis),
+        )
+        .route(
+            "/api/v1/exam-proctoring/board",
+            get(exam_proctoring_handler::get_proctoring_board),
+        )
+        .route(
+            "/api/v1/exam-proctoring/summary",
+            get(exam_proctoring_handler::get_proctoring_summary),
+        )
+        .route(
+            "/api/v1/exam-proctoring/attempts/{id}/pause",
+            post(exam_proctoring_handler::pause_attempt),
+        )
+        .route(
+            "/api/v1/exam-proctoring/attempts/{id}/resume",
+            post(exam_proctoring_handler::resume_attempt),
+        )
+        .route(
+            "/api/v1/exam-proctoring/attempts/{id}/reassign",
+            post(exam_proctoring_handler::reassign_attempt),
+        )
+        .route(
+            "/api/v1/exam-proctoring/attempts/{id}/force-submit",
+            post(exam_proctoring_handler::force_submit_attempt),
         )
         .route(
             "/api/v1/admin/users",

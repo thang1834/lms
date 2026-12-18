@@ -111,6 +111,14 @@ const MESSAGES: Record<string, string> = {
     'Bạn đang có một bài kiểm tra khác đang làm dở. Nộp hoặc chờ hết giờ bài đó rồi mới bắt đầu bài mới.',
   QUIZ_ATTEMPT_EXPIRED:
     'Đã hết thời gian làm bài nên lượt này không nộp được nữa. Liên hệ giáo viên nếu cần làm lại.',
+  QUIZ_ATTEMPT_PAUSED:
+    'Lượt thi đang bị giám thị tạm dừng. Chờ giám thị cho làm tiếp rồi mới nộp bài.',
+  QUIZ_ATTEMPT_ALREADY_PAUSED: 'Lượt thi này đang tạm dừng rồi. Tải lại bảng giám sát.',
+  QUIZ_ATTEMPT_NOT_PAUSED: 'Lượt thi này không ở trạng thái tạm dừng. Tải lại bảng giám sát.',
+  QUIZ_ATTEMPT_NOT_IN_PROGRESS:
+    'Lượt thi này không còn đang diễn ra nên không thao tác được nữa. Tải lại bảng giám sát.',
+  QUIZ_ATTEMPT_VOIDED:
+    'Lượt thi này đã bị giám thị huỷ để cấp lượt mới. Bắt đầu lượt thi mới nếu bài vẫn mở.',
   CAPSTONE_PROJECT_NOT_FOUND:
     'Không tìm thấy đồ án này trong phạm vi của bạn. Tải lại danh sách đồ án.',
   CAPSTONE_PROJECT_EXISTS:
