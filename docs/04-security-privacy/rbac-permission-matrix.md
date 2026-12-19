@@ -145,6 +145,9 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `approvals:decide` | ● | ● | — | — | — | — | — | — | Duyệt/từ chối yêu cầu đang chờ của người khác (từ chối bắt buộc ghi chú); người tạo không tự quyết định yêu cầu của mình, duyệt chỉ ghi nhận quyết định chứ không thực thi nghiệp vụ gốc |
 | `business-rules:read` | ● | ● | — | — | — | — | — | — | Danh sách/tổng hợp sổ quy tắc nghiệp vụ và tra quy tắc đang bật theo khoá, toàn trung tâm (tính năng 53, migration `0077_business_rules`); giả định chờ chủ dự án chốt |
 | `business-rules:manage` | ● | ● | — | — | — | — | — | — | Tạo quy tắc nghiệp vụ và sửa giá trị/mô tả/trạng thái bật-tắt (khoá/nhóm/kiểu giá trị không đổi); sổ cấu hình, module khác chưa tự đọc để đổi hành vi |
+| `leave-requests:request` | — | — | — | ◐ | ◐ | — | — | — | Tạo đơn nghỉ phép của chính mình và huỷ đơn đang chờ của mình (tính năng 37, migration `0078_teacher_leave_requests`); giả định chờ chủ dự án chốt |
+| `leave-requests:read` | ● | ● | — | ◐ | ◐ | — | — | — | Danh sách/chi tiết/tổng hợp đơn nghỉ phép: người duyệt (SUPER_ADMIN/ACADEMIC_MANAGER) toàn trung tâm, TEACHER/TA chỉ đơn của mình |
+| `leave-requests:decide` | ● | ● | — | — | — | — | — | — | Duyệt/từ chối đơn nghỉ phép đang chờ của người khác (từ chối bắt buộc ghi chú); người xin không tự quyết định đơn của mình, duyệt chỉ ghi nhận nghỉ phép chứ chưa huỷ buổi/tìm người dạy thay |
 | `teacher-cockpit:read` | ● | ● | ● | ◐ | ◐ | — | ◐ | — | Khoang lái lớp học + danh sách buổi hôm nay, toàn trung tâm (TEACHER/TA chỉ buổi mình dạy/trợ giảng, STUDENT chỉ buổi lớp đang ghi danh) |
 | `teacher-cockpit:start` | ● | ● | ● | ◐ | ◐ | — | — | — | Bắt đầu buổi một chạm + check-in tự động (TEACHER/TA buổi mình; quản lý bắt đầu thay check-in cho giáo viên phụ trách, ghi rõ người bấm) |
 | `teacher-cockpit:poll-create` | ● | ● | ● | ◐ | ◐ | — | — | — | Phát/đóng sớm mini poll (TEACHER/TA chỉ buổi mình dạy/trợ giảng) |

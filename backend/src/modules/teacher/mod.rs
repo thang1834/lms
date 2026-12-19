@@ -32,6 +32,7 @@
 //! link is pasted once at start and stored on the session.
 pub mod availability;
 pub mod handler;
+pub mod leave_requests;
 pub mod pedagogy;
 pub mod substitute;
 pub mod whiteboard;
