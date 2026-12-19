@@ -1610,7 +1610,16 @@ pub struct ApiDoc;
 /// TypeScript client generator can rely on the same output the HTTP
 /// endpoint serves.
 pub fn document() -> utoipa::openapi::OpenApi {
-    ApiDoc::openapi()
+    // The derive-generated builder for the full surface needs more stack
+    // than a default test or runtime worker thread provides since
+    // utoipa 6, so build the document on a dedicated large-stack thread.
+    std::thread::Builder::new()
+        .name("openapi-document".to_string())
+        .stack_size(64 * 1024 * 1024)
+        .spawn(ApiDoc::openapi)
+        .expect("spawn OpenAPI document thread")
+        .join()
+        .expect("OpenAPI document thread panicked")
 }
 
 #[cfg(test)]
