@@ -194,6 +194,10 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `PRIVACY_CONSENT_NOT_FOUND` | 404 | Không tìm thấy bản ghi đồng ý dữ liệu. | Tải lại danh sách đồng ý; bản ghi trung tâm khác hoặc ngoài phạm vi (học viên khác/con chưa liên kết) cũng trả mã này. |
 | `PRIVACY_CONSENT_ALREADY_GRANTED` | 409 | Học viên đã có đồng ý đang hiệu lực cho mục đích này. | Không ghi trùng; muốn ghi lại theo phiên bản chính sách mới thì rút bản cũ trước, bản mới thành dòng lịch sử riêng. |
 | `PRIVACY_CONSENT_INVALID_TRANSITION` | 422 | Chỉ rút được đồng ý đang hiệu lực. | Bản ghi đã rút là lịch sử, không rút lại; đồng ý lại thì ghi bản ghi mới. |
+| `HELP_ARTICLE_NOT_FOUND` | 404 | Không tìm thấy bài hướng dẫn. | Tải lại danh sách bài hướng dẫn; bài trung tâm khác cũng trả mã này. |
+| `HELP_ARTICLE_SLUG_EXISTS` | 409 | Slug bài hướng dẫn đã có trong trung tâm. | Chọn slug khác; slug là khoá liên kết sâu nên không trùng trong các bài còn hiệu lực. |
+| `SUPPORT_TICKET_NOT_FOUND` | 404 | Không tìm thấy phiếu hỗ trợ. | Tải lại danh sách phiếu; phiếu trung tâm khác hoặc của người khác cũng trả mã này. |
+| `SUPPORT_TICKET_INVALID_TRANSITION` | 422 | Phiếu hỗ trợ không chuyển được sang trạng thái này. | Phiếu đã đóng phải mở lại trước khi trả lời; người mở phiếu chỉ đóng/mở lại phiếu của mình, các bước còn lại do nhân viên hỗ trợ chuyển. |
 | `APPROVAL_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu phê duyệt. | Tải lại danh sách yêu cầu; yêu cầu trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
 | `APPROVAL_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được yêu cầu đang chờ duyệt. | Yêu cầu đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo yêu cầu mới. |
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |

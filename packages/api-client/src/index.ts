@@ -4943,6 +4943,85 @@ export interface PrivacyConsentSummary {
   generatedAt: string;
 }
 
+/** User training, role guides and in-app support (phase 9, feature 86). */
+export type HelpArticleCategory =
+  | 'getting_started' | 'account' | 'classes'
+  | 'learning' | 'payments' | 'other';
+
+export type HelpArticleAudienceRole =
+  | 'all' | 'SUPER_ADMIN' | 'ACADEMIC_MANAGER' | 'CLASS_COORDINATOR'
+  | 'TEACHER' | 'TA' | 'EXAMINER' | 'STUDENT' | 'PARENT';
+
+export type HelpArticleStatus = 'draft' | 'published' | 'archived';
+
+export interface HelpArticle {
+  id: string;
+  slug: string;
+  title: string;
+  body: string;
+  category: HelpArticleCategory;
+  audienceRole: HelpArticleAudienceRole;
+  status: HelpArticleStatus;
+  publishedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SupportTicketCategory =
+  | 'account' | 'classes' | 'learning' | 'payments' | 'technical' | 'other';
+
+export type SupportTicketPriority = 'low' | 'normal' | 'high' | 'urgent';
+
+export type SupportTicketStatus =
+  | 'open' | 'in_progress' | 'waiting_requester' | 'resolved' | 'closed';
+
+export interface SupportTicket {
+  id: string;
+  requesterUserId: string;
+  requesterName: string;
+  assigneeUserId?: string | null;
+  assigneeName?: string | null;
+  category: SupportTicketCategory;
+  priority: SupportTicketPriority;
+  subject: string;
+  status: SupportTicketStatus;
+  /** Visible messages; internal notes count for managers only. */
+  messageCount: number;
+  resolvedAt?: string | null;
+  closedAt?: string | null;
+  lastMessageAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupportTicketMessage {
+  id: string;
+  authorUserId: string;
+  authorName: string;
+  body: string;
+  /** Staff internal note; returned to support managers only. */
+  internalNote: boolean;
+  createdAt: string;
+}
+
+export interface SupportTicketDetail extends SupportTicket {
+  messages: SupportTicketMessage[];
+}
+
+export interface SupportCount {
+  key: string;
+  count: number;
+}
+
+export interface SupportSummary {
+  byStatus: SupportCount[];
+  byPriority: SupportCount[];
+  byCategory: SupportCount[];
+  unassignedActive: number;
+  articlesByStatus: SupportCount[];
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'

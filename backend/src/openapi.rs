@@ -66,6 +66,7 @@ use crate::modules::privacy::consents as privacy_consents;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::search::handler as search;
 use crate::modules::settings::handler as settings;
+use crate::modules::support::handler as support;
 use crate::modules::teacher::availability;
 use crate::modules::teacher::handler as teacher;
 use crate::modules::teacher::leave_requests;
@@ -314,6 +315,15 @@ impl Modify for SecurityAddon {
         privacy_consents::list_privacy_consents,
         privacy_consents::privacy_consent_summary,
         privacy_consents::revoke_privacy_consent,
+        support::list_help_articles,
+        support::create_help_article,
+        support::update_help_article,
+        support::create_support_ticket,
+        support::list_support_tickets,
+        support::get_support_ticket,
+        support::create_support_ticket_message,
+        support::update_support_ticket_status,
+        support::support_summary,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -693,6 +703,12 @@ impl Modify for SecurityAddon {
         Envelope<privacy_consents::PrivacyConsent>,
         Envelope<Vec<privacy_consents::PrivacyConsent>>,
         Envelope<privacy_consents::PrivacyConsentSummary>,
+        Envelope<support::HelpArticle>,
+        Envelope<Vec<support::HelpArticle>>,
+        Envelope<support::SupportTicket>,
+        Envelope<Vec<support::SupportTicket>>,
+        Envelope<support::SupportTicketDetail>,
+        Envelope<support::SupportSummary>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1085,6 +1101,16 @@ impl Modify for SecurityAddon {
         privacy_consents::PrivacyConsent,
         privacy_consents::PrivacyConsentSummary,
         privacy_consents::PrivacyConsentPurposeCount,
+        support::SaveHelpArticleRequest,
+        support::HelpArticle,
+        support::CreateSupportTicketRequest,
+        support::CreateSupportTicketMessageRequest,
+        support::UpdateSupportTicketStatusRequest,
+        support::SupportTicket,
+        support::SupportTicketMessage,
+        support::SupportTicketDetail,
+        support::SupportSummary,
+        support::SupportCount,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1344,6 +1370,7 @@ impl Modify for SecurityAddon {
         (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, plus the manual monthly operating cost ledger with per-group budget thresholds and over-budget flags, and the per-class management profit report (collected revenue attributed by course enrollment, payroll-traced teaching cost, gross profit and margin per class, center net profit after operating costs), scoped to the caller's center"),
         (name = "backup", description = "Backup & DR status registry: recorded backup runs and restore drills of the external backup job with computed RPO/RTO/retention status, platform operator only; the registry runs no pg_dump, upload or restore itself"),
         (name = "privacy", description = "Privacy consent registry: per-student, per-purpose consent grants recorded by staff from in-app, paper form, contract or import record with the policy version consented against, revocation history, role-scoped reads (managers center-wide, students own, parents linked children) and the manager coverage summary, scoped to the caller's center"),
+        (name = "support", description = "User training, role guides and in-app support: plain-text help articles per audience role with a draft/published/archived lifecycle, support tickets any center account opens for themselves with a message thread, staff assignment and status flow, internal staff notes the requester never sees, and the manager board summary; in-app only, no email/Zalo/SMS sent, scoped to the caller's center"),
         (name = "approvals", description = "Generic approval workflow: single-step center-scoped approval requests (class transfer, enrollment deferral, tuition refund, discount, payroll adjustment, leave request, other) with an optional generic subject id and amount, role-scoped reads (deciders center-wide, other requesters own only), separation of duties on decide, and the board summary; approving records the decision only and executes nothing in the owning module"),
         (name = "business-rules", description = "Business rule configuration registry: center-scoped named operational rules (attendance/billing/enrollment/grading/notification/general) with a snake_case key unique among live rules, a typed value (boolean/integer/decimal/string/json) validated and stored canonical, a Vietnamese description and an active switch, plus the summary and the effective-by-key lookup; registry only -- other modules do not yet read these rules to change their behaviour"),
         (name = "documents", description = "Document library with versions and role visibility: center-scoped documents (policy/curriculum/form/guide/announcement/other) with append-only versions recording a storage reference plus optional checksum, a draft/published/archived lifecycle and a visibility level (staff/teachers/students/parents/everyone); managers administer the whole library, read-only roles only published documents inside their visibility; metadata and references only -- no file upload or serving yet"),
@@ -1490,6 +1517,13 @@ mod tests {
             "/api/v1/privacy/consents",
             "/api/v1/privacy/consents/summary",
             "/api/v1/privacy/consents/{id}/revoke",
+            "/api/v1/support/articles",
+            "/api/v1/support/articles/{id}",
+            "/api/v1/support/tickets",
+            "/api/v1/support/tickets/{id}",
+            "/api/v1/support/tickets/{id}/messages",
+            "/api/v1/support/tickets/{id}/status",
+            "/api/v1/support/summary",
             "/api/v1/approvals/requests",
             "/api/v1/approvals/requests/summary",
             "/api/v1/approvals/requests/{id}",
@@ -1664,7 +1698,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 460, "health/ready + 458 API operations");
+        assert_eq!(operations, 469, "health/ready + 467 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
