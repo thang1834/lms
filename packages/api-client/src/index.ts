@@ -5570,6 +5570,80 @@ export interface RetailSummary {
   generatedAt: string;
 }
 
+/** Student cards and access control (phase 3,
+ * feature 60): per-center cards for a STUDENT and an
+ * append-only entry/exit log by card code, granted or
+ * denied with a reason. Backend only; an access event
+ * is not class attendance. */
+export type StudentCardStatus =
+  | 'active' | 'suspended' | 'lost' | 'replaced';
+
+export type AccessDirection = 'entry' | 'exit';
+
+export type AccessResult = 'granted' | 'denied';
+
+export type AccessReason =
+  | 'granted' | 'unknown_card' | 'card_suspended'
+  | 'card_lost' | 'card_replaced' | 'card_expired'
+  | 'card_not_yet_valid';
+
+export interface StudentCard {
+  id: string;
+  studentUserId: string;
+  studentName?: string | null;
+  cardCode: string;
+  status: StudentCardStatus;
+  /** Issued date YYYY-MM-DD. */
+  issuedOn: string;
+  /** Expiry date YYYY-MM-DD, null for no expiry. */
+  expiresOn?: string | null;
+  /** Past the expiry date in Asia/Ho_Chi_Minh. */
+  expired: boolean;
+  replacedByCardId?: string | null;
+  accessEventCount: number;
+  lastAccessAt?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AccessEvent {
+  id: string;
+  /** Null only for an unknown card code. */
+  cardId?: string | null;
+  studentUserId?: string | null;
+  studentName?: string | null;
+  /** Code as presented, stored upper-cased. */
+  cardCode: string;
+  direction: AccessDirection;
+  result: AccessResult;
+  reason: AccessReason;
+  gateLabel?: string | null;
+  occurredAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentCardStatusCount {
+  status: StudentCardStatus;
+  count: number;
+}
+
+export interface AccessSummary {
+  /** Today in Asia/Ho_Chi_Minh, YYYY-MM-DD. */
+  date: string;
+  totalCards: number;
+  byStatus: StudentCardStatusCount[];
+  expiredActiveCount: number;
+  studentsWithActiveCard: number;
+  todayGrantedEntries: number;
+  todayGrantedExits: number;
+  todayDenied: number;
+  todayUnknownCard: number;
+  totalAccessEvents: number;
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'
