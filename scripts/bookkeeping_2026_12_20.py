@@ -99,6 +99,7 @@ COMPLETED_FEATURES = {
     59: ("PR #227", ["ban le", "kho", "retail", "inventory"]),
     60: ("PR #228", ["the hoc vien", "student card", "ra vao"]),
     61: ("PR #211", ["tim kiem toan cuc", "global search"]),
+    62: ("PR #242", ["ai tutor", "gia su ai", "tro ly ai"]),
     86: ("PR #221", ["huong dan", "ho tro", "support", "dao tao nguoi dung"]),
     88: ("PR #222", ["do luong", "product analytics", "su kien san pham"]),
     89: ("PR #209", ["chi phi van hanh", "operating cost"]),
