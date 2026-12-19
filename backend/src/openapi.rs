@@ -20,6 +20,7 @@ use utoipa::{Modify, OpenApi};
 use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
+use crate::modules::analytics::class_profit;
 use crate::modules::analytics::handler as analytics;
 use crate::modules::analytics::operating_costs;
 use crate::modules::anti_abuse::handler as anti_abuse;
@@ -252,6 +253,8 @@ impl Modify for SecurityAddon {
         operating_costs::list_operating_costs,
         operating_costs::set_operating_cost_budget,
         operating_costs::operating_cost_summary,
+        class_profit::class_profit_report,
+        class_profit::class_profit_detail,
         backup::record_backup_run,
         backup::list_backup_runs,
         backup::record_restore_drill,
@@ -646,6 +649,8 @@ impl Modify for SecurityAddon {
         Envelope<Vec<operating_costs::OperatingCostEntry>>,
         Envelope<operating_costs::OperatingCostBudget>,
         Envelope<operating_costs::OperatingCostSummary>,
+        Envelope<class_profit::ClassProfitReport>,
+        Envelope<class_profit::ClassProfitDetail>,
         Envelope<backup::BackupRun>,
         Envelope<Vec<backup::BackupRun>>,
         Envelope<backup::RestoreDrill>,
@@ -1002,6 +1007,12 @@ impl Modify for SecurityAddon {
         operating_costs::OperatingCostBudget,
         operating_costs::OperatingCostSummary,
         operating_costs::OperatingCostCategorySummary,
+        class_profit::ClassProfitQuery,
+        class_profit::ClassProfitDetailQuery,
+        class_profit::ClassProfitRow,
+        class_profit::ClassProfitTotals,
+        class_profit::ClassProfitReport,
+        class_profit::ClassProfitDetail,
         backup::RecordBackupRunRequest,
         backup::BackupRun,
         backup::RecordRestoreDrillRequest,
@@ -1330,7 +1341,7 @@ impl Modify for SecurityAddon {
         (name = "assignments", description = "Class assignments, student submissions, grading, the weighted gradebook, rubric criteria, examiner assignment and course gradebook weight configuration"),
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
-        (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, plus the manual monthly operating cost ledger with per-group budget thresholds and over-budget flags, scoped to the caller's center"),
+        (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, plus the manual monthly operating cost ledger with per-group budget thresholds and over-budget flags, and the per-class management profit report (collected revenue attributed by course enrollment, payroll-traced teaching cost, gross profit and margin per class, center net profit after operating costs), scoped to the caller's center"),
         (name = "backup", description = "Backup & DR status registry: recorded backup runs and restore drills of the external backup job with computed RPO/RTO/retention status, platform operator only; the registry runs no pg_dump, upload or restore itself"),
         (name = "privacy", description = "Privacy consent registry: per-student, per-purpose consent grants recorded by staff from in-app, paper form, contract or import record with the policy version consented against, revocation history, role-scoped reads (managers center-wide, students own, parents linked children) and the manager coverage summary, scoped to the caller's center"),
         (name = "approvals", description = "Generic approval workflow: single-step center-scoped approval requests (class transfer, enrollment deferral, tuition refund, discount, payroll adjustment, leave request, other) with an optional generic subject id and amount, role-scoped reads (deciders center-wide, other requesters own only), separation of duties on decide, and the board summary; approving records the decision only and executes nothing in the owning module"),
@@ -1457,6 +1468,8 @@ mod tests {
             "/api/v1/admin/analytics/operating-costs",
             "/api/v1/admin/analytics/operating-costs/budgets",
             "/api/v1/admin/analytics/operating-costs/summary",
+            "/api/v1/admin/analytics/class-profits",
+            "/api/v1/admin/analytics/class-profits/{classId}",
             "/api/v1/admin/backup-runs",
             "/api/v1/admin/restore-drills",
             "/api/v1/admin/backup-status",
@@ -1651,7 +1664,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 458, "health/ready + 456 API operations");
+        assert_eq!(operations, 460, "health/ready + 458 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

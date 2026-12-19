@@ -66,6 +66,7 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `audit-logs:read` | ● | ◐ | — | — | — | — | — | — | AM chỉ nhật ký đào tạo thuộc phạm vi, không xem dữ liệu nhạy cảm đã che |
 | `analytics:read` | ● | ● | ◐ | ◐ | — | — | — | — | AM: ALL; CC: CAMPUS/CLASS; TEACHER: lớp mình dạy, không xem tài chính toàn trung tâm |
 | `operating-costs:read`, `operating-costs:record` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; sổ chi phí vận hành + ngân sách tháng theo nhóm (tính năng 89, migration `0070_operating_costs`), tài chính trung tâm nên CC/TEACHER không cấp, PLATFORM_ADMIN không cấp (dữ liệu tenant); giả định chờ chủ dự án chốt |
+| `class-profit:read` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; báo cáo quản trị & lợi nhuận theo lớp theo tháng (tính năng 48, migration `0081_class_profit_report`) chứa doanh thu + chi phí lương theo lớp nên theo cổng tài chính chi phí vận hành: CC/TEACHER không cấp, PLATFORM_ADMIN không cấp (dữ liệu tenant); giả định chờ chủ dự án chốt |
 | `trash:read/restore` | ● | ● | — | — | — | — | — | — | Thùng rác dữ liệu gốc/ngân hàng đề của trung tâm; khôi phục từng bản ghi, không kéo bản ghi con đã xoá (giả định theo vai trò issue #169) |
 | `trash:purge` | ● | — | — | — | — | — | — | — | Xoá vĩnh viễn chỉ SUPER_ADMIN, gõ lại mã/tên xác nhận, chặn khi còn tham chiếu, audit kèm snapshot |
 | `devices:register/read/revoke` | ● | ● | ● | ● | ●\* | ● | ● | ● | OWN; đăng ký/liệt kê/thu hồi-kích hoạt lại thiết bị desktop/mobile của chính tài khoản, thu hồi kết thúc phiên cùng loại thiết bị (tính năng 101) |
