@@ -602,6 +602,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0074_surveys_nps.sql")),
             false,
         ),
+        Migration::new(
+            75,
+            Cow::Borrowed("privacy_consents"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0075_privacy_consents.sql")),
+            false,
+        ),
     ])
 }
 

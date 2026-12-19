@@ -22,6 +22,7 @@ pub mod lessons;
 pub mod notifications;
 pub mod payroll;
 pub mod platform;
+pub mod privacy;
 pub mod scheduling;
 pub mod search;
 pub mod settings;
