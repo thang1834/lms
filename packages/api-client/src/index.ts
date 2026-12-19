@@ -4650,6 +4650,85 @@ export interface OperatingCostSummary {
   generatedAt: string;
 }
 
+/**
+ * Per-class management profit report (phase 9, feature 48,
+ * issue #61): computed on read for one reporting month.
+ * Revenue is cash collected in the month (invoice receipts
+ * plus paid course orders without a live invoice, minus
+ * paid refunds) attributed to the live classes of the
+ * course the student is enrolled in, split equally;
+ * direct cost is payroll-traced teaching cost of
+ * approved/paid runs. Amounts are integer VND, rates are
+ * basis points (10000 = 100%) and null on an empty or
+ * non-positive denominator.
+ */
+export interface ClassProfitRow {
+  classId: string;
+  classCode: string;
+  className: string;
+  classStatus: 'planned' | 'ongoing' | 'completed' | 'cancelled';
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  teacherName?: string | null;
+  capacity: number;
+  activeEnrollmentCount: number;
+  deferredEnrollmentCount: number;
+  fillRateBasisPoints?: number | null;
+  sessionCount: number;
+  completedSessionCount: number;
+  paidSessionCount: number;
+  teachingMinutes: number;
+  grossRevenueVnd: number;
+  refundVnd: number;
+  revenueVnd: number;
+  teacherCostVnd: number;
+  assistantCostVnd: number;
+  directCostVnd: number;
+  grossProfitVnd: number;
+  grossMarginBasisPoints?: number | null;
+  revenuePerActiveStudentVnd?: number | null;
+}
+
+/** Center totals; class rows sum to the attributed figures. */
+export interface ClassProfitTotals {
+  classCount: number;
+  capacity: number;
+  activeEnrollmentCount: number;
+  attributedRevenueVnd: number;
+  unattributedRevenueVnd: number;
+  practicePackRevenueVnd: number;
+  totalRevenueVnd: number;
+  refundVnd: number;
+  teacherCostVnd: number;
+  assistantCostVnd: number;
+  directCostVnd: number;
+  grossProfitVnd: number;
+  operatingCostVnd: number;
+  unallocatedPayrollAdjustmentVnd: number;
+  netProfitVnd: number;
+  netMarginBasisPoints?: number | null;
+}
+
+/** One page of class rows plus totals over every class. */
+export interface ClassProfitReport {
+  /** Reporting month, YYYY-MM. */
+  periodMonth: string;
+  generatedAt: string;
+  totals: ClassProfitTotals;
+  items: ClassProfitRow[];
+}
+
+/** One class row plus the event counts behind its money. */
+export interface ClassProfitDetail {
+  /** Reporting month, YYYY-MM. */
+  periodMonth: string;
+  generatedAt: string;
+  classProfit: ClassProfitRow;
+  revenueEventCount: number;
+  refundEventCount: number;
+}
+
 /** Internal tasks & SLA (phase 5, feature 54). */
 export type InternalTaskCategory =
   | 'operations' | 'academic' | 'admissions' | 'finance'

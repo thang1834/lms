@@ -7,8 +7,10 @@
 //! (ADR-0011). Nothing is stored for those read models and no
 //! aggregate table exists: every number reconciles with the
 //! source rows of the caller's center at read time. Operating
-//! cost management (feature 89) lives here too, as the manual
+//! cost management (feature 89) and the per-class profit
+//! report (feature 48) live here too, the former as the manual
 //! monthly cost ledger with per-group budget thresholds of
 //! observability-and-slo.md section 8.
+pub mod class_profit;
 pub mod handler;
 pub mod operating_costs;

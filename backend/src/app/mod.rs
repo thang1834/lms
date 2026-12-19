@@ -18,6 +18,7 @@ use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
+use crate::modules::analytics::class_profit as class_profit_handler;
 use crate::modules::analytics::handler as analytics_handler;
 use crate::modules::analytics::operating_costs as operating_costs_handler;
 use crate::modules::anti_abuse::handler as anti_abuse_handler;
@@ -598,6 +599,14 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/admin/analytics/operating-costs/summary",
             get(operating_costs_handler::operating_cost_summary),
+        )
+        .route(
+            "/api/v1/admin/analytics/class-profits",
+            get(class_profit_handler::class_profit_report),
+        )
+        .route(
+            "/api/v1/admin/analytics/class-profits/{classId}",
+            get(class_profit_handler::class_profit_detail),
         )
         .route(
             "/api/v1/admin/backup-runs",

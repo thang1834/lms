@@ -648,6 +648,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            81,
+            Cow::Borrowed("class_profit_report"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0081_class_profit_report.sql"
+            )),
+            false,
+        ),
     ])
 }
 
