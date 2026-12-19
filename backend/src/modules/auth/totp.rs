@@ -96,7 +96,8 @@ pub fn otpauth_uri(email: &str, secret: &[u8]) -> String {
 /// The 6-digit code for one counter value (RFC 4226 dynamic truncation
 /// of HMAC-SHA1 over the big-endian counter).
 fn code_at(secret: &[u8], counter: u64) -> String {
-    let mut mac = <Hmac<Sha1> as Mac>::new_from_slice(secret).expect("HMAC accepts any key length");
+    let mut mac =
+        <Hmac<Sha1> as hmac::KeyInit>::new_from_slice(secret).expect("HMAC accepts any key length");
     mac.update(&counter.to_be_bytes());
     let digest = mac.finalize().into_bytes();
     let offset = usize::from(digest[19] & 0x0f);
@@ -166,7 +167,7 @@ pub fn encrypt_secret(key_hex: &str, user_id: &str, secret: &[u8]) -> Result<Str
     rand::fill(&mut nonce);
     let ciphertext = cipher
         .encrypt(
-            Nonce::from_slice(&nonce),
+            &Nonce::from(nonce),
             Payload {
                 msg: secret,
                 aad: user_id.as_bytes(),
@@ -192,7 +193,7 @@ pub fn decrypt_secret(key_hex: &str, user_id: &str, stored_hex: &str) -> Result<
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|error| error.to_string())?;
     cipher
         .decrypt(
-            Nonce::from_slice(nonce),
+            &Nonce::try_from(nonce).expect("stored nonce is exactly 12 bytes"),
             Payload {
                 msg: ciphertext,
                 aad: user_id.as_bytes(),
