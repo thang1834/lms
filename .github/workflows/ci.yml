@@ -111,7 +111,19 @@ jobs:
           set -euo pipefail
           ./backend/target/debug/lms-backend > backend.log 2>&1 &
           BACKEND_PID=$!
-          trap 'kill "$BACKEND_PID" 2>/dev/null || true; echo "--- backend log ---"; cat backend.log' EXIT
+          finish() {
+            STATUS=$?
+            kill "$BACKEND_PID" 2>/dev/null || true
+            echo "--- backend log ---"
+            cat backend.log
+            if [ "$STATUS" != "0" ]; then
+              # Surface the tail as an annotation so the failure reason is
+              # visible on the run page without downloading logs.
+              echo "::error title=PostgreSQL integration failed::$(tail -c 2500 backend.log | tr '\n' ' ')"
+            fi
+            exit "$STATUS"
+          }
+          trap finish EXIT
           # Startup runs every embedded migration on the empty database;
           # /ready only turns green once the database answers.
           for i in $(seq 1 60); do
@@ -129,7 +141,7 @@ jobs:
           cat ready.json
           echo
           python3 - <<'PYEOF'
-          import json, urllib.request
+          import json, urllib.error, urllib.request
 
           BASE = "http://127.0.0.1:18080"
 
@@ -143,8 +155,13 @@ jobs:
                       **({"Authorization": f"Bearer {token}"} if token else {}),
                   },
               )
-              with urllib.request.urlopen(request, timeout=10) as response:
-                  return json.load(response)["data"]
+              try:
+                  with urllib.request.urlopen(request, timeout=10) as response:
+                      return json.load(response)["data"]
+              except urllib.error.HTTPError as error:
+                  body = error.read().decode(errors="replace")
+                  print(f"::error title=Smoke request failed::{method} {path} -> {error.code} {body}")
+                  raise
 
           # Bootstrap created the first platform admin at startup with a
           # temporary password, so mustChangePassword must be true.
