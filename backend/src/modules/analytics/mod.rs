@@ -4,7 +4,11 @@
 //! student attendance, session feedback, teacher check-ins,
 //! assignment grading, capstone results, paid orders and the
 //! churn intervention queue, scoped by the caller's `center_id`
-//! (ADR-0011). Nothing is stored and no aggregate table exists:
-//! every number reconciles with the source rows of the caller's
-//! center at read time.
+//! (ADR-0011). Nothing is stored for those read models and no
+//! aggregate table exists: every number reconciles with the
+//! source rows of the caller's center at read time. Operating
+//! cost management (feature 89) lives here too, as the manual
+//! monthly cost ledger with per-group budget thresholds of
+//! observability-and-slo.md section 8.
 pub mod handler;
+pub mod operating_costs;

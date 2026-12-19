@@ -4588,6 +4588,68 @@ export interface RecordRestoreDrillRequest {
   notes?: string | null;
 }
 
+/**
+ * Operating cost management (phase 9, feature 89, issue #54):
+ * the manual monthly cost ledger of observability-and-slo.md
+ * section 8. Amounts are integer VND from real provider
+ * invoices; no provider billing API is called.
+ */
+export type OperatingCostCategory =
+  | 'infrastructure'
+  | 'observability'
+  | 'notification'
+  | 'payment'
+  | 'video'
+  | 'ai'
+  | 'einvoice'
+  | 'other';
+
+export interface OperatingCostEntry {
+  id: string;
+  category: OperatingCostCategory;
+  /** Billing month, YYYY-MM. */
+  periodMonth: string;
+  amountVnd: number;
+  provider?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OperatingCostBudget {
+  id: string;
+  category: OperatingCostCategory;
+  /** Billing month, YYYY-MM. */
+  periodMonth: string;
+  budgetAmountVnd: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OperatingCostCategorySummary {
+  category: OperatingCostCategory;
+  entryCount: number;
+  totalAmountVnd: number;
+  /** Null when no budget row exists (no threshold). */
+  budgetAmountVnd?: number | null;
+  remainingAmountVnd?: number | null;
+  /** Share of budget in basis points; null without a budget or with a zero budget. */
+  usageBasisPoints?: number | null;
+  overBudget: boolean;
+  alertLevel: 'ok' | 'warning' | 'over_budget';
+}
+
+export interface OperatingCostSummary {
+  /** Billing month summarized, YYYY-MM. */
+  periodMonth: string;
+  categories: OperatingCostCategorySummary[];
+  totalAmountVnd: number;
+  /** Null when no group has a budget this month. */
+  totalBudgetAmountVnd?: number | null;
+  anyOverBudget: boolean;
+  generatedAt: string;
+}
+
 export type BackupStatusLevel = 'healthy' | 'warning' | 'critical';
 
 export type BackupStatusReasonCode =
