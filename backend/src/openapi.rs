@@ -39,6 +39,7 @@ use crate::modules::catalog::handler as catalog;
 use crate::modules::certificates::handler as certificates;
 use crate::modules::contracts::handler as contracts;
 use crate::modules::coordinator::handler as coordinator;
+use crate::modules::coordinator::internal_tasks;
 use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
@@ -279,6 +280,11 @@ impl Modify for SecurityAddon {
         coordinator::return_material,
         coordinator::list_class_materials,
         coordinator::list_materials_not_received,
+        internal_tasks::create_internal_task,
+        internal_tasks::list_internal_tasks,
+        internal_tasks::internal_task_summary,
+        internal_tasks::update_internal_task,
+        internal_tasks::update_internal_task_status,
         teacher::cockpit_today,
         teacher::get_cockpit,
         teacher::start_cockpit,
@@ -614,6 +620,9 @@ impl Modify for SecurityAddon {
         Envelope<coordinator::MaterialIssuance>,
         Envelope<coordinator::ClassMaterials>,
         Envelope<Vec<coordinator::NotReceivedMaterial>>,
+        Envelope<internal_tasks::InternalTask>,
+        Envelope<Vec<internal_tasks::InternalTask>>,
+        Envelope<internal_tasks::InternalTaskSummary>,
         Envelope<teacher::CockpitToday>,
         Envelope<teacher::LiveCockpit>,
         Envelope<teacher::StartCockpitResult>,
@@ -958,6 +967,12 @@ impl Modify for SecurityAddon {
         coordinator::MaterialItemSummary,
         coordinator::ClassMaterials,
         coordinator::NotReceivedMaterial,
+        internal_tasks::CreateInternalTaskRequest,
+        internal_tasks::UpdateInternalTaskRequest,
+        internal_tasks::UpdateInternalTaskStatusRequest,
+        internal_tasks::InternalTask,
+        internal_tasks::InternalTaskSummary,
+        internal_tasks::InternalTaskStatusCount,
         teacher::CockpitTodayQuery,
         teacher::CockpitTodaySession,
         teacher::CockpitToday,
@@ -1176,7 +1191,7 @@ impl Modify for SecurityAddon {
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
         (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, plus the manual monthly operating cost ledger with per-group budget thresholds and over-budget flags, scoped to the caller's center"),
         (name = "backup", description = "Backup & DR status registry: recorded backup runs and restore drills of the external backup job with computed RPO/RTO/retention status, platform operator only; the registry runs no pg_dump, upload or restore itself"),
-        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, and the student materials tracker, scoped to the caller's center"),
+        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, and internal staff tasks with priority SLA deadlines and overdue/late summary, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
         (name = "exams", description = "Question bank per subject and difficulty, randomized quiz generation with shuffled question and option order, auto-graded student attempts whose answer key is scrubbed until the reveal rules allow it, one live exam session per student and the attempt integrity log, scoped to the caller's center"),
@@ -1299,6 +1314,10 @@ mod tests {
             "/api/v1/admin/backup-runs",
             "/api/v1/admin/restore-drills",
             "/api/v1/admin/backup-status",
+            "/api/v1/coordinator/internal-tasks",
+            "/api/v1/coordinator/internal-tasks/summary",
+            "/api/v1/coordinator/internal-tasks/{id}",
+            "/api/v1/coordinator/internal-tasks/{id}/status",
             "/api/v1/coordinator/shifts/today",
             "/api/v1/coordinator/sessions/{id}/broadcast",
             "/api/v1/coordinator/sessions/{id}/broadcasts",
@@ -1450,7 +1469,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 407, "health/ready + 405 API operations");
+        assert_eq!(operations, 412, "health/ready + 410 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

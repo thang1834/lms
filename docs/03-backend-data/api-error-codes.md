@@ -186,6 +186,7 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `SESSION_NOT_STARTED` | 422 | Buổi học chưa bắt đầu. | Chỉ đánh giá/nộp bài sau khi buổi học diễn ra. |
 | `MAKEUP_SESSION_CONFLICT` | 409 | Lịch học bù bị trùng với lịch hiện có. | Chọn buổi bù khác sau khi tải lại lịch. |
 | `MAKEUP_SESSION_NOT_FOUND` | 404 | Không tìm thấy buổi học bù. | Tải lại danh sách học bù; buổi trung tâm khác hoặc ngoài phạm vi cũng trả mã này. |
+| `INTERNAL_TASK_NOT_FOUND` | 404 | Không tìm thấy công việc nội bộ. | Tải lại danh sách công việc; việc trung tâm khác hoặc ngoài phạm vi của giáo viên/trợ giảng cũng trả mã này. |
 | `INCIDENT_NOT_FOUND` | 404 | Không tìm thấy sự cố buổi học. | Tải lại danh sách sự cố; sự cố trung tâm khác cũng trả mã này. |
 | `DIGEST_NOT_FOUND` | 404 | Không tìm thấy báo cáo buổi học. | Tải lại danh sách/hộp thư báo cáo; báo cáo trung tâm khác hoặc của con đã huỷ liên kết cũng trả mã này. |
 | `DIGEST_NO_RECIPIENTS` | 422 | Chưa có phụ huynh liên kết nào nhận được báo cáo này. | Liên kết tài khoản phụ huynh với học viên trước rồi công bố lại; bản nháp được giữ nguyên. |

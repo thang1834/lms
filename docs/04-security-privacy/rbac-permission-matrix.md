@@ -130,6 +130,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `coordinator:digest-read` | ● | ● | ● | — | — | — | — | ◐ | Sổ liên lạc điện tử + báo cáo tiến độ, toàn trung tâm (PARENT chỉ báo cáo của con còn liên kết active và tiến độ của con) |
 | `coordinator:digest-write` | ● | ● | ● | — | — | — | — | — | Soạn/sửa/công bố báo cáo buổi học tới phụ huynh, toàn trung tâm (CC theo CAMPUS chờ phân công cơ sở) |
 | `coordinator:materials-read` | ● | ● | ● | — | — | — | — | — | Danh sách cấp phát học liệu theo lớp + danh sách chưa nhận, toàn trung tâm |
+| `internal-tasks:manage` | ● | ● | ● | — | — | — | — | — | Tạo/sửa/huỷ công việc nội bộ & SLA toàn trung tâm (tính năng 54, migration `0071_internal_tasks`); giả định chờ chủ dự án chốt |
+| `internal-tasks:read` | ● | ● | ● | ◐ | ◐ | — | — | — | Danh sách + tổng hợp SLA công việc nội bộ; TEACHER/TA chỉ việc được giao cho mình hoặc mình tạo, chuyển trạng thái việc của mình, không huỷ việc |
 | `teacher-cockpit:read` | ● | ● | ● | ◐ | ◐ | — | ◐ | — | Khoang lái lớp học + danh sách buổi hôm nay, toàn trung tâm (TEACHER/TA chỉ buổi mình dạy/trợ giảng, STUDENT chỉ buổi lớp đang ghi danh) |
 | `teacher-cockpit:start` | ● | ● | ● | ◐ | ◐ | — | — | — | Bắt đầu buổi một chạm + check-in tự động (TEACHER/TA buổi mình; quản lý bắt đầu thay check-in cho giáo viên phụ trách, ghi rõ người bấm) |
 | `teacher-cockpit:poll-create` | ● | ● | ● | ◐ | ◐ | — | — | — | Phát/đóng sớm mini poll (TEACHER/TA chỉ buổi mình dạy/trợ giảng) |

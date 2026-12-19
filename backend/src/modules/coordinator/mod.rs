@@ -23,4 +23,8 @@
 //! and published to the in-app inbox of linked parents, the
 //! computed-on-read student progress report, and the welcome-kit
 //! materials tracker (prepare/deliver/return, not-received list).
+//! Internal tasks & SLA (feature 54) adds staff work items
+//! with an assignee, priority-derived SLA deadlines, a
+//! lifecycle the assignee drives, and overdue/late counts.
 pub mod handler;
+pub mod internal_tasks;
