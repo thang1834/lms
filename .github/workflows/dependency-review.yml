@@ -1,0 +1,22 @@
+name: Dependency Review
+
+# Blocks pull requests that introduce dependencies with known
+# high-severity (or worse) vulnerabilities. Read-only by design:
+# findings are reported in the workflow log and the check result,
+# never as a pull request comment.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
