@@ -74,6 +74,7 @@ use crate::modules::teacher::pedagogy as pedagogy_handler;
 use crate::modules::teacher::substitute as substitute_handler;
 use crate::modules::teacher::whiteboard as whiteboard_handler;
 use crate::modules::teacher_group::handler as teacher_group_handler;
+use crate::modules::teacher_recruitment::handler as teacher_recruitment_handler;
 use crate::modules::trash::handler as trash_handler;
 
 /// Shared state handed to every handler: the connection pool and the
@@ -779,6 +780,34 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/staff-kpi/summary",
             get(staff_kpi_handler::staff_kpi_summary),
+        )
+        .route(
+            "/api/v1/teacher-recruitment/candidates",
+            get(teacher_recruitment_handler::list_teacher_candidates)
+                .post(teacher_recruitment_handler::create_teacher_candidate),
+        )
+        .route(
+            "/api/v1/teacher-recruitment/candidates/{id}",
+            get(teacher_recruitment_handler::get_teacher_candidate)
+                .put(teacher_recruitment_handler::update_teacher_candidate),
+        )
+        .route(
+            "/api/v1/teacher-recruitment/candidates/{id}/evaluations",
+            get(teacher_recruitment_handler::list_teacher_candidate_evaluations)
+                .post(teacher_recruitment_handler::create_teacher_candidate_evaluation),
+        )
+        .route(
+            "/api/v1/teacher-recruitment/candidates/{id}/training-items",
+            get(teacher_recruitment_handler::list_teacher_training_items)
+                .post(teacher_recruitment_handler::create_teacher_training_item),
+        )
+        .route(
+            "/api/v1/teacher-recruitment/training-items/{id}",
+            put(teacher_recruitment_handler::update_teacher_training_item),
+        )
+        .route(
+            "/api/v1/teacher-recruitment/summary",
+            get(teacher_recruitment_handler::teacher_recruitment_summary),
         )
         .route(
             "/api/v1/approvals/requests",

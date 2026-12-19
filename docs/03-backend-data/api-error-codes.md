@@ -205,6 +205,11 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `STAFF_KPI_TARGET_NOT_FOUND` | 404 | Không tìm thấy mục tiêu KPI nhân sự. | Tải lại danh sách mục tiêu KPI; mục tiêu trung tâm khác cũng trả mã này. |
 | `STAFF_KPI_TARGET_EXISTS` | 409 | Nhân viên đã có mục tiêu KPI cho tháng và chỉ số này. | Sửa mục tiêu hiện có thay vì tạo trùng. |
 | `STAFF_KPI_TARGET_INVALID_TRANSITION` | 422 | Mục tiêu KPI không chuyển được sang trạng thái này. | Đánh giá cần có kết quả trước; mục tiêu đã đánh giá phải mở lại mới sửa số, đã huỷ chỉ mở lại được. |
+| `TEACHER_CANDIDATE_NOT_FOUND` | 404 | Không tìm thấy ứng viên giáo viên. | Tải lại danh sách ứng viên; ứng viên trung tâm khác cũng trả mã này. |
+| `TEACHER_CANDIDATE_EXISTS` | 409 | Trung tâm đã có ứng viên còn hiệu lực với email này. | Mở lại/sửa ứng viên hiện có thay vì tạo trùng. |
+| `TEACHER_CANDIDATE_INVALID_TRANSITION` | 422 | Ứng viên không chuyển được sang giai đoạn này. | Giai đoạn chỉ tiến về phía trước; đã thoát chỉ mở lại về `applied`, đã nhận việc là trạng thái cuối và không đánh giá thêm. |
+| `TEACHER_CANDIDATE_NOT_HIRED` | 422 | Ứng viên chưa được nhận việc nên chưa lập kế hoạch đào tạo. | Chuyển ứng viên sang `hired` trước khi thêm mục đào tạo hội nhập. |
+| `TEACHER_TRAINING_ITEM_NOT_FOUND` | 404 | Không tìm thấy mục đào tạo hội nhập. | Tải lại kế hoạch đào tạo; mục trung tâm khác cũng trả mã này. |
 | `APPROVAL_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu phê duyệt. | Tải lại danh sách yêu cầu; yêu cầu trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
 | `APPROVAL_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được yêu cầu đang chờ duyệt. | Yêu cầu đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo yêu cầu mới. |
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |

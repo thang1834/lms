@@ -22,8 +22,9 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 > 360° (tính năng 39), báo cáo quản trị & lợi nhuận theo lớp
 > (tính năng 48), đào tạo người dùng, hướng dẫn theo vai trò &
 > hỗ trợ trong ứng dụng (tính năng 86), đo lường sản phẩm theo
-> danh mục sự kiện đóng (tính năng 88) và chấm công ca hành chính
-> & KPI nhân sự theo tháng (tính năng 55).
+> danh mục sự kiện đóng (tính năng 88) chấm công ca hành chính
+> & KPI nhân sự theo tháng (tính năng 55) và tuyển dụng
+> & đào tạo giáo viên (tính năng 56).
 > Hệ thống **chưa deploy**,
 > chưa kiểm chứng
 > đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri
