@@ -71,3 +71,115 @@ jobs:
           name: playwright-report
           path: apps/web/playwright-report
           retention-days: 7
+  integration-postgres:
+    name: Integration (real PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lms_ci
+          POSTGRES_USER: lms_ci
+          POSTGRES_PASSWORD: lms-ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lms_ci -d lms_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # CI-only throwaway values against an ephemeral service database;
+      # never reuse them outside this job.
+      DATABASE_URL: postgres://lms_ci:lms-ci-only-password@localhost:5432/lms_ci
+      APP_PORT: '18080'
+      JWT_SIGNING_KEY: ci-only-jwt-signing-key-not-a-real-secret-0123456789
+      REFRESH_TOKEN_PEPPER: ci-only-refresh-pepper-not-a-real-secret
+      TOTP_ENCRYPTION_KEY: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+      BOOTSTRAP_PLATFORM_ADMIN_EMAIL: ci-admin@example.com
+      BOOTSTRAP_PLATFORM_ADMIN_PASSWORD: Ci-Only-Bootstrap-Pass-2026
+      BOOTSTRAP_PLATFORM_ADMIN_FULL_NAME: CI Platform Admin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: backend }
+      - name: Build backend
+        run: cargo build --locked --manifest-path backend/Cargo.toml
+      - name: Start backend against empty PostgreSQL and smoke test
+        run: |
+          set -euo pipefail
+          ./backend/target/debug/lms-backend > backend.log 2>&1 &
+          BACKEND_PID=$!
+          trap 'kill "$BACKEND_PID" 2>/dev/null || true; echo "--- backend log ---"; cat backend.log' EXIT
+          # Startup runs every embedded migration on the empty database;
+          # /ready only turns green once the database answers.
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18080/ready > ready.json 2>/dev/null; then
+              break
+            fi
+            if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+              echo "backend exited during startup (migration or config failure)"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18080/health
+          echo
+          cat ready.json
+          echo
+          python3 - <<'PYEOF'
+          import json, urllib.request
+
+          BASE = "http://127.0.0.1:18080"
+
+          def call(method, path, body=None, token=None):
+              request = urllib.request.Request(
+                  BASE + path,
+                  method=method,
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers={
+                      "Content-Type": "application/json",
+                      **({"Authorization": f"Bearer {token}"} if token else {}),
+                  },
+              )
+              with urllib.request.urlopen(request, timeout=10) as response:
+                  return json.load(response)["data"]
+
+          # Bootstrap created the first platform admin at startup with a
+          # temporary password, so mustChangePassword must be true.
+          login = call("POST", "/api/v1/auth/login", {
+              "email": "ci-admin@example.com",
+              "password": "Ci-Only-Bootstrap-Pass-2026",
+              "deviceType": "pc",
+          })
+          token = login["accessToken"]
+          assert login["user"]["mustChangePassword"] is True, login["user"]
+          assert "PLATFORM_ADMIN" in login["user"]["roles"], login["user"]
+
+          me = call("GET", "/api/v1/auth/me", token=token)
+          assert me["email"] == "ci-admin@example.com", me
+
+          # A real write: rotate the temporary password, then prove the
+          # flag cleared and the new password signs in.
+          call("POST", "/api/v1/auth/change-password", {
+              "currentPassword": "Ci-Only-Bootstrap-Pass-2026",
+              "newPassword": "Ci-Only-Rotated-Pass-2026",
+          }, token=token)
+          me_after = call("GET", "/api/v1/auth/me", token=token)
+          assert me_after["mustChangePassword"] is False, me_after
+          relogin = call("POST", "/api/v1/auth/login", {
+              "email": "ci-admin@example.com",
+              "password": "Ci-Only-Rotated-Pass-2026",
+              "deviceType": "pc",
+          })
+          assert relogin["accessToken"]
+          print("PostgreSQL smoke test passed: migrations, bootstrap, login, change-password")
+          PYEOF
+  docker-build:
+    name: Docker build (backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build backend image (no push)
+        run: docker build --tag lms-backend:ci backend
