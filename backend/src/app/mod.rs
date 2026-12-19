@@ -37,6 +37,7 @@ use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::certificates::handler as certificates_handler;
 use crate::modules::contracts::handler as contracts_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
+use crate::modules::coordinator::internal_tasks as internal_tasks_handler;
 use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
@@ -600,6 +601,23 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/admin/backup-status",
             get(backup_handler::backup_status),
+        )
+        .route(
+            "/api/v1/coordinator/internal-tasks",
+            get(internal_tasks_handler::list_internal_tasks)
+                .post(internal_tasks_handler::create_internal_task),
+        )
+        .route(
+            "/api/v1/coordinator/internal-tasks/summary",
+            get(internal_tasks_handler::internal_task_summary),
+        )
+        .route(
+            "/api/v1/coordinator/internal-tasks/{id}",
+            put(internal_tasks_handler::update_internal_task),
+        )
+        .route(
+            "/api/v1/coordinator/internal-tasks/{id}/status",
+            post(internal_tasks_handler::update_internal_task_status),
         )
         .route(
             "/api/v1/coordinator/shifts/today",

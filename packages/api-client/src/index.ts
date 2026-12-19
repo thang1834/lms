@@ -4650,6 +4650,50 @@ export interface OperatingCostSummary {
   generatedAt: string;
 }
 
+/** Internal tasks & SLA (phase 5, feature 54). */
+export type InternalTaskCategory =
+  | 'operations' | 'academic' | 'admissions' | 'finance'
+  | 'facility' | 'technical' | 'other';
+export type InternalTaskPriority = 'urgent' | 'high' | 'normal' | 'low';
+export type InternalTaskStatus =
+  | 'open' | 'in_progress' | 'blocked' | 'done' | 'cancelled';
+
+export interface InternalTask {
+  id: string;
+  title: string;
+  description?: string | null;
+  category: InternalTaskCategory;
+  priority: InternalTaskPriority;
+  status: InternalTaskStatus;
+  assigneeUserId: string;
+  assigneeName: string;
+  /** SLA deadline. */
+  dueAt: string;
+  /** True when unfinished past the deadline. */
+  overdue: boolean;
+  completedAt?: string | null;
+  completionNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InternalTaskStatusCount {
+  status: InternalTaskStatus;
+  count: number;
+}
+
+export interface InternalTaskSummary {
+  total: number;
+  unfinished: number;
+  overdue: number;
+  /** Unfinished due within 24 hours, not yet overdue. */
+  dueSoon: number;
+  completedLate: number;
+  completedOnTime: number;
+  byStatus: InternalTaskStatusCount[];
+  generatedAt: string;
+}
+
 export type BackupStatusLevel = 'healthy' | 'warning' | 'critical';
 
 export type BackupStatusReasonCode =
