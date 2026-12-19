@@ -27,8 +27,9 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 > & đào tạo giáo viên (tính năng 56), lộ trình học
 > cá nhân hóa (tính năng 57), cộng đồng học viên,
 > forum & sự kiện/workshop (tính năng 58), bán lẻ
-> & kho (tính năng 59) và thẻ học viên & kiểm soát
-> ra vào (tính năng 60).
+> & kho (tính năng 59), thẻ học viên & kiểm soát
+> ra vào (tính năng 60) và AI tutor theo giáo trình
+> trích xuất cục bộ, chưa gọi AI ngoài (tính năng 62).
 > Hệ thống **chưa deploy**,
 > chưa kiểm chứng
 > đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri

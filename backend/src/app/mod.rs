@@ -18,6 +18,7 @@ use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::admin::handler as admin_handler;
+use crate::modules::ai_tutor::handler as ai_tutor_handler;
 use crate::modules::analytics::class_profit as class_profit_handler;
 use crate::modules::analytics::handler as analytics_handler;
 use crate::modules::analytics::operating_costs as operating_costs_handler;
@@ -916,6 +917,32 @@ pub fn router_with_state(state: AppState) -> Router {
             "/api/v1/access-events",
             get(student_card_handler::list_access_events)
                 .post(student_card_handler::create_access_event),
+        )
+        .route(
+            "/api/v1/ai-tutor/sessions",
+            get(ai_tutor_handler::list_ai_tutor_sessions)
+                .post(ai_tutor_handler::create_ai_tutor_session),
+        )
+        .route(
+            "/api/v1/ai-tutor/summary",
+            get(ai_tutor_handler::ai_tutor_summary),
+        )
+        .route(
+            "/api/v1/ai-tutor/sessions/{id}",
+            get(ai_tutor_handler::get_ai_tutor_session)
+                .put(ai_tutor_handler::update_ai_tutor_session),
+        )
+        .route(
+            "/api/v1/ai-tutor/sessions/{id}/questions",
+            post(ai_tutor_handler::ask_ai_tutor_question),
+        )
+        .route(
+            "/api/v1/ai-tutor/sessions/{id}/exchanges",
+            get(ai_tutor_handler::list_ai_tutor_exchanges),
+        )
+        .route(
+            "/api/v1/ai-tutor/exchanges/{id}/feedback",
+            post(ai_tutor_handler::rate_ai_tutor_exchange),
         )
         .route(
             "/api/v1/teacher-recruitment/candidates",

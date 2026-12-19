@@ -20,6 +20,7 @@ use utoipa::{Modify, OpenApi};
 use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
+use crate::modules::ai_tutor::handler as ai_tutor;
 use crate::modules::analytics::class_profit;
 use crate::modules::analytics::handler as analytics;
 use crate::modules::analytics::operating_costs;
@@ -399,6 +400,14 @@ impl Modify for SecurityAddon {
         student_card::list_student_card_access_events,
         student_card::create_access_event,
         student_card::list_access_events,
+        ai_tutor::create_ai_tutor_session,
+        ai_tutor::list_ai_tutor_sessions,
+        ai_tutor::ai_tutor_summary,
+        ai_tutor::get_ai_tutor_session,
+        ai_tutor::update_ai_tutor_session,
+        ai_tutor::ask_ai_tutor_question,
+        ai_tutor::list_ai_tutor_exchanges,
+        ai_tutor::rate_ai_tutor_exchange,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -827,6 +836,11 @@ impl Modify for SecurityAddon {
         Envelope<student_card::AccessEvent>,
         Envelope<Vec<student_card::AccessEvent>>,
         Envelope<student_card::AccessSummary>,
+        Envelope<ai_tutor::AiTutorSession>,
+        Envelope<Vec<ai_tutor::AiTutorSession>>,
+        Envelope<ai_tutor::AiTutorExchange>,
+        Envelope<Vec<ai_tutor::AiTutorExchange>>,
+        Envelope<ai_tutor::AiTutorSummary>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1301,6 +1315,14 @@ impl Modify for SecurityAddon {
         student_card::AccessEvent,
         student_card::StudentCardStatusCount,
         student_card::AccessSummary,
+        ai_tutor::CreateAiTutorSessionRequest,
+        ai_tutor::UpdateAiTutorSessionRequest,
+        ai_tutor::AiTutorSession,
+        ai_tutor::AskAiTutorQuestionRequest,
+        ai_tutor::AiTutorCitation,
+        ai_tutor::AiTutorExchange,
+        ai_tutor::AiTutorFeedbackRequest,
+        ai_tutor::AiTutorSummary,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1893,7 +1915,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 537, "health/ready + 535 API operations");
+        assert_eq!(operations, 545, "health/ready + 543 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
