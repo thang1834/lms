@@ -18,7 +18,7 @@ sha2 = "0.11.3"
 rand = "0.10.5"
 uuid = { version = "1.29.3", features = ["v4"] }
 # TOTP (RFC 6238) uses HMAC-SHA1; AES-256-GCM encrypts stored TOTP secrets.
-hmac = "0.12"
+hmac = "0.13"
 sha1 = "0.10"
 aes-gcm = "0.10"
 # OpenAPI document generated from code (ADR-0008); the derive macros are
