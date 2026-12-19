@@ -2,8 +2,8 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/03-backend-data/api-specification.md`  
-> **Phiên bản:** 3.2.0 (Đồng bộ 18/12/2026 với tính năng 92–103 và các lát cắt tới #203: danh mục 476 hàng endpoint, 472 method+path duy nhất, mục 2.1–2.40; quy tắc triển khai backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md))  
-> **Trạng thái:** Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026); chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật. Kế hoạch triển khai ở [Project](https://github.com/users/thang1834/projects/12) và các issue của repo (epic/giai đoạn #1–#15, tính năng bổ sung có issue riêng). Khi đã có code, **OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối** cho hợp đồng API; file này giữ vai trò quy ước + danh mục endpoint dự kiến phía tài liệu.
+> **Phiên bản:** 3.3.0 (Đồng bộ 20/12/2026 tới PR #228 tính năng 60, cộng PR #230/#239 bảo mật CI không thêm endpoint: danh mục 544 hàng endpoint, 540 method+path duy nhất, mục 2.1–2.40; quy tắc triển khai backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md))  
+> **Trạng thái:** Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 20/12/2026); chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật. Kế hoạch triển khai ở [Project](https://github.com/users/thang1834/projects/12) và các issue của repo (epic/giai đoạn #1–#15, tính năng bổ sung có issue riêng). Khi đã có code, **OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối** cho hợp đồng API; file này giữ vai trò quy ước + danh mục endpoint dự kiến phía tài liệu.
 
 ---
 
@@ -62,9 +62,9 @@ Mọi phản hồi JSON dùng một envelope thống nhất:
 
 ---
 
-## 2. Danh Mục Endpoint (476 hàng, 472 method+path duy nhất)
+## 2. Danh Mục Endpoint (544 hàng, 540 method+path duy nhất)
 
-Danh mục gồm 476 hàng endpoint trong các bảng mục 2.1–2.40 (472 method+path duy nhất; 4 hàng liệt kê trùng chéo mục), đồng bộ 19/12/2026 với tính năng 92–103 (#177–#188), các lát cắt tới #203, quản trị chi phí vận hành (tính năng 89, issue #54), công việc nội bộ & SLA (tính năng 54), tìm kiếm toàn cục (tính năng 61), CRM tuyển sinh & phễu lead (tính năng 32), khảo sát hài lòng & NPS (tính năng 45), quyền riêng tư & đồng ý dữ liệu (tính năng 41), workflow phê duyệt dùng chung (tính năng 52), cấu hình quy tắc nghiệp vụ (tính năng 53), đơn nghỉ phép giáo viên/TA (tính năng 37), thư viện tài liệu có phiên bản & phân quyền (tính năng 43), hồ sơ học viên 360° (tính năng 39) báo cáo quản trị & lợi nhuận theo lớp (tính năng 48) và đào tạo người dùng, hướng dẫn theo vai trò & hỗ trợ trong ứng dụng (tính năng 86). OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối cho hợp đồng API.
+Danh mục gồm 544 hàng endpoint trong các bảng mục 2.1–2.40 (540 method+path duy nhất; 4 hàng liệt kê trùng chéo mục), đồng bộ 20/12/2026 với tính năng 92–103 (#177–#188), các lát cắt tới #203, quản trị chi phí vận hành (tính năng 89, issue #54), công việc nội bộ & SLA (tính năng 54), tìm kiếm toàn cục (tính năng 61), CRM tuyển sinh & phễu lead (tính năng 32), khảo sát hài lòng & NPS (tính năng 45), quyền riêng tư & đồng ý dữ liệu (tính năng 41), workflow phê duyệt dùng chung (tính năng 52), cấu hình quy tắc nghiệp vụ (tính năng 53), đơn nghỉ phép giáo viên/TA (tính năng 37), thư viện tài liệu có phiên bản & phân quyền (tính năng 43), hồ sơ học viên 360° (tính năng 39) báo cáo quản trị & lợi nhuận theo lớp (tính năng 48) và đào tạo người dùng, hướng dẫn theo vai trò & hỗ trợ trong ứng dụng (tính năng 86), đo lường sản phẩm (tính năng 88), chấm công ca hành chính & KPI nhân sự (tính năng 55), tuyển dụng & đào tạo giáo viên (tính năng 56), lộ trình học cá nhân hóa (tính năng 57), cộng đồng học viên/forum/sự kiện (tính năng 58), bán lẻ & kho (tính năng 59) và thẻ học viên & kiểm soát ra vào (tính năng 60) — tương ứng PR #212–#228; PR #230/#239 chỉ thêm bảo mật CI. OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối cho hợp đồng API.
 
 ### 2.1 Xác Thực & Người Dùng (`auth`) — 18 endpoint
 

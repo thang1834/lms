@@ -1,0 +1,28 @@
+name: Bookkeeping 2026-12-20
+# One-off catch-up approved 20/12/2026: log the CI/E2E bug issues that only
+# existed in CHANGELOG, close feature issues already merged to main (title
+# keyword guard + evidence comment first), and print remaining open issues.
+# Idempotent; re-running creates/closes nothing twice. Project #12 board
+# sync is not done here (PAT has no Projects permission; owed via browser).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/bookkeeping_2026_12_20.py'
+      - '.github/workflows/bookkeeping-2026-12-20.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: bookkeeping-2026-12-20
+  cancel-in-progress: false
+jobs:
+  bookkeeping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log bug issues and close merged feature issues
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT }}
+        run: python3 scripts/bookkeeping_2026_12_20.py
