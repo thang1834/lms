@@ -240,6 +240,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `community:post` | ● | ● | ● | ● | ● | — | ● | — | ALL trong trung tâm; đăng chủ đề/trả lời và đăng ký sự kiện, thông báo chỉ người kiểm duyệt/quản lý sự kiện (tính năng 58); giả định chờ chủ dự án chốt |
 | `community:moderate` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; khoá/ghim/ẩn chủ đề, ẩn trả lời, không sửa nội dung của người khác (tính năng 58); giả định chờ chủ dự án chốt |
 | `community-events:manage` | ● | ● | ● | ● | — | — | — | — | ALL trong trung tâm; quản lý sự kiện/workshop, danh sách đăng ký và điểm danh (tính năng 58); giả định chờ chủ dự án chốt |
+| `retail:read` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; danh mục mặt hàng, sổ kho, đơn bán và tổng hợp bán lẻ & kho (tính năng 59); giả định chờ chủ dự án chốt |
+| `retail:manage` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; quản lý mặt hàng/tồn kho, bán tại quầy và huỷ đơn hoàn kho, đơn bán không ghi nhận thanh toán (tính năng 59); giả định chờ chủ dự án chốt |
 | `session-feedback:create` | — | — | — | — | — | — | ● | — | OWN; một lần mỗi buổi đã tham dự, ẩn danh với giảng viên |
 | `session-feedback:read` | ◐ | ● | ● | ◐ | ◐\* | — | ◐ | — | TEACHER/TA\* chỉ thống kê ẩn danh lớp/buổi mình; STUDENT xem bài của mình |
 | `teacher-evaluations:create` | — | ● | — | — | — | — | ◐ | — | AM đánh giá định kỳ; STUDENT khảo sát ẩn danh theo đợt |

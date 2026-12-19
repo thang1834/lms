@@ -64,6 +64,7 @@ use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::privacy::consents as privacy_consents_handler;
 use crate::modules::product_analytics::handler as product_analytics_handler;
+use crate::modules::retail::handler as retail_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
@@ -858,6 +859,35 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/community/summary",
             get(community_handler::community_summary),
+        )
+        .route(
+            "/api/v1/retail/items",
+            get(retail_handler::list_retail_items).post(retail_handler::create_retail_item),
+        )
+        .route(
+            "/api/v1/retail/items/{id}",
+            get(retail_handler::get_retail_item).put(retail_handler::update_retail_item),
+        )
+        .route(
+            "/api/v1/retail/items/{id}/stock-movements",
+            get(retail_handler::list_retail_stock_movements)
+                .post(retail_handler::create_retail_stock_movement),
+        )
+        .route(
+            "/api/v1/retail/sales",
+            get(retail_handler::list_retail_sales).post(retail_handler::create_retail_sale),
+        )
+        .route(
+            "/api/v1/retail/sales/{id}",
+            get(retail_handler::get_retail_sale),
+        )
+        .route(
+            "/api/v1/retail/sales/{id}/cancel",
+            post(retail_handler::cancel_retail_sale),
+        )
+        .route(
+            "/api/v1/retail/summary",
+            get(retail_handler::retail_summary),
         )
         .route(
             "/api/v1/teacher-recruitment/candidates",

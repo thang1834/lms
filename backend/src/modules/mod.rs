@@ -29,6 +29,7 @@ pub mod payroll;
 pub mod platform;
 pub mod privacy;
 pub mod product_analytics;
+pub mod retail;
 pub mod scheduling;
 pub mod search;
 pub mod settings;
