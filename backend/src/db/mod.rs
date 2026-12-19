@@ -588,6 +588,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0072_global_search.sql")),
             false,
         ),
+        Migration::new(
+            73,
+            Cow::Borrowed("crm_leads"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0073_crm_leads.sql")),
+            false,
+        ),
     ])
 }
 
