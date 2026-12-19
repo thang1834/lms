@@ -228,6 +228,3 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
-</template>
-</atem:invoke>
-</atem:function_calls>
