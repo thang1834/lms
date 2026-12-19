@@ -64,6 +64,7 @@ use crate::modules::privacy::consents as privacy_consents_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
+use crate::modules::support::handler as support_handler;
 use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
 use crate::modules::teacher::leave_requests as leave_requests_handler;
@@ -702,6 +703,34 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/privacy/consents/{id}/revoke",
             post(privacy_consents_handler::revoke_privacy_consent),
+        )
+        .route(
+            "/api/v1/support/articles",
+            get(support_handler::list_help_articles).post(support_handler::create_help_article),
+        )
+        .route(
+            "/api/v1/support/articles/{id}",
+            put(support_handler::update_help_article),
+        )
+        .route(
+            "/api/v1/support/tickets",
+            get(support_handler::list_support_tickets).post(support_handler::create_support_ticket),
+        )
+        .route(
+            "/api/v1/support/tickets/{id}",
+            get(support_handler::get_support_ticket),
+        )
+        .route(
+            "/api/v1/support/tickets/{id}/messages",
+            post(support_handler::create_support_ticket_message),
+        )
+        .route(
+            "/api/v1/support/tickets/{id}/status",
+            put(support_handler::update_support_ticket_status),
+        )
+        .route(
+            "/api/v1/support/summary",
+            get(support_handler::support_summary),
         )
         .route(
             "/api/v1/approvals/requests",

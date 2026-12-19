@@ -29,6 +29,7 @@ pub mod privacy;
 pub mod scheduling;
 pub mod search;
 pub mod settings;
+pub mod support;
 pub mod teacher;
 pub mod teacher_group;
 pub mod trash;
