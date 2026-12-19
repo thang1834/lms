@@ -4365,11 +4365,24 @@ export type NotificationRealtimeEvent =
  * API base URL (`http` -> `ws`, `https` -> `wss`). Shared by
  * web/desktop/mobile so every client connects the same way.
  */
+/**
+ * Removes trailing slashes without a regular expression, so a
+ * hostile or accidental run of slashes cannot trigger
+ * polynomial backtracking (ReDoS) on the base URL.
+ */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
 export function notificationWsUrl(
   apiBaseUrl: string,
   ticket: NotificationWsTicket,
 ): string {
-  const base = apiBaseUrl.replace(/\/+$/, '').replace(/^http/, 'ws');
+  const base = stripTrailingSlashes(apiBaseUrl).replace(/^http/, 'ws');
   return `${base}${ticket.wsPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
 }
 
@@ -5644,6 +5657,84 @@ export interface AccessSummary {
   generatedAt: string;
 }
 
+/** AI tutor by curriculum (phase 4, feature 62):
+ * tutor sessions answered locally and extractively
+ * from the center's own published lessons, courses,
+ * subjects and visible library documents, quoted
+ * verbatim with citations. No external AI provider
+ * is called; an unmatched question is `no_answer`
+ * with a fixed refusal, never an invented answer. */
+export type AiTutorSessionStatus = 'active' | 'closed';
+
+export type AiTutorAnswerStatus = 'answered' | 'no_answer';
+
+export type AiTutorFeedback = 'helpful' | 'not_helpful';
+
+export type AiTutorSourceType =
+  | 'lesson' | 'course' | 'subject' | 'document';
+
+export interface AiTutorSession {
+  id: string;
+  ownerUserId: string;
+  ownerName?: string | null;
+  courseId?: string | null;
+  courseName?: string | null;
+  title: string;
+  status: AiTutorSessionStatus;
+  questionCount: number;
+  answeredCount: number;
+  noAnswerCount: number;
+  lastQuestionAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiTutorCitation {
+  /** 1-based rank inside the answer. */
+  rank: number;
+  sourceType: AiTutorSourceType;
+  sourceId: string;
+  sourceTitle: string;
+  /** Verbatim excerpt of the source at answer time. */
+  excerpt: string;
+  /** Keyword confidence of this source, 0-100. */
+  scorePercent: number;
+}
+
+export interface AiTutorExchange {
+  id: string;
+  sessionId: string;
+  question: string;
+  answer: string;
+  answerStatus: AiTutorAnswerStatus;
+  /** Best source keyword confidence, 0-100. */
+  confidencePercent: number;
+  feedback?: AiTutorFeedback | null;
+  feedbackAt?: string | null;
+  /** Cited sources; empty exactly when `no_answer`. */
+  citations: AiTutorCitation[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiTutorSummary {
+  /** Today in Asia/Ho_Chi_Minh, YYYY-MM-DD. */
+  date: string;
+  totalSessions: number;
+  activeSessions: number;
+  closedSessions: number;
+  distinctOwners: number;
+  totalQuestions: number;
+  answeredQuestions: number;
+  noAnswerQuestions: number;
+  /** Answered over total questions, 0-100. */
+  answerRatePercent: number;
+  helpfulCount: number;
+  notHelpfulCount: number;
+  todayQuestions: number;
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'
@@ -6199,7 +6290,7 @@ export class ApiClient {
   private refreshInFlight: Promise<boolean> | null = null;
 
   constructor(options: ApiClientOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(options.baseUrl);
     this.getAccessToken = options.getAccessToken;
     this.refreshSession = options.refreshSession;
     this.fetchFn = options.fetchFn ?? ((...args) => fetch(...args));

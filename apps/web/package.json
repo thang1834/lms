@@ -1,9 +1,9 @@
 {
   "dependencies": {
     "@nuxt/ui": "^4.0.0",
-    "@pinia/nuxt": "^1.0.3",
+    "@pinia/nuxt": "^1.0.4",
     "nuxt": "^4.0.0",
-    "pinia": "^4.1.0",
+    "pinia": "^4.1.1",
     "qrcode": "^1.5.4",
     "vee-validate": "^4.0.0",
     "zod": "^4.6.7"
@@ -25,5 +25,9 @@
     "@types/qrcode": "^1.5.6",
     "typescript": "^6.0.3",
     "vue-tsc": "^3.4.2"
+  },
+  "overrides": {
+    "tar": "8.0.2",
+    "minimatch": "11.0.13"
   }
 }

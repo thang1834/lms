@@ -3001,7 +3001,14 @@ pub async fn submit_attempt(
     }
     let paper: Vec<SnapshotQuestion> = serde_json::from_str(&row.try_get::<String, _>("paper")?)
         .map_err(|_| ApiError::internal())?;
-    let mut seen: Vec<&str> = Vec::with_capacity(body.answers.len());
+    if body.answers.len() > paper.len() {
+        return Err(ApiError::validation(
+            "answers must reference questions of this attempt paper.",
+        ));
+    }
+    // Capacity is the server-side attempt paper size, never
+    // the client-supplied answer count.
+    let mut seen: Vec<&str> = Vec::with_capacity(paper.len());
     for answer in &body.answers {
         if !paper
             .iter()

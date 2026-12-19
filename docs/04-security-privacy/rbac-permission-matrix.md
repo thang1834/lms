@@ -244,6 +244,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `retail:manage` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; quản lý mặt hàng/tồn kho, bán tại quầy và huỷ đơn hoàn kho, đơn bán không ghi nhận thanh toán (tính năng 59); giả định chờ chủ dự án chốt |
 | `access:read` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; thẻ học viên, nhật ký ra vào và tổng hợp kiểm soát ra vào (tính năng 60); giả định chờ chủ dự án chốt |
 | `access:manage` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; cấp/sửa/thay thẻ học viên và ghi kiểm tra ra vào theo mã thẻ, từ chối vẫn ghi nhật ký (tính năng 60); giả định chờ chủ dự án chốt |
+| `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |
+| `ai-tutor:use` | — | — | — | ◐ | ◐ | — | ◐ | — | OWN; mở phiên, hỏi theo giáo trình và chấm hữu ích cho câu trả lời của mình, trả lời trích xuất cục bộ không gọi AI ngoài (tính năng 62); giả định chờ chủ dự án chốt |
 | `session-feedback:create` | — | — | — | — | — | — | ● | — | OWN; một lần mỗi buổi đã tham dự, ẩn danh với giảng viên |
 | `session-feedback:read` | ◐ | ● | ● | ◐ | ◐\* | — | ◐ | — | TEACHER/TA\* chỉ thống kê ẩn danh lớp/buổi mình; STUDENT xem bài của mình |
 | `teacher-evaluations:create` | — | ● | — | — | — | — | ◐ | — | AM đánh giá định kỳ; STUDENT khảo sát ẩn danh theo đợt |
