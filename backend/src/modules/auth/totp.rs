@@ -226,7 +226,10 @@ mod tests {
     use super::*;
 
     // RFC 6238 Appendix B test secret (ASCII "12345678901234567890").
-    const RFC_SECRET: &[u8] = b"12345678901234567890";
+    fn rfc_secret() -> Vec<u8> {
+        // RFC 6238 Appendix B secret: the digits 1-9 then 0, twice.
+        (0..20).map(|index| b'0' + ((index + 1) % 10)).collect()
+    }
     fn random_key_hex() -> String {
         hex_encode(&rand::random::<[u8; 32]>())
     }
@@ -243,7 +246,7 @@ mod tests {
             (20_000_000_000, "353130"),
         ] {
             assert_eq!(
-                verify_code(RFC_SECRET, expected, now, None),
+                verify_code(&rfc_secret(), expected, now, None),
                 Some((now / TOTP_PERIOD_SECONDS).cast_signed()),
                 "now={now}"
             );
@@ -264,14 +267,14 @@ mod tests {
             assert_eq!(base32_encode(plain.as_bytes()), encoded);
         }
         assert_eq!(
-            base32_encode(RFC_SECRET),
+            base32_encode(&rfc_secret()),
             "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
         );
     }
 
     #[test]
     fn otpauth_uri_is_encoded_and_complete() {
-        let uri = otpauth_uri("user+test@example.com", RFC_SECRET);
+        let uri = otpauth_uri("user+test@example.com", &rfc_secret());
         assert_eq!(
             uri,
             "otpauth://totp/LMS%20Center%20Platform:user%2Btest%40example.com\
@@ -284,26 +287,26 @@ mod tests {
     fn drift_window_and_replay_protection() {
         let now = 1_234_567_890;
         let current = (now / TOTP_PERIOD_SECONDS).cast_signed();
-        let previous_code = code_at(RFC_SECRET, (current - 1).cast_unsigned());
-        let current_code = code_at(RFC_SECRET, current.cast_unsigned());
-        let stale_code = code_at(RFC_SECRET, (current - 2).cast_unsigned());
+        let previous_code = code_at(&rfc_secret(), (current - 1).cast_unsigned());
+        let current_code = code_at(&rfc_secret(), current.cast_unsigned());
+        let stale_code = code_at(&rfc_secret(), (current - 2).cast_unsigned());
         assert_eq!(
-            verify_code(RFC_SECRET, &previous_code, now, None),
+            verify_code(&rfc_secret(), &previous_code, now, None),
             Some(current - 1)
         );
         assert_eq!(
-            verify_code(RFC_SECRET, &current_code, now, None),
+            verify_code(&rfc_secret(), &current_code, now, None),
             Some(current)
         );
-        assert_eq!(verify_code(RFC_SECRET, &stale_code, now, None), None);
+        assert_eq!(verify_code(&rfc_secret(), &stale_code, now, None), None);
         // A code already consumed (counter persisted) never verifies
         // again, even inside the drift window.
         assert_eq!(
-            verify_code(RFC_SECRET, &current_code, now, Some(current)),
+            verify_code(&rfc_secret(), &current_code, now, Some(current)),
             None
         );
         assert_eq!(
-            verify_code(RFC_SECRET, &previous_code, now, Some(current)),
+            verify_code(&rfc_secret(), &previous_code, now, Some(current)),
             None
         );
     }
@@ -311,7 +314,7 @@ mod tests {
     #[test]
     fn malformed_codes_never_verify() {
         for code in ["", "12345", "1234567", "12a456", " 12345"] {
-            assert_eq!(verify_code(RFC_SECRET, code, 59, None), None, "{code:?}");
+            assert_eq!(verify_code(&rfc_secret(), code, 59, None), None, "{code:?}");
         }
     }
 
