@@ -37,7 +37,7 @@ jobs:
         run: |
           set -o pipefail
           cargo-deny --log-level warn --manifest-path backend/Cargo.toml --all-features check 2>&1 | tee cargo-deny.log || {
-            echo "::error title=cargo-deny failed::$(tail -c 2500 cargo-deny.log | tr '\n' ' ')"
+            echo "::error title=cargo-deny failed::$(grep -E '^error|FAILED' cargo-deny.log | head -c 2500 | tr '\n' ' ')"
             exit 1
           }
   npm-audit:

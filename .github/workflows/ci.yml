@@ -163,7 +163,9 @@ jobs:
               )
               try:
                   with urllib.request.urlopen(request, timeout=10) as response:
-                      return json.load(response)["data"]
+                      raw = response.read()
+                      # 204 responses (change-password) carry no body.
+                      return json.loads(raw)["data"] if raw else None
               except urllib.error.HTTPError as error:
                   body = error.read().decode(errors="replace")
                   print(f"::error title=Smoke request failed::{method} {path} -> {error.code} {body}")
