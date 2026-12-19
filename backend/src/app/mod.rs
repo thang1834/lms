@@ -32,6 +32,7 @@ use crate::modules::billing::handler as billing_handler;
 use crate::modules::billing::invoices as invoices_handler;
 use crate::modules::billing::practice_packs as practice_packs_handler;
 use crate::modules::billing::refunds as refunds_handler;
+use crate::modules::business_rules::rules as business_rules_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
@@ -694,6 +695,23 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/approvals/requests/{id}/cancel",
             post(approvals_handler::cancel_approval_request),
+        )
+        .route(
+            "/api/v1/admin/business-rules",
+            get(business_rules_handler::list_business_rules)
+                .post(business_rules_handler::create_business_rule),
+        )
+        .route(
+            "/api/v1/admin/business-rules/summary",
+            get(business_rules_handler::business_rule_summary),
+        )
+        .route(
+            "/api/v1/admin/business-rules/effective/{ruleKey}",
+            get(business_rules_handler::get_effective_business_rule),
+        )
+        .route(
+            "/api/v1/admin/business-rules/{id}",
+            put(business_rules_handler::update_business_rule),
         )
         .route(
             "/api/v1/coordinator/shifts/today",

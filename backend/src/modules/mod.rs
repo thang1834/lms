@@ -9,6 +9,7 @@ pub mod attendance;
 pub mod auth;
 pub mod backup;
 pub mod billing;
+pub mod business_rules;
 pub mod campus;
 pub mod capstone;
 pub mod catalog;
