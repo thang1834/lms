@@ -355,7 +355,7 @@ fn seal_package(key: &[u8; 32], package_id: &str, plaintext: &[u8]) -> Result<Ve
     let nonce: [u8; NONCE_BYTES] = rand::random();
     let ciphertext = cipher
         .encrypt(
-            Nonce::from_slice(&nonce),
+            &Nonce::from(nonce),
             Payload {
                 msg: plaintext,
                 aad: package_id.as_bytes(),
@@ -379,7 +379,7 @@ fn open_package(key: &[u8; 32], package_id: &str, sealed: &[u8]) -> Result<Vec<u
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|error| error.to_string())?;
     cipher
         .decrypt(
-            Nonce::from_slice(nonce),
+            &Nonce::try_from(nonce).expect("sealed nonce is exactly 12 bytes"),
             Payload {
                 msg: ciphertext,
                 aad: package_id.as_bytes(),
