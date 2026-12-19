@@ -20,7 +20,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 # TOTP (RFC 6238) uses HMAC-SHA1; AES-256-GCM encrypts stored TOTP secrets.
 hmac = "0.12"
 sha1 = "0.10"
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 # OpenAPI document generated from code (ADR-0008); the derive macros are
 # framework-independent, so no axum integration crate is needed.
 utoipa = "5"
