@@ -5053,6 +5053,122 @@ export interface LibraryDocumentDetail extends LibraryDocument {
   versions: DocumentVersion[];
 }
 
+/** Student profile 360 (phase 5, feature 39). */
+export type StudentProfileRiskFlag =
+  | 'low_attendance' | 'outstanding_tuition' | 'overdue_tuition'
+  | 'care_follow_up_overdue' | 'no_active_enrollment';
+
+export type StudentProfileNoteCategory =
+  | 'goal' | 'support' | 'risk' | 'achievement' | 'general';
+
+export interface StudentProfileSummary {
+  studentId: string;
+  fullName: string;
+  email: string;
+  status: string;
+  activeEnrollmentCount: number;
+  /** (present + late) / marked, whole percent; null when unmarked. */
+  attendanceRatePercent: number | null;
+  outstandingAmountVnd: number;
+  overdueInvoiceCount: number;
+  pinnedNoteCount: number;
+  riskFlags: StudentProfileRiskFlag[];
+}
+
+export interface StudentProfileGuardian {
+  parentUserId: string;
+  fullName: string;
+  relationship: 'father' | 'mother' | 'guardian' | 'other';
+}
+
+export interface StudentProfileEnrollment {
+  enrollmentId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  courseCode: string;
+  courseName: string;
+  status: 'active' | 'deferred' | 'completed' | 'withdrawn';
+  enrolledAt: string;
+  withdrawnAt: string | null;
+}
+
+export interface StudentProfileNote {
+  id: string;
+  studentId: string;
+  category: StudentProfileNoteCategory;
+  /** Staff-only working note. */
+  note: string;
+  pinned: boolean;
+  status: 'active' | 'archived';
+  archivedAt: string | null;
+  createdBy: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentProfile360 {
+  studentId: string;
+  fullName: string;
+  email: string;
+  status: string;
+  createdAt: string;
+  guardians: StudentProfileGuardian[];
+  enrollments: StudentProfileEnrollment[];
+  attendance: {
+    present: number;
+    absent: number;
+    excused: number;
+    late: number;
+    marked: number;
+    ratePercent: number | null;
+  };
+  assignments: {
+    submittedCount: number;
+    gradedCount: number;
+    lateCount: number;
+    averageScore: number | null;
+  };
+  tuition: {
+    invoiceCount: number;
+    totalAmountVnd: number;
+    paidAmountVnd: number;
+    outstandingAmountVnd: number;
+    overdueInvoiceCount: number;
+    nextDueDate: string | null;
+  };
+  care: {
+    logCount: number;
+    lastLogAt: string | null;
+    nextFollowUpAt: string | null;
+    followUpOverdue: boolean;
+  };
+  certificates: {
+    certificateCode: string;
+    status: 'issued' | 'revoked';
+    gradeClassification: string | null;
+    issuedAt: string;
+  }[];
+  /** Active staff notes, pinned first. */
+  notes: StudentProfileNote[];
+  activeNoteCount: number;
+  riskFlags: StudentProfileRiskFlag[];
+}
+
+export interface CreateStudentProfileNoteRequest {
+  category: StudentProfileNoteCategory;
+  note: string;
+  pinned?: boolean;
+}
+
+export interface UpdateStudentProfileNoteRequest {
+  category?: StudentProfileNoteCategory;
+  note?: string;
+  pinned?: boolean;
+  status?: 'active' | 'archived';
+}
+
 /** Global search & quick actions (phase 1, feature 61). */
 export type GlobalSearchType =
   | 'student' | 'parent' | 'staff' | 'class'
