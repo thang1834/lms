@@ -4815,6 +4815,55 @@ export interface SurveySummary {
   generatedAt: string;
 }
 
+/** Privacy consent registry (phase 1, feature 41). */
+export type PrivacyConsentPurpose =
+  | 'training_operations' | 'notifications' | 'media'
+  | 'marketing' | 'ai_processing' | 'third_party_sharing';
+
+export type PrivacyConsentSource =
+  | 'in_app' | 'paper_form' | 'contract' | 'import_record';
+
+export type PrivacyConsentStatus = 'granted' | 'revoked';
+
+export interface PrivacyConsent {
+  id: string;
+  studentUserId: string;
+  studentName: string;
+  guardianUserId?: string | null;
+  guardianName?: string | null;
+  purpose: PrivacyConsentPurpose;
+  status: PrivacyConsentStatus;
+  source: PrivacyConsentSource;
+  /** Published policy version the consent was given against. */
+  policyVersion: string;
+  grantedAt: string;
+  revokedAt?: string | null;
+  revokeReason?: string | null;
+  /** Staff account that recorded the grant. */
+  recordedBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PrivacyConsentPurposeCount {
+  purpose: PrivacyConsentPurpose;
+  /** Currently granted rows (one per student at most). */
+  granted: number;
+  /** Revoked history rows. */
+  revoked: number;
+  studentsWithoutGrant: number;
+}
+
+export interface PrivacyConsentSummary {
+  /** Active STUDENT accounts of the center. */
+  totalStudents: number;
+  /** Zero-filled counts for all six purposes, in purpose order. */
+  byPurpose: PrivacyConsentPurposeCount[];
+  studentsWithoutMediaConsent: number;
+  studentsWithoutMarketingConsent: number;
+  generatedAt: string;
+}
+
 /** Global search & quick actions (phase 1, feature 61). */
 export type GlobalSearchType =
   | 'student' | 'parent' | 'staff' | 'class'

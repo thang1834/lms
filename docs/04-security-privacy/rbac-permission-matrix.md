@@ -138,6 +138,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `surveys:manage` | ● | ● | ● | — | — | — | — | — | Tạo/sửa/mở/đóng khảo sát hài lòng & NPS toàn trung tâm (tính năng 45, migration `0074_surveys_nps`); giả định chờ chủ dự án chốt |
 | `surveys:read` | ● | ● | ● | — | — | — | — | — | Danh sách/chi tiết/tổng hợp NPS khảo sát hài lòng toàn trung tâm; giáo viên không cấp vì kết quả đánh giá chính họ, chỉ thấy số tổng hợp ẩn danh |
 | `surveys:respond` | — | — | — | — | — | — | ◐ | ◐ | Xem khảo sát đang mở trong cửa sổ trả lời và gửi một phản hồi ẩn danh (NPS 0–10 + sao 1–5 + nhận xét) cho mỗi khảo sát; PARENT được cấp cùng STUDENT là giả định chờ chủ dự án chốt |
+| `privacy-consents:manage` | ● | ● | ● | — | — | — | — | — | Ghi nhận đồng ý/rút đồng ý dữ liệu theo học viên + mục đích và xem tổng hợp độ phủ toàn trung tâm (tính năng 41, migration `0075_privacy_consents`); giả định chờ chủ dự án chốt |
+| `privacy-consents:read` | ● | ● | ● | — | — | — | ◐ | ◐ | Danh sách bản ghi đồng ý: quản lý toàn trung tâm, STUDENT chỉ bản ghi của mình, PARENT chỉ con đang liên kết; giáo viên không cấp vì là dữ liệu gia đình |
 | `teacher-cockpit:read` | ● | ● | ● | ◐ | ◐ | — | ◐ | — | Khoang lái lớp học + danh sách buổi hôm nay, toàn trung tâm (TEACHER/TA chỉ buổi mình dạy/trợ giảng, STUDENT chỉ buổi lớp đang ghi danh) |
 | `teacher-cockpit:start` | ● | ● | ● | ◐ | ◐ | — | — | — | Bắt đầu buổi một chạm + check-in tự động (TEACHER/TA buổi mình; quản lý bắt đầu thay check-in cho giáo viên phụ trách, ghi rõ người bấm) |
 | `teacher-cockpit:poll-create` | ● | ● | ● | ◐ | ◐ | — | — | — | Phát/đóng sớm mini poll (TEACHER/TA chỉ buổi mình dạy/trợ giảng) |

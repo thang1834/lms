@@ -55,6 +55,7 @@ use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
+use crate::modules::privacy::consents as privacy_consents_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
@@ -658,6 +659,19 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/coordinator/surveys/{id}/summary",
             get(surveys_handler::survey_summary),
+        )
+        .route(
+            "/api/v1/privacy/consents",
+            get(privacy_consents_handler::list_privacy_consents)
+                .post(privacy_consents_handler::create_privacy_consent),
+        )
+        .route(
+            "/api/v1/privacy/consents/summary",
+            get(privacy_consents_handler::privacy_consent_summary),
+        )
+        .route(
+            "/api/v1/privacy/consents/{id}/revoke",
+            post(privacy_consents_handler::revoke_privacy_consent),
         )
         .route(
             "/api/v1/coordinator/shifts/today",
