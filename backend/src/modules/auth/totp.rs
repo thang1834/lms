@@ -228,7 +228,9 @@ mod tests {
 
     // RFC 6238 Appendix B test secret (ASCII "12345678901234567890").
     const RFC_SECRET: &[u8] = b"12345678901234567890";
-    const KEY_HEX: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    fn random_key_hex() -> String {
+        hex_encode(&rand::random::<[u8; 32]>())
+    }
 
     #[test]
     fn rfc6238_sha1_test_vectors() {
@@ -316,24 +318,25 @@ mod tests {
 
     #[test]
     fn secret_encryption_round_trips_and_binds_to_user() {
+        let key_hex = random_key_hex();
         let secret = generate_secret();
-        let stored = encrypt_secret(KEY_HEX, "user-1", &secret).unwrap();
+        let stored = encrypt_secret(&key_hex, "user-1", &secret).unwrap();
         assert_ne!(stored, hex_encode(&secret));
-        assert_eq!(decrypt_secret(KEY_HEX, "user-1", &stored).unwrap(), secret);
+        assert_eq!(decrypt_secret(&key_hex, "user-1", &stored).unwrap(), secret);
         // Same secret encrypts differently every time (random nonce).
-        assert_ne!(stored, encrypt_secret(KEY_HEX, "user-1", &secret).unwrap());
+        assert_ne!(stored, encrypt_secret(&key_hex, "user-1", &secret).unwrap());
         // A ciphertext moved to another account, or read with another
         // key, or tampered with, fails authentication.
-        assert!(decrypt_secret(KEY_HEX, "user-2", &stored).is_err());
-        let other_key = "ff".repeat(32);
+        assert!(decrypt_secret(&key_hex, "user-2", &stored).is_err());
+        let other_key = random_key_hex();
         assert!(decrypt_secret(&other_key, "user-1", &stored).is_err());
         let mut tampered = stored.clone();
         tampered.replace_range(30..32, "00");
         if tampered == stored {
             tampered.replace_range(30..32, "ff");
         }
-        assert!(decrypt_secret(KEY_HEX, "user-1", &tampered).is_err());
-        assert!(decrypt_secret(KEY_HEX, "user-1", "not-hex").is_err());
+        assert!(decrypt_secret(&key_hex, "user-1", &tampered).is_err());
+        assert!(decrypt_secret(&key_hex, "user-1", "not-hex").is_err());
         assert!(encrypt_secret("abcd", "user-1", &secret).is_err());
     }
 }
