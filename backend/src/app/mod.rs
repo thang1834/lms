@@ -41,6 +41,7 @@ use crate::modules::contracts::handler as contracts_handler;
 use crate::modules::coordinator::crm_leads as crm_leads_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::coordinator::internal_tasks as internal_tasks_handler;
+use crate::modules::coordinator::student_profile as student_profile_handler;
 use crate::modules::coordinator::surveys as surveys_handler;
 use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
@@ -663,6 +664,22 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/coordinator/surveys/{id}/summary",
             get(surveys_handler::survey_summary),
+        )
+        .route(
+            "/api/v1/coordinator/student-profiles",
+            get(student_profile_handler::list_student_profiles),
+        )
+        .route(
+            "/api/v1/coordinator/student-profiles/{studentId}",
+            get(student_profile_handler::get_student_profile),
+        )
+        .route(
+            "/api/v1/coordinator/student-profiles/{studentId}/notes",
+            post(student_profile_handler::create_student_profile_note),
+        )
+        .route(
+            "/api/v1/coordinator/student-profiles/{studentId}/notes/{noteId}",
+            put(student_profile_handler::update_student_profile_note),
         )
         .route(
             "/api/v1/privacy/consents",

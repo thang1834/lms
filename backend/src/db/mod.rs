@@ -639,6 +639,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0079_document_library.sql")),
             false,
         ),
+        Migration::new(
+            80,
+            Cow::Borrowed("student_profile_360"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0080_student_profile_360.sql"
+            )),
+            false,
+        ),
     ])
 }
 

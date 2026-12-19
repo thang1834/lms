@@ -205,6 +205,7 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `LEAVE_REQUEST_OVERLAP` | 409 | Khoảng nghỉ trùng với đơn đang chờ duyệt hoặc đã duyệt của cùng một người. | Chọn khoảng thời gian khác, hoặc huỷ đơn đang chờ trùng khoảng trước khi tạo đơn mới; hai khoảng chạm nhau thì được. |
 | `DOCUMENT_NOT_FOUND` | 404 | Không tìm thấy tài liệu thư viện. | Tải lại thư viện; tài liệu trung tâm khác, còn nháp/đã lưu trữ (khi chỉ đọc) hoặc ngoài mức hiển thị của vai trò cũng trả mã này. |
 | `DOCUMENT_INVALID_TRANSITION` | 422 | Vòng đời tài liệu không cho phép thao tác này. | Chỉ xuất bản được bản nháp; tài liệu đã lưu trữ là trạng thái cuối, không sửa/thêm phiên bản/lưu trữ lại được. |
+| `STUDENT_PROFILE_NOTE_NOT_FOUND` | 404 | Không tìm thấy ghi chú hồ sơ học viên. | Tải lại hồ sơ học viên 360°; ghi chú trung tâm khác hoặc của học viên khác cũng trả mã này. |
 | `INCIDENT_NOT_FOUND` | 404 | Không tìm thấy sự cố buổi học. | Tải lại danh sách sự cố; sự cố trung tâm khác cũng trả mã này. |
 | `DIGEST_NOT_FOUND` | 404 | Không tìm thấy báo cáo buổi học. | Tải lại danh sách/hộp thư báo cáo; báo cáo trung tâm khác hoặc của con đã huỷ liên kết cũng trả mã này. |
 | `DIGEST_NO_RECIPIENTS` | 422 | Chưa có phụ huynh liên kết nào nhận được báo cáo này. | Liên kết tài khoản phụ huynh với học viên trước rồi công bố lại; bản nháp được giữ nguyên. |

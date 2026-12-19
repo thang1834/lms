@@ -293,6 +293,8 @@ const MESSAGES: Record<string, string> = {
   ENROLLMENT_ALREADY_EXISTS: 'Học viên đã ghi danh lớp này.',
   ENROLLMENT_NOT_FOUND: 'Không tìm thấy ghi danh trong lớp này.',
   STUDENT_NOT_FOUND: 'Không tìm thấy học viên trong trung tâm của bạn.',
+  STUDENT_PROFILE_NOTE_NOT_FOUND:
+    'Không tìm thấy ghi chú hồ sơ này. Tải lại hồ sơ học viên rồi chọn lại.',
   CLASS_HAS_ENROLLMENTS: 'Lớp vẫn còn học viên đang ghi danh. Rút ghi danh trước khi xoá lớp.',
   INVALID_STATE_TRANSITION: 'Thao tác không phù hợp với trạng thái hiện tại.',
   BULK_IMPORT_PARTIAL_FAILURE: 'Một số dòng chưa được xử lý. Xem kết quả từng dòng bên dưới.',

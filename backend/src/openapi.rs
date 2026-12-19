@@ -43,6 +43,7 @@ use crate::modules::contracts::handler as contracts;
 use crate::modules::coordinator::crm_leads;
 use crate::modules::coordinator::handler as coordinator;
 use crate::modules::coordinator::internal_tasks;
+use crate::modules::coordinator::student_profile;
 use crate::modules::coordinator::surveys;
 use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
@@ -328,6 +329,10 @@ impl Modify for SecurityAddon {
         documents::add_document_version,
         documents::publish_document,
         documents::archive_document,
+        student_profile::list_student_profiles,
+        student_profile::get_student_profile,
+        student_profile::create_student_profile_note,
+        student_profile::update_student_profile_note,
         search::global_search,
         teacher::cockpit_today,
         teacher::get_cockpit,
@@ -692,6 +697,9 @@ impl Modify for SecurityAddon {
         Envelope<documents::LibraryDocument>,
         Envelope<Vec<documents::LibraryDocument>>,
         Envelope<documents::LibraryDocumentDetail>,
+        Envelope<Vec<student_profile::StudentProfileSummary>>,
+        Envelope<student_profile::StudentProfile360>,
+        Envelope<student_profile::StudentProfileNote>,
         Envelope<search::GlobalSearchResult>,
         Envelope<teacher::CockpitToday>,
         Envelope<teacher::LiveCockpit>,
@@ -1083,6 +1091,19 @@ impl Modify for SecurityAddon {
         documents::DocumentVersion,
         documents::LibraryDocument,
         documents::LibraryDocumentDetail,
+        student_profile::ListStudentProfilesQuery,
+        student_profile::StudentProfileSummary,
+        student_profile::ProfileGuardian,
+        student_profile::ProfileEnrollment,
+        student_profile::ProfileAttendance,
+        student_profile::ProfileAssignments,
+        student_profile::ProfileTuition,
+        student_profile::ProfileCare,
+        student_profile::ProfileCertificate,
+        student_profile::StudentProfileNote,
+        student_profile::StudentProfile360,
+        student_profile::CreateStudentProfileNoteRequest,
+        student_profile::UpdateStudentProfileNoteRequest,
         search::GlobalSearchQuery,
         search::GlobalSearchResult,
         search::SearchGroup,
@@ -1316,7 +1337,7 @@ impl Modify for SecurityAddon {
         (name = "business-rules", description = "Business rule configuration registry: center-scoped named operational rules (attendance/billing/enrollment/grading/notification/general) with a snake_case key unique among live rules, a typed value (boolean/integer/decimal/string/json) validated and stored canonical, a Vietnamese description and an active switch, plus the summary and the effective-by-key lookup; registry only -- other modules do not yet read these rules to change their behaviour"),
         (name = "documents", description = "Document library with versions and role visibility: center-scoped documents (policy/curriculum/form/guide/announcement/other) with append-only versions recording a storage reference plus optional checksum, a draft/published/archived lifecycle and a visibility level (staff/teachers/students/parents/everyone); managers administer the whole library, read-only roles only published documents inside their visibility; metadata and references only -- no file upload or serving yet"),
         (name = "search", description = "Global search & quick actions: one diacritic-insensitive search over student, parent, staff, class, course, subject, assignment and invoice records, grouped by type with navigation paths, scoped by center and role inside every query; email matched and shown masked only for managers"),
-        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, internal staff tasks with priority SLA deadlines and overdue/late summary, CRM admissions leads with the funnel states, follow-up tracking and conversion summary, and satisfaction surveys with anonymous NPS responses and the aggregated NPS summary, scoped to the caller's center"),
+        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, internal staff tasks with priority SLA deadlines and overdue/late summary, CRM admissions leads with the funnel states, follow-up tracking and conversion summary, satisfaction surveys with anonymous NPS responses and the aggregated NPS summary, and the student profile 360 read model with staff annotations, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), and teacher/TA leave requests (own request, manager decision, overlap guard), scoped to the caller's center and session relation"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
         (name = "exams", description = "Question bank per subject and difficulty, randomized quiz generation with shuffled question and option order, auto-graded student attempts whose answer key is scrubbed until the reveal rules allow it, one live exam session per student and the attempt integrity log, scoped to the caller's center"),
@@ -1470,6 +1491,10 @@ mod tests {
             "/api/v1/documents/{id}/versions",
             "/api/v1/documents/{id}/publish",
             "/api/v1/documents/{id}/archive",
+            "/api/v1/coordinator/student-profiles",
+            "/api/v1/coordinator/student-profiles/{studentId}",
+            "/api/v1/coordinator/student-profiles/{studentId}/notes",
+            "/api/v1/coordinator/student-profiles/{studentId}/notes/{noteId}",
             "/api/v1/coordinator/shifts/today",
             "/api/v1/coordinator/sessions/{id}/broadcast",
             "/api/v1/coordinator/sessions/{id}/broadcasts",
@@ -1626,7 +1651,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 454, "health/ready + 452 API operations");
+        assert_eq!(operations, 458, "health/ready + 456 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

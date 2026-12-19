@@ -32,8 +32,13 @@
 //! Satisfaction surveys & NPS (feature 45, FR-EVAL-02)
 //! adds draft/open/closed surveys scoped to a course or
 //! class, one anonymous NPS + star response per student
-//! or parent, and the aggregated NPS summary.
+//! or parent, and the aggregated NPS summary. The student
+//! profile 360 (feature 39) adds the computed per-student
+//! read model (enrollments, attendance, assignments,
+//! tuition, care, certificates, guardians) plus staff
+//! annotations.
 pub mod crm_leads;
 pub mod handler;
 pub mod internal_tasks;
+pub mod student_profile;
 pub mod surveys;
