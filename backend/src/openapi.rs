@@ -47,6 +47,7 @@ use crate::modules::coordinator::surveys;
 use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
+use crate::modules::documents::library as documents;
 use crate::modules::exams::exam_client;
 use crate::modules::exams::handler as exams;
 use crate::modules::exams::item_analysis;
@@ -320,6 +321,13 @@ impl Modify for SecurityAddon {
         business_rules::business_rule_summary,
         business_rules::get_effective_business_rule,
         business_rules::update_business_rule,
+        documents::create_document,
+        documents::list_documents,
+        documents::get_document,
+        documents::update_document,
+        documents::add_document_version,
+        documents::publish_document,
+        documents::archive_document,
         search::global_search,
         teacher::cockpit_today,
         teacher::get_cockpit,
@@ -681,6 +689,9 @@ impl Modify for SecurityAddon {
         Envelope<business_rules::BusinessRule>,
         Envelope<Vec<business_rules::BusinessRule>>,
         Envelope<business_rules::BusinessRuleSummary>,
+        Envelope<documents::LibraryDocument>,
+        Envelope<Vec<documents::LibraryDocument>>,
+        Envelope<documents::LibraryDocumentDetail>,
         Envelope<search::GlobalSearchResult>,
         Envelope<teacher::CockpitToday>,
         Envelope<teacher::LiveCockpit>,
@@ -1066,6 +1077,12 @@ impl Modify for SecurityAddon {
         business_rules::BusinessRule,
         business_rules::BusinessRuleSummary,
         business_rules::BusinessRuleCategoryCount,
+        documents::DocumentVersionInput,
+        documents::CreateDocumentRequest,
+        documents::UpdateDocumentRequest,
+        documents::DocumentVersion,
+        documents::LibraryDocument,
+        documents::LibraryDocumentDetail,
         search::GlobalSearchQuery,
         search::GlobalSearchResult,
         search::SearchGroup,
@@ -1297,6 +1314,7 @@ impl Modify for SecurityAddon {
         (name = "privacy", description = "Privacy consent registry: per-student, per-purpose consent grants recorded by staff from in-app, paper form, contract or import record with the policy version consented against, revocation history, role-scoped reads (managers center-wide, students own, parents linked children) and the manager coverage summary, scoped to the caller's center"),
         (name = "approvals", description = "Generic approval workflow: single-step center-scoped approval requests (class transfer, enrollment deferral, tuition refund, discount, payroll adjustment, leave request, other) with an optional generic subject id and amount, role-scoped reads (deciders center-wide, other requesters own only), separation of duties on decide, and the board summary; approving records the decision only and executes nothing in the owning module"),
         (name = "business-rules", description = "Business rule configuration registry: center-scoped named operational rules (attendance/billing/enrollment/grading/notification/general) with a snake_case key unique among live rules, a typed value (boolean/integer/decimal/string/json) validated and stored canonical, a Vietnamese description and an active switch, plus the summary and the effective-by-key lookup; registry only -- other modules do not yet read these rules to change their behaviour"),
+        (name = "documents", description = "Document library with versions and role visibility: center-scoped documents (policy/curriculum/form/guide/announcement/other) with append-only versions recording a storage reference plus optional checksum, a draft/published/archived lifecycle and a visibility level (staff/teachers/students/parents/everyone); managers administer the whole library, read-only roles only published documents inside their visibility; metadata and references only -- no file upload or serving yet"),
         (name = "search", description = "Global search & quick actions: one diacritic-insensitive search over student, parent, staff, class, course, subject, assignment and invoice records, grouped by type with navigation paths, scoped by center and role inside every query; email matched and shown masked only for managers"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, internal staff tasks with priority SLA deadlines and overdue/late summary, CRM admissions leads with the funnel states, follow-up tracking and conversion summary, and satisfaction surveys with anonymous NPS responses and the aggregated NPS summary, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), and teacher/TA leave requests (own request, manager decision, overlap guard), scoped to the caller's center and session relation"),
@@ -1447,6 +1465,11 @@ mod tests {
             "/api/v1/admin/business-rules/summary",
             "/api/v1/admin/business-rules/effective/{ruleKey}",
             "/api/v1/admin/business-rules/{id}",
+            "/api/v1/documents",
+            "/api/v1/documents/{id}",
+            "/api/v1/documents/{id}/versions",
+            "/api/v1/documents/{id}/publish",
+            "/api/v1/documents/{id}/archive",
             "/api/v1/coordinator/shifts/today",
             "/api/v1/coordinator/sessions/{id}/broadcast",
             "/api/v1/coordinator/sessions/{id}/broadcasts",
@@ -1603,7 +1626,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 447, "health/ready + 445 API operations");
+        assert_eq!(operations, 454, "health/ready + 452 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

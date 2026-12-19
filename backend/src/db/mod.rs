@@ -632,6 +632,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            79,
+            Cow::Borrowed("document_library"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0079_document_library.sql")),
+            false,
+        ),
     ])
 }
 

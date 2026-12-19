@@ -45,6 +45,7 @@ use crate::modules::coordinator::surveys as surveys_handler;
 use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
+use crate::modules::documents::library as documents_handler;
 use crate::modules::exams::exam_client as exam_client_handler;
 use crate::modules::exams::handler as exams_handler;
 use crate::modules::exams::item_analysis as item_analysis_handler;
@@ -713,6 +714,26 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/admin/business-rules/{id}",
             put(business_rules_handler::update_business_rule),
+        )
+        .route(
+            "/api/v1/documents",
+            get(documents_handler::list_documents).post(documents_handler::create_document),
+        )
+        .route(
+            "/api/v1/documents/{id}",
+            get(documents_handler::get_document).put(documents_handler::update_document),
+        )
+        .route(
+            "/api/v1/documents/{id}/versions",
+            post(documents_handler::add_document_version),
+        )
+        .route(
+            "/api/v1/documents/{id}/publish",
+            post(documents_handler::publish_document),
+        )
+        .route(
+            "/api/v1/documents/{id}/archive",
+            post(documents_handler::archive_document),
         )
         .route(
             "/api/v1/coordinator/shifts/today",

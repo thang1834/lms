@@ -19,6 +19,7 @@ pub mod coordinator;
 pub mod devices;
 pub mod discounts;
 pub mod discussions;
+pub mod documents;
 pub mod exams;
 pub mod lessons;
 pub mod notifications;
