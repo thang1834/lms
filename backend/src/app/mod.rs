@@ -55,6 +55,7 @@ use crate::modules::exams::matrix as exam_matrix_handler;
 use crate::modules::exams::offline as offline_exams_handler;
 use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::exams::proctoring as exam_proctoring_handler;
+use crate::modules::learning_path::handler as learning_path_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
@@ -780,6 +781,33 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/staff-kpi/summary",
             get(staff_kpi_handler::staff_kpi_summary),
+        )
+        .route(
+            "/api/v1/learning-paths",
+            get(learning_path_handler::list_learning_paths)
+                .post(learning_path_handler::create_learning_path),
+        )
+        .route(
+            "/api/v1/learning-paths/summary",
+            get(learning_path_handler::learning_path_summary),
+        )
+        .route(
+            "/api/v1/learning-paths/{id}",
+            get(learning_path_handler::get_learning_path)
+                .put(learning_path_handler::update_learning_path),
+        )
+        .route(
+            "/api/v1/learning-paths/{id}/steps",
+            get(learning_path_handler::list_learning_path_steps)
+                .post(learning_path_handler::create_learning_path_step),
+        )
+        .route(
+            "/api/v1/learning-paths/{id}/next",
+            get(learning_path_handler::learning_path_next_step),
+        )
+        .route(
+            "/api/v1/learning-paths/steps/{id}",
+            put(learning_path_handler::update_learning_path_step),
         )
         .route(
             "/api/v1/teacher-recruitment/candidates",

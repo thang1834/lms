@@ -57,6 +57,7 @@ use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::exams::offline as offline_exams;
 use crate::modules::exams::organization as bank_organization;
 use crate::modules::exams::proctoring;
+use crate::modules::learning_path::handler as learning_path;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
@@ -350,6 +351,15 @@ impl Modify for SecurityAddon {
         teacher_recruitment::list_teacher_training_items,
         teacher_recruitment::update_teacher_training_item,
         teacher_recruitment::teacher_recruitment_summary,
+        learning_path::create_learning_path,
+        learning_path::list_learning_paths,
+        learning_path::get_learning_path,
+        learning_path::update_learning_path,
+        learning_path::create_learning_path_step,
+        learning_path::list_learning_path_steps,
+        learning_path::update_learning_path_step,
+        learning_path::learning_path_next_step,
+        learning_path::learning_path_summary,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -751,6 +761,12 @@ impl Modify for SecurityAddon {
         Envelope<teacher_recruitment::TeacherTrainingItem>,
         Envelope<Vec<teacher_recruitment::TeacherTrainingItem>>,
         Envelope<teacher_recruitment::TeacherRecruitmentSummary>,
+        Envelope<learning_path::LearningPath>,
+        Envelope<Vec<learning_path::LearningPath>>,
+        Envelope<learning_path::LearningPathStep>,
+        Envelope<Vec<learning_path::LearningPathStep>>,
+        Envelope<learning_path::LearningPathNextStep>,
+        Envelope<learning_path::LearningPathSummary>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1182,6 +1198,15 @@ impl Modify for SecurityAddon {
         teacher_recruitment::TeacherTrainingItem,
         teacher_recruitment::TeacherRecruitmentStageCount,
         teacher_recruitment::TeacherRecruitmentSummary,
+        learning_path::CreateLearningPathRequest,
+        learning_path::UpdateLearningPathRequest,
+        learning_path::LearningPath,
+        learning_path::CreateLearningPathStepRequest,
+        learning_path::UpdateLearningPathStepRequest,
+        learning_path::LearningPathStep,
+        learning_path::LearningPathNextStep,
+        learning_path::LearningPathStatusCount,
+        learning_path::LearningPathSummary,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1774,7 +1799,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 492, "health/ready + 490 API operations");
+        assert_eq!(operations, 501, "health/ready + 499 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
