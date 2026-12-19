@@ -63,6 +63,7 @@ use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
 use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
+use crate::modules::teacher::leave_requests as leave_requests_handler;
 use crate::modules::teacher::pedagogy as pedagogy_handler;
 use crate::modules::teacher::substitute as substitute_handler;
 use crate::modules::teacher::whiteboard as whiteboard_handler;
@@ -907,6 +908,27 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/teacher/availability/teachers/{teacherId}",
             get(availability_handler::get_teacher_availability),
+        )
+        .route(
+            "/api/v1/teacher/leave-requests",
+            get(leave_requests_handler::list_leave_requests)
+                .post(leave_requests_handler::create_leave_request),
+        )
+        .route(
+            "/api/v1/teacher/leave-requests/summary",
+            get(leave_requests_handler::leave_request_summary),
+        )
+        .route(
+            "/api/v1/teacher/leave-requests/{id}",
+            get(leave_requests_handler::get_leave_request),
+        )
+        .route(
+            "/api/v1/teacher/leave-requests/{id}/decide",
+            post(leave_requests_handler::decide_leave_request),
+        )
+        .route(
+            "/api/v1/teacher/leave-requests/{id}/cancel",
+            post(leave_requests_handler::cancel_leave_request),
         )
         .route(
             "/api/v1/teacher/pedagogy/students",

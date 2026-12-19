@@ -65,6 +65,7 @@ use crate::modules::search::handler as search;
 use crate::modules::settings::handler as settings;
 use crate::modules::teacher::availability;
 use crate::modules::teacher::handler as teacher;
+use crate::modules::teacher::leave_requests;
 use crate::modules::teacher::pedagogy;
 use crate::modules::teacher::substitute;
 use crate::modules::teacher::whiteboard;
@@ -339,6 +340,12 @@ impl Modify for SecurityAddon {
         availability::replace_my_availability,
         availability::list_teachers_availability,
         availability::get_teacher_availability,
+        leave_requests::create_leave_request,
+        leave_requests::list_leave_requests,
+        leave_requests::leave_request_summary,
+        leave_requests::get_leave_request,
+        leave_requests::decide_leave_request,
+        leave_requests::cancel_leave_request,
         pedagogy::list_pedagogy_students,
         pedagogy::list_pedagogy_notes,
         pedagogy::create_pedagogy_note,
@@ -684,6 +691,9 @@ impl Modify for SecurityAddon {
         Envelope<Vec<substitute::SubstituteRequest>>,
         Envelope<availability::TeacherAvailability>,
         Envelope<Vec<availability::TeacherAvailabilitySummary>>,
+        Envelope<leave_requests::LeaveRequest>,
+        Envelope<Vec<leave_requests::LeaveRequest>>,
+        Envelope<leave_requests::LeaveRequestSummary>,
         Envelope<Vec<pedagogy::PedagogyStudent>>,
         Envelope<Vec<pedagogy::PedagogyNote>>,
         Envelope<pedagogy::PedagogyNote>,
@@ -1083,6 +1093,12 @@ impl Modify for SecurityAddon {
         availability::AvailabilitySlotInput,
         availability::ReplaceAvailabilityRequest,
         availability::TeacherAvailabilitySummary,
+        leave_requests::CreateLeaveRequestRequest,
+        leave_requests::DecideLeaveRequestRequest,
+        leave_requests::LeaveRequest,
+        leave_requests::LeaveRequestSummary,
+        leave_requests::LeaveStatusCount,
+        leave_requests::LeaveTypeCount,
         substitute::SubstituteListQuery,
         pedagogy::PedagogyStudent,
         pedagogy::PedagogyNote,
@@ -1283,7 +1299,7 @@ impl Modify for SecurityAddon {
         (name = "business-rules", description = "Business rule configuration registry: center-scoped named operational rules (attendance/billing/enrollment/grading/notification/general) with a snake_case key unique among live rules, a typed value (boolean/integer/decimal/string/json) validated and stored canonical, a Vietnamese description and an active switch, plus the summary and the effective-by-key lookup; registry only -- other modules do not yet read these rules to change their behaviour"),
         (name = "search", description = "Global search & quick actions: one diacritic-insensitive search over student, parent, staff, class, course, subject, assignment and invoice records, grouped by type with navigation paths, scoped by center and role inside every query; email matched and shown masked only for managers"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, internal staff tasks with priority SLA deadlines and overdue/late summary, CRM admissions leads with the funnel states, follow-up tracking and conversion summary, and satisfaction surveys with anonymous NPS responses and the aggregated NPS summary, scoped to the caller's center"),
-        (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
+        (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), and teacher/TA leave requests (own request, manager decision, overlap guard), scoped to the caller's center and session relation"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
         (name = "exams", description = "Question bank per subject and difficulty, randomized quiz generation with shuffled question and option order, auto-graded student attempts whose answer key is scrubbed until the reveal rules allow it, one live exam session per student and the attempt integrity log, scoped to the caller's center"),
         (name = "capstone", description = "Capstone defense council: project submission with review links, council assignment, defense scheduling and independent rubric evaluations, scoped to the caller's center"),
@@ -1476,6 +1492,11 @@ mod tests {
             "/api/v1/teacher/substitute-requests/{id}/approve",
             "/api/v1/teacher/substitute-requests/{id}/reject",
             "/api/v1/teacher/substitute-requests/{id}/cancel",
+            "/api/v1/teacher/leave-requests",
+            "/api/v1/teacher/leave-requests/summary",
+            "/api/v1/teacher/leave-requests/{id}",
+            "/api/v1/teacher/leave-requests/{id}/decide",
+            "/api/v1/teacher/leave-requests/{id}/cancel",
             "/api/v1/teacher/pedagogy/students",
             "/api/v1/teacher/pedagogy/students/{studentId}/notes",
             "/api/v1/teacher/pedagogy/notes/{id}",
@@ -1582,7 +1603,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 441, "health/ready + 439 API operations");
+        assert_eq!(operations, 447, "health/ready + 445 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

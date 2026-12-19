@@ -199,6 +199,10 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |
 | `BUSINESS_RULE_NOT_FOUND` | 404 | Không tìm thấy quy tắc nghiệp vụ. | Tải lại sổ quy tắc; quy tắc trung tâm khác cũng trả mã này, và tra hiệu lực theo khoá không có quy tắc đang bật (chưa tạo hoặc đang tắt) cũng trả mã này. |
 | `BUSINESS_RULE_KEY_ALREADY_EXISTS` | 409 | Trung tâm đã có quy tắc còn hiệu lực với khoá này. | Sửa quy tắc hiện có theo khoá đó thay vì tạo trùng; khoá/nhóm/kiểu giá trị không đổi được sau khi tạo. |
+| `LEAVE_REQUEST_NOT_FOUND` | 404 | Không tìm thấy đơn nghỉ phép. | Tải lại danh sách đơn nghỉ phép; đơn trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
+| `LEAVE_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được đơn nghỉ phép đang chờ duyệt. | Đơn đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo đơn mới. |
+| `LEAVE_REQUEST_SELF_DECISION` | 403 | Người xin nghỉ không tự quyết định đơn của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |
+| `LEAVE_REQUEST_OVERLAP` | 409 | Khoảng nghỉ trùng với đơn đang chờ duyệt hoặc đã duyệt của cùng một người. | Chọn khoảng thời gian khác, hoặc huỷ đơn đang chờ trùng khoảng trước khi tạo đơn mới; hai khoảng chạm nhau thì được. |
 | `INCIDENT_NOT_FOUND` | 404 | Không tìm thấy sự cố buổi học. | Tải lại danh sách sự cố; sự cố trung tâm khác cũng trả mã này. |
 | `DIGEST_NOT_FOUND` | 404 | Không tìm thấy báo cáo buổi học. | Tải lại danh sách/hộp thư báo cáo; báo cáo trung tâm khác hoặc của con đã huỷ liên kết cũng trả mã này. |
 | `DIGEST_NO_RECIPIENTS` | 422 | Chưa có phụ huynh liên kết nào nhận được báo cáo này. | Liên kết tài khoản phụ huynh với học viên trước rồi công bố lại; bản nháp được giữ nguyên. |

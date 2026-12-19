@@ -623,6 +623,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0077_business_rules.sql")),
             false,
         ),
+        Migration::new(
+            78,
+            Cow::Borrowed("teacher_leave_requests"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0078_teacher_leave_requests.sql"
+            )),
+            false,
+        ),
     ])
 }
 

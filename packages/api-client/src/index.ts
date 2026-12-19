@@ -4956,6 +4956,54 @@ export interface BusinessRuleSummary {
   generatedAt: string;
 }
 
+/** Teacher/TA leave requests (phase 3, feature 37). */
+export type LeaveType =
+  | 'annual' | 'sick' | 'personal' | 'unpaid' | 'other';
+
+export type LeaveRequestStatus =
+  | 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface LeaveRequest {
+  id: string;
+  requestedBy: string;
+  requestedByName: string;
+  leaveType: LeaveType;
+  /** ISO-8601 leave window start. */
+  startsAt: string;
+  /** ISO-8601 leave window end (exclusive). */
+  endsAt: string;
+  reason: string;
+  status: LeaveRequestStatus;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LeaveStatusCount {
+  status: LeaveRequestStatus;
+  count: number;
+}
+
+export interface LeaveTypeCount {
+  leaveType: LeaveType;
+  count: number;
+  pending: number;
+}
+
+export interface LeaveRequestSummary {
+  total: number;
+  /** Approved leaves whose window has not ended yet. */
+  upcomingApproved: number;
+  /** Zero-filled counts for all four statuses. */
+  byStatus: LeaveStatusCount[];
+  /** Zero-filled counts for all five leave types. */
+  byType: LeaveTypeCount[];
+  generatedAt: string;
+}
+
 /** Global search & quick actions (phase 1, feature 61). */
 export type GlobalSearchType =
   | 'student' | 'parent' | 'staff' | 'class'
