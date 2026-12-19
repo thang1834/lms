@@ -2031,10 +2031,17 @@ mod tests {
             database_url: "postgres://lms:lms@localhost:5432/lms".to_string(),
             port: 8080,
             database_pool_max_connections: 1,
-            jwt_signing_key: "test-jwt-signing-key-0123456789abcdef".to_string(),
-            refresh_token_pepper: "test-refresh-pepper-0123".to_string(),
-            totp_encryption_key: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
-                .to_string(),
+            jwt_signing_key: format!(
+                "{:032x}{:032x}",
+                rand::random::<u128>(),
+                rand::random::<u128>()
+            ),
+            refresh_token_pepper: format!("{:032x}", rand::random::<u128>()),
+            totp_encryption_key: format!(
+                "{:032x}{:032x}",
+                rand::random::<u128>(),
+                rand::random::<u128>()
+            ),
             access_token_ttl_minutes: 15,
             refresh_token_ttl_days: 30,
             login_max_failed_attempts: 5,
