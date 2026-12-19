@@ -84,6 +84,8 @@ COMPLETED_FEATURES = {
     32: ("PR #212", ["crm", "lead", "tuyen sinh"]),
     33: ("PR #202/#203", ["hoc phi", "cong no", "tra gop"]),
     37: ("PR #217", ["nghi phep", "leave"]),
+    38: ("PR #130", ["diem danh qr", "qr chong diem danh"]),
+    40: ("PR #114/#116", ["2fa", "bao mat tai khoan"]),
     39: ("PR #219", ["360", "ho so hoc vien"]),
     41: ("PR #214", ["consent", "dong y", "quyen rieng tu"]),
     43: ("PR #218", ["thu vien tai lieu", "document library"]),
@@ -99,10 +101,14 @@ COMPLETED_FEATURES = {
     59: ("PR #227", ["ban le", "kho", "retail", "inventory"]),
     60: ("PR #228", ["the hoc vien", "student card", "ra vao"]),
     61: ("PR #211", ["tim kiem toan cuc", "global search"]),
-    62: ("PR #242", ["ai tutor", "gia su ai", "tro ly ai"]),
+    # Issue catalog numbers AI tutor as 67 (issue #57); requirements index
+    # calls it feature 62. Guard keywords keep issue #64 (62 - school bus)
+    # from ever matching.
+    67: ("PR #242", ["ai tutor", "gia su ai", "tro ly ai"]),
     86: ("PR #221", ["huong dan", "ho tro", "support", "dao tao nguoi dung"]),
     88: ("PR #222", ["do luong", "product analytics", "su kien san pham"]),
     89: ("PR #209", ["chi phi van hanh", "operating cost"]),
+    90: ("PR #101/#102", ["tai khoan hoc vien", "tao hang loat"]),
     91: ("PR #117/#122", ["nen tang", "goi dich vu", "platform"]),
     92: ("PR #188", ["thi an toan", "exam client"]),
     93: ("PR #187", ["giam sat phong thi", "proctoring"]),
