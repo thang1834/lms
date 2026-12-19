@@ -240,6 +240,11 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `STUDENT_CARD_ACTIVE_EXISTS` | 409 | Học viên đã có một thẻ đang hoạt động. | Thu hồi/tạm khoá/báo mất thẻ hiện tại hoặc dùng luồng thay thẻ. |
 | `STUDENT_CARD_INVALID_TRANSITION` | 422 | Thẻ không chuyển được sang trạng thái này. | Thẻ `replaced` là cuối và chỉ đọc; thay thẻ qua luồng thay thẻ, không đặt trực tiếp. |
 | `STUDENT_CARD_STUDENT_NOT_FOUND` | 422 | Không tìm thấy học viên được nêu trong trung tâm. | Chọn học viên còn hiệu lực của cùng trung tâm. |
+| `AI_TUTOR_SESSION_NOT_FOUND` | 404 | Không tìm thấy phiên AI tutor. | Tải lại danh sách phiên; phiên trung tâm khác hoặc của người khác (khi không thuộc vai giám sát) cũng trả mã này. |
+| `AI_TUTOR_EXCHANGE_NOT_FOUND` | 404 | Không tìm thấy lượt hỏi đáp AI tutor. | Chỉ chấm hữu ích được câu trả lời trong phiên của chính mình. |
+| `AI_TUTOR_SESSION_CLOSED` | 422 | Phiên AI tutor đã đóng. | Mở lại phiên trước khi hỏi tiếp, hoặc mở phiên mới. |
+| `AI_TUTOR_COURSE_NOT_FOUND` | 422 | Không tìm thấy khoá học được nêu trong phạm vi của người gọi. | Chọn khoá đã xuất bản mà học viên đang ghi danh hoặc giáo viên/trợ giảng phụ trách lớp. |
+| `AI_TUTOR_QUESTION_LIMIT` | 422 | Phiên AI tutor đã đạt giới hạn số câu hỏi. | Mở phiên mới để hỏi tiếp. |
 | `APPROVAL_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu phê duyệt. | Tải lại danh sách yêu cầu; yêu cầu trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
 | `APPROVAL_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được yêu cầu đang chờ duyệt. | Yêu cầu đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo yêu cầu mới. |
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |
