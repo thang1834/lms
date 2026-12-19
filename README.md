@@ -78,7 +78,7 @@ giai đoạn và ưu tiên của từng tính năng ở
 | Mobile app | Tauri 2 (iOS/Android) | Học viên, phụ huynh, giảng viên/TA; push, QR điểm danh, ghi âm; dự phòng Capacitor nếu spike không đạt — [ADR-0009](docs/adr/0009-multi-platform-web-desktop-mobile.md) |
 
 Ba bề mặt dùng chung một backend API `/api/v1` (danh mục hiện tại
-**410 hàng endpoint (406 method+path duy nhất)**) và một codebase giao diện Vue. Thứ tự ra mắt dự kiến: web
+**552 hàng endpoint (548 method+path duy nhất)**) và một codebase giao diện Vue. Thứ tự ra mắt dự kiến: web
 trước trong MVP (GĐ0–GĐ3 cộng thông báo tối thiểu), rồi desktop và mobile.
 
 ### Cấu trúc monorepo dự kiến
@@ -107,7 +107,7 @@ Mục lục tài liệu theo nhóm [01]–[07]: [docs/README.md](docs/README.md)
 | --- | --- |
 | [docs/requirements.md](docs/01-product/requirements.md) | Đặc tả yêu cầu (SRS): 31 phân hệ gốc, tính năng bổ sung 32–91 và 92–103, user stories |
 | [docs/architecture.md](docs/03-backend-data/architecture.md) | Kiến trúc hệ thống, ERD 59 bảng thiết kế, ma trận RBAC |
-| [docs/api-specification.md](docs/03-backend-data/api-specification.md) | Quy ước API và danh mục 410 hàng endpoint (406 method+path duy nhất) |
+| [docs/api-specification.md](docs/03-backend-data/api-specification.md) | Quy ước API và danh mục 552 hàng endpoint (548 method+path duy nhất) |
 | [docs/backend-rules.md](docs/03-backend-data/backend-rules.md) | Quy tắc backend Rust: system design, design pattern, module, bảo mật, vận hành |
 | [docs/validation-rules.md](docs/02-design-frontend/validation-rules.md) | Quy tắc validation dùng chung FE/BE theo từng loại dữ liệu |
 | [DESIGN.md](DESIGN.md) | Design tokens, theme, thành phần giao diện đặc thù |
