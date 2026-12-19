@@ -23,6 +23,7 @@ pub mod notifications;
 pub mod payroll;
 pub mod platform;
 pub mod scheduling;
+pub mod search;
 pub mod settings;
 pub mod teacher;
 pub mod teacher_group;

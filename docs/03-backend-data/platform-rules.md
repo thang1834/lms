@@ -6,7 +6,7 @@
 > rò rỉ phân quyền hoặc khó vận hành. **Phạm vi:** backend Rust modular
 > monolith (Axum + Tokio + sqlx + PostgreSQL, Clean Architecture thực dụng
 > theo ADR-0010) phục vụ web Nuxt 4 và desktop/mobile Tauri 2 qua API
-> `/api/v1` (410 hàng endpoint/406 method+path duy nhất, 103 tính năng trên kế hoạch).
+> `/api/v1` (420 hàng endpoint/416 method+path duy nhất, 103 tính năng trên kế hoạch).
 > **Trạng thái:** thiết kế đích — đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026);
 > quy tắc áp dụng từ khi bắt đầu code, mức độ triển khai theo giai đoạn
 > (MVP GĐ0–GĐ3 cộng thông báo tối thiểu). Cập nhật: 16/12/2026.
@@ -83,6 +83,13 @@
   tối đa, ký tự đặc biệt được xử lý an toàn (không chèn SQL/wildcard tự do).
 - Kiểm thử bắt buộc: tìm không dấu ra kết quả có dấu, không lộ bản ghi ngoài
   phạm vi theo từng vai trò, hiệu năng trên dữ liệu mẫu khối lượng lớn.
+- Đã triển khai lát cắt đầu (tính năng 61, migration `0072_global_search`,
+  module `search`): `GET /api/v1/search` với 8 loại bản ghi đăng ký
+  (học viên, phụ huynh, nhân sự, lớp, khoá học, môn học, bài tập, hoá đơn),
+  gấp dấu hai phía + chỉ mục trigram, phạm vi vai trò trong truy vấn,
+  palette Ctrl/Cmd+K trên web. Còn nợ: đăng ký buổi học, tìm theo số điện
+  thoại (chưa có cột trên `users`), rate limit riêng theo người dùng và
+  kiểm chứng hiệu năng trên dữ liệu khối lượng lớn/PostgreSQL thật.
 
 ## 3. Cache
 

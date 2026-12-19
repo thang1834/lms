@@ -4694,6 +4694,34 @@ export interface InternalTaskSummary {
   generatedAt: string;
 }
 
+/** Global search & quick actions (phase 1, feature 61). */
+export type GlobalSearchType =
+  | 'student' | 'parent' | 'staff' | 'class'
+  | 'course' | 'subject' | 'assignment' | 'invoice';
+
+export interface GlobalSearchHit {
+  id: string;
+  type: GlobalSearchType;
+  title: string;
+  /** Code/status line; email appears masked, managers only. */
+  subtitle: string;
+  /** In-app navigation path for the caller's role. */
+  path: string;
+}
+
+export interface GlobalSearchGroup {
+  type: GlobalSearchType;
+  items: GlobalSearchHit[];
+  /** True when the group was truncated at the limit. */
+  hasMore: boolean;
+}
+
+export interface GlobalSearchResult {
+  query: string;
+  groups: GlobalSearchGroup[];
+  totalReturned: number;
+}
+
 export type BackupStatusLevel = 'healthy' | 'warning' | 'critical';
 
 export type BackupStatusReasonCode =

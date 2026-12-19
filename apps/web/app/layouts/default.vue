@@ -103,6 +103,7 @@ async function signOut() {
           </p>
         </div>
         <div class="flex items-center gap-1">
+          <GlobalSearch v-if="!auth.roles.includes('PLATFORM_ADMIN')" />
           <div v-if="notifications.eligible()" class="relative">
             <UButton
               icon="i-lucide-bell"

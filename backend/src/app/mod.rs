@@ -54,6 +54,7 @@ use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
+use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
 use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
@@ -602,6 +603,7 @@ pub fn router_with_state(state: AppState) -> Router {
             "/api/v1/admin/backup-status",
             get(backup_handler::backup_status),
         )
+        .route("/api/v1/search", get(search_handler::global_search))
         .route(
             "/api/v1/coordinator/internal-tasks",
             get(internal_tasks_handler::list_internal_tasks)
