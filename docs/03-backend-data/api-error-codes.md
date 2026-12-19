@@ -189,6 +189,8 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `INTERNAL_TASK_NOT_FOUND` | 404 | Không tìm thấy công việc nội bộ. | Tải lại danh sách công việc; việc trung tâm khác hoặc ngoài phạm vi của giáo viên/trợ giảng cũng trả mã này. |
 | `CRM_LEAD_NOT_FOUND` | 404 | Không tìm thấy lead CRM tuyển sinh. | Tải lại danh sách lead; lead trung tâm khác cũng trả mã này. |
 | `CRM_LEAD_PHONE_DUPLICATE` | 409 | Số điện thoại đã có lead đang sống trong cùng trung tâm. | Mở lead cũ để chăm sóc tiếp; chỉ tạo mới khi lead cũ đã `lost`. |
+| `SURVEY_NOT_FOUND` | 404 | Không tìm thấy khảo sát hài lòng. | Tải lại danh sách khảo sát; khảo sát trung tâm khác cũng trả mã này. |
+| `SURVEY_RESPONSE_DUPLICATE` | 409 | Tài khoản đã trả lời khảo sát này. | Mỗi tài khoản chỉ trả lời một lần và không sửa được sau khi gửi; xem tổng hợp thay vì gửi lại. |
 | `INCIDENT_NOT_FOUND` | 404 | Không tìm thấy sự cố buổi học. | Tải lại danh sách sự cố; sự cố trung tâm khác cũng trả mã này. |
 | `DIGEST_NOT_FOUND` | 404 | Không tìm thấy báo cáo buổi học. | Tải lại danh sách/hộp thư báo cáo; báo cáo trung tâm khác hoặc của con đã huỷ liên kết cũng trả mã này. |
 | `DIGEST_NO_RECIPIENTS` | 422 | Chưa có phụ huynh liên kết nào nhận được báo cáo này. | Liên kết tài khoản phụ huynh với học viên trước rồi công bố lại; bản nháp được giữ nguyên. |
