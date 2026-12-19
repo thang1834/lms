@@ -27,6 +27,7 @@ jobs:
             [ "$STATE" = failure ] && exit 1
             sleep 20
           done
+          set -o pipefail
           gh pr merge "${GITHUB_REF_NAME}" --squash 2>&1 | tee merge.log || {
             echo "::error title=Auto-merge failed::$(cat merge.log | tr '\n' ' ')"
             exit 1
