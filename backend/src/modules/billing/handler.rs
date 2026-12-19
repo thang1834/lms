@@ -1823,7 +1823,11 @@ mod tests {
 
     #[test]
     fn webhook_authentication_accepts_token_or_signature_only() {
-        let secret = format!("{:032x}{:032x}", rand::random::<u128>(), rand::random::<u128>());
+        let secret = format!(
+            "{:032x}{:032x}",
+            rand::random::<u128>(),
+            rand::random::<u128>()
+        );
         let secret = secret.as_str();
         let body = br#"{"error":0,"data":[]}"#;
         let mut headers = HeaderMap::new();

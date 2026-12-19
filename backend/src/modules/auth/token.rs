@@ -252,7 +252,10 @@ mod tests {
         let signing_key = random_key();
         let key = EncodingKey::from_secret(signing_key.as_bytes()).unwrap();
         let token = encode(&Header::new(Algorithm::HS256), &claims, &key).unwrap();
-        assert_eq!(verify_access_token(&signing_key, &token), Err(TokenError::Expired));
+        assert_eq!(
+            verify_access_token(&signing_key, &token),
+            Err(TokenError::Expired)
+        );
     }
 
     #[test]

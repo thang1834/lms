@@ -103,10 +103,11 @@ pub fn verify_against_dummy(password: &str) {
         // the same Argon2 work as a real verification, so no fixed
         // credential-like value is ever hashed here.
         let throwaway: [u8; 32] = rand::random();
-        let throwaway = throwaway
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
+        let throwaway = throwaway.iter().fold(String::new(), |mut hex, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        });
         hash_password(&throwaway).unwrap_or_else(|_| String::new())
     });
     let _ = verify_password(password, dummy);
