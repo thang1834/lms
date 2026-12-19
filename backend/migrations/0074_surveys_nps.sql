@@ -72,6 +72,9 @@ CREATE TABLE surveys (
     FOREIGN KEY (class_id, center_id)
         REFERENCES classes (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE surveys ADD CONSTRAINT surveys_id_center_key UNIQUE (id, center_id);
 -- Survey board: surveys of the center by status/window.
 CREATE INDEX surveys_center_status_live_idx
     ON surveys (center_id, status, opens_at)

@@ -1,3 +1,8 @@
+-- Composite foreign keys below reference (id, center_id), which
+-- PostgreSQL only accepts when the referenced columns are unique.
+ALTER TABLE courses ADD CONSTRAINT courses_id_center_key UNIQUE (id, center_id);
+ALTER TABLE rooms ADD CONSTRAINT rooms_id_center_key UNIQUE (id, center_id);
+
 -- Classes and class sessions: phase-3 scheduling core (issue #6).
 --
 -- Same tenant rules as campuses/courses (ADR-0011): every row carries

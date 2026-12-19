@@ -76,9 +76,9 @@ ALTER TABLE quiz_attempts
         CHECK (paused_at IS NULL OR status = 'in_progress'),
     ADD CONSTRAINT quiz_attempts_voided_check
         CHECK ((status = 'voided') = (voided_at IS NOT NULL)),
-    ADD CONSTRAINT quiz_attempts_void_reason_check
+    ADD CONSTRAINT quiz_attempts_void_reason_required_check
         CHECK ((status = 'voided') = (void_reason IS NOT NULL)),
-    ADD CONSTRAINT quiz_attempts_force_submit_reason_check
+    ADD CONSTRAINT quiz_attempts_force_submit_reason_status_check
         CHECK (force_submit_reason IS NULL
             OR status = 'submitted');
 

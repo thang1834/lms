@@ -153,6 +153,9 @@ CREATE TABLE practice_pack_orders (
     FOREIGN KEY (subject_id, center_id)
         REFERENCES subjects (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE practice_pack_orders ADD CONSTRAINT practice_pack_orders_id_center_key UNIQUE (id, center_id);
 -- One live pending order per student and pack: a second
 -- checkout returns the pending order instead of creating
 -- a rival one.
@@ -209,6 +212,9 @@ CREATE TABLE student_practice_packs (
     FOREIGN KEY (subject_id, center_id)
         REFERENCES subjects (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE student_practice_packs ADD CONSTRAINT student_practice_packs_id_center_key UNIQUE (id, center_id);
 CREATE UNIQUE INDEX student_practice_packs_order_live_idx
     ON student_practice_packs (order_id)
     WHERE deleted_at IS NULL;
