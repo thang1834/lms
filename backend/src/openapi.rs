@@ -23,6 +23,7 @@ use crate::modules::admin::handler as admin;
 use crate::modules::analytics::handler as analytics;
 use crate::modules::analytics::operating_costs;
 use crate::modules::anti_abuse::handler as anti_abuse;
+use crate::modules::approvals::requests as approvals;
 use crate::modules::assignments::grading_suggestions;
 use crate::modules::assignments::handler as assignments;
 use crate::modules::assignments::voice_feedback;
@@ -306,6 +307,12 @@ impl Modify for SecurityAddon {
         privacy_consents::list_privacy_consents,
         privacy_consents::privacy_consent_summary,
         privacy_consents::revoke_privacy_consent,
+        approvals::create_approval_request,
+        approvals::list_approval_requests,
+        approvals::approval_request_summary,
+        approvals::get_approval_request,
+        approvals::decide_approval_request,
+        approvals::cancel_approval_request,
         search::global_search,
         teacher::cockpit_today,
         teacher::get_cockpit,
@@ -655,6 +662,9 @@ impl Modify for SecurityAddon {
         Envelope<privacy_consents::PrivacyConsent>,
         Envelope<Vec<privacy_consents::PrivacyConsent>>,
         Envelope<privacy_consents::PrivacyConsentSummary>,
+        Envelope<approvals::ApprovalRequest>,
+        Envelope<Vec<approvals::ApprovalRequest>>,
+        Envelope<approvals::ApprovalRequestSummary>,
         Envelope<search::GlobalSearchResult>,
         Envelope<teacher::CockpitToday>,
         Envelope<teacher::LiveCockpit>,
@@ -1026,6 +1036,12 @@ impl Modify for SecurityAddon {
         privacy_consents::PrivacyConsent,
         privacy_consents::PrivacyConsentSummary,
         privacy_consents::PrivacyConsentPurposeCount,
+        approvals::CreateApprovalRequestRequest,
+        approvals::DecideApprovalRequestRequest,
+        approvals::ApprovalRequest,
+        approvals::ApprovalRequestSummary,
+        approvals::ApprovalStatusCount,
+        approvals::ApprovalTypeCount,
         search::GlobalSearchQuery,
         search::GlobalSearchResult,
         search::SearchGroup,
@@ -1249,6 +1265,7 @@ impl Modify for SecurityAddon {
         (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, plus the manual monthly operating cost ledger with per-group budget thresholds and over-budget flags, scoped to the caller's center"),
         (name = "backup", description = "Backup & DR status registry: recorded backup runs and restore drills of the external backup job with computed RPO/RTO/retention status, platform operator only; the registry runs no pg_dump, upload or restore itself"),
         (name = "privacy", description = "Privacy consent registry: per-student, per-purpose consent grants recorded by staff from in-app, paper form, contract or import record with the policy version consented against, revocation history, role-scoped reads (managers center-wide, students own, parents linked children) and the manager coverage summary, scoped to the caller's center"),
+        (name = "approvals", description = "Generic approval workflow: single-step center-scoped approval requests (class transfer, enrollment deferral, tuition refund, discount, payroll adjustment, leave request, other) with an optional generic subject id and amount, role-scoped reads (deciders center-wide, other requesters own only), separation of duties on decide, and the board summary; approving records the decision only and executes nothing in the owning module"),
         (name = "search", description = "Global search & quick actions: one diacritic-insensitive search over student, parent, staff, class, course, subject, assignment and invoice records, grouped by type with navigation paths, scoped by center and role inside every query; email matched and shown masked only for managers"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, internal staff tasks with priority SLA deadlines and overdue/late summary, CRM admissions leads with the funnel states, follow-up tracking and conversion summary, and satisfaction surveys with anonymous NPS responses and the aggregated NPS summary, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
@@ -1390,6 +1407,11 @@ mod tests {
             "/api/v1/privacy/consents",
             "/api/v1/privacy/consents/summary",
             "/api/v1/privacy/consents/{id}/revoke",
+            "/api/v1/approvals/requests",
+            "/api/v1/approvals/requests/summary",
+            "/api/v1/approvals/requests/{id}",
+            "/api/v1/approvals/requests/{id}/decide",
+            "/api/v1/approvals/requests/{id}/cancel",
             "/api/v1/coordinator/shifts/today",
             "/api/v1/coordinator/sessions/{id}/broadcast",
             "/api/v1/coordinator/sessions/{id}/broadcasts",
@@ -1541,7 +1563,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 430, "health/ready + 428 API operations");
+        assert_eq!(operations, 436, "health/ready + 434 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

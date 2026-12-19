@@ -21,6 +21,7 @@ use crate::modules::admin::handler as admin_handler;
 use crate::modules::analytics::handler as analytics_handler;
 use crate::modules::analytics::operating_costs as operating_costs_handler;
 use crate::modules::anti_abuse::handler as anti_abuse_handler;
+use crate::modules::approvals::requests as approvals_handler;
 use crate::modules::assignments::grading_suggestions as grading_suggestions_handler;
 use crate::modules::assignments::handler as assignments_handler;
 use crate::modules::assignments::voice_feedback as voice_feedback_handler;
@@ -672,6 +673,27 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/privacy/consents/{id}/revoke",
             post(privacy_consents_handler::revoke_privacy_consent),
+        )
+        .route(
+            "/api/v1/approvals/requests",
+            get(approvals_handler::list_approval_requests)
+                .post(approvals_handler::create_approval_request),
+        )
+        .route(
+            "/api/v1/approvals/requests/summary",
+            get(approvals_handler::approval_request_summary),
+        )
+        .route(
+            "/api/v1/approvals/requests/{id}",
+            get(approvals_handler::get_approval_request),
+        )
+        .route(
+            "/api/v1/approvals/requests/{id}/decide",
+            post(approvals_handler::decide_approval_request),
+        )
+        .route(
+            "/api/v1/approvals/requests/{id}/cancel",
+            post(approvals_handler::cancel_approval_request),
         )
         .route(
             "/api/v1/coordinator/shifts/today",

@@ -4864,6 +4864,59 @@ export interface PrivacyConsentSummary {
   generatedAt: string;
 }
 
+/** Generic approval workflow (phase 1, feature 52). */
+export type ApprovalRequestType =
+  | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'
+  | 'discount' | 'payroll_adjustment' | 'leave_request' | 'other';
+
+export type ApprovalRequestStatus =
+  | 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface ApprovalRequest {
+  id: string;
+  requestType: ApprovalRequestType;
+  /** Generic subject id, never resolved by the workflow. */
+  subjectId?: string | null;
+  title: string;
+  description?: string | null;
+  /** Non-negative amount in minor units. */
+  amountMinor?: number | null;
+  requestedBy: string;
+  requestedByName: string;
+  status: ApprovalRequestStatus;
+  decidedBy?: string | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  decisionNote?: string | null;
+  dueAt?: string | null;
+  /** Still pending past dueAt. */
+  isOverdue: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApprovalStatusCount {
+  status: ApprovalRequestStatus;
+  count: number;
+}
+
+export interface ApprovalTypeCount {
+  requestType: ApprovalRequestType;
+  count: number;
+  pending: number;
+}
+
+export interface ApprovalRequestSummary {
+  total: number;
+  /** Pending requests past their due time. */
+  overduePending: number;
+  /** Zero-filled counts for all four statuses. */
+  byStatus: ApprovalStatusCount[];
+  /** Zero-filled counts for all seven request types. */
+  byType: ApprovalTypeCount[];
+  generatedAt: string;
+}
+
 /** Global search & quick actions (phase 1, feature 61). */
 export type GlobalSearchType =
   | 'student' | 'parent' | 'staff' | 'class'
