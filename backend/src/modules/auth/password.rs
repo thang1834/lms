@@ -99,7 +99,15 @@ pub fn verify_password(password: &str, stored_hash: &str) -> bool {
 pub fn verify_against_dummy(password: &str) {
     static DUMMY_HASH: OnceLock<String> = OnceLock::new();
     let dummy = DUMMY_HASH.get_or_init(|| {
-        hash_password("dummy-password-for-timing-equalization").unwrap_or_else(|_| String::new())
+        // Random throwaway password: the dummy hash exists only to burn
+        // the same Argon2 work as a real verification, so no fixed
+        // credential-like value is ever hashed here.
+        let throwaway: [u8; 32] = rand::random();
+        let throwaway = throwaway
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        hash_password(&throwaway).unwrap_or_else(|_| String::new())
     });
     let _ = verify_password(password, dummy);
 }

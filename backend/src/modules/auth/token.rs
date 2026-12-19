@@ -195,12 +195,15 @@ fn hex_encode(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    const KEY: &str = "test-signing-key-with-at-least-32-chars";
+    fn random_key() -> String {
+        hex_encode(&rand::random::<[u8; 32]>())
+    }
 
     #[test]
     fn access_token_round_trips() {
+        let key = random_key();
         let token = issue_access_token(
-            KEY,
+            &key,
             "user-1",
             Some("center-1"),
             "session-1",
@@ -208,7 +211,7 @@ mod tests {
             15,
         )
         .unwrap();
-        let claims = verify_access_token(KEY, &token).unwrap();
+        let claims = verify_access_token(&key, &token).unwrap();
         assert_eq!(claims.sub, "user-1");
         assert_eq!(claims.center_id.as_deref(), Some("center-1"));
         assert_eq!(claims.sid, "session-1");
@@ -217,14 +220,15 @@ mod tests {
 
     #[test]
     fn access_token_rejects_wrong_key_and_tampering() {
-        let token = issue_access_token(KEY, "user-1", None, "session-1", vec![], 15).unwrap();
+        let key = random_key();
+        let token = issue_access_token(&key, "user-1", None, "session-1", vec![], 15).unwrap();
         assert_eq!(
-            verify_access_token("another-signing-key-with-32-plus-chars", &token),
+            verify_access_token(&random_key(), &token),
             Err(TokenError::Invalid)
         );
         let tampered = format!("{token}x");
         assert_eq!(
-            verify_access_token(KEY, &tampered),
+            verify_access_token(&key, &tampered),
             Err(TokenError::Invalid)
         );
     }
@@ -245,9 +249,10 @@ mod tests {
             iat: 1_000_000,
             exp: 1_000_900,
         };
-        let key = EncodingKey::from_secret(KEY.as_bytes()).unwrap();
+        let signing_key = random_key();
+        let key = EncodingKey::from_secret(signing_key.as_bytes()).unwrap();
         let token = encode(&Header::new(Algorithm::HS256), &claims, &key).unwrap();
-        assert_eq!(verify_access_token(KEY, &token), Err(TokenError::Expired));
+        assert_eq!(verify_access_token(&signing_key, &token), Err(TokenError::Expired));
     }
 
     #[test]
@@ -256,13 +261,15 @@ mod tests {
         let second = generate_refresh_token();
         assert_ne!(first, second);
         assert_eq!(first.len(), 64);
+        let pepper_a = random_key();
+        let pepper_b = random_key();
         assert_ne!(
-            hash_refresh_token("pepper-a-123456", &first),
-            hash_refresh_token("pepper-b-123456", &first)
+            hash_refresh_token(&pepper_a, &first),
+            hash_refresh_token(&pepper_b, &first)
         );
         assert_eq!(
-            hash_refresh_token("pepper-a-123456", &first),
-            hash_refresh_token("pepper-a-123456", &first)
+            hash_refresh_token(&pepper_a, &first),
+            hash_refresh_token(&pepper_a, &first)
         );
     }
 
