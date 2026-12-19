@@ -115,6 +115,19 @@ export function createMemoryTokenStorage(): TokenStorage {
 }
 
 /**
+ * Removes trailing slashes without a regular expression, so a
+ * hostile or accidental run of slashes cannot trigger
+ * polynomial backtracking (ReDoS) on the configured URL.
+ */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
+/**
  * Resolves the API base URL for a shell. A configured URL always wins.
  * The localhost fallback is a development convenience for web/desktop
  * only: on a phone `localhost` is the phone itself, so mobile returns
@@ -125,7 +138,7 @@ export function resolveApiBaseUrl(
   configured: string | null | undefined,
   kind: PlatformKind,
 ): string {
-  const trimmed = (configured ?? "").trim().replace(/\/+$/, "");
+  const trimmed = stripTrailingSlashes((configured ?? "").trim());
   if (trimmed) return trimmed;
   return kind === "mobile" ? "" : "http://localhost:8080";
 }

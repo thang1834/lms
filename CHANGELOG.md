@@ -9,6 +9,9 @@ Tất cả những thay đổi đáng chú ý của dự án **LMS Center Platfo
 
 ## [Unreleased]
 
+### Security
+- Xử lý alert bảo mật đợt 1 (rà soát 20/12/2026): workflow `Report CI result` chuyển `head_branch`/`conclusion`/`html_url` vào biến môi trường thay vì nội suy thẳng vào `run:` (chống chèn lệnh shell qua tên branch, CodeQL `actions/code-injection`); `apps/web` thêm npm `overrides` ép `tar` 8.0.2 và `minimatch` 11.0.13 (bản vá bao phủ toàn bộ 24 alert Dependabot gián tiếp qua Nuxt, lockfile không còn `tar` 7.5.24/`minimatch` 10.2.6); 8 điểm cấp phát bộ nhớ theo dữ liệu người dùng (bảng trắng, lịch rảnh, nộp bài thi, ma trận đề, rubric, điểm danh hàng loạt) được kẹp theo trần validation hiện có, riêng câu trả lời thi không được vượt số câu của đề; regex cắt dấu `/` cuối URL trong `packages/api-client` và `packages/shared` thay bằng vòng lặp cắt ký tự (chống ReDoS). Nhóm hard-coded cryptographic value và unsafe deserialization để đợt kiểm chứng riêng, chưa dismiss alert nào.
+
 ### Fixed
 - `apps/web/app/components/GlobalSearch.vue` (tính năng 61) dính thẻ đóng thừa ở cuối tập tin làm `npm run build` vỡ (`Invalid end tag`), kéo CI job `frontend` và `e2e` đỏ ở PR #211; nay bỏ phần thừa, build web xanh trở lại.
 - Trạng thái dự án trong `README.md` còn ghi mốc 18/12/2026 và lát cắt mới nhất là hoá đơn học phí/công nợ/trả góp/biên lai thu (#203), trong khi `main` đã gộp thêm đồng bộ tài liệu tính năng 92–103 (#205), khung ứng dụng Tauri desktop/mobile dùng chung lớp nền tảng (#206) và sửa workflow báo CI khi không còn PR mở (#207). Nay ghi đúng mốc 19/12/2026 và hai lát cắt mới nhất; hệ thống vẫn **chưa deploy**, chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật.
