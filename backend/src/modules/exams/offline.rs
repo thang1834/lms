@@ -352,8 +352,7 @@ fn student_payload(
 /// `nonce || ciphertext`.
 fn seal_package(key: &[u8; 32], package_id: &str, plaintext: &[u8]) -> Result<Vec<u8>, ApiError> {
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| ApiError::internal())?;
-    let mut nonce = [0u8; NONCE_BYTES];
-    rand::fill(&mut nonce);
+    let nonce: [u8; NONCE_BYTES] = rand::random();
     let ciphertext = cipher
         .encrypt(
             &Nonce::from(nonce),
@@ -802,8 +801,7 @@ pub async fn create_offline_package(
     let total_questions = i64::try_from(base.len()).unwrap_or(0);
     let max_score = round_two_decimals(base.iter().map(|question| question.points).sum());
     let package_id = uuid::Uuid::new_v4().to_string();
-    let mut key = [0_u8; 32];
-    rand::fill(&mut key);
+    let key: [u8; 32] = rand::random();
     let payload = student_payload(&code, &title, &variants);
     let plaintext = serde_json::to_vec(&payload).map_err(|_| ApiError::internal())?;
     let sealed = seal_package(&key, &package_id, &plaintext)?;
@@ -1484,7 +1482,7 @@ mod tests {
 
     #[test]
     fn sealed_package_round_trips_and_rejects_tampering() {
-        let key = [9_u8; 32];
+        let key: [u8; 32] = rand::random();
         let sealed = seal_package(&key, "pkg-1", b"student papers").expect("seal");
         assert_eq!(sha256_hex(&sealed).len(), 64);
         let opened = open_package(&key, "pkg-1", &sealed).expect("open");
@@ -1493,7 +1491,8 @@ mod tests {
         let last = tampered.len() - 1;
         tampered[last] ^= 1;
         assert!(open_package(&key, "pkg-1", &tampered).is_err());
-        assert!(open_package(&[1_u8; 32], "pkg-1", &sealed).is_err());
+        let wrong_key: [u8; 32] = rand::random();
+        assert!(open_package(&wrong_key, "pkg-1", &sealed).is_err());
         assert!(open_package(&key, "pkg-2", &sealed).is_err());
     }
 

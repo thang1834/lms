@@ -454,6 +454,12 @@ pub(crate) struct ProviderTransaction {
 /// of guessing.
 fn parse_webhook_transactions(raw_body: &[u8]) -> Result<Vec<ProviderTransaction>, ApiError> {
     let malformed = || ApiError::validation("webhook payload must be a Casso transaction batch.");
+    // Bound the authenticated payload before deserializing it: a batch
+    // holds at most 100 transactions, so anything larger is malformed
+    // for this endpoint regardless of provider shape changes.
+    if raw_body.len() > 256 * 1024 {
+        return Err(malformed());
+    }
     let value: serde_json::Value = serde_json::from_slice(raw_body).map_err(|_| malformed())?;
     let items: Vec<serde_json::Value> = match value.get("data") {
         Some(serde_json::Value::Array(items)) => items.clone(),
@@ -1817,14 +1823,19 @@ mod tests {
 
     #[test]
     fn webhook_authentication_accepts_token_or_signature_only() {
-        let secret = "test-webhook-secret-0123";
+        let secret = format!(
+            "{:032x}{:032x}",
+            rand::random::<u128>(),
+            rand::random::<u128>()
+        );
+        let secret = secret.as_str();
         let body = br#"{"error":0,"data":[]}"#;
         let mut headers = HeaderMap::new();
         assert!(!webhook_authenticated(&headers, body, secret));
 
         headers.insert("secure-token", secret.parse().unwrap());
         assert!(webhook_authenticated(&headers, body, secret));
-        headers.insert("secure-token", "wrong-secret-value".parse().unwrap());
+        headers.insert("secure-token", "wrong-token-value".parse().unwrap());
         assert!(!webhook_authenticated(&headers, body, secret));
 
         // RFC 4231 test case 2 pins the HMAC construction.
