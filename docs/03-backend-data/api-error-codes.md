@@ -198,6 +198,13 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `HELP_ARTICLE_SLUG_EXISTS` | 409 | Slug bài hướng dẫn đã có trong trung tâm. | Chọn slug khác; slug là khoá liên kết sâu nên không trùng trong các bài còn hiệu lực. |
 | `SUPPORT_TICKET_NOT_FOUND` | 404 | Không tìm thấy phiếu hỗ trợ. | Tải lại danh sách phiếu; phiếu trung tâm khác hoặc của người khác cũng trả mã này. |
 | `SUPPORT_TICKET_INVALID_TRANSITION` | 422 | Phiếu hỗ trợ không chuyển được sang trạng thái này. | Phiếu đã đóng phải mở lại trước khi trả lời; người mở phiếu chỉ đóng/mở lại phiếu của mình, các bước còn lại do nhân viên hỗ trợ chuyển. |
+| `STAFF_WORK_RECORD_NOT_FOUND` | 404 | Không tìm thấy bản ghi chấm công ca hành chính. | Tải lại danh sách chấm công; bản ghi trung tâm khác cũng trả mã này. |
+| `STAFF_ALREADY_CHECKED_IN` | 409 | Nhân viên đã có bản ghi ca hành chính trong ngày làm việc này. | Sửa bản ghi hiện có thay vì tạo trùng; mỗi nhân viên một bản ghi cho một ngày. |
+| `STAFF_NOT_CHECKED_IN` | 409 | Hôm nay chưa có bản ghi ca hành chính đang mở để check-out. | Check-in trước, hoặc nhờ quản lý ghi hộ kèm lý do nếu quên chấm. |
+| `STAFF_ALREADY_CHECKED_OUT` | 409 | Bản ghi ca hành chính hôm nay đã check-out. | Cần sửa giờ thì nhờ quản lý sửa bản ghi kèm lý do. |
+| `STAFF_KPI_TARGET_NOT_FOUND` | 404 | Không tìm thấy mục tiêu KPI nhân sự. | Tải lại danh sách mục tiêu KPI; mục tiêu trung tâm khác cũng trả mã này. |
+| `STAFF_KPI_TARGET_EXISTS` | 409 | Nhân viên đã có mục tiêu KPI cho tháng và chỉ số này. | Sửa mục tiêu hiện có thay vì tạo trùng. |
+| `STAFF_KPI_TARGET_INVALID_TRANSITION` | 422 | Mục tiêu KPI không chuyển được sang trạng thái này. | Đánh giá cần có kết quả trước; mục tiêu đã đánh giá phải mở lại mới sửa số, đã huỷ chỉ mở lại được. |
 | `APPROVAL_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu phê duyệt. | Tải lại danh sách yêu cầu; yêu cầu trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
 | `APPROVAL_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được yêu cầu đang chờ duyệt. | Yêu cầu đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo yêu cầu mới. |
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |

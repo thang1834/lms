@@ -67,6 +67,7 @@ use crate::modules::product_analytics::handler as product_analytics;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::search::handler as search;
 use crate::modules::settings::handler as settings;
+use crate::modules::staff_kpi::handler as staff_kpi;
 use crate::modules::support::handler as support;
 use crate::modules::teacher::availability;
 use crate::modules::teacher::handler as teacher;
@@ -329,6 +330,15 @@ impl Modify for SecurityAddon {
         product_analytics::product_analytics_catalog,
         product_analytics::product_analytics_summary,
         product_analytics::product_analytics_funnels,
+        staff_kpi::staff_check_in,
+        staff_kpi::staff_check_out,
+        staff_kpi::list_staff_work_records,
+        staff_kpi::create_staff_work_record,
+        staff_kpi::update_staff_work_record,
+        staff_kpi::create_staff_kpi_target,
+        staff_kpi::list_staff_kpi_targets,
+        staff_kpi::update_staff_kpi_target,
+        staff_kpi::staff_kpi_summary,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -718,6 +728,11 @@ impl Modify for SecurityAddon {
         Envelope<product_analytics::ProductAnalyticsCatalog>,
         Envelope<product_analytics::ProductAnalyticsSummary>,
         Envelope<product_analytics::ProductAnalyticsFunnels>,
+        Envelope<staff_kpi::StaffWorkRecord>,
+        Envelope<Vec<staff_kpi::StaffWorkRecord>>,
+        Envelope<staff_kpi::StaffKpiTarget>,
+        Envelope<Vec<staff_kpi::StaffKpiTarget>>,
+        Envelope<staff_kpi::StaffKpiSummary>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1130,6 +1145,15 @@ impl Modify for SecurityAddon {
         product_analytics::ProductAnalyticsFunnelStep,
         product_analytics::ProductAnalyticsFunnel,
         product_analytics::ProductAnalyticsFunnels,
+        staff_kpi::StaffCheckInOutRequest,
+        staff_kpi::CreateStaffWorkRecordRequest,
+        staff_kpi::UpdateStaffWorkRecordRequest,
+        staff_kpi::StaffWorkRecord,
+        staff_kpi::CreateStaffKpiTargetRequest,
+        staff_kpi::UpdateStaffKpiTargetRequest,
+        staff_kpi::StaffKpiTarget,
+        staff_kpi::StaffKpiSummaryRow,
+        staff_kpi::StaffKpiSummary,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1722,7 +1746,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 473, "health/ready + 471 API operations");
+        assert_eq!(operations, 482, "health/ready + 480 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
