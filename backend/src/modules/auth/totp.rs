@@ -163,8 +163,7 @@ fn parse_encryption_key(key_hex: &str) -> Result<[u8; 32], String> {
 pub fn encrypt_secret(key_hex: &str, user_id: &str, secret: &[u8]) -> Result<String, String> {
     let key = parse_encryption_key(key_hex)?;
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|error| error.to_string())?;
-    let mut nonce = [0u8; NONCE_BYTES];
-    rand::fill(&mut nonce);
+    let nonce: [u8; NONCE_BYTES] = rand::random();
     let ciphertext = cipher
         .encrypt(
             &Nonce::from(nonce),
