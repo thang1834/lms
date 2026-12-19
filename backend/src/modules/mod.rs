@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod analytics;
 pub mod anti_abuse;
+pub mod approvals;
 pub mod assignments;
 pub mod attendance;
 pub mod auth;

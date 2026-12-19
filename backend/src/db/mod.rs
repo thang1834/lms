@@ -609,6 +609,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0075_privacy_consents.sql")),
             false,
         ),
+        Migration::new(
+            76,
+            Cow::Borrowed("approval_workflows"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0076_approval_workflows.sql")),
+            false,
+        ),
     ])
 }
 
