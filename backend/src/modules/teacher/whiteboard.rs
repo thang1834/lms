@@ -312,8 +312,10 @@ fn validate_scene(scene: &WhiteboardScene) -> Result<WhiteboardScene, ApiError> 
         ));
     }
     let mut total_points = 0_usize;
-    let mut seen_ids: Vec<&str> = Vec::with_capacity(scene.strokes.len());
-    let mut strokes = Vec::with_capacity(scene.strokes.len());
+    // Capacity is clamped to the validated stroke cap so the
+    // allocation size never depends on unbounded client input.
+    let mut seen_ids: Vec<&str> = Vec::with_capacity(scene.strokes.len().min(MAX_STROKES));
+    let mut strokes = Vec::with_capacity(scene.strokes.len().min(MAX_STROKES));
     for stroke in &scene.strokes {
         if stroke.id.is_empty()
             || stroke.id.chars().count() > MAX_STROKE_ID_CHARS

@@ -240,7 +240,9 @@ fn validate_template(request: &ExamMatrixTemplateRequest) -> Result<ValidatedTem
     if request.cells.is_empty() || request.cells.len() > MAX_CELLS_PER_TEMPLATE {
         return Err(ApiError::validation("cells must hold 1-60 matrix cells."));
     }
-    let mut cells = Vec::with_capacity(request.cells.len());
+    // Capacity is clamped to the validated cell cap so the
+    // allocation size never depends on unbounded client input.
+    let mut cells = Vec::with_capacity(request.cells.len().min(MAX_CELLS_PER_TEMPLATE));
     let mut seen: HashSet<(String, String, String)> = HashSet::new();
     let mut total_questions: i64 = 0;
     for cell in &request.cells {

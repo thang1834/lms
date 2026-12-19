@@ -4365,11 +4365,24 @@ export type NotificationRealtimeEvent =
  * API base URL (`http` -> `ws`, `https` -> `wss`). Shared by
  * web/desktop/mobile so every client connects the same way.
  */
+/**
+ * Removes trailing slashes without a regular expression, so a
+ * hostile or accidental run of slashes cannot trigger
+ * polynomial backtracking (ReDoS) on the base URL.
+ */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
 export function notificationWsUrl(
   apiBaseUrl: string,
   ticket: NotificationWsTicket,
 ): string {
-  const base = apiBaseUrl.replace(/\/+$/, '').replace(/^http/, 'ws');
+  const base = stripTrailingSlashes(apiBaseUrl).replace(/^http/, 'ws');
   return `${base}${ticket.wsPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
 }
 
@@ -6199,7 +6212,7 @@ export class ApiClient {
   private refreshInFlight: Promise<boolean> | null = null;
 
   constructor(options: ApiClientOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(options.baseUrl);
     this.getAccessToken = options.getAccessToken;
     this.refreshSession = options.refreshSession;
     this.fetchFn = options.fetchFn ?? ((...args) => fetch(...args));

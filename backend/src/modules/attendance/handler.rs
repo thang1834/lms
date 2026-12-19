@@ -639,8 +639,10 @@ fn validate_mark_entries(
             "entries must contain between 1 and 500 students.",
         ));
     }
-    let mut seen = HashSet::with_capacity(entries.len());
-    let mut validated = Vec::with_capacity(entries.len());
+    // Capacity is clamped to the validated batch cap so the
+    // allocation size never depends on unbounded client input.
+    let mut seen = HashSet::with_capacity(entries.len().min(MAX_ATTENDANCE_ENTRIES));
+    let mut validated = Vec::with_capacity(entries.len().min(MAX_ATTENDANCE_ENTRIES));
     for entry in entries {
         let student_id = entry.student_user_id.trim().to_string();
         if uuid::Uuid::parse_str(&student_id).is_err() {

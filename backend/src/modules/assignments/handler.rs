@@ -2889,7 +2889,9 @@ fn validate_rubric_criteria(
         ));
     }
     let mut seen_ids: Vec<String> = Vec::new();
-    let mut criteria = Vec::with_capacity(inputs.len());
+    // Capacity is clamped to the validated criteria cap so the
+    // allocation size never depends on unbounded client input.
+    let mut criteria = Vec::with_capacity(inputs.len().min(MAX_RUBRIC_CRITERIA));
     for input in inputs {
         let id = match input.id {
             None => None,
@@ -2957,7 +2959,9 @@ fn validate_criterion_scores(
             "criterionScores must score every rubric criterion exactly once.",
         ));
     }
-    let mut scores = Vec::with_capacity(inputs.len());
+    // Inputs already match the stored criteria count; the clamp
+    // keeps the allocation bounded by the rubric criteria cap.
+    let mut scores = Vec::with_capacity(inputs.len().min(MAX_RUBRIC_CRITERIA));
     let mut total = 0.0;
     for input in inputs {
         let Some((_, criterion_max)) = criteria
