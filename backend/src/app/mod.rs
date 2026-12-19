@@ -65,6 +65,7 @@ use crate::modules::product_analytics::handler as product_analytics_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
+use crate::modules::staff_kpi::handler as staff_kpi_handler;
 use crate::modules::support::handler as support_handler;
 use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
@@ -748,6 +749,36 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/product-analytics/funnels",
             get(product_analytics_handler::product_analytics_funnels),
+        )
+        .route(
+            "/api/v1/staff-attendance/check-in",
+            post(staff_kpi_handler::staff_check_in),
+        )
+        .route(
+            "/api/v1/staff-attendance/check-out",
+            post(staff_kpi_handler::staff_check_out),
+        )
+        .route(
+            "/api/v1/staff-attendance/records",
+            get(staff_kpi_handler::list_staff_work_records)
+                .post(staff_kpi_handler::create_staff_work_record),
+        )
+        .route(
+            "/api/v1/staff-attendance/records/{id}",
+            put(staff_kpi_handler::update_staff_work_record),
+        )
+        .route(
+            "/api/v1/staff-kpi/targets",
+            get(staff_kpi_handler::list_staff_kpi_targets)
+                .post(staff_kpi_handler::create_staff_kpi_target),
+        )
+        .route(
+            "/api/v1/staff-kpi/targets/{id}",
+            put(staff_kpi_handler::update_staff_kpi_target),
+        )
+        .route(
+            "/api/v1/staff-kpi/summary",
+            get(staff_kpi_handler::staff_kpi_summary),
         )
         .route(
             "/api/v1/approvals/requests",

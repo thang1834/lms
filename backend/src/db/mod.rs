@@ -675,6 +675,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            84,
+            Cow::Borrowed("staff_attendance_kpi"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0084_staff_attendance_kpi.sql"
+            )),
+            false,
+        ),
     ])
 }
 

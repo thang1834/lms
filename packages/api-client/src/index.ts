@@ -5120,6 +5120,82 @@ export interface ProductAnalyticsFunnels {
   generatedAt: string;
 }
 
+/** Staff attendance and KPI (phase 8, feature 55):
+ * office-shift work records plus monthly KPI targets;
+ * teaching timesheets and the payroll KPI bonus stay in
+ * their own modules and are only joined by the summary. */
+export type StaffKpiMetricCode =
+  | 'attendance_days' | 'teaching_sessions' | 'student_care'
+  | 'enrollment' | 'revenue_vnd' | 'task_completion'
+  | 'quality_score' | 'other';
+
+/** Scaled-integer units: percent in basis points, score
+ * in hundredths, never floats. */
+export type StaffKpiUnit = 'count' | 'percent_bp' | 'vnd' | 'score_x100';
+
+export type StaffKpiTargetStatus = 'open' | 'evaluated' | 'cancelled';
+
+export interface StaffWorkRecord {
+  id: string;
+  staffUserId: string;
+  staffName: string;
+  /** YYYY-MM-DD in Asia/Ho_Chi_Minh. */
+  workDate: string;
+  checkInAt: string;
+  checkOutAt?: string | null;
+  /** Floored minutes; null while still checked in. */
+  workedMinutes?: number | null;
+  source: 'self' | 'manager';
+  note?: string | null;
+  recordedBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffKpiTarget {
+  id: string;
+  staffUserId: string;
+  staffName: string;
+  /** YYYY-MM. */
+  periodMonth: string;
+  metricCode: StaffKpiMetricCode;
+  title: string;
+  unit: StaffKpiUnit;
+  targetValue: number;
+  actualValue?: number | null;
+  weightBp: number;
+  status: StaffKpiTargetStatus;
+  /** Capped at 15000 (150%) once evaluated. */
+  achievementBp?: number | null;
+  evaluatedBy?: string | null;
+  evaluatedAt?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffKpiSummaryRow {
+  staffUserId: string;
+  staffName: string;
+  workDays: number;
+  workedMinutes: number;
+  missingCheckOutDays: number;
+  teachingSessions: number;
+  teachingMinutes: number;
+  teachingLateMinutes: number;
+  kpiTargetCount: number;
+  kpiEvaluatedCount: number;
+  weightedAchievementBp?: number | null;
+  /** Approved/paid payroll run of the month, whole VND. */
+  payrollKpiBonusVnd: number;
+}
+
+export interface StaffKpiSummary {
+  periodMonth: string;
+  rows: StaffKpiSummaryRow[];
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'
