@@ -581,6 +581,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0071_internal_tasks.sql")),
             false,
         ),
+        Migration::new(
+            72,
+            Cow::Borrowed("global_search"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0072_global_search.sql")),
+            false,
+        ),
     ])
 }
 

@@ -56,6 +56,7 @@ use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
 use crate::modules::scheduling::handler as scheduling;
+use crate::modules::search::handler as search;
 use crate::modules::settings::handler as settings;
 use crate::modules::teacher::availability;
 use crate::modules::teacher::handler as teacher;
@@ -285,6 +286,7 @@ impl Modify for SecurityAddon {
         internal_tasks::internal_task_summary,
         internal_tasks::update_internal_task,
         internal_tasks::update_internal_task_status,
+        search::global_search,
         teacher::cockpit_today,
         teacher::get_cockpit,
         teacher::start_cockpit,
@@ -623,6 +625,7 @@ impl Modify for SecurityAddon {
         Envelope<internal_tasks::InternalTask>,
         Envelope<Vec<internal_tasks::InternalTask>>,
         Envelope<internal_tasks::InternalTaskSummary>,
+        Envelope<search::GlobalSearchResult>,
         Envelope<teacher::CockpitToday>,
         Envelope<teacher::LiveCockpit>,
         Envelope<teacher::StartCockpitResult>,
@@ -973,6 +976,10 @@ impl Modify for SecurityAddon {
         internal_tasks::InternalTask,
         internal_tasks::InternalTaskSummary,
         internal_tasks::InternalTaskStatusCount,
+        search::GlobalSearchQuery,
+        search::GlobalSearchResult,
+        search::SearchGroup,
+        search::SearchHit,
         teacher::CockpitTodayQuery,
         teacher::CockpitTodaySession,
         teacher::CockpitToday,
@@ -1191,6 +1198,7 @@ impl Modify for SecurityAddon {
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
         (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, plus the manual monthly operating cost ledger with per-group budget thresholds and over-budget flags, scoped to the caller's center"),
         (name = "backup", description = "Backup & DR status registry: recorded backup runs and restore drills of the external backup job with computed RPO/RTO/retention status, platform operator only; the registry runs no pg_dump, upload or restore itself"),
+        (name = "search", description = "Global search & quick actions: one diacritic-insensitive search over student, parent, staff, class, course, subject, assignment and invoice records, grouped by type with navigation paths, scoped by center and role inside every query; email matched and shown masked only for managers"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, and internal staff tasks with priority SLA deadlines and overdue/late summary, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
@@ -1314,6 +1322,7 @@ mod tests {
             "/api/v1/admin/backup-runs",
             "/api/v1/admin/restore-drills",
             "/api/v1/admin/backup-status",
+            "/api/v1/search",
             "/api/v1/coordinator/internal-tasks",
             "/api/v1/coordinator/internal-tasks/summary",
             "/api/v1/coordinator/internal-tasks/{id}",
@@ -1469,7 +1478,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 412, "health/ready + 410 API operations");
+        assert_eq!(operations, 413, "health/ready + 411 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

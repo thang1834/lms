@@ -11,9 +11,10 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 > deploy.** Mã nguồn backend Rust (Axum + PostgreSQL), web Nuxt 4 và khung
 > Tauri 2 đã có trong repo; GĐ1–GĐ8 đã gộp vào `main`, GĐ9 (thông báo,
 > phân tích vận hành, sao lưu/DR, bảo mật, E2E) và các tính năng bổ sung
-> 92–103 đang được bổ sung theo lát cắt, mới nhất là khung ứng dụng Tauri
-> desktop/mobile dùng chung lớp nền tảng (#206) và sửa workflow báo CI khi
-> không còn PR mở (#207). Hệ thống **chưa deploy**, chưa kiểm chứng
+> 92–103 đang được bổ sung theo lát cắt, mới nhất là quản trị chi phí vận
+> hành (#209), công việc nội bộ & SLA (#210) và tìm kiếm toàn cục &
+> thao tác nhanh Ctrl/Cmd+K (tính năng 61). Hệ thống **chưa deploy**,
+> chưa kiểm chứng
 > đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri
 > thật; các mục còn lại trong danh mục vẫn là thiết kế đích chưa làm.
 
