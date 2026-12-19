@@ -210,6 +210,12 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `TEACHER_CANDIDATE_INVALID_TRANSITION` | 422 | Ứng viên không chuyển được sang giai đoạn này. | Giai đoạn chỉ tiến về phía trước; đã thoát chỉ mở lại về `applied`, đã nhận việc là trạng thái cuối và không đánh giá thêm. |
 | `TEACHER_CANDIDATE_NOT_HIRED` | 422 | Ứng viên chưa được nhận việc nên chưa lập kế hoạch đào tạo. | Chuyển ứng viên sang `hired` trước khi thêm mục đào tạo hội nhập. |
 | `TEACHER_TRAINING_ITEM_NOT_FOUND` | 404 | Không tìm thấy mục đào tạo hội nhập. | Tải lại kế hoạch đào tạo; mục trung tâm khác cũng trả mã này. |
+| `LEARNING_PATH_NOT_FOUND` | 404 | Không tìm thấy lộ trình học cá nhân hóa. | Tải lại danh sách lộ trình; lộ trình trung tâm khác, hoặc của học viên khác khi người gọi là học viên, cũng trả mã này. |
+| `LEARNING_PATH_EXISTS` | 409 | Học viên đã có lộ trình còn hiệu lực với tiêu đề này. | Sửa lộ trình hiện có thay vì tạo trùng. |
+| `LEARNING_PATH_STEP_NOT_FOUND` | 404 | Không tìm thấy bước trong lộ trình học. | Tải lại các bước của lộ trình; bước trung tâm khác hoặc của học viên khác cũng trả mã này. |
+| `LEARNING_PATH_STEP_EXISTS` | 409 | Lộ trình đã có bước còn hiệu lực ở vị trí này hoặc cho mục này. | Chọn vị trí khác hoặc sửa bước hiện có thay vì tạo trùng. |
+| `LEARNING_PATH_INVALID_TRANSITION` | 422 | Lộ trình/bước không chuyển được sang trạng thái này. | Lộ trình đã lưu trữ là trạng thái cuối; bước đã hoàn thành chỉ mở lại về `in_progress`, bước đã bỏ qua bỏ qua lại về `not_started`/`in_progress`. |
+| `LEARNING_PATH_REFERENCE_NOT_FOUND` | 422 | Không tìm thấy khoá học/môn/bài tập/bài kiểm tra được tham chiếu trong trung tâm. | Chọn mục còn hiệu lực của cùng trung tâm; mục trung tâm khác cũng trả mã này. |
 | `APPROVAL_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu phê duyệt. | Tải lại danh sách yêu cầu; yêu cầu trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
 | `APPROVAL_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được yêu cầu đang chờ duyệt. | Yêu cầu đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo yêu cầu mới. |
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |

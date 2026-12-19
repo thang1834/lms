@@ -693,6 +693,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            86,
+            Cow::Borrowed("learning_paths"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0086_learning_paths.sql")),
+            false,
+        ),
     ])
 }
 

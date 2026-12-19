@@ -5275,6 +5275,92 @@ export interface TeacherRecruitmentSummary {
   generatedAt: string;
 }
 
+/** Personalized learning paths (phase 4, feature 57):
+ * ordered per-student plan referencing course/subject/
+ * assignment/quiz steps, per-step progress and a
+ * deterministic next-step recommendation. No external
+ * AI provider generates the plan. */
+export type LearningPathStatus =
+  | 'draft' | 'active' | 'completed' | 'archived';
+
+export type LearningPathStepKind =
+  | 'course' | 'subject' | 'assignment' | 'quiz' | 'custom';
+
+export type LearningPathStepStatus =
+  | 'not_started' | 'in_progress' | 'completed' | 'skipped';
+
+export interface LearningPath {
+  id: string;
+  studentUserId: string;
+  subjectId?: string | null;
+  title: string;
+  goal?: string | null;
+  status: LearningPathStatus;
+  /** YYYY-MM-DD. */
+  targetDate?: string | null;
+  note?: string | null;
+  stepCount: number;
+  completedStepCount: number;
+  skippedStepCount: number;
+  overdueStepCount: number;
+  /** Completed share in basis points (10000 = 100%). */
+  progressBp: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LearningPathStep {
+  id: string;
+  pathId: string;
+  position: number;
+  kind: LearningPathStepKind;
+  referenceId?: string | null;
+  title: string;
+  description?: string | null;
+  status: LearningPathStepStatus;
+  /** Whole mastery score 0-100. */
+  masteryScore?: number | null;
+  /** YYYY-MM-DD. */
+  dueDate?: string | null;
+  overdue: boolean;
+  completedBy?: string | null;
+  completedAt?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LearningPathNextStep {
+  pathId: string;
+  recommendation:
+    | 'review_overdue' | 'continue' | 'start_next'
+    | 'no_steps' | 'path_completed';
+  nextStep?: LearningPathStep | null;
+  stepCount: number;
+  completedStepCount: number;
+  skippedStepCount: number;
+  overdueStepCount: number;
+  progressBp: number;
+  generatedAt: string;
+}
+
+export interface LearningPathStatusCount {
+  status: LearningPathStatus;
+  count: number;
+}
+
+export interface LearningPathSummary {
+  totalPaths: number;
+  byStatus: LearningPathStatusCount[];
+  studentCount: number;
+  stepCount: number;
+  completedStepCount: number;
+  skippedStepCount: number;
+  overdueStepCount: number;
+  progressBp: number;
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'
