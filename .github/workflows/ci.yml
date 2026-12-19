@@ -12,7 +12,8 @@ jobs:
   docs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Check internal documentation links
         run: python3 scripts/check_links.py
       # Structural spike guard (issue #14/#15): validates Tauri shell
@@ -23,10 +24,11 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: "rustfmt, clippy" }
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: { toolchain: stable, components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { workspaces: backend }
       - run: cargo fmt --manifest-path backend/Cargo.toml --check
       - run: cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings
@@ -34,8 +36,9 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
       - name: Install web dependencies
         working-directory: apps/web
@@ -49,8 +52,9 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
       - name: Install web dependencies
         working-directory: apps/web
@@ -66,8 +70,144 @@ jobs:
         run: npm run test:e2e
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: apps/web/playwright-report
           retention-days: 7
+  integration-postgres:
+    name: Integration (real PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lms_ci
+          POSTGRES_USER: lms_ci
+          POSTGRES_PASSWORD: lms-ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lms_ci -d lms_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # CI-only throwaway values against an ephemeral service database;
+      # never reuse them outside this job.
+      DATABASE_URL: postgres://lms_ci:lms-ci-only-password@localhost:5432/lms_ci
+      APP_PORT: '18080'
+      JWT_SIGNING_KEY: ci-only-jwt-signing-key-not-a-real-secret-0123456789
+      REFRESH_TOKEN_PEPPER: ci-only-refresh-pepper-not-a-real-secret
+      TOTP_ENCRYPTION_KEY: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+      BOOTSTRAP_PLATFORM_ADMIN_EMAIL: ci-admin@example.com
+      BOOTSTRAP_PLATFORM_ADMIN_PASSWORD: Ci-Only-Bootstrap-Pass-2026
+      BOOTSTRAP_PLATFORM_ADMIN_FULL_NAME: CI Platform Admin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: { toolchain: stable }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: backend }
+      - name: Build backend
+        run: cargo build --locked --manifest-path backend/Cargo.toml
+      - name: Start backend against empty PostgreSQL and smoke test
+        run: |
+          set -euo pipefail
+          ./backend/target/debug/lms-backend > backend.log 2>&1 &
+          BACKEND_PID=$!
+          finish() {
+            STATUS=$?
+            kill "$BACKEND_PID" 2>/dev/null || true
+            echo "--- backend log ---"
+            cat backend.log
+            if [ "$STATUS" != "0" ]; then
+              # Surface the tail as an annotation so the failure reason is
+              # visible on the run page without downloading logs.
+              echo "::error title=PostgreSQL integration failed::$(tail -c 2500 backend.log | tr '\n' ' ')"
+            fi
+            exit "$STATUS"
+          }
+          trap finish EXIT
+          # Startup runs every embedded migration on the empty database;
+          # /ready only turns green once the database answers.
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18080/ready > ready.json 2>/dev/null; then
+              break
+            fi
+            if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+              echo "backend exited during startup (migration or config failure)"
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18080/health
+          echo
+          cat ready.json
+          echo
+          python3 - <<'PYEOF'
+          import json, urllib.error, urllib.request
+
+          BASE = "http://127.0.0.1:18080"
+
+          def call(method, path, body=None, token=None):
+              request = urllib.request.Request(
+                  BASE + path,
+                  method=method,
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers={
+                      "Content-Type": "application/json",
+                      **({"Authorization": f"Bearer {token}"} if token else {}),
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=10) as response:
+                      raw = response.read()
+                      # 204 responses (change-password) carry no body.
+                      return json.loads(raw)["data"] if raw else None
+              except urllib.error.HTTPError as error:
+                  body = error.read().decode(errors="replace")
+                  print(f"::error title=Smoke request failed::{method} {path} -> {error.code} {body}")
+                  raise
+
+          # Bootstrap created the first platform admin at startup with a
+          # temporary password, so mustChangePassword must be true.
+          login = call("POST", "/api/v1/auth/login", {
+              "email": "ci-admin@example.com",
+              "password": "Ci-Only-Bootstrap-Pass-2026",
+              "deviceType": "pc",
+          })
+          token = login["accessToken"]
+          assert login["user"]["mustChangePassword"] is True, login["user"]
+          assert "PLATFORM_ADMIN" in login["user"]["roles"], login["user"]
+
+          me = call("GET", "/api/v1/auth/me", token=token)
+          assert me["email"] == "ci-admin@example.com", me
+
+          # A real write: rotate the temporary password, then prove the
+          # flag cleared and the new password signs in.
+          call("POST", "/api/v1/auth/change-password", {
+              "currentPassword": "Ci-Only-Bootstrap-Pass-2026",
+              "newPassword": "Ci-Only-Rotated-Pass-2026",
+          }, token=token)
+          # Changing the password revokes every session, so sign in
+          # again with the rotated password before reading /auth/me.
+          relogin = call("POST", "/api/v1/auth/login", {
+              "email": "ci-admin@example.com",
+              "password": "Ci-Only-Rotated-Pass-2026",
+              "deviceType": "pc",
+          })
+          assert relogin["accessToken"]
+          me_after = call("GET", "/api/v1/auth/me", token=relogin["accessToken"])
+          assert me_after["mustChangePassword"] is False, me_after
+          print("PostgreSQL smoke test passed: migrations, bootstrap, login, change-password")
+          PYEOF
+  docker-build:
+    name: Docker build (backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build backend image (no push)
+        run: docker build --tag lms-backend:ci backend

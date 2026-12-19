@@ -122,6 +122,9 @@ CREATE TABLE exam_client_sessions (
     FOREIGN KEY (attempt_id, center_id)
         REFERENCES quiz_attempts (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE exam_client_sessions ADD CONSTRAINT exam_client_sessions_id_center_key UNIQUE (id, center_id);
 CREATE UNIQUE INDEX exam_client_sessions_one_active_idx
     ON exam_client_sessions (student_id)
     WHERE deleted_at IS NULL AND status = 'active';

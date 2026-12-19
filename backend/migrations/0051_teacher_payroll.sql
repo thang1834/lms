@@ -233,6 +233,9 @@ CREATE TABLE payroll_lines (
     FOREIGN KEY (salary_grade_id, center_id)
         REFERENCES salary_grades (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE payroll_lines ADD CONSTRAINT payroll_lines_id_center_key UNIQUE (id, center_id);
 CREATE UNIQUE INDEX payroll_lines_run_staff_live_idx
     ON payroll_lines (run_id, staff_user_id) WHERE deleted_at IS NULL;
 CREATE INDEX payroll_lines_center_staff_idx

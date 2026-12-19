@@ -102,6 +102,9 @@ CREATE TABLE support_tickets (
     deleted_by UUID REFERENCES users(id),
     UNIQUE (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE support_tickets ADD CONSTRAINT support_tickets_id_center_key UNIQUE (id, center_id);
 -- Staff board: tickets of the center by status/priority.
 CREATE INDEX support_tickets_center_status_idx
     ON support_tickets (center_id, status, priority)

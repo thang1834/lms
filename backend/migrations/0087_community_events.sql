@@ -122,6 +122,9 @@ CREATE TABLE community_events (
     CHECK (ends_at > starts_at),
     UNIQUE (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE community_events ADD CONSTRAINT community_events_id_center_key UNIQUE (id, center_id);
 CREATE INDEX community_events_center_starts_idx
     ON community_events (center_id, status, starts_at)
     WHERE deleted_at IS NULL;

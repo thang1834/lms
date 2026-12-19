@@ -119,6 +119,9 @@ CREATE TABLE course_orders (
     FOREIGN KEY (course_id, center_id) REFERENCES courses (id, center_id),
     FOREIGN KEY (discount_id, center_id) REFERENCES discounts (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE course_orders ADD CONSTRAINT course_orders_id_center_key UNIQUE (id, center_id);
 -- One live pending order per student and course: a second
 -- checkout returns the pending order instead of creating
 -- a rival one (and never spends a second discount use).

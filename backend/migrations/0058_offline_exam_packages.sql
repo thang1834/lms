@@ -91,6 +91,9 @@ CREATE TABLE offline_exam_packages (
     FOREIGN KEY (subject_id, center_id)
         REFERENCES subjects (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE offline_exam_packages ADD CONSTRAINT offline_exam_packages_id_center_key UNIQUE (id, center_id);
 CREATE UNIQUE INDEX offline_exam_packages_code_live_idx
     ON offline_exam_packages (center_id, code)
     WHERE deleted_at IS NULL;

@@ -84,6 +84,9 @@ CREATE TABLE library_documents (
     deleted_by UUID REFERENCES users(id),
     UNIQUE (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE library_documents ADD CONSTRAINT library_documents_id_center_key UNIQUE (id, center_id);
 -- Library board and read-only views: the center's
 -- documents by status, category and visibility.
 CREATE INDEX library_documents_center_status_category_idx

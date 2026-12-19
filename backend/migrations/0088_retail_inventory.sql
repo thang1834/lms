@@ -107,6 +107,9 @@ CREATE TABLE retail_sales (
             AND cancelled_by IS NOT NULL)),
     UNIQUE (id, center_id)
 );
+-- Composite foreign keys reference (id, center_id); PostgreSQL
+-- requires the referenced columns to be unique.
+ALTER TABLE retail_sales ADD CONSTRAINT retail_sales_id_center_key UNIQUE (id, center_id);
 CREATE INDEX retail_sales_center_status_idx
     ON retail_sales (center_id, status, created_at DESC)
     WHERE deleted_at IS NULL;

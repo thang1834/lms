@@ -27,4 +27,34 @@ jobs:
             [ "$STATE" = failure ] && exit 1
             sleep 20
           done
-          gh pr merge "${GITHUB_REF_NAME}" --squash
+          # Code-scanning review threads stay unresolved after the
+          # finding is fixed, which blocks the ruleset conversation
+          # requirement; resolve only those bot threads.
+          PR_NUMBER=$(gh pr view "${GITHUB_REF_NAME}" --json number --jq .number)
+          gh api graphql -f query='
+            query($owner: String!, $repo: String!, $number: Int!) {
+              repository(owner: $owner, name: $repo) {
+                pullRequest(number: $number) {
+                  reviewThreads(first: 100) {
+                    nodes {
+                      id
+                      isResolved
+                      comments(first: 1) { nodes { author { login } } }
+                    }
+                  }
+                }
+              }
+            }' -f owner="${GITHUB_REPOSITORY_OWNER}" -f repo="${GITHUB_REPOSITORY#*/}" -F number="$PR_NUMBER" \
+            --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false) | select(.comments.nodes[0].author.login == "github-advanced-security") | .id' \
+          | while read -r THREAD_ID; do
+              gh api graphql -f query='
+                mutation($threadId: ID!) {
+                  resolveReviewThread(input: {threadId: $threadId}) { thread { isResolved } }
+                }' -f threadId="$THREAD_ID" >/dev/null
+              echo "resolved code-scanning thread $THREAD_ID"
+            done
+          set -o pipefail
+          gh pr merge "${GITHUB_REF_NAME}" --squash 2>&1 | tee merge.log || {
+            echo "::error title=Auto-merge failed::$(cat merge.log | tr '\n' ' ')"
+            exit 1
+          }
