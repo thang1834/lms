@@ -216,6 +216,17 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `LEARNING_PATH_STEP_EXISTS` | 409 | Lộ trình đã có bước còn hiệu lực ở vị trí này hoặc cho mục này. | Chọn vị trí khác hoặc sửa bước hiện có thay vì tạo trùng. |
 | `LEARNING_PATH_INVALID_TRANSITION` | 422 | Lộ trình/bước không chuyển được sang trạng thái này. | Lộ trình đã lưu trữ là trạng thái cuối; bước đã hoàn thành chỉ mở lại về `in_progress`, bước đã bỏ qua bỏ qua lại về `not_started`/`in_progress`. |
 | `LEARNING_PATH_REFERENCE_NOT_FOUND` | 422 | Không tìm thấy khoá học/môn/bài tập/bài kiểm tra được tham chiếu trong trung tâm. | Chọn mục còn hiệu lực của cùng trung tâm; mục trung tâm khác cũng trả mã này. |
+| `COMMUNITY_THREAD_NOT_FOUND` | 404 | Không tìm thấy chủ đề cộng đồng. | Tải lại danh sách chủ đề; chủ đề trung tâm khác, hoặc chủ đề đã ẩn khi không phải người kiểm duyệt, cũng trả mã này. |
+| `COMMUNITY_THREAD_LOCKED` | 422 | Chủ đề đã khoá hoặc đã ẩn nên không nhận trả lời/sửa nội dung. | Người kiểm duyệt mở lại chủ đề trước khi trả lời hoặc sửa. |
+| `COMMUNITY_THREAD_INVALID_TRANSITION` | 422 | Chủ đề không chuyển được sang trạng thái này. | Chủ đề đã ẩn chỉ mở lại về `open` rồi mới khoá được. |
+| `COMMUNITY_REPLY_NOT_FOUND` | 404 | Không tìm thấy trả lời cộng đồng. | Tải lại các trả lời của chủ đề; trả lời trung tâm khác, đã ẩn, hoặc của chủ đề đã ẩn khi không phải người kiểm duyệt cũng trả mã này. |
+| `COMMUNITY_EVENT_NOT_FOUND` | 404 | Không tìm thấy sự kiện cộng đồng. | Tải lại danh sách sự kiện; sự kiện trung tâm khác, hoặc sự kiện nháp khi không phải người quản lý sự kiện, cũng trả mã này. |
+| `COMMUNITY_EVENT_INVALID_TRANSITION` | 422 | Sự kiện không chuyển được sang trạng thái này. | Sự kiện đã huỷ/đã hoàn thành là trạng thái cuối; xuất bản chỉ trước khi kết thúc, hoàn thành chỉ sau khi bắt đầu. |
+| `COMMUNITY_EVENT_NOT_OPEN` | 422 | Sự kiện chưa mở đăng ký. | Chỉ sự kiện `published` chưa kết thúc mới nhận đăng ký; sự kiện nháp/đã huỷ/đã hoàn thành/đã qua đều bị từ chối. |
+| `COMMUNITY_EVENT_ALREADY_REGISTERED` | 409 | Bạn đã có đăng ký còn hiệu lực cho sự kiện này. | Huỷ đăng ký hiện tại trước nếu muốn đăng ký lại. |
+| `COMMUNITY_EVENT_CAPACITY_TOO_SMALL` | 422 | Sức chứa không thể thấp hơn số ghế đã có người đăng ký. | Giữ sức chứa ít nhất bằng số ghế đã lấy, hoặc bỏ giới hạn sức chứa. |
+| `COMMUNITY_REGISTRATION_NOT_FOUND` | 404 | Không tìm thấy đăng ký sự kiện. | Tải lại sự kiện; đăng ký trung tâm khác cũng trả mã này. |
+| `COMMUNITY_REGISTRATION_INVALID_TRANSITION` | 422 | Đăng ký không chuyển được sang trạng thái này. | Chỉ huỷ đăng ký `registered`/`waitlisted` trước khi sự kiện kết thúc; điểm danh chỉ sau khi sự kiện bắt đầu. |
 | `APPROVAL_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu phê duyệt. | Tải lại danh sách yêu cầu; yêu cầu trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
 | `APPROVAL_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được yêu cầu đang chờ duyệt. | Yêu cầu đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo yêu cầu mới. |
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |

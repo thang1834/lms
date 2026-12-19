@@ -236,6 +236,10 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `learning-paths:read` | ● | ● | ● | ● | — | — | ◐ | — | ALL trong trung tâm cho nhân viên; STUDENT chỉ lộ trình của mình, tổng hợp chỉ nhân viên (tính năng 57); giả định chờ chủ dự án chốt |
 | `learning-paths:manage` | ● | ● | ● | ● | — | — | — | — | ALL trong trung tâm; tạo/sửa lộ trình và bước, không nhà cung cấp AI ngoài (tính năng 57); giả định chờ chủ dự án chốt |
 | `learning-paths:progress` | ● | ● | ● | ● | — | — | ◐ | — | Nhân viên toàn trung tâm; STUDENT chỉ trạng thái/điểm thành thạo/ghi chú trên bước của mình (tính năng 57); giả định chờ chủ dự án chốt |
+| `community:read` | ● | ● | ● | ● | ● | — | ● | — | ALL trong trung tâm; chủ đề/trả lời đã ẩn chỉ người kiểm duyệt, sự kiện nháp chỉ người quản lý sự kiện, tổng hợp chỉ nhân viên (tính năng 58); giả định chờ chủ dự án chốt |
+| `community:post` | ● | ● | ● | ● | ● | — | ● | — | ALL trong trung tâm; đăng chủ đề/trả lời và đăng ký sự kiện, thông báo chỉ người kiểm duyệt/quản lý sự kiện (tính năng 58); giả định chờ chủ dự án chốt |
+| `community:moderate` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; khoá/ghim/ẩn chủ đề, ẩn trả lời, không sửa nội dung của người khác (tính năng 58); giả định chờ chủ dự án chốt |
+| `community-events:manage` | ● | ● | ● | ● | — | — | — | — | ALL trong trung tâm; quản lý sự kiện/workshop, danh sách đăng ký và điểm danh (tính năng 58); giả định chờ chủ dự án chốt |
 | `session-feedback:create` | — | — | — | — | — | — | ● | — | OWN; một lần mỗi buổi đã tham dự, ẩn danh với giảng viên |
 | `session-feedback:read` | ◐ | ● | ● | ◐ | ◐\* | — | ◐ | — | TEACHER/TA\* chỉ thống kê ẩn danh lớp/buổi mình; STUDENT xem bài của mình |
 | `teacher-evaluations:create` | — | ● | — | — | — | — | ◐ | — | AM đánh giá định kỳ; STUDENT khảo sát ẩn danh theo đợt |

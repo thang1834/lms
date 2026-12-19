@@ -14,6 +14,7 @@ pub mod campus;
 pub mod capstone;
 pub mod catalog;
 pub mod certificates;
+pub mod community;
 pub mod contracts;
 pub mod coordinator;
 pub mod devices;
