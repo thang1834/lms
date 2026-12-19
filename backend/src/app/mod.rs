@@ -61,6 +61,7 @@ use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::privacy::consents as privacy_consents_handler;
+use crate::modules::product_analytics::handler as product_analytics_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
@@ -731,6 +732,22 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/support/summary",
             get(support_handler::support_summary),
+        )
+        .route(
+            "/api/v1/product-analytics/events",
+            post(product_analytics_handler::record_product_analytics_events),
+        )
+        .route(
+            "/api/v1/product-analytics/catalog",
+            get(product_analytics_handler::product_analytics_catalog),
+        )
+        .route(
+            "/api/v1/product-analytics/summary",
+            get(product_analytics_handler::product_analytics_summary),
+        )
+        .route(
+            "/api/v1/product-analytics/funnels",
+            get(product_analytics_handler::product_analytics_funnels),
         )
         .route(
             "/api/v1/approvals/requests",

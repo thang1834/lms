@@ -6,9 +6,13 @@
 > — mà không thu thập dữ liệu thừa hoặc nhạy cảm. **Phạm vi:** sự kiện phía
 > client (web/desktop/mobile) và sự kiện nghiệp vụ phía máy chủ phục vụ đo
 > lường; không thay thế nhật ký kiểm toán, log vận hành hay báo cáo nghiệp
-> vụ chính thức. **Trạng thái:** thiết kế đích — đang triển khai theo giai đoạn, chưa deploy (đồng bộ 18/12/2026), chưa
-> có mã nguồn và chưa chọn nhà cung cấp analytics; danh mục này là hợp đồng
-> dữ liệu để triển khai sau. Cập nhật: 16/12/2026.
+> vụ chính thức. **Trạng thái:** đang triển khai theo giai đoạn, chưa deploy. Backend ghi/tổng hợp
+> đã triển khai (tính năng 88, migration `0083_product_analytics_events`): 11 sự
+> kiện nguồn client của mục 4, danh mục đóng không văn bản tự do, mã giả danh
+> HMAC phía máy chủ, tổng hợp và 3 phễu phía client; chưa client nào gửi sự
+> kiện, chưa sự kiện phía máy chủ, chưa chọn nhà cung cấp analytics. Đo lường
+> thật chỉ bật sau checklist mục 7 (thời gian lưu, đồng ý, muối giả danh riêng
+> chờ chủ dự án chốt). Cập nhật: 19/12/2026.
 >
 > Tài liệu liên quan: [README](../README.md) ·
 > [đặc tả yêu cầu](../01-product/requirements.md) · [quy tắc backend](../03-backend-data/backend-rules.md) ·
