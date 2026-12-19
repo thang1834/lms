@@ -38,6 +38,7 @@ use crate::modules::campus::handler as campus_handler;
 use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::certificates::handler as certificates_handler;
+use crate::modules::community::handler as community_handler;
 use crate::modules::contracts::handler as contracts_handler;
 use crate::modules::coordinator::crm_leads as crm_leads_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
@@ -808,6 +809,55 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/learning-paths/steps/{id}",
             put(learning_path_handler::update_learning_path_step),
+        )
+        .route(
+            "/api/v1/community/threads",
+            get(community_handler::list_community_threads)
+                .post(community_handler::create_community_thread),
+        )
+        .route(
+            "/api/v1/community/threads/{id}",
+            get(community_handler::get_community_thread)
+                .put(community_handler::update_community_thread),
+        )
+        .route(
+            "/api/v1/community/threads/{id}/replies",
+            get(community_handler::list_community_replies)
+                .post(community_handler::create_community_reply),
+        )
+        .route(
+            "/api/v1/community/replies/{id}",
+            put(community_handler::update_community_reply),
+        )
+        .route(
+            "/api/v1/community/events",
+            get(community_handler::list_community_events)
+                .post(community_handler::create_community_event),
+        )
+        .route(
+            "/api/v1/community/events/{id}",
+            get(community_handler::get_community_event)
+                .put(community_handler::update_community_event),
+        )
+        .route(
+            "/api/v1/community/events/{id}/register",
+            post(community_handler::register_community_event),
+        )
+        .route(
+            "/api/v1/community/events/{id}/cancel-registration",
+            post(community_handler::cancel_community_event_registration),
+        )
+        .route(
+            "/api/v1/community/events/{id}/registrations",
+            get(community_handler::list_community_event_registrations),
+        )
+        .route(
+            "/api/v1/community/registrations/{id}",
+            put(community_handler::update_community_registration),
+        )
+        .route(
+            "/api/v1/community/summary",
+            get(community_handler::community_summary),
         )
         .route(
             "/api/v1/teacher-recruitment/candidates",

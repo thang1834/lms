@@ -5361,6 +5361,117 @@ export interface LearningPathSummary {
   generatedAt: string;
 }
 
+/** Student community, forum and events/workshops
+ * (phase 4, feature 58, issue #37): center-wide forum
+ * threads with moderation, plus events with capacity,
+ * a waitlist and attendance marking. Backend only; no
+ * notifications, attachments, reactions or mentions
+ * yet. */
+export type CommunityThreadCategory =
+  | 'general' | 'study' | 'career' | 'announcement';
+
+export type CommunityThreadStatus =
+  | 'open' | 'locked' | 'hidden';
+
+export type CommunityReplyStatus = 'visible' | 'hidden';
+
+export type CommunityEventStatus =
+  | 'draft' | 'published' | 'cancelled' | 'completed';
+
+export type CommunityRegistrationStatus =
+  | 'registered' | 'waitlisted' | 'cancelled'
+  | 'attended' | 'no_show';
+
+export interface CommunityThread {
+  id: string;
+  authorUserId: string;
+  authorName: string;
+  category: CommunityThreadCategory;
+  title: string;
+  body: string;
+  status: CommunityThreadStatus;
+  pinned: boolean;
+  /** Visible replies only. */
+  replyCount: number;
+  lastActivityAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunityReply {
+  id: string;
+  threadId: string;
+  authorUserId: string;
+  authorName: string;
+  body: string;
+  status: CommunityReplyStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunityEvent {
+  id: string;
+  organizerUserId: string;
+  organizerName: string;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  startsAt: string;
+  endsAt: string;
+  /** Seat cap; null means unlimited. */
+  capacity?: number | null;
+  status: CommunityEventStatus;
+  registeredCount: number;
+  waitlistedCount: number;
+  attendedCount: number;
+  noShowCount: number;
+  /** Free seats under the cap; null when unlimited. */
+  seatsRemaining?: number | null;
+  myRegistrationId?: string | null;
+  myRegistrationStatus?: CommunityRegistrationStatus | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunityEventRegistration {
+  id: string;
+  eventId: string;
+  userId: string;
+  userName: string;
+  status: CommunityRegistrationStatus;
+  /** 1-based waitlist place; null unless waitlisted. */
+  waitlistPosition?: number | null;
+  registeredAt: string;
+  cancelledAt?: string | null;
+  attendanceMarkedBy?: string | null;
+  attendanceMarkedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunityStatusCount {
+  status: string;
+  count: number;
+}
+
+export interface CommunityCategoryCount {
+  category: CommunityThreadCategory;
+  count: number;
+}
+
+export interface CommunitySummary {
+  totalThreads: number;
+  threadsByStatus: CommunityStatusCount[];
+  threadsByCategory: CommunityCategoryCount[];
+  totalReplies: number;
+  hiddenReplyCount: number;
+  totalEvents: number;
+  eventsByStatus: CommunityStatusCount[];
+  upcomingEventCount: number;
+  registrationsByStatus: CommunityStatusCount[];
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'

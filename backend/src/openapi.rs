@@ -40,6 +40,7 @@ use crate::modules::campus::handler as campus;
 use crate::modules::capstone::handler as capstone;
 use crate::modules::catalog::handler as catalog;
 use crate::modules::certificates::handler as certificates;
+use crate::modules::community::handler as community;
 use crate::modules::contracts::handler as contracts;
 use crate::modules::coordinator::crm_leads;
 use crate::modules::coordinator::handler as coordinator;
@@ -360,6 +361,22 @@ impl Modify for SecurityAddon {
         learning_path::update_learning_path_step,
         learning_path::learning_path_next_step,
         learning_path::learning_path_summary,
+        community::create_community_thread,
+        community::list_community_threads,
+        community::get_community_thread,
+        community::update_community_thread,
+        community::create_community_reply,
+        community::list_community_replies,
+        community::update_community_reply,
+        community::create_community_event,
+        community::list_community_events,
+        community::get_community_event,
+        community::update_community_event,
+        community::register_community_event,
+        community::cancel_community_event_registration,
+        community::list_community_event_registrations,
+        community::update_community_registration,
+        community::community_summary,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -767,6 +784,15 @@ impl Modify for SecurityAddon {
         Envelope<Vec<learning_path::LearningPathStep>>,
         Envelope<learning_path::LearningPathNextStep>,
         Envelope<learning_path::LearningPathSummary>,
+        Envelope<community::CommunityThread>,
+        Envelope<Vec<community::CommunityThread>>,
+        Envelope<community::CommunityReply>,
+        Envelope<Vec<community::CommunityReply>>,
+        Envelope<community::CommunityEvent>,
+        Envelope<Vec<community::CommunityEvent>>,
+        Envelope<community::CommunityEventRegistration>,
+        Envelope<Vec<community::CommunityEventRegistration>>,
+        Envelope<community::CommunitySummary>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1207,6 +1233,20 @@ impl Modify for SecurityAddon {
         learning_path::LearningPathNextStep,
         learning_path::LearningPathStatusCount,
         learning_path::LearningPathSummary,
+        community::CreateCommunityThreadRequest,
+        community::UpdateCommunityThreadRequest,
+        community::CommunityThread,
+        community::CreateCommunityReplyRequest,
+        community::UpdateCommunityReplyRequest,
+        community::CommunityReply,
+        community::CreateCommunityEventRequest,
+        community::UpdateCommunityEventRequest,
+        community::CommunityEvent,
+        community::UpdateCommunityRegistrationRequest,
+        community::CommunityEventRegistration,
+        community::CommunityStatusCount,
+        community::CommunityCategoryCount,
+        community::CommunitySummary,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1799,7 +1839,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 501, "health/ready + 499 API operations");
+        assert_eq!(operations, 517, "health/ready + 515 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

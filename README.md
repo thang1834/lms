@@ -24,8 +24,9 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 > hỗ trợ trong ứng dụng (tính năng 86), đo lường sản phẩm theo
 > danh mục sự kiện đóng (tính năng 88) chấm công ca hành chính
 > & KPI nhân sự theo tháng (tính năng 55), tuyển dụng
-> & đào tạo giáo viên (tính năng 56) và lộ trình học
-> cá nhân hóa (tính năng 57).
+> & đào tạo giáo viên (tính năng 56), lộ trình học
+> cá nhân hóa (tính năng 57) và cộng đồng học viên,
+> forum & sự kiện/workshop (tính năng 58).
 > Hệ thống **chưa deploy**,
 > chưa kiểm chứng
 > đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri

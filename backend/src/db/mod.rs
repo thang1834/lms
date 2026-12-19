@@ -700,6 +700,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0086_learning_paths.sql")),
             false,
         ),
+        Migration::new(
+            87,
+            Cow::Borrowed("community_events"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0087_community_events.sql")),
+            false,
+        ),
     ])
 }
 
