@@ -21,6 +21,7 @@ use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::admin::handler as admin;
 use crate::modules::analytics::handler as analytics;
+use crate::modules::analytics::operating_costs;
 use crate::modules::anti_abuse::handler as anti_abuse;
 use crate::modules::assignments::grading_suggestions;
 use crate::modules::assignments::handler as assignments;
@@ -237,6 +238,10 @@ impl Modify for SecurityAddon {
         analytics::analytics_kpis,
         analytics::analytics_teachers,
         analytics::analytics_churn_risk,
+        operating_costs::record_operating_cost,
+        operating_costs::list_operating_costs,
+        operating_costs::set_operating_cost_budget,
+        operating_costs::operating_cost_summary,
         backup::record_backup_run,
         backup::list_backup_runs,
         backup::record_restore_drill,
@@ -576,6 +581,10 @@ impl Modify for SecurityAddon {
         Envelope<analytics::AnalyticsKpis>,
         Envelope<analytics::AnalyticsTeacherMatrix>,
         Envelope<Vec<analytics::AnalyticsChurnRiskItem>>,
+        Envelope<operating_costs::OperatingCostEntry>,
+        Envelope<Vec<operating_costs::OperatingCostEntry>>,
+        Envelope<operating_costs::OperatingCostBudget>,
+        Envelope<operating_costs::OperatingCostSummary>,
         Envelope<backup::BackupRun>,
         Envelope<Vec<backup::BackupRun>>,
         Envelope<backup::RestoreDrill>,
@@ -897,6 +906,12 @@ impl Modify for SecurityAddon {
         analytics::AnalyticsTeacherMatrix,
         analytics::AnalyticsTeacherMatrixRow,
         analytics::AnalyticsChurnRiskItem,
+        operating_costs::RecordOperatingCostRequest,
+        operating_costs::OperatingCostEntry,
+        operating_costs::SetOperatingCostBudgetRequest,
+        operating_costs::OperatingCostBudget,
+        operating_costs::OperatingCostSummary,
+        operating_costs::OperatingCostCategorySummary,
         backup::RecordBackupRunRequest,
         backup::BackupRun,
         backup::RecordRestoreDrillRequest,
@@ -1159,7 +1174,7 @@ impl Modify for SecurityAddon {
         (name = "assignments", description = "Class assignments, student submissions, grading, the weighted gradebook, rubric criteria, examiner assignment and course gradebook weight configuration"),
         (name = "discussions", description = "Class Q&A: questions, answers, accepted-answer resolution, moderation, the staff inbox with TA dispatch and SLA, and answer snippets"),
         (name = "lessons", description = "Course video lessons, anti-skip watch heartbeat and learning progress"),
-        (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, scoped to the caller's center"),
+        (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, plus the manual monthly operating cost ledger with per-group budget thresholds and over-budget flags, scoped to the caller's center"),
         (name = "backup", description = "Backup & DR status registry: recorded backup runs and restore drills of the external backup job with computed RPO/RTO/retention status, platform operator only; the registry runs no pg_dump, upload or restore itself"),
         (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, and the student materials tracker, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
@@ -1278,6 +1293,9 @@ mod tests {
             "/api/v1/admin/analytics/kpis",
             "/api/v1/admin/analytics/teachers",
             "/api/v1/admin/analytics/churn-risk",
+            "/api/v1/admin/analytics/operating-costs",
+            "/api/v1/admin/analytics/operating-costs/budgets",
+            "/api/v1/admin/analytics/operating-costs/summary",
             "/api/v1/admin/backup-runs",
             "/api/v1/admin/restore-drills",
             "/api/v1/admin/backup-status",
@@ -1432,7 +1450,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 403, "health/ready + 401 API operations");
+        assert_eq!(operations, 407, "health/ready + 405 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

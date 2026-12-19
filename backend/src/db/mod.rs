@@ -567,6 +567,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0069_tuition_invoices.sql")),
             false,
         ),
+        Migration::new(
+            70,
+            Cow::Borrowed("operating_costs"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0070_operating_costs.sql")),
+            false,
+        ),
     ])
 }
 

@@ -284,6 +284,18 @@ Mỗi tích hợp ngoài khi đưa vào vận hành phải có: chủ sở hữu
 cảnh báo, cách tắt khẩn cấp và dòng chi phí trong báo cáo tháng. Tính năng
 không đo được chi phí thì chưa sẵn sàng mở cho toàn bộ người dùng.
 
+**Đã triển khai sổ chi phí (GĐ9, tính năng 89, issue #54, migration
+`0070_operating_costs`):** nhân viên ghi từng khoản chi từ hoá đơn thật
+theo 7 nhóm trên cộng `other` và kỳ tháng (`POST|GET
+/api/v1/admin/analytics/operating-costs`), đặt trần ngân sách tháng cho
+từng nhóm (`PUT .../operating-costs/budgets`; không đặt nghĩa là không
+có ngưỡng, không có ngân sách mặc định) và xem tổng hợp tháng kèm cờ
+vượt ngân sách (`GET .../operating-costs/summary`, cảnh báo sớm từ 80%
+ngân sách — giả định chờ chủ dự án chốt). Đây là sổ ghi tay: hệ thống
+chưa gọi API thanh toán của nhà cung cấp và chưa gửi cảnh báo chủ động
+khi vượt ngân sách; hai phần đó chờ chủ dự án chốt nhà cung cấp/kênh
+cảnh báo.
+
 ## 9. Checklist và câu hỏi mở
 
 Checklist trước khi mở một tính năng quan trọng cho người dùng thật:
