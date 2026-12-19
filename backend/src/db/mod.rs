@@ -666,6 +666,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            83,
+            Cow::Borrowed("product_analytics_events"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0083_product_analytics_events.sql"
+            )),
+            false,
+        ),
     ])
 }
 

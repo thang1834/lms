@@ -5022,6 +5022,104 @@ export interface SupportSummary {
   generatedAt: string;
 }
 
+/** Product measurement (phase 9, feature 88): closed
+ * client event catalog, pseudonymous recording, manager
+ * aggregates only -- no free text anywhere. */
+export type ProductAnalyticsEventName =
+  | 'app_opened' | 'feature_used' | 'search_performed'
+  | 'lesson_started' | 'lesson_completed' | 'course_viewed'
+  | 'checkout_started' | 'notification_opened'
+  | 'update_prompt_shown' | 'update_completed' | 'client_error';
+
+export type ProductAnalyticsPlatform = 'web' | 'desktop' | 'mobile';
+
+export type ProductAnalyticsOsFamily =
+  | 'windows' | 'macos' | 'linux' | 'ios' | 'android' | 'web';
+
+export type ProductAnalyticsFeatureCode =
+  | 'dashboard' | 'classes' | 'attendance' | 'assignments'
+  | 'exams' | 'billing' | 'notifications' | 'documents'
+  | 'search' | 'support' | 'analytics' | 'other';
+
+export interface ProductAnalyticsEventInput {
+  /** Client-generated idempotency key (UUID). */
+  clientEventId: string;
+  eventName: ProductAnalyticsEventName;
+  /** App usage session token, not the login session. */
+  sessionId: string;
+  platform: ProductAnalyticsPlatform;
+  appVersion: string;
+  osFamily: ProductAnalyticsOsFamily;
+  /** Must be one of the caller's own roles. */
+  role: string;
+  locale?: 'vi-VN' | 'en-US';
+  schemaVersion?: number;
+  /** Required for feature_used only. */
+  featureCode?: ProductAnalyticsFeatureCode;
+  /** client_error only. */
+  screenCode?: ProductAnalyticsFeatureCode;
+  /** client_error only: stable machine code, no message. */
+  errorCode?: string;
+  /** search_performed only; query text is never sent. */
+  resultCountBucket?: '0' | '1_5' | '6_20' | '21_plus';
+  occurredAt?: string;
+}
+
+export interface RecordProductAnalyticsEventsResult {
+  accepted: number;
+  duplicates: number;
+}
+
+export interface ProductAnalyticsCatalogEvent {
+  eventName: ProductAnalyticsEventName;
+  properties: string[];
+}
+
+export interface ProductAnalyticsCatalog {
+  schemaVersion: number;
+  maxBatchEvents: number;
+  events: ProductAnalyticsCatalogEvent[];
+  platforms: ProductAnalyticsPlatform[];
+  osFamilies: ProductAnalyticsOsFamily[];
+  featureCodes: ProductAnalyticsFeatureCode[];
+  resultCountBuckets: string[];
+}
+
+export interface ProductAnalyticsCount {
+  key: string;
+  count: number;
+}
+
+export interface ProductAnalyticsSummary {
+  windowDays: number;
+  totalEvents: number;
+  uniqueUsers: number;
+  uniqueSessions: number;
+  byEvent: ProductAnalyticsCount[];
+  byPlatform: ProductAnalyticsCount[];
+  byRole: ProductAnalyticsCount[];
+  byFeature: ProductAnalyticsCount[];
+  generatedAt: string;
+}
+
+export interface ProductAnalyticsFunnelStep {
+  eventName: ProductAnalyticsEventName;
+  count: number;
+  conversionFromPreviousBp?: number | null;
+  conversionFromFirstBp?: number | null;
+}
+
+export interface ProductAnalyticsFunnel {
+  key: string;
+  steps: ProductAnalyticsFunnelStep[];
+}
+
+export interface ProductAnalyticsFunnels {
+  windowDays: number;
+  funnels: ProductAnalyticsFunnel[];
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'
