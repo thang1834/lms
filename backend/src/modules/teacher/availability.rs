@@ -235,9 +235,9 @@ fn validate_week(body: &ReplaceAvailabilityRequest) -> Result<Vec<ValidatedSlot>
             "slots must contain at most 100 entries.",
         ));
     }
-    // Capacity is clamped to the validated slot cap so the
+    // Capacity is the fixed validated slot cap so the
     // allocation size never depends on unbounded client input.
-    let mut slots = Vec::with_capacity(body.slots.len().min(MAX_SLOTS));
+    let mut slots = Vec::with_capacity(MAX_SLOTS);
     for input in &body.slots {
         if !(1..=7).contains(&input.weekday) {
             return Err(ApiError::validation(

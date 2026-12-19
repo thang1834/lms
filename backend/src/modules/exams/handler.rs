@@ -3006,9 +3006,9 @@ pub async fn submit_attempt(
             "answers must reference questions of this attempt paper.",
         ));
     }
-    // Capacity is bounded by the attempt paper size, never by
-    // the raw client-supplied answer count alone.
-    let mut seen: Vec<&str> = Vec::with_capacity(body.answers.len().min(paper.len()));
+    // Capacity is the server-side attempt paper size, never
+    // the client-supplied answer count.
+    let mut seen: Vec<&str> = Vec::with_capacity(paper.len());
     for answer in &body.answers {
         if !paper
             .iter()
