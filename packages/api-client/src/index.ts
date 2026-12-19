@@ -4917,6 +4917,45 @@ export interface ApprovalRequestSummary {
   generatedAt: string;
 }
 
+/** Business rule configuration registry (phase 1, feature 53). */
+export type BusinessRuleCategory =
+  | 'attendance' | 'billing' | 'enrollment'
+  | 'grading' | 'notification' | 'general';
+
+export type BusinessRuleValueType =
+  | 'boolean' | 'integer' | 'decimal' | 'string' | 'json';
+
+export interface BusinessRule {
+  id: string;
+  /** Snake-case key, unique among the center's live rules. */
+  ruleKey: string;
+  category: BusinessRuleCategory;
+  valueType: BusinessRuleValueType;
+  /** Canonical text form of the value; parse per valueType. */
+  value: string;
+  /** Vietnamese explanation of what the rule controls. */
+  description: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BusinessRuleCategoryCount {
+  category: BusinessRuleCategory;
+  total: number;
+  active: number;
+  inactive: number;
+}
+
+export interface BusinessRuleSummary {
+  total: number;
+  active: number;
+  inactive: number;
+  /** Zero-filled counts for all six categories. */
+  byCategory: BusinessRuleCategoryCount[];
+  generatedAt: string;
+}
+
 /** Global search & quick actions (phase 1, feature 61). */
 export type GlobalSearchType =
   | 'student' | 'parent' | 'staff' | 'class'

@@ -143,6 +143,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `approvals:request` | ● | ● | ● | ● | — | — | — | — | Tạo yêu cầu phê duyệt dùng chung và huỷ yêu cầu đang chờ của mình (SUPER_ADMIN huỷ được mọi yêu cầu đang chờ của trung tâm) (tính năng 52, migration `0076_approval_workflows`); giả định chờ chủ dự án chốt |
 | `approvals:read` | ● | ● | ◐ | ◐ | — | — | — | — | Danh sách/chi tiết/tổng hợp yêu cầu phê duyệt: người duyệt (SUPER_ADMIN/ACADEMIC_MANAGER) toàn trung tâm, CLASS_COORDINATOR/TEACHER chỉ yêu cầu của mình |
 | `approvals:decide` | ● | ● | — | — | — | — | — | — | Duyệt/từ chối yêu cầu đang chờ của người khác (từ chối bắt buộc ghi chú); người tạo không tự quyết định yêu cầu của mình, duyệt chỉ ghi nhận quyết định chứ không thực thi nghiệp vụ gốc |
+| `business-rules:read` | ● | ● | — | — | — | — | — | — | Danh sách/tổng hợp sổ quy tắc nghiệp vụ và tra quy tắc đang bật theo khoá, toàn trung tâm (tính năng 53, migration `0077_business_rules`); giả định chờ chủ dự án chốt |
+| `business-rules:manage` | ● | ● | — | — | — | — | — | — | Tạo quy tắc nghiệp vụ và sửa giá trị/mô tả/trạng thái bật-tắt (khoá/nhóm/kiểu giá trị không đổi); sổ cấu hình, module khác chưa tự đọc để đổi hành vi |
 | `teacher-cockpit:read` | ● | ● | ● | ◐ | ◐ | — | ◐ | — | Khoang lái lớp học + danh sách buổi hôm nay, toàn trung tâm (TEACHER/TA chỉ buổi mình dạy/trợ giảng, STUDENT chỉ buổi lớp đang ghi danh) |
 | `teacher-cockpit:start` | ● | ● | ● | ◐ | ◐ | — | — | — | Bắt đầu buổi một chạm + check-in tự động (TEACHER/TA buổi mình; quản lý bắt đầu thay check-in cho giáo viên phụ trách, ghi rõ người bấm) |
 | `teacher-cockpit:poll-create` | ● | ● | ● | ◐ | ◐ | — | — | — | Phát/đóng sớm mini poll (TEACHER/TA chỉ buổi mình dạy/trợ giảng) |

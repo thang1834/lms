@@ -15,8 +15,9 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 > hành (#209), công việc nội bộ & SLA (#210) và tìm kiếm toàn cục &
 > thao tác nhanh Ctrl/Cmd+K (tính năng 61), CRM tuyển sinh & phễu
 > lead (tính năng 32), khảo sát hài lòng & NPS (tính năng 45), quyền
-> riêng tư & đồng ý dữ liệu phụ huynh (tính năng 41) và workflow phê
-> duyệt dùng chung (tính năng 52).
+> riêng tư & đồng ý dữ liệu phụ huynh (tính năng 41), workflow phê
+> duyệt dùng chung (tính năng 52) và cấu hình quy tắc nghiệp vụ
+> (tính năng 53).
 > Hệ thống **chưa deploy**,
 > chưa kiểm chứng
 > đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri
