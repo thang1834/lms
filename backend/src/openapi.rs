@@ -71,6 +71,7 @@ use crate::modules::scheduling::handler as scheduling;
 use crate::modules::search::handler as search;
 use crate::modules::settings::handler as settings;
 use crate::modules::staff_kpi::handler as staff_kpi;
+use crate::modules::student_card::handler as student_card;
 use crate::modules::support::handler as support;
 use crate::modules::teacher::availability;
 use crate::modules::teacher::handler as teacher;
@@ -389,6 +390,15 @@ impl Modify for SecurityAddon {
         retail::get_retail_sale,
         retail::cancel_retail_sale,
         retail::retail_summary,
+        student_card::create_student_card,
+        student_card::list_student_cards,
+        student_card::access_summary,
+        student_card::get_student_card,
+        student_card::update_student_card,
+        student_card::replace_student_card,
+        student_card::list_student_card_access_events,
+        student_card::create_access_event,
+        student_card::list_access_events,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -812,6 +822,11 @@ impl Modify for SecurityAddon {
         Envelope<retail::RetailSale>,
         Envelope<Vec<retail::RetailSale>>,
         Envelope<retail::RetailSummary>,
+        Envelope<student_card::StudentCard>,
+        Envelope<Vec<student_card::StudentCard>>,
+        Envelope<student_card::AccessEvent>,
+        Envelope<Vec<student_card::AccessEvent>>,
+        Envelope<student_card::AccessSummary>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1278,6 +1293,14 @@ impl Modify for SecurityAddon {
         retail::RetailSale,
         retail::RetailCategorySummary,
         retail::RetailSummary,
+        student_card::CreateStudentCardRequest,
+        student_card::UpdateStudentCardRequest,
+        student_card::ReplaceStudentCardRequest,
+        student_card::StudentCard,
+        student_card::CreateAccessEventRequest,
+        student_card::AccessEvent,
+        student_card::StudentCardStatusCount,
+        student_card::AccessSummary,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1870,7 +1893,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 528, "health/ready + 526 API operations");
+        assert_eq!(operations, 537, "health/ready + 535 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

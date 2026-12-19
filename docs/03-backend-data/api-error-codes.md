@@ -235,6 +235,11 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `RETAIL_SALE_NOT_FOUND` | 404 | Không tìm thấy đơn bán lẻ. | Tải lại danh sách đơn bán; đơn trung tâm khác cũng trả mã này. |
 | `RETAIL_SALE_INVALID_TRANSITION` | 422 | Chỉ huỷ được đơn bán đã hoàn thành. | Đơn đã huỷ không huỷ lại được và kho chỉ hoàn đúng một lần. |
 | `RETAIL_STUDENT_NOT_FOUND` | 422 | Không tìm thấy học viên được nêu trong trung tâm. | Chọn học viên còn hiệu lực của cùng trung tâm, hoặc bỏ trống cho khách vãng lai. |
+| `STUDENT_CARD_NOT_FOUND` | 404 | Không tìm thấy thẻ học viên. | Tải lại danh sách thẻ; thẻ trung tâm khác cũng trả mã này. |
+| `STUDENT_CARD_CODE_EXISTS` | 409 | Trung tâm đã có thẻ còn hiệu lực với mã này. | Dùng mã thẻ khác; mã thẻ mất/đã thay vẫn giữ chỗ, không cấp lại cho người khác. |
+| `STUDENT_CARD_ACTIVE_EXISTS` | 409 | Học viên đã có một thẻ đang hoạt động. | Thu hồi/tạm khoá/báo mất thẻ hiện tại hoặc dùng luồng thay thẻ. |
+| `STUDENT_CARD_INVALID_TRANSITION` | 422 | Thẻ không chuyển được sang trạng thái này. | Thẻ `replaced` là cuối và chỉ đọc; thay thẻ qua luồng thay thẻ, không đặt trực tiếp. |
+| `STUDENT_CARD_STUDENT_NOT_FOUND` | 422 | Không tìm thấy học viên được nêu trong trung tâm. | Chọn học viên còn hiệu lực của cùng trung tâm. |
 | `APPROVAL_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu phê duyệt. | Tải lại danh sách yêu cầu; yêu cầu trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
 | `APPROVAL_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được yêu cầu đang chờ duyệt. | Yêu cầu đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo yêu cầu mới. |
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |

@@ -69,6 +69,7 @@ use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
 use crate::modules::staff_kpi::handler as staff_kpi_handler;
+use crate::modules::student_card::handler as student_card_handler;
 use crate::modules::support::handler as support_handler;
 use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
@@ -888,6 +889,33 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/retail/summary",
             get(retail_handler::retail_summary),
+        )
+        .route(
+            "/api/v1/student-cards",
+            get(student_card_handler::list_student_cards)
+                .post(student_card_handler::create_student_card),
+        )
+        .route(
+            "/api/v1/student-cards/summary",
+            get(student_card_handler::access_summary),
+        )
+        .route(
+            "/api/v1/student-cards/{id}",
+            get(student_card_handler::get_student_card)
+                .put(student_card_handler::update_student_card),
+        )
+        .route(
+            "/api/v1/student-cards/{id}/replace",
+            post(student_card_handler::replace_student_card),
+        )
+        .route(
+            "/api/v1/student-cards/{id}/access-events",
+            get(student_card_handler::list_student_card_access_events),
+        )
+        .route(
+            "/api/v1/access-events",
+            get(student_card_handler::list_access_events)
+                .post(student_card_handler::create_access_event),
         )
         .route(
             "/api/v1/teacher-recruitment/candidates",

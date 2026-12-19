@@ -714,6 +714,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0088_retail_inventory.sql")),
             false,
         ),
+        Migration::new(
+            89,
+            Cow::Borrowed("student_cards_access"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0089_student_cards_access.sql"
+            )),
+            false,
+        ),
     ])
 }
 

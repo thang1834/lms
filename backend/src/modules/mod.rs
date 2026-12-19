@@ -34,6 +34,7 @@ pub mod scheduling;
 pub mod search;
 pub mod settings;
 pub mod staff_kpi;
+pub mod student_card;
 pub mod support;
 pub mod teacher;
 pub mod teacher_group;
