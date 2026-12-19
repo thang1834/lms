@@ -29,6 +29,11 @@
 //! CRM admissions leads & funnel (feature 32) adds
 //! prospective-learner leads with a source, assignee,
 //! interest, follow-up tracking and conversion counts.
+//! Satisfaction surveys & NPS (feature 45, FR-EVAL-02)
+//! adds draft/open/closed surveys scoped to a course or
+//! class, one anonymous NPS + star response per student
+//! or parent, and the aggregated NPS summary.
 pub mod crm_leads;
 pub mod handler;
 pub mod internal_tasks;
+pub mod surveys;

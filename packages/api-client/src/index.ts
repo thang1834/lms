@@ -4754,6 +4754,67 @@ export interface CrmLeadSummary {
   generatedAt: string;
 }
 
+/** Satisfaction surveys & NPS (phase 5, feature 45, FR-EVAL-02). */
+export type SurveyStatus = 'draft' | 'open' | 'closed';
+
+export interface Survey {
+  id: string;
+  title: string;
+  description?: string | null;
+  courseId?: string | null;
+  courseName?: string | null;
+  classId?: string | null;
+  className?: string | null;
+  status: SurveyStatus;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  /** Live responses received so far. */
+  responseCount: number;
+  /** True when the caller already answered this survey. */
+  hasResponded: boolean;
+  statusChangedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The caller's own submitted response; respondent identity is never returned. */
+export interface SurveyResponse {
+  id: string;
+  surveyId: string;
+  /** NPS score 0-10. */
+  npsScore: number;
+  /** Star rating 1-5. */
+  rating: number;
+  comment?: string | null;
+  createdAt: string;
+}
+
+export interface SurveyRatingCount {
+  rating: number;
+  count: number;
+}
+
+export interface SurveySummary {
+  surveyId: string;
+  status: SurveyStatus;
+  responseCount: number;
+  /** %promoter(9-10) - %detractor(0-6), one decimal. */
+  npsScore: number;
+  /** Mean star rating, two decimals. */
+  averageRating: number;
+  promoters: number;
+  passives: number;
+  detractors: number;
+  promoterPercent: number;
+  passivePercent: number;
+  detractorPercent: number;
+  byRating: SurveyRatingCount[];
+  commentCount: number;
+  /** Latest anonymous comments, newest first, at most 50. */
+  comments: string[];
+  generatedAt: string;
+}
+
 /** Global search & quick actions (phase 1, feature 61). */
 export type GlobalSearchType =
   | 'student' | 'parent' | 'staff' | 'class'

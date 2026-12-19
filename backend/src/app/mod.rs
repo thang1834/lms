@@ -39,6 +39,7 @@ use crate::modules::contracts::handler as contracts_handler;
 use crate::modules::coordinator::crm_leads as crm_leads_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::coordinator::internal_tasks as internal_tasks_handler;
+use crate::modules::coordinator::surveys as surveys_handler;
 use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
@@ -637,6 +638,26 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/coordinator/crm-leads/{id}/status",
             post(crm_leads_handler::update_crm_lead_status),
+        )
+        .route(
+            "/api/v1/coordinator/surveys",
+            get(surveys_handler::list_surveys).post(surveys_handler::create_survey),
+        )
+        .route(
+            "/api/v1/coordinator/surveys/{id}",
+            get(surveys_handler::get_survey).put(surveys_handler::update_survey),
+        )
+        .route(
+            "/api/v1/coordinator/surveys/{id}/status",
+            post(surveys_handler::update_survey_status),
+        )
+        .route(
+            "/api/v1/coordinator/surveys/{id}/responses",
+            post(surveys_handler::submit_survey_response),
+        )
+        .route(
+            "/api/v1/coordinator/surveys/{id}/summary",
+            get(surveys_handler::survey_summary),
         )
         .route(
             "/api/v1/coordinator/shifts/today",

@@ -595,6 +595,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0073_crm_leads.sql")),
             false,
         ),
+        Migration::new(
+            74,
+            Cow::Borrowed("surveys_nps"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0074_surveys_nps.sql")),
+            false,
+        ),
     ])
 }
 

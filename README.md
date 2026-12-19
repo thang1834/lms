@@ -13,8 +13,9 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 > phân tích vận hành, sao lưu/DR, bảo mật, E2E) và các tính năng bổ sung
 > 92–103 đang được bổ sung theo lát cắt, mới nhất là quản trị chi phí vận
 > hành (#209), công việc nội bộ & SLA (#210) và tìm kiếm toàn cục &
-> thao tác nhanh Ctrl/Cmd+K (tính năng 61) và CRM tuyển sinh & phễu
-> lead (tính năng 32). Hệ thống **chưa deploy**,
+> thao tác nhanh Ctrl/Cmd+K (tính năng 61), CRM tuyển sinh & phễu
+> lead (tính năng 32) và khảo sát hài lòng & NPS (tính năng 45).
+> Hệ thống **chưa deploy**,
 > chưa kiểm chứng
 > đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri
 > thật; các mục còn lại trong danh mục vẫn là thiết kế đích chưa làm.

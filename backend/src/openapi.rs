@@ -41,6 +41,7 @@ use crate::modules::contracts::handler as contracts;
 use crate::modules::coordinator::crm_leads;
 use crate::modules::coordinator::handler as coordinator;
 use crate::modules::coordinator::internal_tasks;
+use crate::modules::coordinator::surveys;
 use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
@@ -293,6 +294,13 @@ impl Modify for SecurityAddon {
         crm_leads::get_crm_lead,
         crm_leads::update_crm_lead,
         crm_leads::update_crm_lead_status,
+        surveys::create_survey,
+        surveys::list_surveys,
+        surveys::get_survey,
+        surveys::update_survey,
+        surveys::update_survey_status,
+        surveys::submit_survey_response,
+        surveys::survey_summary,
         search::global_search,
         teacher::cockpit_today,
         teacher::get_cockpit,
@@ -635,6 +643,10 @@ impl Modify for SecurityAddon {
         Envelope<crm_leads::CrmLead>,
         Envelope<Vec<crm_leads::CrmLead>>,
         Envelope<crm_leads::CrmLeadSummary>,
+        Envelope<surveys::Survey>,
+        Envelope<Vec<surveys::Survey>>,
+        Envelope<surveys::SurveyResponse>,
+        Envelope<surveys::SurveySummary>,
         Envelope<search::GlobalSearchResult>,
         Envelope<teacher::CockpitToday>,
         Envelope<teacher::LiveCockpit>,
@@ -993,6 +1005,14 @@ impl Modify for SecurityAddon {
         crm_leads::CrmLeadSummary,
         crm_leads::CrmLeadStatusCount,
         crm_leads::CrmLeadSourceCount,
+        surveys::CreateSurveyRequest,
+        surveys::UpdateSurveyRequest,
+        surveys::UpdateSurveyStatusRequest,
+        surveys::SubmitSurveyResponseRequest,
+        surveys::Survey,
+        surveys::SurveyResponse,
+        surveys::SurveySummary,
+        surveys::SurveyRatingCount,
         search::GlobalSearchQuery,
         search::GlobalSearchResult,
         search::SearchGroup,
@@ -1216,7 +1236,7 @@ impl Modify for SecurityAddon {
         (name = "analytics", description = "Operations analytics: the executive KPI summary, the churn risk radar and the teacher performance matrix computed on read from enrollments, classes, sessions, attendance, session feedback, teacher check-ins, assignment grading, capstone results, paid orders and the churn queue, plus the manual monthly operating cost ledger with per-group budget thresholds and over-budget flags, scoped to the caller's center"),
         (name = "backup", description = "Backup & DR status registry: recorded backup runs and restore drills of the external backup job with computed RPO/RTO/retention status, platform operator only; the registry runs no pg_dump, upload or restore itself"),
         (name = "search", description = "Global search & quick actions: one diacritic-insensitive search over student, parent, staff, class, course, subject, assignment and invoice records, grouped by type with navigation paths, scoped by center and role inside every query; email matched and shown masked only for managers"),
-        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, internal staff tasks with priority SLA deadlines and overdue/late summary, and CRM admissions leads with the funnel states, follow-up tracking and conversion summary, scoped to the caller's center"),
+        (name = "coordinator", description = "Class operations: the today shift board with the teacher check-in watchdog, the urgent class broadcast inbox, the churn intervention queue with student care logs, class transfer/deferral requests with two-level approval, session incident reports with the board/technical summary, parent session digests with the progress report, the student materials tracker, internal staff tasks with priority SLA deadlines and overdue/late summary, CRM admissions leads with the funnel states, follow-up tracking and conversion summary, and satisfaction surveys with anonymous NPS responses and the aggregated NPS summary, scoped to the caller's center"),
         (name = "teacher", description = "Teacher portal: the live class cockpit with one-click session start and automatic teacher check-in, the two-minute mini poll students vote in, the digital whiteboard students replay read-only, and the substitute teacher marketplace (post, claim, manager approval), scoped to the caller's center and session relation"),
         (name = "makeup", description = "Makeup sessions for absent students: the needs queue with parallel-class suggestions, parallel-class and one-on-one scheduling with conflict checks, and outcome confirmation syncing the original attendance, scoped to the caller's center"),
         (name = "exams", description = "Question bank per subject and difficulty, randomized quiz generation with shuffled question and option order, auto-graded student attempts whose answer key is scrubbed until the reveal rules allow it, one live exam session per student and the attempt integrity log, scoped to the caller's center"),
@@ -1348,6 +1368,11 @@ mod tests {
             "/api/v1/coordinator/crm-leads/summary",
             "/api/v1/coordinator/crm-leads/{id}",
             "/api/v1/coordinator/crm-leads/{id}/status",
+            "/api/v1/coordinator/surveys",
+            "/api/v1/coordinator/surveys/{id}",
+            "/api/v1/coordinator/surveys/{id}/status",
+            "/api/v1/coordinator/surveys/{id}/responses",
+            "/api/v1/coordinator/surveys/{id}/summary",
             "/api/v1/coordinator/shifts/today",
             "/api/v1/coordinator/sessions/{id}/broadcast",
             "/api/v1/coordinator/sessions/{id}/broadcasts",
@@ -1499,7 +1524,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 419, "health/ready + 417 API operations");
+        assert_eq!(operations, 426, "health/ready + 424 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
