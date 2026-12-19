@@ -5472,6 +5472,104 @@ export interface CommunitySummary {
   generatedAt: string;
 }
 
+/** Retail sales and inventory (phase 8, feature 59,
+ * issue #38): per-center books/uniforms/supplies with
+ * an append-only stock ledger and counter sales that
+ * deduct stock atomically. Backend only; a sale records
+ * no payment and creates no invoice or order. */
+export type RetailItemCategory =
+  | 'book' | 'uniform' | 'supply' | 'other';
+
+export type RetailStockMovementKind =
+  | 'receipt' | 'adjustment' | 'sale' | 'cancellation';
+
+export type RetailSaleStatus = 'completed' | 'cancelled';
+
+export interface RetailItem {
+  id: string;
+  sku: string;
+  name: string;
+  category: RetailItemCategory;
+  /** Whole VND. */
+  unitPriceVnd: number;
+  stockQuantity: number;
+  reorderThreshold: number;
+  /** Stock at or below the reorder threshold. */
+  lowStock: boolean;
+  active: boolean;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RetailStockMovement {
+  id: string;
+  itemId: string;
+  /** Set for sale/cancellation rows only. */
+  saleId?: string | null;
+  kind: RetailStockMovementKind;
+  delta: number;
+  quantityAfter: number;
+  reason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RetailSaleLine {
+  id: string;
+  itemId: string;
+  sku: string;
+  name: string;
+  /** Snapshot at sale time, whole VND. */
+  unitPriceVnd: number;
+  quantity: number;
+  lineTotalVnd: number;
+}
+
+export interface RetailSale {
+  id: string;
+  studentUserId?: string | null;
+  studentName?: string | null;
+  buyerName?: string | null;
+  status: RetailSaleStatus;
+  /** Server-computed total, whole VND. */
+  totalVnd: number;
+  totalQuantity: number;
+  lines: RetailSaleLine[];
+  note?: string | null;
+  cancelledAt?: string | null;
+  cancelledBy?: string | null;
+  cancelReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RetailCategorySummary {
+  category: RetailItemCategory;
+  itemCount: number;
+  stockQuantity: number;
+  stockValueVnd: number;
+}
+
+export interface RetailSummary {
+  totalItems: number;
+  activeItemCount: number;
+  inactiveItemCount: number;
+  totalStockQuantity: number;
+  /** Stock valued at current unit prices, whole VND. */
+  stockValueVnd: number;
+  lowStockCount: number;
+  /** Lowest-stock items first, at most 20. */
+  lowStockItems: RetailItem[];
+  byCategory: RetailCategorySummary[];
+  completedSaleCount: number;
+  cancelledSaleCount: number;
+  /** Completed sales only, whole VND. */
+  salesTotalVnd: number;
+  soldQuantity: number;
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'

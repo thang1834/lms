@@ -227,6 +227,14 @@ Các lỗi nhóm này là 409 vì trạng thái hệ thống đã thay đổi so
 | `COMMUNITY_EVENT_CAPACITY_TOO_SMALL` | 422 | Sức chứa không thể thấp hơn số ghế đã có người đăng ký. | Giữ sức chứa ít nhất bằng số ghế đã lấy, hoặc bỏ giới hạn sức chứa. |
 | `COMMUNITY_REGISTRATION_NOT_FOUND` | 404 | Không tìm thấy đăng ký sự kiện. | Tải lại sự kiện; đăng ký trung tâm khác cũng trả mã này. |
 | `COMMUNITY_REGISTRATION_INVALID_TRANSITION` | 422 | Đăng ký không chuyển được sang trạng thái này. | Chỉ huỷ đăng ký `registered`/`waitlisted` trước khi sự kiện kết thúc; điểm danh chỉ sau khi sự kiện bắt đầu. |
+| `RETAIL_ITEM_NOT_FOUND` | 404 | Không tìm thấy mặt hàng bán lẻ. | Tải lại danh mục mặt hàng; mặt hàng trung tâm khác cũng trả mã này. |
+| `RETAIL_SKU_EXISTS` | 409 | Trung tâm đã có mặt hàng còn hiệu lực với SKU này. | Dùng SKU khác hoặc sửa mặt hàng hiện có thay vì tạo trùng. |
+| `RETAIL_ITEM_INACTIVE` | 422 | Mặt hàng đã ngừng bán nên không bán được. | Kích hoạt lại mặt hàng trước khi bán; nhập kho/điều chỉnh vẫn được khi ngừng bán. |
+| `RETAIL_INSUFFICIENT_STOCK` | 422 | Tồn kho không đủ cho đơn bán này. | Nhập thêm kho hoặc giảm số lượng; không dòng nào được ghi khi thiếu tồn. |
+| `RETAIL_STOCK_NEGATIVE` | 422 | Biến động kho này làm tồn âm hoặc vượt trần. | Kiểm tra lại số lượng điều chỉnh so với tồn hiện tại. |
+| `RETAIL_SALE_NOT_FOUND` | 404 | Không tìm thấy đơn bán lẻ. | Tải lại danh sách đơn bán; đơn trung tâm khác cũng trả mã này. |
+| `RETAIL_SALE_INVALID_TRANSITION` | 422 | Chỉ huỷ được đơn bán đã hoàn thành. | Đơn đã huỷ không huỷ lại được và kho chỉ hoàn đúng một lần. |
+| `RETAIL_STUDENT_NOT_FOUND` | 422 | Không tìm thấy học viên được nêu trong trung tâm. | Chọn học viên còn hiệu lực của cùng trung tâm, hoặc bỏ trống cho khách vãng lai. |
 | `APPROVAL_REQUEST_NOT_FOUND` | 404 | Không tìm thấy yêu cầu phê duyệt. | Tải lại danh sách yêu cầu; yêu cầu trung tâm khác hoặc của người khác (khi không phải người duyệt) cũng trả mã này. |
 | `APPROVAL_REQUEST_INVALID_TRANSITION` | 422 | Chỉ quyết định/huỷ được yêu cầu đang chờ duyệt. | Yêu cầu đã duyệt/từ chối/huỷ là trạng thái cuối; cần thay đổi thì tạo yêu cầu mới. |
 | `APPROVAL_SELF_DECISION` | 403 | Người tạo yêu cầu không tự quyết định yêu cầu của mình. | Nhờ một quản lý khác duyệt/từ chối (tách nhiệm vụ). |

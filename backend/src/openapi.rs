@@ -66,6 +66,7 @@ use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
 use crate::modules::privacy::consents as privacy_consents;
 use crate::modules::product_analytics::handler as product_analytics;
+use crate::modules::retail::handler as retail;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::search::handler as search;
 use crate::modules::settings::handler as settings;
@@ -377,6 +378,17 @@ impl Modify for SecurityAddon {
         community::list_community_event_registrations,
         community::update_community_registration,
         community::community_summary,
+        retail::create_retail_item,
+        retail::list_retail_items,
+        retail::get_retail_item,
+        retail::update_retail_item,
+        retail::create_retail_stock_movement,
+        retail::list_retail_stock_movements,
+        retail::create_retail_sale,
+        retail::list_retail_sales,
+        retail::get_retail_sale,
+        retail::cancel_retail_sale,
+        retail::retail_summary,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -793,6 +805,13 @@ impl Modify for SecurityAddon {
         Envelope<community::CommunityEventRegistration>,
         Envelope<Vec<community::CommunityEventRegistration>>,
         Envelope<community::CommunitySummary>,
+        Envelope<retail::RetailItem>,
+        Envelope<Vec<retail::RetailItem>>,
+        Envelope<retail::RetailStockMovement>,
+        Envelope<Vec<retail::RetailStockMovement>>,
+        Envelope<retail::RetailSale>,
+        Envelope<Vec<retail::RetailSale>>,
+        Envelope<retail::RetailSummary>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1247,6 +1266,18 @@ impl Modify for SecurityAddon {
         community::CommunityStatusCount,
         community::CommunityCategoryCount,
         community::CommunitySummary,
+        retail::CreateRetailItemRequest,
+        retail::UpdateRetailItemRequest,
+        retail::RetailItem,
+        retail::CreateRetailStockMovementRequest,
+        retail::RetailStockMovement,
+        retail::RetailSaleLineRequest,
+        retail::CreateRetailSaleRequest,
+        retail::CancelRetailSaleRequest,
+        retail::RetailSaleLine,
+        retail::RetailSale,
+        retail::RetailCategorySummary,
+        retail::RetailSummary,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1839,7 +1870,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 517, "health/ready + 515 API operations");
+        assert_eq!(operations, 528, "health/ready + 526 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

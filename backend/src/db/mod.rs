@@ -707,6 +707,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0087_community_events.sql")),
             false,
         ),
+        Migration::new(
+            88,
+            Cow::Borrowed("retail_inventory"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0088_retail_inventory.sql")),
+            false,
+        ),
     ])
 }
 
