@@ -17,7 +17,8 @@ vụ ba bề mặt **web, desktop và mobile** cho 8 vai trò: `SUPER_ADMIN`,
 > lead (tính năng 32), khảo sát hài lòng & NPS (tính năng 45), quyền
 > riêng tư & đồng ý dữ liệu phụ huynh (tính năng 41), workflow phê
 > duyệt dùng chung (tính năng 52), cấu hình quy tắc nghiệp vụ
-> (tính năng 53) và đơn nghỉ phép giáo viên/TA (tính năng 37).
+> (tính năng 53), đơn nghỉ phép giáo viên/TA (tính năng 37) và thư viện
+> tài liệu có phiên bản & phân quyền (tính năng 43).
 > Hệ thống **chưa deploy**,
 > chưa kiểm chứng
 > đầu-cuối với PostgreSQL thật, trình duyệt thật, Casso thật hay bản Tauri

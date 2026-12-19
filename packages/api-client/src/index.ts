@@ -5004,6 +5004,55 @@ export interface LeaveRequestSummary {
   generatedAt: string;
 }
 
+/** Document library with versions (phase 4, feature 43). */
+export type DocumentCategory =
+  | 'policy' | 'curriculum' | 'form'
+  | 'guide' | 'announcement' | 'other';
+
+export type DocumentVisibility =
+  | 'staff' | 'teachers' | 'students' | 'parents' | 'everyone';
+
+export type LibraryDocumentStatus =
+  | 'draft' | 'published' | 'archived';
+
+export interface DocumentVersion {
+  id: string;
+  versionNumber: number;
+  changeNote: string;
+  fileName: string | null;
+  /** URL or object-storage key; bytes are not served yet. */
+  storageRef: string;
+  /** Hex digest of the file, when recorded. */
+  checksum: string | null;
+  contentType: string | null;
+  sizeBytes: number | null;
+  createdBy: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export interface LibraryDocument {
+  id: string;
+  title: string;
+  description: string | null;
+  category: DocumentCategory;
+  visibility: DocumentVisibility;
+  status: LibraryDocumentStatus;
+  currentVersion: number;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The current revision's file reference. */
+  current: DocumentVersion;
+}
+
+export interface LibraryDocumentDetail extends LibraryDocument {
+  /** Full version history, newest first. */
+  versions: DocumentVersion[];
+}
+
 /** Global search & quick actions (phase 1, feature 61). */
 export type GlobalSearchType =
   | 'student' | 'parent' | 'staff' | 'class'
