@@ -4694,6 +4694,66 @@ export interface InternalTaskSummary {
   generatedAt: string;
 }
 
+/** CRM admissions leads & funnel (phase 5, feature 32). */
+export type CrmLeadSource =
+  | 'walk_in' | 'referral' | 'facebook' | 'zalo'
+  | 'website' | 'hotline' | 'school' | 'other';
+export type CrmLeadStatus =
+  | 'new' | 'contacted' | 'trial_scheduled' | 'enrolled' | 'lost';
+
+export interface CrmLead {
+  id: string;
+  /** Contact name: parent/guardian or the learner. */
+  contactName: string;
+  phone?: string | null;
+  email?: string | null;
+  source: CrmLeadSource;
+  status: CrmLeadStatus;
+  assigneeUserId?: string | null;
+  assigneeName?: string | null;
+  interestSubjectId?: string | null;
+  interestSubjectName?: string | null;
+  interestCourseId?: string | null;
+  interestCourseName?: string | null;
+  interestText?: string | null;
+  note?: string | null;
+  nextFollowUpAt?: string | null;
+  /** True when still active past the follow-up time. */
+  followUpOverdue: boolean;
+  statusChangedAt: string;
+  enrolledAt?: string | null;
+  lostReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CrmLeadStatusCount {
+  status: CrmLeadStatus;
+  count: number;
+}
+
+export interface CrmLeadSourceCount {
+  source: CrmLeadSource;
+  count: number;
+}
+
+export interface CrmLeadSummary {
+  total: number;
+  /** new + contacted + trial_scheduled. */
+  active: number;
+  enrolled: number;
+  lost: number;
+  /** Enrolled share of all leads, percent, one decimal. */
+  conversionRatePercent: number;
+  /** Active leads past their next follow-up time. */
+  followUpOverdue: number;
+  /** Active leads with no assignee yet. */
+  unassigned: number;
+  byStatus: CrmLeadStatusCount[];
+  bySource: CrmLeadSourceCount[];
+  generatedAt: string;
+}
+
 /** Global search & quick actions (phase 1, feature 61). */
 export type GlobalSearchType =
   | 'student' | 'parent' | 'staff' | 'class'

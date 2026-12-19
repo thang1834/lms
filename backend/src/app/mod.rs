@@ -36,6 +36,7 @@ use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::certificates::handler as certificates_handler;
 use crate::modules::contracts::handler as contracts_handler;
+use crate::modules::coordinator::crm_leads as crm_leads_handler;
 use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::coordinator::internal_tasks as internal_tasks_handler;
 use crate::modules::devices::handler as devices_handler;
@@ -620,6 +621,22 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/coordinator/internal-tasks/{id}/status",
             post(internal_tasks_handler::update_internal_task_status),
+        )
+        .route(
+            "/api/v1/coordinator/crm-leads",
+            get(crm_leads_handler::list_crm_leads).post(crm_leads_handler::create_crm_lead),
+        )
+        .route(
+            "/api/v1/coordinator/crm-leads/summary",
+            get(crm_leads_handler::crm_lead_summary),
+        )
+        .route(
+            "/api/v1/coordinator/crm-leads/{id}",
+            get(crm_leads_handler::get_crm_lead).put(crm_leads_handler::update_crm_lead),
+        )
+        .route(
+            "/api/v1/coordinator/crm-leads/{id}/status",
+            post(crm_leads_handler::update_crm_lead_status),
         )
         .route(
             "/api/v1/coordinator/shifts/today",

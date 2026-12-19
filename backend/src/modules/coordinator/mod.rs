@@ -26,5 +26,9 @@
 //! Internal tasks & SLA (feature 54) adds staff work items
 //! with an assignee, priority-derived SLA deadlines, a
 //! lifecycle the assignee drives, and overdue/late counts.
+//! CRM admissions leads & funnel (feature 32) adds
+//! prospective-learner leads with a source, assignee,
+//! interest, follow-up tracking and conversion counts.
+pub mod crm_leads;
 pub mod handler;
 pub mod internal_tasks;
