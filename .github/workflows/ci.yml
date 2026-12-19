@@ -189,14 +189,16 @@ jobs:
               "currentPassword": "Ci-Only-Bootstrap-Pass-2026",
               "newPassword": "Ci-Only-Rotated-Pass-2026",
           }, token=token)
-          me_after = call("GET", "/api/v1/auth/me", token=token)
-          assert me_after["mustChangePassword"] is False, me_after
+          # Changing the password revokes every session, so sign in
+          # again with the rotated password before reading /auth/me.
           relogin = call("POST", "/api/v1/auth/login", {
               "email": "ci-admin@example.com",
               "password": "Ci-Only-Rotated-Pass-2026",
               "deviceType": "pc",
           })
           assert relogin["accessToken"]
+          me_after = call("GET", "/api/v1/auth/me", token=relogin["accessToken"])
+          assert me_after["mustChangePassword"] is False, me_after
           print("PostgreSQL smoke test passed: migrations, bootstrap, login, change-password")
           PYEOF
   docker-build:
