@@ -5196,6 +5196,85 @@ export interface StaffKpiSummary {
   generatedAt: string;
 }
 
+/** Teacher recruitment and training (phase 9,
+ * feature 56): candidate pipeline, scored evaluations
+ * and onboarding training for hired candidates. Hiring
+ * creates no account and sets no pay. */
+export type TeacherCandidateStage =
+  | 'applied' | 'screening' | 'interview' | 'demo_lesson'
+  | 'offer' | 'hired' | 'rejected' | 'withdrawn';
+
+export type TeacherCandidateTargetRole =
+  | 'teacher' | 'teaching_assistant' | 'examiner';
+
+export type TeacherCandidateSource =
+  | 'referral' | 'job_board' | 'website' | 'walk_in'
+  | 'agency' | 'other';
+
+export interface TeacherCandidate {
+  id: string;
+  fullName: string;
+  email: string;
+  phone?: string | null;
+  subject: string;
+  targetRole: TeacherCandidateTargetRole;
+  source: TeacherCandidateSource;
+  stage: TeacherCandidateStage;
+  note?: string | null;
+  evaluationCount: number;
+  /** Mean score in hundredths (8500 = 85.00). */
+  averageScoreX100?: number | null;
+  trainingOpenCount: number;
+  trainingCompletedCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeacherCandidateEvaluation {
+  id: string;
+  candidateId: string;
+  kind: 'interview' | 'demo_lesson' | 'document_review';
+  /** Whole score 0-100. */
+  score: number;
+  recommendation: 'advance' | 'hold' | 'reject';
+  note?: string | null;
+  evaluatorUserId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeacherTrainingItem {
+  id: string;
+  candidateId: string;
+  title: string;
+  category: 'onboarding' | 'pedagogy' | 'product' | 'safety' | 'other';
+  /** YYYY-MM-DD. */
+  dueDate?: string | null;
+  status: 'open' | 'completed' | 'cancelled';
+  overdue: boolean;
+  completedBy?: string | null;
+  completedAt?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeacherRecruitmentStageCount {
+  stage: TeacherCandidateStage;
+  count: number;
+}
+
+export interface TeacherRecruitmentSummary {
+  totalCandidates: number;
+  byStage: TeacherRecruitmentStageCount[];
+  evaluationCount: number;
+  averageScoreX100?: number | null;
+  trainingOpenCount: number;
+  trainingOverdueCount: number;
+  trainingCompletedCount: number;
+  generatedAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'

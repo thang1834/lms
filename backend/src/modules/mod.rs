@@ -34,4 +34,5 @@ pub mod staff_kpi;
 pub mod support;
 pub mod teacher;
 pub mod teacher_group;
+pub mod teacher_recruitment;
 pub mod trash;

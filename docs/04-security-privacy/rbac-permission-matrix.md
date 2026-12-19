@@ -231,6 +231,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `staff-attendance:manage` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; ghi/sửa ca hành chính hộ nhân viên kèm lý do như chấm công ca dạy (tính năng 55); giả định chờ chủ dự án chốt |
 | `staff-kpi:read` | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | — | — | OWN; mục tiêu KPI tháng và dòng tổng hợp của mình, quản lý KPI xem toàn trung tâm (tính năng 55); giả định chờ chủ dự án chốt |
 | `staff-kpi:manage` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; tạo mục tiêu KPI, ghi kết quả và đánh giá, KPI chưa nuôi bảng lương (tính năng 55); giả định chờ chủ dự án chốt |
+| `teacher-recruitment:read` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; phễu ứng viên giáo viên, đánh giá, kế hoạch đào tạo hội nhập và tổng hợp (tính năng 56); giả định chờ chủ dự án chốt |
+| `teacher-recruitment:manage` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; quản lý ứng viên/đánh giá/đào tạo, `hired` không tạo tài khoản hay đặt lương (tính năng 56); giả định chờ chủ dự án chốt |
 | `session-feedback:create` | — | — | — | — | — | — | ● | — | OWN; một lần mỗi buổi đã tham dự, ẩn danh với giảng viên |
 | `session-feedback:read` | ◐ | ● | ● | ◐ | ◐\* | — | ◐ | — | TEACHER/TA\* chỉ thống kê ẩn danh lớp/buổi mình; STUDENT xem bài của mình |
 | `teacher-evaluations:create` | — | ● | — | — | — | — | ◐ | — | AM đánh giá định kỳ; STUDENT khảo sát ẩn danh theo đợt |

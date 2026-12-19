@@ -76,6 +76,7 @@ use crate::modules::teacher::pedagogy;
 use crate::modules::teacher::substitute;
 use crate::modules::teacher::whiteboard;
 use crate::modules::teacher_group::handler as teacher_group;
+use crate::modules::teacher_recruitment::handler as teacher_recruitment;
 use crate::modules::trash::handler as trash;
 
 /// Registers the bearer access-token scheme referenced by protected
@@ -339,6 +340,16 @@ impl Modify for SecurityAddon {
         staff_kpi::list_staff_kpi_targets,
         staff_kpi::update_staff_kpi_target,
         staff_kpi::staff_kpi_summary,
+        teacher_recruitment::create_teacher_candidate,
+        teacher_recruitment::list_teacher_candidates,
+        teacher_recruitment::get_teacher_candidate,
+        teacher_recruitment::update_teacher_candidate,
+        teacher_recruitment::create_teacher_candidate_evaluation,
+        teacher_recruitment::list_teacher_candidate_evaluations,
+        teacher_recruitment::create_teacher_training_item,
+        teacher_recruitment::list_teacher_training_items,
+        teacher_recruitment::update_teacher_training_item,
+        teacher_recruitment::teacher_recruitment_summary,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -733,6 +744,13 @@ impl Modify for SecurityAddon {
         Envelope<staff_kpi::StaffKpiTarget>,
         Envelope<Vec<staff_kpi::StaffKpiTarget>>,
         Envelope<staff_kpi::StaffKpiSummary>,
+        Envelope<teacher_recruitment::TeacherCandidate>,
+        Envelope<Vec<teacher_recruitment::TeacherCandidate>>,
+        Envelope<teacher_recruitment::TeacherCandidateEvaluation>,
+        Envelope<Vec<teacher_recruitment::TeacherCandidateEvaluation>>,
+        Envelope<teacher_recruitment::TeacherTrainingItem>,
+        Envelope<Vec<teacher_recruitment::TeacherTrainingItem>>,
+        Envelope<teacher_recruitment::TeacherRecruitmentSummary>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1154,6 +1172,16 @@ impl Modify for SecurityAddon {
         staff_kpi::StaffKpiTarget,
         staff_kpi::StaffKpiSummaryRow,
         staff_kpi::StaffKpiSummary,
+        teacher_recruitment::CreateTeacherCandidateRequest,
+        teacher_recruitment::UpdateTeacherCandidateRequest,
+        teacher_recruitment::TeacherCandidate,
+        teacher_recruitment::CreateTeacherCandidateEvaluationRequest,
+        teacher_recruitment::TeacherCandidateEvaluation,
+        teacher_recruitment::CreateTeacherTrainingItemRequest,
+        teacher_recruitment::UpdateTeacherTrainingItemRequest,
+        teacher_recruitment::TeacherTrainingItem,
+        teacher_recruitment::TeacherRecruitmentStageCount,
+        teacher_recruitment::TeacherRecruitmentSummary,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1746,7 +1774,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 482, "health/ready + 480 API operations");
+        assert_eq!(operations, 492, "health/ready + 490 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
