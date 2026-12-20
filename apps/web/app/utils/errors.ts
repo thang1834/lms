@@ -384,6 +384,22 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy lượt mượn này. Tải lại danh sách mượn rồi thử lại.',
   EQUIPMENT_LOAN_ALREADY_RETURNED:
     'Lượt mượn này đã được ghi nhận trả rồi. Tải lại danh sách mượn.',
+  GRADE_APPEAL_NOT_FOUND:
+    'Không tìm thấy yêu cầu phúc khảo này. Tải lại danh sách phúc khảo rồi thử lại.',
+  GRADE_APPEAL_TARGET_NOT_FOUND:
+    'Không tìm thấy điểm cần phúc khảo. Chỉ phúc khảo được điểm của chính mình.',
+  GRADE_APPEAL_NOT_PUBLISHED:
+    'Điểm này chưa được công bố nên chưa phúc khảo được.',
+  GRADE_APPEAL_WINDOW_CLOSED:
+    'Đã hết hạn phúc khảo cho điểm này (14 ngày sau khi công bố).',
+  GRADE_APPEAL_ALREADY_OPEN:
+    'Đã có một yêu cầu phúc khảo đang mở cho điểm này.',
+  GRADE_APPEAL_INVALID_TRANSITION:
+    'Yêu cầu phúc khảo này đã được xử lý hoặc đã rút, không thao tác tiếp được.',
+  GRADE_APPEAL_SELF_REVIEW:
+    'Bạn không thể tự xét yêu cầu phúc khảo của chính mình.',
+  GRADE_APPEAL_TARGET_CHANGED:
+    'Bài/điểm đã thay đổi từ khi gửi phúc khảo. Tải lại danh sách rồi kiểm tra.',
   MEETING_NOT_FOUND:
     'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
   MEETING_JOIN_URL_INVALID:

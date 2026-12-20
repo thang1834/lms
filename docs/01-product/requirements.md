@@ -953,3 +953,19 @@ mục dưới đây và trong [`api-specification.md`](../03-backend-data/api-sp
   hỏi xuất hiện ít nhất 20 lượt; TEACHER chỉ xem lớp mình dạy,
   EXAMINER/ACADEMIC_MANAGER xem toàn trung tâm, gợi ý chỉ tham khảo —
   không tự sửa/lưu trữ câu hỏi trong ngân hàng.
+
+Trạng thái bổ sung 20/12/2026 — **44 Chống gian lận học tập & phúc khảo
+(GĐ7):** phần chống gian lận cơ bản đã có từ trước (một phiên thi trực
+tiếp/học viên, nhật ký toàn vẹn lượt thi, migration `0045`; giám sát
+phòng thi/máy thi ở các lát cắt 95/97); phần phúc khảo nay đã triển
+khai phía máy chủ + trang web (migration `0094_grade_appeals`): học
+viên phúc khảo điểm bài tập đã công bố hoặc điểm bài thi đã nộp kèm lý
+do bắt buộc trong 14 ngày sau công bố, một yêu cầu đang mở/mục tiêu;
+giáo viên phụ trách lớp, EXAMINER được phân công chấm bài tập đó hoặc
+SUPER_ADMIN/ACADEMIC_MANAGER xét điều chỉnh điểm thật (cùng transaction,
+sổ điểm tự cập nhật) hoặc giữ nguyên kèm lý do; cấm tự xét yêu cầu của
+mình; học viên xem của mình, phụ huynh đã liên kết xem của con.
+Giả định chờ chủ dự án chốt: hạn 14 ngày, gửi lại sau khi đã xét/rút
+nếu còn hạn, EXAMINER chỉ xét phúc khảo bài tập được phân công, trợ
+giảng/TA không xét, CLASS_COORDINATOR chỉ đọc giám sát; chưa phí phúc
+khảo/hội đồng nhiều cấp/thông báo tự động, chưa deploy.

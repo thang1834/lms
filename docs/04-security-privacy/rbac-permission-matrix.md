@@ -249,6 +249,9 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `equipment:read` | ● | ● | ● | ● | ● | — | — | — | ALL trong trung tâm; danh mục thiết bị/phòng lab, sổ lượt mượn và tổng hợp (tính năng 47); giả định chờ chủ dự án chốt |
 | `equipment:manage` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; tạo/sửa/xoá mềm thiết bị, đang cho mượn không đổi trạng thái/xoá được (tính năng 47); giả định chờ chủ dự án chốt |
 | `equipment:loan` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; cho mượn thiết bị sẵn sàng cho người dùng cùng trung tâm và ghi nhận trả kèm tình trạng (tính năng 47); giả định chờ chủ dự án chốt |
+| `grade-appeals:create` | — | — | — | — | — | — | ◐ | — | OWN; học viên gửi phúc khảo điểm đã công bố của mình trong 14 ngày và rút yêu cầu đang chờ (tính năng 44); giả định chờ chủ dự án chốt |
+| `grade-appeals:read` | ● | ● | ● | ◐ | — | ◐ | ◐ | ◐ | SA/AM/CC toàn trung tâm (CC chỉ giám sát), TEACHER lớp mình phụ trách, EXAMINER bài tập được phân công, STUDENT của mình, PARENT con đã liên kết (tính năng 44); giả định chờ chủ dự án chốt |
+| `grade-appeals:decide` | ● | ● | — | ◐ | — | ◐ | — | — | SA/AM toàn trung tâm, TEACHER lớp mình phụ trách, EXAMINER bài tập được phân công; cấm tự xét yêu cầu của mình (tính năng 44); giả định chờ chủ dự án chốt |
 | `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
 | `meetings:manage` | ● | ● | ● | ● | — | — | — | — | Nhân viên toàn trung tâm, giáo viên chỉ buổi mình dạy (tính năng 42); giả định chờ chủ dự án chốt |
 | `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |

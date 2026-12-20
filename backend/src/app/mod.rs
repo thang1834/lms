@@ -59,6 +59,7 @@ use crate::modules::exams::matrix as exam_matrix_handler;
 use crate::modules::exams::offline as offline_exams_handler;
 use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::exams::proctoring as exam_proctoring_handler;
+use crate::modules::grade_appeals::handler as grade_appeals_handler;
 use crate::modules::learning_path::handler as learning_path_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::meetings::handler as meetings_handler;
@@ -946,6 +947,27 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/equipment/{id}/loans",
             post(equipment_handler::create_loan),
+        )
+        .route(
+            "/api/v1/grade-appeals",
+            get(grade_appeals_handler::list_grade_appeals)
+                .post(grade_appeals_handler::create_grade_appeal),
+        )
+        .route(
+            "/api/v1/grade-appeals/eligible",
+            get(grade_appeals_handler::list_eligible_grade_appeal_targets),
+        )
+        .route(
+            "/api/v1/grade-appeals/{id}",
+            get(grade_appeals_handler::get_grade_appeal),
+        )
+        .route(
+            "/api/v1/grade-appeals/{id}/decide",
+            post(grade_appeals_handler::decide_grade_appeal),
+        )
+        .route(
+            "/api/v1/grade-appeals/{id}/withdraw",
+            post(grade_appeals_handler::withdraw_grade_appeal),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

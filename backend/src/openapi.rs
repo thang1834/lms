@@ -61,6 +61,7 @@ use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::exams::offline as offline_exams;
 use crate::modules::exams::organization as bank_organization;
 use crate::modules::exams::proctoring;
+use crate::modules::grade_appeals::handler as grade_appeals;
 use crate::modules::learning_path::handler as learning_path;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::meetings::handler as meetings;
@@ -420,6 +421,12 @@ impl Modify for SecurityAddon {
         equipment::return_loan,
         equipment::list_loans,
         equipment::equipment_summary,
+        grade_appeals::create_grade_appeal,
+        grade_appeals::list_grade_appeals,
+        grade_appeals::list_eligible_grade_appeal_targets,
+        grade_appeals::get_grade_appeal,
+        grade_appeals::decide_grade_appeal,
+        grade_appeals::withdraw_grade_appeal,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -868,6 +875,9 @@ impl Modify for SecurityAddon {
         Envelope<equipment::EquipmentLoan>,
         Envelope<Vec<equipment::EquipmentLoan>>,
         Envelope<equipment::EquipmentSummary>,
+        Envelope<grade_appeals::GradeAppeal>,
+        Envelope<Vec<grade_appeals::GradeAppeal>>,
+        Envelope<Vec<grade_appeals::EligibleGradeAppealTarget>>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1361,6 +1371,10 @@ impl Modify for SecurityAddon {
         equipment::ReturnLoanRequest,
         equipment::EquipmentLoan,
         equipment::EquipmentSummary,
+        grade_appeals::CreateGradeAppealRequest,
+        grade_appeals::DecideGradeAppealRequest,
+        grade_appeals::GradeAppeal,
+        grade_appeals::EligibleGradeAppealTarget,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1646,6 +1660,7 @@ impl Modify for SecurityAddon {
         (name = "teacher-groups", description = "Teacher groups and shared classes: subject groups with invitations and join requests decided by the invitee or group owners/admins, and per-class view/grade/admin access granted to colleagues without widening center-wide permissions, scoped to the caller's center"),
         (name = "trash", description = "Trash of soft-deleted master-data and question-bank records: listing with the projected 90-day retention expiry, restore under live code/name and parent guards, and SUPER_ADMIN-only permanent purge with typed confirmation, a foreign-key reference guard and an audit snapshot, scoped to the caller's center"),
         (name = "payroll", description = "Teacher salary grades and monthly payroll: manager grade configuration and assignment, monthly run generation from the timesheet with per-session traceability, draft allowance adjustment, four-eyes approval and payment, own published payslips and the printable payslip HTML, scoped to the caller's center"),
+        (name = "grade-appeals", description = "Grade appeals: a student appeals a published assignment grade or submitted quiz attempt score within 14 days, and the class teacher, an assigned examiner or a center manager adjusts the real score or upholds it with a reason, scoped to the caller's center and role"),
     ),
     modifiers(&SecurityAddon)
 )]
@@ -1973,6 +1988,11 @@ mod tests {
             "/api/v1/equipment/loans",
             "/api/v1/equipment/loans/{loanId}/return",
             "/api/v1/equipment/summary",
+            "/api/v1/grade-appeals",
+            "/api/v1/grade-appeals/eligible",
+            "/api/v1/grade-appeals/{id}",
+            "/api/v1/grade-appeals/{id}/decide",
+            "/api/v1/grade-appeals/{id}/withdraw",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -1983,7 +2003,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 564, "health/ready + 562 API operations");
+        assert_eq!(operations, 570, "health/ready + 568 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
