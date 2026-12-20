@@ -466,6 +466,10 @@ pub async fn list_lines(
     clippy::too_many_arguments,
     reason = "one bind per line column plus the transaction scope"
 )]
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the accepted flag is the one boolean line column"
+)]
 pub async fn upsert_line(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     center_id: &str,

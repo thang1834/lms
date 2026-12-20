@@ -11,10 +11,10 @@
 //! Assumptions pending the owner's word: the dataset
 //! allowlist (`students`, `teachers`, `classes`,
 //! `enrollments`, `subjects`, `courses`, `invoices`,
-//! `other`), the lifecycle draft -> in_progress ->
-//! parallel_run -> signed_off with rollback from
-//! in_progress/parallel_run/signed_off and cancel from
-//! draft/in_progress, sign-off needs at least one
+//! `other`), the lifecycle `draft` -> `in_progress` ->
+//! `parallel_run` -> `signed_off` with rollback from
+//! `in_progress`/`parallel_run`/`signed_off` and cancel
+//! from `draft`/`in_progress`, sign-off needs at least one
 //! reconciliation line, zero unresolved discrepancies
 //! and a signer different from the creator (four eyes),
 //! an accepted discrepancy needs a written explanation,
@@ -247,6 +247,10 @@ fn transition_allowed(action: &str, status: &str) -> bool {
 /// Line state shown to managers: counts equal is
 /// `matched`, a differing line is `unresolved` until
 /// its discrepancy is explicitly accepted.
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the accepted flag is the one boolean line fact"
+)]
 pub fn line_status(source_count: i64, target_count: i64, accepted: bool) -> &'static str {
     if source_count == target_count {
         "matched"
