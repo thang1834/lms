@@ -208,6 +208,10 @@ jobs:
       # unit run so only this job, with a real PostgreSQL, executes them.
       - name: Grade appeal scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml grade_appeals -- --ignored
+      # Teacher-matching scenario tests (feature 65) follow the same
+      # pattern: own seeded centers against the ephemeral database.
+      - name: Teacher matching scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml teacher_matching -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

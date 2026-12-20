@@ -416,6 +416,12 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Ghép giáo viên với lớp',
+    icon: 'i-lucide-user-round-check',
+    to: '/dashboard/teacher-matching',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Họp trực tuyến',
     icon: 'i-lucide-video',
     to: '/dashboard/meetings',

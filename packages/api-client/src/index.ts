@@ -5848,6 +5848,147 @@ export interface DecideGradeAppealRequest {
   decisionReason: string;
 }
 
+/** Teacher-class matching (phase 3, feature 65). */
+export type TeacherProficiencyLevel =
+  | 'beginner' | 'intermediate' | 'advanced' | 'expert';
+
+export type TeacherAssignmentRole = 'teacher' | 'assistant';
+
+export interface TeacherCompetency {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  proficiencyLevel: TeacherProficiencyLevel;
+  yearsExperience?: number | null;
+  maxWeeklySessions: number;
+  maxWeeklyHours: number;
+  preferredCampusId?: string | null;
+  preferredCampusName?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertTeacherCompetencyRequest {
+  teacherId: string;
+  subjectId: string;
+  proficiencyLevel: TeacherProficiencyLevel;
+  yearsExperience?: number;
+  maxWeeklySessions?: number;
+  maxWeeklyHours?: number;
+  preferredCampusId?: string;
+  note?: string;
+}
+
+export interface MatchableClass {
+  id: string;
+  code: string;
+  name: string;
+  status: 'planned' | 'ongoing';
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  campusId: string;
+  campusName: string;
+  teacherId?: string | null;
+  teacherName?: string | null;
+  assistantId?: string | null;
+  assistantName?: string | null;
+  capacity: number;
+  startDate: string;
+  endDate?: string | null;
+  futureSessionCount: number;
+  enrolledCount: number;
+}
+
+export interface TeacherScoreBreakdown {
+  competency: number;
+  availability: number;
+  load: number;
+  campusPreference: number;
+  priorExperience: number;
+}
+
+export interface TeacherScoreReason {
+  code: string;
+  points: number;
+  maxPoints: number;
+  detail: string;
+}
+
+export interface MatchingCandidate {
+  userId: string;
+  fullName: string;
+  role: TeacherAssignmentRole;
+  score: number;
+  breakdown: TeacherScoreBreakdown;
+  reasons: TeacherScoreReason[];
+  eligible: boolean;
+  exclusionReasons: string[];
+  competencyLevel?: TeacherProficiencyLevel | null;
+  maxWeeklySessions: number;
+  maxWeeklyHours: number;
+  currentWeeklySessions: number;
+  currentWeeklyMinutes: number;
+  availabilityCoveredSessions: number;
+  targetSessionCount: number;
+  priorSameCourseClasses: number;
+  priorSameSubjectClasses: number;
+  preferredCampusMatch?: boolean | null;
+}
+
+export interface AssignTeacherRequest {
+  userId: string;
+  role: TeacherAssignmentRole;
+  note?: string;
+}
+
+export interface MatchingAssignment {
+  id: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  userId: string;
+  userName: string;
+  assignmentRole: TeacherAssignmentRole;
+  previousUserId?: string | null;
+  previousUserName?: string | null;
+  score: number;
+  scoreBreakdown: TeacherScoreBreakdown;
+  note?: string | null;
+  assignedByName?: string | null;
+  createdAt: string;
+}
+
+export interface OverloadedTeacher {
+  userId: string;
+  fullName: string;
+  role: TeacherAssignmentRole;
+  currentWeeklySessions: number;
+  maxWeeklySessions: number;
+  currentWeeklyMinutes: number;
+  maxWeeklyHours: number;
+}
+
+export interface MatchingSummary {
+  matchableClasses: number;
+  classesWithoutTeacher: number;
+  classesWithoutAssistant: number;
+  totalTeachers: number;
+  totalAssistants: number;
+  teachersWithCompetency: number;
+  overloadedTeachers: number;
+  assignmentsLast30Days: number;
+  unassignedClasses: MatchableClass[];
+  overloaded: OverloadedTeacher[];
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';

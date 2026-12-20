@@ -85,6 +85,7 @@ use crate::modules::teacher::pedagogy;
 use crate::modules::teacher::substitute;
 use crate::modules::teacher::whiteboard;
 use crate::modules::teacher_group::handler as teacher_group;
+use crate::modules::teacher_matching::handler as teacher_matching;
 use crate::modules::teacher_recruitment::handler as teacher_recruitment;
 use crate::modules::trash::handler as trash;
 
@@ -427,6 +428,15 @@ impl Modify for SecurityAddon {
         grade_appeals::get_grade_appeal,
         grade_appeals::decide_grade_appeal,
         grade_appeals::withdraw_grade_appeal,
+        teacher_matching::list_competencies,
+        teacher_matching::create_competency,
+        teacher_matching::update_competency,
+        teacher_matching::delete_competency,
+        teacher_matching::list_matchable_classes,
+        teacher_matching::list_candidates,
+        teacher_matching::assign_teacher,
+        teacher_matching::list_assignments,
+        teacher_matching::matching_summary,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -878,6 +888,13 @@ impl Modify for SecurityAddon {
         Envelope<grade_appeals::GradeAppeal>,
         Envelope<Vec<grade_appeals::GradeAppeal>>,
         Envelope<Vec<grade_appeals::EligibleGradeAppealTarget>>,
+        Envelope<teacher_matching::TeacherCompetency>,
+        Envelope<Vec<teacher_matching::TeacherCompetency>>,
+        Envelope<Vec<teacher_matching::MatchableClass>>,
+        Envelope<Vec<teacher_matching::MatchingCandidate>>,
+        Envelope<teacher_matching::MatchingAssignment>,
+        Envelope<Vec<teacher_matching::MatchingAssignment>>,
+        Envelope<teacher_matching::MatchingSummary>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1375,6 +1392,16 @@ impl Modify for SecurityAddon {
         grade_appeals::DecideGradeAppealRequest,
         grade_appeals::GradeAppeal,
         grade_appeals::EligibleGradeAppealTarget,
+        teacher_matching::UpsertCompetencyRequest,
+        teacher_matching::TeacherCompetency,
+        teacher_matching::MatchableClass,
+        teacher_matching::ScoreBreakdown,
+        teacher_matching::ScoreReason,
+        teacher_matching::MatchingCandidate,
+        teacher_matching::AssignTeacherRequest,
+        teacher_matching::MatchingAssignment,
+        teacher_matching::OverloadedTeacher,
+        teacher_matching::MatchingSummary,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1661,6 +1688,7 @@ impl Modify for SecurityAddon {
         (name = "trash", description = "Trash of soft-deleted master-data and question-bank records: listing with the projected 90-day retention expiry, restore under live code/name and parent guards, and SUPER_ADMIN-only permanent purge with typed confirmation, a foreign-key reference guard and an audit snapshot, scoped to the caller's center"),
         (name = "payroll", description = "Teacher salary grades and monthly payroll: manager grade configuration and assignment, monthly run generation from the timesheet with per-session traceability, draft allowance adjustment, four-eyes approval and payment, own published payslips and the printable payslip HTML, scoped to the caller's center"),
         (name = "grade-appeals", description = "Grade appeals: a student appeals a published assignment grade or submitted quiz attempt score within 14 days, and the class teacher, an assigned examiner or a center manager adjusts the real score or upholds it with a reason, scoped to the caller's center and role"),
+        (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
 )]
@@ -1993,6 +2021,13 @@ mod tests {
             "/api/v1/grade-appeals/{id}",
             "/api/v1/grade-appeals/{id}/decide",
             "/api/v1/grade-appeals/{id}/withdraw",
+            "/api/v1/teacher-matching/competencies",
+            "/api/v1/teacher-matching/competencies/{id}",
+            "/api/v1/teacher-matching/classes",
+            "/api/v1/teacher-matching/classes/{classId}/candidates",
+            "/api/v1/teacher-matching/classes/{classId}/assign",
+            "/api/v1/teacher-matching/assignments",
+            "/api/v1/teacher-matching/summary",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2003,7 +2038,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 570, "health/ready + 568 API operations");
+        assert_eq!(operations, 579, "health/ready + 577 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
