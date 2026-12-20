@@ -1385,6 +1385,10 @@ mod tests {
 mod integration_tests {
     use super::*;
 
+    #[expect(
+        clippy::struct_field_names,
+        reason = "every fixture field is the id of the seeded row it names"
+    )]
     struct Fixture {
         center_id: String,
         staff_id: String,

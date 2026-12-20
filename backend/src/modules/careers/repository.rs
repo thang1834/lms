@@ -453,6 +453,10 @@ pub async fn list_jobs(
     Ok((jobs, total))
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the published-only scope flag is the one boolean read fact"
+)]
 pub async fn fetch_job(
     pool: &PgPool,
     center_id: &str,
@@ -773,6 +777,10 @@ pub async fn insert_application(
     Ok(id)
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the decided flag is the one boolean transition fact"
+)]
 pub async fn update_application_status(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     center_id: &str,
