@@ -730,6 +730,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0090_ai_tutor.sql")),
             false,
         ),
+        Migration::new(
+            91,
+            Cow::Borrowed("data_exchange"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0091_data_exchange.sql")),
+            false,
+        ),
     ])
 }
 

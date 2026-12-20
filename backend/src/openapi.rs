@@ -48,6 +48,7 @@ use crate::modules::coordinator::handler as coordinator;
 use crate::modules::coordinator::internal_tasks;
 use crate::modules::coordinator::student_profile;
 use crate::modules::coordinator::surveys;
+use crate::modules::data_exchange::handler as data_exchange;
 use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
@@ -408,6 +409,11 @@ impl Modify for SecurityAddon {
         ai_tutor::ask_ai_tutor_question,
         ai_tutor::list_ai_tutor_exchanges,
         ai_tutor::rate_ai_tutor_exchange,
+        data_exchange::list_datasets,
+        data_exchange::export_dataset,
+        data_exchange::download_template,
+        data_exchange::import_dataset,
+        data_exchange::list_jobs,
         approvals::create_approval_request,
         approvals::list_approval_requests,
         approvals::approval_request_summary,
@@ -841,6 +847,9 @@ impl Modify for SecurityAddon {
         Envelope<ai_tutor::AiTutorExchange>,
         Envelope<Vec<ai_tutor::AiTutorExchange>>,
         Envelope<ai_tutor::AiTutorSummary>,
+        Envelope<Vec<data_exchange::DatasetInfo>>,
+        Envelope<data_exchange::ImportResult>,
+        Envelope<Vec<data_exchange::DataExchangeJob>>,
         Envelope<approvals::ApprovalRequest>,
         Envelope<Vec<approvals::ApprovalRequest>>,
         Envelope<approvals::ApprovalRequestSummary>,
@@ -1323,6 +1332,11 @@ impl Modify for SecurityAddon {
         ai_tutor::AiTutorExchange,
         ai_tutor::AiTutorFeedbackRequest,
         ai_tutor::AiTutorSummary,
+        data_exchange::DatasetInfo,
+        data_exchange::ImportRequest,
+        data_exchange::ImportRowResult,
+        data_exchange::ImportResult,
+        data_exchange::DataExchangeJob,
         approvals::CreateApprovalRequestRequest,
         approvals::DecideApprovalRequestRequest,
         approvals::ApprovalRequest,
@@ -1917,6 +1931,11 @@ mod tests {
             "/api/v1/exam-client/sessions/{id}/heartbeat",
             "/api/v1/exam-client/sessions/{id}/events",
             "/api/v1/exam-client/sessions/{id}/end",
+            "/api/v1/admin/data-exchange/datasets",
+            "/api/v1/admin/data-exchange/datasets/{dataset}/export",
+            "/api/v1/admin/data-exchange/datasets/{dataset}/template",
+            "/api/v1/admin/data-exchange/imports",
+            "/api/v1/admin/data-exchange/jobs",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -1924,7 +1943,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 545, "health/ready + 543 API operations");
+        assert_eq!(operations, 550, "health/ready + 548 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

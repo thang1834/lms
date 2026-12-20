@@ -368,6 +368,10 @@ const MESSAGES: Record<string, string> = {
     'Giáo viên chính của lớp đã có toàn quyền trong lớp, không cần cấp thêm quyền dùng chung.',
   BACKUP_RUN_NOT_FOUND:
     'Không tìm thấy lần sao lưu này. Tải lại danh sách sao lưu rồi chọn lại.',
+  DATA_EXCHANGE_DATASET_NOT_FOUND:
+    'Không tìm thấy bộ dữ liệu này. Tải lại danh sách bộ dữ liệu.',
+  DATA_EXCHANGE_DATASET_NOT_IMPORTABLE:
+    'Bộ dữ liệu này chỉ xuất được, không nhập được.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };

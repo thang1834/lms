@@ -46,6 +46,7 @@ use crate::modules::coordinator::handler as coordinator_handler;
 use crate::modules::coordinator::internal_tasks as internal_tasks_handler;
 use crate::modules::coordinator::student_profile as student_profile_handler;
 use crate::modules::coordinator::surveys as surveys_handler;
+use crate::modules::data_exchange::handler as data_exchange_handler;
 use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
@@ -917,6 +918,26 @@ pub fn router_with_state(state: AppState) -> Router {
             "/api/v1/access-events",
             get(student_card_handler::list_access_events)
                 .post(student_card_handler::create_access_event),
+        )
+        .route(
+            "/api/v1/admin/data-exchange/datasets",
+            get(data_exchange_handler::list_datasets),
+        )
+        .route(
+            "/api/v1/admin/data-exchange/datasets/{dataset}/export",
+            get(data_exchange_handler::export_dataset),
+        )
+        .route(
+            "/api/v1/admin/data-exchange/datasets/{dataset}/template",
+            get(data_exchange_handler::download_template),
+        )
+        .route(
+            "/api/v1/admin/data-exchange/imports",
+            post(data_exchange_handler::import_dataset),
+        )
+        .route(
+            "/api/v1/admin/data-exchange/jobs",
+            get(data_exchange_handler::list_jobs),
         )
         .route(
             "/api/v1/ai-tutor/sessions",
