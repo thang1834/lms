@@ -11,14 +11,15 @@ on:
       - 'scripts/bookkeeping_2026_12_20.py'
       - '.github/workflows/bookkeeping-2026-12-20.yml'
   workflow_dispatch:
-permissions:
-  contents: read
-  issues: write
+permissions: {}
 concurrency:
   group: bookkeeping-2026-12-20
   cancel-in-progress: false
 jobs:
   bookkeeping:
+    permissions:
+      contents: read
+      issues: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

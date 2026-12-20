@@ -7,6 +7,11 @@ COPY src ./src
 COPY migrations ./migrations
 RUN cargo build --release --locked
 FROM debian:bookworm-slim
+# Run as an unprivileged user; the binary needs no writable paths
+# (migrations are embedded, state lives in PostgreSQL).
+RUN groupadd --system lms && useradd --system --gid lms --no-create-home lms \
+    && mkdir -p /var/lib/lms && chown lms:lms /var/lib/lms
 COPY --from=build /app/target/release/lms-backend /usr/local/bin/lms-backend
+USER lms
 EXPOSE 8080
 CMD ["lms-backend"]

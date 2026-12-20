@@ -3,7 +3,7 @@ name: zizmor
 # Static analysis of GitHub Actions workflows and Dependabot config.
 # Report-only for now: with advanced-security enabled, findings are
 # uploaded as SARIF to the Security tab and the job stays green even
-# when findings exist (existing workflows are not SHA-pinned yet).
+# when findings exist.
 # Every action is pinned to a full commit SHA.
 on:
   pull_request:
@@ -14,14 +14,15 @@ on:
     paths:
       - '.github/**'
 
-permissions:
-  contents: read
-  actions: read
-  security-events: write # Upload SARIF to code scanning.
+permissions: {}
 
 jobs:
   zizmor:
     name: zizmor analysis
+    permissions:
+      contents: read
+      actions: read
+      security-events: write # Upload SARIF to code scanning.
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository

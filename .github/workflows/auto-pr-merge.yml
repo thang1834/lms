@@ -2,14 +2,16 @@ name: Auto PR and merge
 on:
   push:
     branches: ['claude/**']
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 jobs:
   auto:
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Create PR if missing
         env:
           GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT || github.token }}

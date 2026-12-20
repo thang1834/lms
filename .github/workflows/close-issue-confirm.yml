@@ -2,10 +2,11 @@ name: Confirm closed issues
 on:
   pull_request:
     types: [closed]
-permissions:
-  issues: write
+permissions: {}
 jobs:
   confirm:
+    permissions:
+      issues: write
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
