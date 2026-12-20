@@ -246,6 +246,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `access:manage` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; cấp/sửa/thay thẻ học viên và ghi kiểm tra ra vào theo mã thẻ, từ chối vẫn ghi nhật ký (tính năng 60); giả định chờ chủ dự án chốt |
 | `data-exchange:read` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; danh mục/mẫu/xuất CSV/lịch sử nhập-xuất (tính năng 36, file xuất chứa email học viên); giả định chờ chủ dự án chốt |
 | `data-exchange:import` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; nhập môn học/khoá học nháp từ CSV (tính năng 36); giả định chờ chủ dự án chốt |
+| `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
+| `meetings:manage` | ● | ● | ● | ● | — | — | — | — | Nhân viên toàn trung tâm, giáo viên chỉ buổi mình dạy (tính năng 42); giả định chờ chủ dự án chốt |
 | `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |
 | `ai-tutor:use` | — | — | — | ◐ | ◐ | — | ◐ | — | OWN; mở phiên, hỏi theo giáo trình và chấm hữu ích cho câu trả lời của mình, trả lời trích xuất cục bộ không gọi AI ngoài (tính năng 62); giả định chờ chủ dự án chốt |
 | `session-feedback:create` | — | — | — | — | — | — | ● | — | OWN; một lần mỗi buổi đã tham dự, ẩn danh với giảng viên |

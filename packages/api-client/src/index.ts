@@ -5735,6 +5735,27 @@ export interface AiTutorSummary {
   generatedAt: string;
 }
 
+/** Online meeting links and calendar feed (phase 6, feature 42). */
+export type MeetingProvider =
+  | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';
+
+export interface SessionMeeting {
+  id: string;
+  classSessionId: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  sessionTopic?: string | null;
+  startsAt: string;
+  endsAt: string;
+  provider: MeetingProvider;
+  joinUrl: string;
+  meetingCode?: string | null;
+  passcode?: string | null;
+  notes?: string | null;
+  updatedAt: string;
+}
+
 /** Standardised data import/export (phase 2, feature 36). */
 export interface DataExchangeDataset {
   code: string;

@@ -2,7 +2,7 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/03-backend-data/api-specification.md`  
-> **Phiên bản:** 3.3.0 (Đồng bộ 20/12/2026 tới PR #242 tính năng 62, cộng PR #230/#239 bảo mật CI không thêm endpoint: danh mục 557 hàng endpoint, 553 method+path duy nhất, mục 2.1–2.41; quy tắc triển khai backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md))  
+> **Phiên bản:** 3.3.0 (Đồng bộ 20/12/2026 tới PR #242 tính năng 62, cộng PR #230/#239 bảo mật CI không thêm endpoint: danh mục 562 hàng endpoint, 558 method+path duy nhất, mục 2.1–2.42; quy tắc triển khai backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md))  
 > **Trạng thái:** Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 20/12/2026); chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật. Kế hoạch triển khai ở [Project](https://github.com/users/thang1834/projects/12) và các issue của repo (epic/giai đoạn #1–#15, tính năng bổ sung có issue riêng). Khi đã có code, **OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối** cho hợp đồng API; file này giữ vai trò quy ước + danh mục endpoint dự kiến phía tài liệu.
 
 ---
@@ -62,7 +62,7 @@ Mọi phản hồi JSON dùng một envelope thống nhất:
 
 ---
 
-## 2. Danh Mục Endpoint (557 hàng, 553 method+path duy nhất)
+## 2. Danh Mục Endpoint (562 hàng, 558 method+path duy nhất)
 
 Danh mục gồm 557 hàng endpoint trong các bảng mục 2.1–2.41 (553 method+path duy nhất; 4 hàng liệt kê trùng chéo mục), đồng bộ 20/12/2026 với tính năng 92–103 (#177–#188), các lát cắt tới #203, quản trị chi phí vận hành (tính năng 89, issue #54), công việc nội bộ & SLA (tính năng 54), tìm kiếm toàn cục (tính năng 61), CRM tuyển sinh & phễu lead (tính năng 32), khảo sát hài lòng & NPS (tính năng 45), quyền riêng tư & đồng ý dữ liệu (tính năng 41), workflow phê duyệt dùng chung (tính năng 52), cấu hình quy tắc nghiệp vụ (tính năng 53), đơn nghỉ phép giáo viên/TA (tính năng 37), thư viện tài liệu có phiên bản & phân quyền (tính năng 43), hồ sơ học viên 360° (tính năng 39) báo cáo quản trị & lợi nhuận theo lớp (tính năng 48) và đào tạo người dùng, hướng dẫn theo vai trò & hỗ trợ trong ứng dụng (tính năng 86), đo lường sản phẩm (tính năng 88), chấm công ca hành chính & KPI nhân sự (tính năng 55), tuyển dụng & đào tạo giáo viên (tính năng 56), lộ trình học cá nhân hóa (tính năng 57), cộng đồng học viên/forum/sự kiện (tính năng 58), bán lẻ & kho (tính năng 59) và thẻ học viên & kiểm soát ra vào (tính năng 60) — tương ứng PR #212–#228 và AI tutor tính năng 62 ở PR #242; PR #230/#239 chỉ thêm bảo mật CI. OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối cho hợp đồng API.
 
@@ -1023,6 +1023,18 @@ Danh mục gồm 557 hàng endpoint trong các bảng mục 2.1–2.41 (553 meth
 | `GET` | `/api/v1/admin/data-exchange/jobs` | Lịch sử xuất/nhập của trung tâm, mới nhất trước, phân trang |
 
 Đã triển khai (GĐ2, tính năng 36, migration `0091_data_exchange`, module `data_exchange::handler`): xuất CSV (UTF-8 BOM + CRLF, chống formula injection, trần 10.000 dòng/lần kèm header `x-data-exchange-rows`/`x-data-exchange-truncated`) cho học viên/lớp học/ghi danh/môn học/khoá học của đúng trung tâm người gọi; mẫu CSV từng bộ dữ liệu; nhập môn học và khoá học nháp từ CSV tối đa 2 MiB/10.000 dòng với `dryRun` kiểm tra trước, lỗi từng dòng theo mã máy đọc (`INVALID_CODE`, `CODE_ALREADY_EXISTS`, `SUBJECT_NOT_FOUND`...), dòng hợp lệ vẫn nhập khi dòng khác lỗi, khoá nhập luôn ở trạng thái nháp; mọi lần xuất/nhập ghi sổ `data_exchange_jobs` + kiểm toán cùng transaction (chỉ bộ dữ liệu và số dòng, không tên/email/nội dung file). Quyền `data-exchange:read`/`data-exchange:import` chỉ SUPER_ADMIN/ACADEMIC_MANAGER vì file xuất chứa email học viên; vai tuỳ biến có quyền một mình hoặc tài khoản nền tảng không qua được. Frontend trang `/dashboard/data-exchange` (bảng bộ dữ liệu, chọn/dán CSV, kiểm tra trước, kết quả từng dòng, lịch sử 20 dòng/trang chọn 20/50/100) + menu hai vai; type vào `packages/api-client`, thông điệp lỗi tiếng Việt cho mã mới. Danh mục API 552 → 557 hàng (548 → 553 duy nhất; mục 2.41 mới 5 endpoint), OpenAPI 545 → 550 operation. **Giả định chờ chủ dự án chốt:** trần 10.000 dòng/lần và 2 MiB/file nhập, chỉ SA/AM, dòng hợp lệ vẫn nhập khi dòng khác lỗi, khoá nhập luôn nháp; chưa lưu file xuất (object storage chưa chốt), chưa phân tích XLSX/lịch xuất tự động/nhập học viên (học viên giữ luồng tạo hàng loạt kèm mã kích hoạt); chưa deploy, chưa kiểm chứng trình duyệt thật.
+
+### 2.42 Họp Trực Tuyến & Lịch (`meetings`) — 5 endpoint
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/meetings` | Liên kết họp của các buổi người gọi có quan hệ, sắp tới trước, phân trang |
+| `GET` | `/api/v1/meetings/calendar.ics` | Tải lịch họp sắp tới của người gọi dạng iCalendar (.ics) |
+| `GET` | `/api/v1/sessions/{id}/meeting` | Liên kết họp đang hiệu lực của một buổi trong phạm vi |
+| `PUT` | `/api/v1/sessions/{id}/meeting` | Gắn/thay liên kết Zoom/Meet/Teams/khác cho một buổi |
+| `DELETE` | `/api/v1/sessions/{id}/meeting` | Gỡ liên kết họp của một buổi |
+
+Đã triển khai (GĐ6, tính năng 42, migration `0092_session_meetings`, module `meetings::handler`): một liên kết họp đang hiệu lực/buổi học (thay thế xoá mềm bản cũ), nền tảng `zoom`/`google_meet`/`microsoft_teams`/`other`, URL tham gia kiểm tra phía máy chủ (chỉ https, host đúng nền tảng, không thông tin đăng nhập nhúng, `other` chặn IP/localhost) kèm mã cuộc họp/mật mã/ghi chú tuỳ chọn; phạm vi đọc theo quan hệ thật với buổi — nhân viên SA/AM/CC toàn trung tâm, TEACHER/TA buổi mình phụ trách, STUDENT lớp đang ghi danh, PARENT con đã liên kết đang ghi danh — ngoài phạm vi trả `MEETING_NOT_FOUND`; quản lý SA/AM/CC toàn trung tâm, TEACHER chỉ buổi mình dạy; xuất lịch `.ics` 90 ngày tới (trần 500 sự kiện) cùng phạm vi đọc; kiểm toán cùng transaction chỉ ghi nền tảng, không URL/mã/mật mã/ghi chú. Quyền `meetings:read` 7 vai có quan hệ buổi, `meetings:manage` SA/AM/CC/TEACHER; vai tuỳ biến có quyền một mình hoặc tài khoản nền tảng không qua được. Frontend trang `/dashboard/meetings` (bảng 20 dòng/trang chọn 20/50/100, 4 trạng thái, nút vào họp/gỡ, form gắn liên kết, tải .ics) + menu 7 vai; type vào `packages/api-client`, thông điệp lỗi tiếng Việt cho mã mới. Danh mục API 557 → 562 hàng (553 → 558 duy nhất; mục 2.42 mới 5 endpoint), OpenAPI 550 → 555 operation. **Giả định chờ chủ dự án chốt:** một liên kết/buổi, CC quản lý toàn trung tâm, mật mã lưu dạng thường để người tham gia xem, lịch .ics 90 ngày; chưa tự tạo cuộc họp qua API nhà cung cấp/ghi hình/đồng bộ điểm danh/đồng bộ lịch hai chiều (cần tài khoản Zoom/Google Workspace/Microsoft 365 của trung tâm); chưa deploy, chưa kiểm chứng trình duyệt thật.
 
 ---
 

@@ -737,6 +737,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0091_data_exchange.sql")),
             false,
         ),
+        Migration::new(
+            92,
+            Cow::Borrowed("session_meetings"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0092_session_meetings.sql")),
+            false,
+        ),
     ])
 }
 
