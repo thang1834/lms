@@ -238,6 +238,11 @@ jobs:
       # against the ephemeral database.
       - name: Operations forecast scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml forecast -- --ignored
+      # Feature flags / status page scenario tests
+      # (feature 81) follow the same pattern: own
+      # seeded centers against the ephemeral database.
+      - name: Feature flags scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml feature_flags -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

@@ -6531,6 +6531,96 @@ export interface ForecastSummary {
   latestRunAt?: string | null;
 }
 
+/**
+ * Feature flags, A/B assignment and status page
+ * (phase 9, feature 81): per-center flags with
+ * rollout and treatment percentages, deterministic
+ * bucket evaluation and status incidents. No
+ * external flag service, no public status page.
+ */
+export type FeatureFlagStatus =
+  | 'draft'
+  | 'active'
+  | 'paused'
+  | 'archived';
+
+export interface FeatureFlag {
+  id: string;
+  flagKey: string;
+  name: string;
+  description?: string | null;
+  status: FeatureFlagStatus;
+  rolloutPercent: number;
+  treatmentPercent: number;
+  createdByName?: string | null;
+  activatedAt?: string | null;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FeatureFlagRequest {
+  flagKey?: string;
+  name: string;
+  description?: string;
+  rolloutPercent?: number;
+  treatmentPercent?: number;
+}
+
+export type FlagVariant = 'off' | 'control' | 'treatment';
+
+export interface FlagEvaluation {
+  flagKey: string;
+  status: FeatureFlagStatus;
+  enabled: boolean;
+  variant: FlagVariant;
+  rolloutPercent: number;
+  treatmentPercent: number;
+  bucketBasisPoints: number;
+  variantBucketBasisPoints: number;
+}
+
+export interface FeatureFlagSummary {
+  flagsTotal: number;
+  flagsDraft: number;
+  flagsActive: number;
+  flagsPaused: number;
+  flagsArchived: number;
+  incidentsOpen: number;
+  incidentsOpenMinor: number;
+  incidentsOpenMajor: number;
+  incidentsOpenCritical: number;
+  incidentsResolved: number;
+  latestIncidentAt?: string | null;
+}
+
+export type OverallStatus = 'operational' | 'degraded' | 'outage';
+
+export interface StatusPage extends FeatureFlagSummary {
+  overallStatus: OverallStatus;
+}
+
+export type StatusIncidentSeverity = 'minor' | 'major' | 'critical';
+
+export type StatusIncidentStatus =
+  | 'investigating'
+  | 'identified'
+  | 'monitoring'
+  | 'resolved';
+
+export interface StatusIncident {
+  id: string;
+  title: string;
+  message?: string | null;
+  severity: StatusIncidentSeverity;
+  status: StatusIncidentStatus;
+  createdByName?: string | null;
+  startedAt: string;
+  resolvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';

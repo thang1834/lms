@@ -62,6 +62,7 @@ use crate::modules::exams::matrix as exam_matrix_handler;
 use crate::modules::exams::offline as offline_exams_handler;
 use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::exams::proctoring as exam_proctoring_handler;
+use crate::modules::feature_flags::handler as feature_flags_handler;
 use crate::modules::forecast::handler as forecast_handler;
 use crate::modules::grade_appeals::handler as grade_appeals_handler;
 use crate::modules::learning_path::handler as learning_path_handler;
@@ -1225,6 +1226,48 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/forecasts/{id}/archive",
             post(forecast_handler::archive_run),
+        )
+        .route(
+            "/api/v1/feature-flags",
+            get(feature_flags_handler::list_flags).post(feature_flags_handler::create_flag),
+        )
+        .route(
+            "/api/v1/feature-flags/summary",
+            get(feature_flags_handler::flag_summary),
+        )
+        .route(
+            "/api/v1/feature-flags/evaluate",
+            post(feature_flags_handler::evaluate_flag),
+        )
+        .route(
+            "/api/v1/feature-flags/{id}",
+            get(feature_flags_handler::get_flag)
+                .put(feature_flags_handler::update_flag)
+                .delete(feature_flags_handler::delete_flag),
+        )
+        .route(
+            "/api/v1/feature-flags/{id}/activate",
+            post(feature_flags_handler::activate_flag),
+        )
+        .route(
+            "/api/v1/feature-flags/{id}/pause",
+            post(feature_flags_handler::pause_flag),
+        )
+        .route(
+            "/api/v1/feature-flags/{id}/archive",
+            post(feature_flags_handler::archive_flag),
+        )
+        .route(
+            "/api/v1/status-incidents",
+            get(feature_flags_handler::list_incidents).post(feature_flags_handler::create_incident),
+        )
+        .route(
+            "/api/v1/status-incidents/{id}/status",
+            post(feature_flags_handler::set_incident_status),
+        )
+        .route(
+            "/api/v1/status-page",
+            get(feature_flags_handler::status_page),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

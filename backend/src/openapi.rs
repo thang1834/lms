@@ -64,6 +64,7 @@ use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::exams::offline as offline_exams;
 use crate::modules::exams::organization as bank_organization;
 use crate::modules::exams::proctoring;
+use crate::modules::feature_flags::handler as feature_flags;
 use crate::modules::forecast::handler as forecast;
 use crate::modules::grade_appeals::handler as grade_appeals;
 use crate::modules::learning_path::handler as learning_path;
@@ -520,6 +521,20 @@ impl Modify for SecurityAddon {
         forecast::archive_run,
         forecast::delete_run,
         forecast::forecast_summary,
+        feature_flags::list_flags,
+        feature_flags::create_flag,
+        feature_flags::flag_summary,
+        feature_flags::evaluate_flag,
+        feature_flags::get_flag,
+        feature_flags::update_flag,
+        feature_flags::delete_flag,
+        feature_flags::activate_flag,
+        feature_flags::pause_flag,
+        feature_flags::archive_flag,
+        feature_flags::list_incidents,
+        feature_flags::create_incident,
+        feature_flags::set_incident_status,
+        feature_flags::status_page,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -1011,6 +1026,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<forecast::ForecastRun>>,
         Envelope<forecast::ForecastRunDetail>,
         Envelope<forecast::ForecastSummary>,
+        Envelope<feature_flags::FeatureFlag>,
+        Envelope<Vec<feature_flags::FeatureFlag>>,
+        Envelope<feature_flags::FlagEvaluation>,
+        Envelope<feature_flags::FeatureFlagSummary>,
+        Envelope<feature_flags::StatusIncident>,
+        Envelope<Vec<feature_flags::StatusIncident>>,
+        Envelope<feature_flags::StatusPage>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1561,6 +1583,15 @@ impl Modify for SecurityAddon {
         forecast::ForecastPoint,
         forecast::ForecastRunDetail,
         forecast::ForecastSummary,
+        feature_flags::FlagRequest,
+        feature_flags::FeatureFlag,
+        feature_flags::EvaluateFlagRequest,
+        feature_flags::FlagEvaluation,
+        feature_flags::FeatureFlagSummary,
+        feature_flags::StatusPage,
+        feature_flags::CreateIncidentRequest,
+        feature_flags::IncidentStatusRequest,
+        feature_flags::StatusIncident,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1853,6 +1884,7 @@ impl Modify for SecurityAddon {
         (name = "careers", description = "Careers and alumni: a staff alumni registry with contact consent, employer job postings published to learners, and applications tracked through a hiring funnel (learners apply for themselves and read only published postings and own applications), scoped to the caller's center; no external job board, no CV storage"),
         (name = "portfolio", description = "Digital competency portfolio: learners keep skill, project, achievement and language entries, publish the ones the center may see, and teachers endorse published entries, scoped to the caller's center; no file storage, no public link"),
         (name = "forecast", description = "Operations forecast: deterministic monthly linear-trend or moving-average forecasts over existing center data (new enrollments, active students, collected tuition revenue, attendance rate) with bounds, stored history and forecast points, actual-value refresh and mean absolute percentage error, scoped to the caller's center; no AI provider, no external service"),
+        (name = "feature-flags", description = "Feature flags, A/B assignment and status page: per-center flags with rollout and treatment percentages, deterministic bucket evaluation for a subject, and status incidents driving the overall operational/degraded/outage state, scoped to the caller's center; no external flag service, no public status page"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -2244,6 +2276,16 @@ mod tests {
             "/api/v1/forecasts/{id}",
             "/api/v1/forecasts/{id}/refresh-actuals",
             "/api/v1/forecasts/{id}/archive",
+            "/api/v1/feature-flags",
+            "/api/v1/feature-flags/summary",
+            "/api/v1/feature-flags/evaluate",
+            "/api/v1/feature-flags/{id}",
+            "/api/v1/feature-flags/{id}/activate",
+            "/api/v1/feature-flags/{id}/pause",
+            "/api/v1/feature-flags/{id}/archive",
+            "/api/v1/status-incidents",
+            "/api/v1/status-incidents/{id}/status",
+            "/api/v1/status-page",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2254,7 +2296,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 656, "health/ready + 654 API operations");
+        assert_eq!(operations, 670, "health/ready + 668 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
