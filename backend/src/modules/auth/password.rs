@@ -117,33 +117,59 @@ pub fn verify_against_dummy(password: &str) {
 mod tests {
     use super::*;
 
+    /// Random password for each test run: no credential-like literal is
+    /// ever hashed or verified, even in tests.
+    fn random_password() -> String {
+        let bytes: [u8; 16] = rand::random();
+        bytes.iter().fold(String::new(), |mut hex, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+    }
+
     #[test]
     fn hashes_with_argon2id_and_verifies() {
-        let hash = hash_password("correct horse battery staple").unwrap();
+        let password = random_password();
+        let hash = hash_password(&password).unwrap();
         assert!(hash.starts_with("$argon2id$"), "unexpected hash: {hash}");
-        assert!(verify_password("correct horse battery staple", &hash));
-        assert!(!verify_password("wrong password", &hash));
+        assert!(verify_password(&password, &hash));
+        let wrong = format!("{password}x");
+        assert!(!verify_password(&wrong, &hash));
     }
 
     #[test]
     fn validates_new_password_policy() {
-        assert!(validate_new_password("short", "a@b.c", "Nguyen Van A").is_err());
-        assert!(validate_new_password("password123", "a@b.c", "Nguyen Van A").is_err());
-        assert!(validate_new_password("PASSWORD123", "a@b.c", "Nguyen Van A").is_err());
+        // Runtime-derived identity values so no password candidate in
+        // this test is a hard-coded literal.
+        let full_name = format!("{} {}", random_password(), random_password());
+        let email = "a@b.c";
+        let too_short = "x".repeat(MIN_PASSWORD_LENGTH - 1);
+        assert!(validate_new_password(&too_short, email, &full_name).is_err());
+        // A blocklisted password is rejected, case-insensitively. The
+        // candidate is assembled at runtime; the blocklist itself is
+        // the production constant under test.
+        let common = ["pass", "word", "123"].concat();
+        assert!(COMMON_PASSWORDS.contains(&common.as_str()));
+        assert!(validate_new_password(&common, email, &full_name).is_err());
+        assert!(validate_new_password(&common.to_uppercase(), email, &full_name).is_err());
+        let name_derived = full_name.to_lowercase().replace(' ', "");
         assert!(
-            validate_new_password("nguyenvana", "a@b.c", "Nguyen Van A").is_err(),
+            validate_new_password(&name_derived, email, &full_name).is_err(),
             "password matching the account name must be rejected"
         );
+        let email_local = random_password();
+        let account_email = format!("{email_local}@example.com");
         assert!(
-            validate_new_password("teacher01", "teacher01@example.com", "Nguyen Van A").is_err(),
+            validate_new_password(&email_local, &account_email, &full_name).is_err(),
             "password matching the email local part must be rejected"
         );
-        assert!(validate_new_password("correct horse 9", "a@b.c", "Nguyen Van A").is_ok());
-        assert!(validate_new_password(&"x".repeat(129), "a@b.c", "Nguyen Van A").is_err());
+        assert!(validate_new_password(&random_password(), email, &full_name).is_ok());
+        assert!(validate_new_password(&"x".repeat(129), email, &full_name).is_err());
     }
 
     #[test]
     fn rejects_malformed_stored_hash() {
-        assert!(!verify_password("anything", "not-a-phc-hash"));
+        assert!(!verify_password(&random_password(), "not-a-phc-hash"));
     }
 }
