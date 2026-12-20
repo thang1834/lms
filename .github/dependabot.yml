@@ -36,3 +36,9 @@ updates:
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+  # Base images in backend/Dockerfile are pinned by digest; this entry
+  # lets Dependabot propose digest refreshes for them.
+  - package-ecosystem: docker
+    directory: /backend
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
