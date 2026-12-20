@@ -3,7 +3,7 @@
 //! the caller's `center_id`, monthly metric values
 //! are aggregated from the center's existing
 //! enrollment, receipt and attendance rows in
-//! Asia/Ho_Chi_Minh calendar months, and writes
+//! `Asia/Ho_Chi_Minh` calendar months, and writes
 //! run inside the service transaction together
 //! with their audit rows.
 
@@ -218,7 +218,7 @@ pub async fn list_points(
     rows.iter().map(point_from_row).collect()
 }
 
-/// The first day of the current Asia/Ho_Chi_Minh
+/// The first day of the current `Asia/Ho_Chi_Minh`
 /// calendar month, as `YYYY-MM-DD`.
 pub async fn current_period_start(pool: &PgPool) -> Result<String, ApiError> {
     let period: String = sqlx::query_scalar(

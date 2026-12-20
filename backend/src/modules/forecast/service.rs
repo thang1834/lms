@@ -141,6 +141,13 @@ pub fn add_months(period_start: &str, months: i32) -> Option<String> {
     Some(format!("{new_year:04}-{new_month:02}-01"))
 }
 
+/// Exact `f64` for the small counts this module
+/// handles (at most 24 history months), without a
+/// silent `as` conversion.
+fn count_f64(count: usize) -> f64 {
+    f64::from(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
 fn round2(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
@@ -174,10 +181,10 @@ pub struct ForecastModel {
 /// gaps where a month had no observation. Callers
 /// guarantee at least three points.
 pub fn fit_model(method: &str, observed: &[(f64, f64)]) -> ForecastModel {
-    let count = observed.len() as f64;
+    let count = count_f64(observed.len());
     if method == "moving_average" {
         let tail = &observed[observed.len().saturating_sub(3)..];
-        let mean = tail.iter().map(|(_, value)| value).sum::<f64>() / tail.len() as f64;
+        let mean = tail.iter().map(|(_, value)| value).sum::<f64>() / count_f64(tail.len());
         let variance = observed
             .iter()
             .map(|(_, value)| (value - mean).powi(2))
@@ -251,7 +258,7 @@ pub fn mean_absolute_percentage_error(points: &[(f64, Option<f64>)]) -> Option<f
     if counted == 0 {
         None
     } else {
-        Some(round2(total / counted as f64))
+        Some(round2(total / count_f64(counted)))
     }
 }
 
@@ -444,7 +451,7 @@ pub async fn create_run(
     let observed: Vec<(f64, f64)> = history
         .iter()
         .enumerate()
-        .filter_map(|(index, month)| month.value.map(|value| (index as f64, value)))
+        .filter_map(|(index, month)| month.value.map(|value| (count_f64(index), value)))
         .collect();
     if observed.len() < 3 {
         return Err(insufficient_history(observed.len()));
@@ -696,7 +703,9 @@ mod tests {
 
     #[test]
     fn linear_trend_recovers_a_straight_line() {
-        let observed: Vec<(f64, f64)> = (0..6).map(|x| (x as f64, 10.0 + 2.0 * x as f64)).collect();
+        let observed: Vec<(f64, f64)> = (0..6)
+            .map(|x| (count_f64(x), 10.0 + 2.0 * count_f64(x)))
+            .collect();
         let model = fit_model("linear_trend", &observed);
         assert!((model.slope - 2.0).abs() < 1e-9);
         assert!((model.intercept - 10.0).abs() < 1e-9);
@@ -868,7 +877,7 @@ mod integration_tests {
     }
 
     /// Seeds `count` enrollments `months_ago` months
-    /// before the current Asia/Ho_Chi_Minh month.
+    /// before the current `Asia/Ho_Chi_Minh` month.
     async fn seed_enrollments(pool: &PgPool, fixture: &Fixture, months_ago: i32, count: i32) {
         for index in 0..count {
             let suffix = uuid::Uuid::new_v4().simple().to_string();
