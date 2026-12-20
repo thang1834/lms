@@ -394,6 +394,8 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `TRASH_CONFIRMATION_MISMATCH` | 422 | Mã/tên xác nhận gõ lại chưa khớp. | Gõ lại chính xác `confirmationText` của bản ghi. |
 | `DATA_EXCHANGE_DATASET_NOT_FOUND` | 404 | Bộ dữ liệu nhập/xuất không tồn tại. | Tải lại danh mục bộ dữ liệu rồi chọn lại. |
 | `DATA_EXCHANGE_DATASET_NOT_IMPORTABLE` | 422 | Bộ dữ liệu này chỉ xuất được, không nhập được. | Chỉ nhập môn học/khoá học; học viên dùng luồng tạo hàng loạt. |
+| `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
+| `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |
 | `TEACHER_GROUP_NAME_ALREADY_EXISTS` | 409 | Đã có nhóm giáo viên đang sống trùng tên trong trung tâm. | Đổi tên khác rồi lưu lại. |
 | `TEACHER_GROUP_MEMBER_ALREADY_EXISTS` | 409 | Giáo viên đã là thành viên đang hoạt động của nhóm. | Không mời/xin tham gia lại; xem danh sách thành viên. |

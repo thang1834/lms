@@ -372,6 +372,10 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy bộ dữ liệu này. Tải lại danh sách bộ dữ liệu.',
   DATA_EXCHANGE_DATASET_NOT_IMPORTABLE:
     'Bộ dữ liệu này chỉ xuất được, không nhập được.',
+  MEETING_NOT_FOUND:
+    'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
+  MEETING_JOIN_URL_INVALID:
+    'Liên kết tham gia phải là https của đúng nền tảng đã chọn (Zoom/Meet/Teams).',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };

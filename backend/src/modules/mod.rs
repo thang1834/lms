@@ -26,6 +26,7 @@ pub mod documents;
 pub mod exams;
 pub mod learning_path;
 pub mod lessons;
+pub mod meetings;
 pub mod notifications;
 pub mod payroll;
 pub mod platform;

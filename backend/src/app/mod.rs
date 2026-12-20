@@ -60,6 +60,7 @@ use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::exams::proctoring as exam_proctoring_handler;
 use crate::modules::learning_path::handler as learning_path_handler;
 use crate::modules::lessons::handler as lessons_handler;
+use crate::modules::meetings::handler as meetings_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll_handler;
@@ -918,6 +919,17 @@ pub fn router_with_state(state: AppState) -> Router {
             "/api/v1/access-events",
             get(student_card_handler::list_access_events)
                 .post(student_card_handler::create_access_event),
+        )
+        .route("/api/v1/meetings", get(meetings_handler::list_meetings))
+        .route(
+            "/api/v1/meetings/calendar.ics",
+            get(meetings_handler::download_meeting_calendar),
+        )
+        .route(
+            "/api/v1/sessions/{id}/meeting",
+            get(meetings_handler::get_session_meeting)
+                .put(meetings_handler::upsert_session_meeting)
+                .delete(meetings_handler::delete_session_meeting),
         )
         .route(
             "/api/v1/admin/data-exchange/datasets",

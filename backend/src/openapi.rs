@@ -62,6 +62,7 @@ use crate::modules::exams::organization as bank_organization;
 use crate::modules::exams::proctoring;
 use crate::modules::learning_path::handler as learning_path;
 use crate::modules::lessons::handler as lessons;
+use crate::modules::meetings::handler as meetings;
 use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll;
@@ -409,6 +410,11 @@ impl Modify for SecurityAddon {
         ai_tutor::ask_ai_tutor_question,
         ai_tutor::list_ai_tutor_exchanges,
         ai_tutor::rate_ai_tutor_exchange,
+        meetings::list_meetings,
+        meetings::get_session_meeting,
+        meetings::upsert_session_meeting,
+        meetings::delete_session_meeting,
+        meetings::download_meeting_calendar,
         data_exchange::list_datasets,
         data_exchange::export_dataset,
         data_exchange::download_template,
@@ -847,6 +853,8 @@ impl Modify for SecurityAddon {
         Envelope<ai_tutor::AiTutorExchange>,
         Envelope<Vec<ai_tutor::AiTutorExchange>>,
         Envelope<ai_tutor::AiTutorSummary>,
+        Envelope<meetings::SessionMeeting>,
+        Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
         Envelope<data_exchange::ImportResult>,
         Envelope<Vec<data_exchange::DataExchangeJob>>,
@@ -1332,6 +1340,8 @@ impl Modify for SecurityAddon {
         ai_tutor::AiTutorExchange,
         ai_tutor::AiTutorFeedbackRequest,
         ai_tutor::AiTutorSummary,
+        meetings::UpsertMeetingRequest,
+        meetings::SessionMeeting,
         data_exchange::DatasetInfo,
         data_exchange::ImportRequest,
         data_exchange::ImportRowResult,
