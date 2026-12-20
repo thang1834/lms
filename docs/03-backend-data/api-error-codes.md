@@ -448,6 +448,12 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `JOB_APPLICATION_ALREADY_EXISTS` | 409 | Đã có hồ sơ ứng tuyển sống cho tin này. | Xem trạng thái hồ sơ hiện có; rút hồ sơ rồi mới ứng tuyển lại được. |
 | `JOB_APPLICATION_INVALID_TRANSITION` | 422 | Hồ sơ ứng tuyển không chuyển được sang trạng thái yêu cầu. | Đọc `details.status`; phễu chỉ tiến, không lùi. |
 | `JOB_APPLICATION_DEADLINE_PASSED` | 422 | Tin tuyển dụng đã qua hạn ứng tuyển. | Chọn tin còn hạn khác. |
+| `PORTFOLIO_ENTRY_NOT_FOUND` | 404 | Mục hồ sơ năng lực không tồn tại trong trung tâm/phạm vi đọc. | Tải lại danh sách hồ sơ năng lực; mục của người khác/trung tâm khác/đã xoá hoặc nháp đọc bởi giáo viên/bạn học cũng trả mã này. |
+| `PORTFOLIO_ENTRY_INVALID_TRANSITION` | 422 | Mục hồ sơ năng lực không ở trạng thái cho phép thao tác này. | Đọc `details.status`; tải lại danh sách để xem trạng thái hiện tại. |
+| `PORTFOLIO_ENTRY_LOCKED` | 422 | Mục hồ sơ năng lực đã lưu trữ nên không sửa được. | Tạo mục mới nếu cần cập nhật. |
+| `PORTFOLIO_ENDORSEMENT_NOT_FOUND` | 404 | Xác nhận năng lực không tồn tại trong trung tâm/phạm vi của người gọi. | Tải lại mục hồ sơ; xác nhận của người khác cũng trả mã này. |
+| `PORTFOLIO_ENDORSEMENT_ALREADY_EXISTS` | 409 | Đã có xác nhận sống của người gọi cho mục này. | Thu hồi xác nhận cũ nếu muốn xác nhận lại. |
+| `PORTFOLIO_ENDORSEMENT_SELF` | 422 | Tự xác nhận mục hồ sơ năng lực của chính mình. | Nhờ giáo viên khác xác nhận. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

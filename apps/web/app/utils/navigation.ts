@@ -464,6 +464,18 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Hồ sơ năng lực số',
+    icon: 'i-lucide-award',
+    to: '/dashboard/portfolio',
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'STUDENT',
+    ],
+  },
+  {
     label: 'Phát hành & quay lui',
     icon: 'i-lucide-rocket',
     to: '/dashboard/releases',

@@ -460,6 +460,18 @@ const MESSAGES: Record<string, string> = {
     'Lịch hẹn không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
   APPOINTMENT_LOCKED:
     'Lịch hẹn đã hoàn thành/không đến/đã huỷ nên không sửa được nữa. Tạo lịch hẹn mới nếu cần.',
+  PORTFOLIO_ENTRY_NOT_FOUND:
+    'Không tìm thấy mục hồ sơ năng lực này. Tải lại danh sách hồ sơ năng lực rồi thử lại.',
+  PORTFOLIO_ENTRY_INVALID_TRANSITION:
+    'Mục hồ sơ năng lực không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
+  PORTFOLIO_ENTRY_LOCKED:
+    'Mục hồ sơ năng lực đã lưu trữ nên không sửa được nữa. Tạo mục mới nếu cần cập nhật.',
+  PORTFOLIO_ENDORSEMENT_NOT_FOUND:
+    'Không tìm thấy xác nhận năng lực này. Tải lại mục hồ sơ rồi thử lại.',
+  PORTFOLIO_ENDORSEMENT_ALREADY_EXISTS:
+    'Bạn đã xác nhận mục hồ sơ năng lực này rồi. Thu hồi xác nhận cũ nếu muốn xác nhận lại.',
+  PORTFOLIO_ENDORSEMENT_SELF:
+    'Bạn không thể tự xác nhận mục hồ sơ năng lực của chính mình.',
   ALUMNI_NOT_FOUND:
     'Không tìm thấy hồ sơ cựu học viên này. Tải lại danh sách cựu học viên rồi thử lại.',
   ALUMNI_ALREADY_EXISTS:

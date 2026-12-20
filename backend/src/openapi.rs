@@ -72,6 +72,7 @@ use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
+use crate::modules::portfolio::handler as portfolio;
 use crate::modules::privacy::consents as privacy_consents;
 use crate::modules::product_analytics::handler as product_analytics;
 use crate::modules::release_management::handler as release;
@@ -500,6 +501,17 @@ impl Modify for SecurityAddon {
         careers::create_application,
         careers::update_application_status,
         careers::careers_summary,
+        portfolio::list_entries,
+        portfolio::create_entry,
+        portfolio::get_entry,
+        portfolio::update_entry,
+        portfolio::delete_entry,
+        portfolio::publish_entry,
+        portfolio::archive_entry,
+        portfolio::list_endorsements,
+        portfolio::create_endorsement,
+        portfolio::delete_endorsement,
+        portfolio::portfolio_summary,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -982,6 +994,11 @@ impl Modify for SecurityAddon {
         Envelope<careers::JobApplication>,
         Envelope<Vec<careers::JobApplication>>,
         Envelope<careers::CareersSummary>,
+        Envelope<portfolio::PortfolioEntry>,
+        Envelope<Vec<portfolio::PortfolioEntry>>,
+        Envelope<portfolio::PortfolioEndorsement>,
+        Envelope<Vec<portfolio::PortfolioEndorsement>>,
+        Envelope<portfolio::PortfolioSummary>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1522,6 +1539,11 @@ impl Modify for SecurityAddon {
         careers::UpdateApplicationStatusRequest,
         careers::JobApplication,
         careers::CareersSummary,
+        portfolio::UpsertEntryRequest,
+        portfolio::PortfolioEntry,
+        portfolio::CreateEndorsementRequest,
+        portfolio::PortfolioEndorsement,
+        portfolio::PortfolioSummary,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1812,6 +1834,7 @@ impl Modify for SecurityAddon {
         (name = "release", description = "Release management and rollback: a center ledger of application releases, pre-release gate checks, approval blocked while a check is pending or failed or the rollback plan is missing (four eyes), recording the release and its rollback, and immutable review, approval, release and rollback minutes, scoped to the caller's center"),
         (name = "appointment", description = "Consultation and trial-lesson appointments: admissions scheduling optionally linked to a CRM lead and campus, one assigned staff member with an overlap guard, confirmation, completion with a recorded outcome, no-show and cancellation, scoped to the caller's center; a teacher reads only their assignments and no reminder is sent"),
         (name = "careers", description = "Careers and alumni: a staff alumni registry with contact consent, employer job postings published to learners, and applications tracked through a hiring funnel (learners apply for themselves and read only published postings and own applications), scoped to the caller's center; no external job board, no CV storage"),
+        (name = "portfolio", description = "Digital competency portfolio: learners keep skill, project, achievement and language entries, publish the ones the center may see, and teachers endorse published entries, scoped to the caller's center; no file storage, no public link"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -2191,6 +2214,13 @@ mod tests {
             "/api/v1/careers/applications",
             "/api/v1/careers/applications/{id}/status",
             "/api/v1/careers/summary",
+            "/api/v1/portfolio/entries",
+            "/api/v1/portfolio/entries/{id}",
+            "/api/v1/portfolio/entries/{id}/publish",
+            "/api/v1/portfolio/entries/{id}/archive",
+            "/api/v1/portfolio/entries/{id}/endorsements",
+            "/api/v1/portfolio/entries/{id}/endorsements/{endorsementId}",
+            "/api/v1/portfolio/summary",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2201,7 +2231,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 638, "health/ready + 636 API operations");
+        assert_eq!(operations, 649, "health/ready + 647 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

@@ -70,6 +70,7 @@ use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
+use crate::modules::portfolio::handler as portfolio_handler;
 use crate::modules::privacy::consents as privacy_consents_handler;
 use crate::modules::product_analytics::handler as product_analytics_handler;
 use crate::modules::release_management::handler as release_handler;
@@ -1173,6 +1174,36 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/careers/summary",
             get(careers_handler::careers_summary),
+        )
+        .route(
+            "/api/v1/portfolio/entries",
+            get(portfolio_handler::list_entries).post(portfolio_handler::create_entry),
+        )
+        .route(
+            "/api/v1/portfolio/entries/{id}",
+            get(portfolio_handler::get_entry)
+                .put(portfolio_handler::update_entry)
+                .delete(portfolio_handler::delete_entry),
+        )
+        .route(
+            "/api/v1/portfolio/entries/{id}/publish",
+            post(portfolio_handler::publish_entry),
+        )
+        .route(
+            "/api/v1/portfolio/entries/{id}/archive",
+            post(portfolio_handler::archive_entry),
+        )
+        .route(
+            "/api/v1/portfolio/entries/{id}/endorsements",
+            get(portfolio_handler::list_endorsements).post(portfolio_handler::create_endorsement),
+        )
+        .route(
+            "/api/v1/portfolio/entries/{id}/endorsements/{endorsementId}",
+            delete(portfolio_handler::delete_endorsement),
+        )
+        .route(
+            "/api/v1/portfolio/summary",
+            get(portfolio_handler::portfolio_summary),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(
