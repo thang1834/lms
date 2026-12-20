@@ -83,6 +83,7 @@ use crate::modules::teacher::pedagogy as pedagogy_handler;
 use crate::modules::teacher::substitute as substitute_handler;
 use crate::modules::teacher::whiteboard as whiteboard_handler;
 use crate::modules::teacher_group::handler as teacher_group_handler;
+use crate::modules::teacher_matching::handler as teacher_matching_handler;
 use crate::modules::teacher_recruitment::handler as teacher_recruitment_handler;
 use crate::modules::trash::handler as trash_handler;
 
@@ -968,6 +969,36 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/grade-appeals/{id}/withdraw",
             post(grade_appeals_handler::withdraw_grade_appeal),
+        )
+        .route(
+            "/api/v1/teacher-matching/competencies",
+            get(teacher_matching_handler::list_competencies)
+                .post(teacher_matching_handler::create_competency),
+        )
+        .route(
+            "/api/v1/teacher-matching/competencies/{id}",
+            put(teacher_matching_handler::update_competency)
+                .delete(teacher_matching_handler::delete_competency),
+        )
+        .route(
+            "/api/v1/teacher-matching/classes",
+            get(teacher_matching_handler::list_matchable_classes),
+        )
+        .route(
+            "/api/v1/teacher-matching/classes/{classId}/candidates",
+            get(teacher_matching_handler::list_candidates),
+        )
+        .route(
+            "/api/v1/teacher-matching/classes/{classId}/assign",
+            post(teacher_matching_handler::assign_teacher),
+        )
+        .route(
+            "/api/v1/teacher-matching/assignments",
+            get(teacher_matching_handler::list_assignments),
+        )
+        .route(
+            "/api/v1/teacher-matching/summary",
+            get(teacher_matching_handler::matching_summary),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

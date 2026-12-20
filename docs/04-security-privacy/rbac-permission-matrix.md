@@ -252,6 +252,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `grade-appeals:create` | — | — | — | — | — | — | ◐ | — | OWN; học viên gửi phúc khảo điểm đã công bố của mình trong 14 ngày và rút yêu cầu đang chờ (tính năng 44); giả định chờ chủ dự án chốt |
 | `grade-appeals:read` | ● | ● | ● | ◐ | — | ◐ | ◐ | ◐ | SA/AM/CC toàn trung tâm (CC chỉ giám sát), TEACHER lớp mình phụ trách, EXAMINER bài tập được phân công, STUDENT của mình, PARENT con đã liên kết (tính năng 44); giả định chờ chủ dự án chốt |
 | `grade-appeals:decide` | ● | ● | — | ◐ | — | ◐ | — | — | SA/AM toàn trung tâm, TEACHER lớp mình phụ trách, EXAMINER bài tập được phân công; cấm tự xét yêu cầu của mình (tính năng 44); giả định chờ chủ dự án chốt |
+| `teacher-matching:read` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; hồ sơ năng lực, lớp ghép được, xếp hạng ứng viên, tổng hợp và lịch sử phân công (tính năng 65); giả định chờ chủ dự án chốt |
+| `teacher-matching:manage` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; CRUD hồ sơ năng lực và áp dụng phân công giáo viên/trợ giảng vào lớp kèm kiểm tra lại trùng lịch/nghỉ phép (tính năng 65); giả định chờ chủ dự án chốt |
 | `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
 | `meetings:manage` | ● | ● | ● | ● | — | — | — | — | Nhân viên toàn trung tâm, giáo viên chỉ buổi mình dạy (tính năng 42); giả định chờ chủ dự án chốt |
 | `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |

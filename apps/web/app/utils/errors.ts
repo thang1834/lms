@@ -400,6 +400,22 @@ const MESSAGES: Record<string, string> = {
     'Bạn không thể tự xét yêu cầu phúc khảo của chính mình.',
   GRADE_APPEAL_TARGET_CHANGED:
     'Bài/điểm đã thay đổi từ khi gửi phúc khảo. Tải lại danh sách rồi kiểm tra.',
+  TEACHER_MATCHING_COMPETENCY_NOT_FOUND:
+    'Không tìm thấy hồ sơ năng lực này. Tải lại danh sách hồ sơ rồi thử lại.',
+  TEACHER_MATCHING_COMPETENCY_ALREADY_EXISTS:
+    'Giáo viên này đã có hồ sơ năng lực cho môn học đã chọn. Sửa hồ sơ có sẵn thay vì tạo mới.',
+  TEACHER_MATCHING_CANDIDATE_NOT_FOUND:
+    'Không tìm thấy giáo viên/trợ giảng này trong trung tâm. Tải lại danh sách ứng viên rồi thử lại.',
+  TEACHER_MATCHING_CLASS_NOT_MATCHABLE:
+    'Chỉ ghép giáo viên cho lớp đang lên kế hoạch hoặc đang diễn ra.',
+  TEACHER_MATCHING_ALREADY_ASSIGNED:
+    'Giáo viên này đã được phân công vào lớp ở vai trò đã chọn rồi.',
+  TEACHER_MATCHING_CONFLICT:
+    'Giáo viên này trùng lịch buổi học với lớp hoặc đã giữ vai trò còn lại trong lớp. Chọn ứng viên khác.',
+  TEACHER_MATCHING_ON_LEAVE:
+    'Giáo viên này đang có đơn nghỉ phép đã duyệt trùng thời gian buổi học của lớp. Chọn ứng viên khác.',
+  TEACHER_MATCHING_ASSIGNMENT_NOT_FOUND:
+    'Không tìm thấy lần phân công này. Tải lại lịch sử phân công rồi thử lại.',
   MEETING_NOT_FOUND:
     'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
   MEETING_JOIN_URL_INVALID:

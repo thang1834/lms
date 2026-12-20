@@ -408,6 +408,14 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `GRADE_APPEAL_INVALID_TRANSITION` | 422 | Yêu cầu phúc khảo không còn ở trạng thái chờ xét. | Tải lại danh sách; yêu cầu đã xét/đã rút không thao tác tiếp được. |
 | `GRADE_APPEAL_SELF_REVIEW` | 403 | Người xét là chính học viên gửi phúc khảo. | Chuyển yêu cầu cho giáo viên/giám khảo/quản lý khác xét. |
 | `GRADE_APPEAL_TARGET_CHANGED` | 409 | Bài/điểm đã thay đổi từ khi gửi phúc khảo (nộp lại, huỷ lượt thi). | Tải lại danh sách và kiểm tra trạng thái bài/điểm hiện tại. |
+| `TEACHER_MATCHING_COMPETENCY_NOT_FOUND` | 404 | Hồ sơ năng lực giáo viên không tồn tại trong trung tâm. | Tải lại danh sách hồ sơ năng lực; hồ sơ trung tâm khác/đã xoá cũng trả mã này. |
+| `TEACHER_MATCHING_COMPETENCY_ALREADY_EXISTS` | 409 | Giáo viên/trợ giảng đã có hồ sơ năng lực đang sống cho môn học này. | Sửa hồ sơ có sẵn thay vì tạo mới cho cùng cặp giáo viên–môn. |
+| `TEACHER_MATCHING_CANDIDATE_NOT_FOUND` | 404 | Ứng viên không phải giáo viên/trợ giảng đang hoạt động của trung tâm ở vai trò đã chọn. | Tải lại danh sách ứng viên; ứng viên trung tâm khác/sai vai trò cũng trả mã này. |
+| `TEACHER_MATCHING_CLASS_NOT_MATCHABLE` | 422 | Lớp không còn ở trạng thái đang lên kế hoạch/đang diễn ra nên không ghép giáo viên được. | Đọc `details.classStatus`; chỉ ghép cho lớp `planned`/`ongoing`. |
+| `TEACHER_MATCHING_ALREADY_ASSIGNED` | 409 | Giáo viên/trợ giảng đã được phân công vào lớp ở vai trò đã chọn. | Không phân công lại cùng người cùng vai trò; chọn ứng viên khác nếu muốn thay. |
+| `TEACHER_MATCHING_CONFLICT` | 409 | Ứng viên bị loại cứng: không hoạt động, đã giữ vai trò còn lại trong lớp hoặc trùng lịch buổi học. | Đọc `details.exclusionReasons` rồi chọn ứng viên khác hoặc đổi lịch buổi học. |
+| `TEACHER_MATCHING_ON_LEAVE` | 409 | Ứng viên có nghỉ phép đã duyệt trùng buổi học của lớp. | Chọn ứng viên khác hoặc chờ hết kỳ nghỉ phép. |
+| `TEACHER_MATCHING_ASSIGNMENT_NOT_FOUND` | 404 | Lần phân công qua ghép giáo viên không tồn tại trong trung tâm. | Tải lại lịch sử phân công; bản ghi trung tâm khác cũng trả mã này. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

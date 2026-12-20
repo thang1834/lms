@@ -969,3 +969,22 @@ Giả định chờ chủ dự án chốt: hạn 14 ngày, gửi lại sau khi �
 nếu còn hạn, EXAMINER chỉ xét phúc khảo bài tập được phân công, trợ
 giảng/TA không xét, CLASS_COORDINATOR chỉ đọc giám sát; chưa phí phúc
 khảo/hội đồng nhiều cấp/thông báo tự động, chưa deploy.
+
+Trạng thái bổ sung 20/12/2026 — **65 Ghép giáo viên với lớp (GĐ3):**
+đã triển khai phía máy chủ + trang web (migration
+`0095_teacher_matching`): hồ sơ năng lực theo giáo viên/trợ giảng–môn
+học (mức năng lực, trần buổi/giờ tuần, cơ sở ưu tiên), xếp hạng ứng
+viên xác định thang 100 cho lớp đang lên kế hoạch/đang diễn ra
+(năng lực môn 35, lịch rảnh khớp buổi học 25, tải tuần so với trần
+20, cơ sở ưu tiên 10, kinh nghiệm dạy cùng khoá/môn 10) kèm lý do
+từng thành phần; loại cứng người không hoạt động, đã giữ vai trò
+trong lớp, trùng lịch buổi học hoặc nghỉ phép đã duyệt trùng buổi
+học; quản lý xác nhận phân công thì ghi giáo viên/trợ giảng của lớp,
+lan xuống buổi sắp tới và ghi lịch sử kèm snapshot điểm trong một
+transaction có kiểm tra lại xung đột; tổng hợp lớp chưa có giáo
+viên/trợ giảng và người quá tải tuần tới. Giả định chờ chủ dự án
+chốt: trọng số/điểm từng mức năng lực, trần mặc định 20 buổi/40 giờ
+khi chưa có hồ sơ, tải đo 7 ngày tới trừ lớp đích, lịch rảnh trung
+tính khi lớp chưa có buổi sắp tới, CLASS_COORDINATOR chỉ đọc không
+áp dụng phân công; chưa tự động phân công/sinh lịch/ảnh hưởng
+lương/thông báo tự động, chưa deploy.
