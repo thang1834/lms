@@ -394,6 +394,12 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `TRASH_CONFIRMATION_MISMATCH` | 422 | Mã/tên xác nhận gõ lại chưa khớp. | Gõ lại chính xác `confirmationText` của bản ghi. |
 | `DATA_EXCHANGE_DATASET_NOT_FOUND` | 404 | Bộ dữ liệu nhập/xuất không tồn tại. | Tải lại danh mục bộ dữ liệu rồi chọn lại. |
 | `DATA_EXCHANGE_DATASET_NOT_IMPORTABLE` | 422 | Bộ dữ liệu này chỉ xuất được, không nhập được. | Chỉ nhập môn học/khoá học; học viên dùng luồng tạo hàng loạt. |
+| `EQUIPMENT_NOT_FOUND` | 404 | Thiết bị không tồn tại trong trung tâm. | Tải lại danh mục thiết bị; thiết bị trung tâm khác/đã xoá cũng trả mã này. |
+| `EQUIPMENT_CODE_ALREADY_EXISTS` | 409 | Đã có thiết bị đang sống trùng mã trong trung tâm. | Đổi mã thiết bị khác rồi lưu lại. |
+| `EQUIPMENT_ON_LOAN` | 409 | Thiết bị đang có lượt mượn mở. | Ghi nhận trả thiết bị trước khi đổi trạng thái hoặc xoá. |
+| `EQUIPMENT_NOT_AVAILABLE` | 409 | Thiết bị không ở trạng thái sẵn sàng để cho mượn. | Chỉ cho mượn thiết bị `available`; kiểm tra trạng thái hiện tại. |
+| `LOAN_NOT_FOUND` | 404 | Lượt mượn không tồn tại trong trung tâm. | Tải lại sổ lượt mượn; lượt trung tâm khác/đã xoá cũng trả mã này. |
+| `EQUIPMENT_LOAN_ALREADY_RETURNED` | 409 | Lượt mượn đã được ghi nhận trả. | Tải lại sổ lượt mượn, không ghi nhận trả lần hai. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

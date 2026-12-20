@@ -2,7 +2,7 @@
 
 > **Dự án:** LMS Center Platform (Hệ thống Quản lý Học tập, Giảng viên & Vận hành Đào tạo Đa hình thức)  
 > **Tài liệu:** `docs/03-backend-data/api-specification.md`  
-> **Phiên bản:** 3.3.0 (Đồng bộ 20/12/2026 tới PR #242 tính năng 62, cộng PR #230/#239 bảo mật CI không thêm endpoint: danh mục 562 hàng endpoint, 558 method+path duy nhất, mục 2.1–2.42; quy tắc triển khai backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md))  
+> **Phiên bản:** 3.3.0 (Đồng bộ 20/12/2026 tới PR #242 tính năng 62, cộng PR #230/#239 bảo mật CI không thêm endpoint: danh mục 571 hàng endpoint, 567 method+path duy nhất, mục 2.1–2.43; quy tắc triển khai backend ở [`backend-rules.md`](../03-backend-data/backend-rules.md))  
 > **Trạng thái:** Đang triển khai theo giai đoạn, chưa deploy (đồng bộ 20/12/2026); chưa kiểm chứng đầu-cuối PostgreSQL/trình duyệt/Casso/Tauri thật. Kế hoạch triển khai ở [Project](https://github.com/users/thang1834/projects/12) và các issue của repo (epic/giai đoạn #1–#15, tính năng bổ sung có issue riêng). Khi đã có code, **OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối** cho hợp đồng API; file này giữ vai trò quy ước + danh mục endpoint dự kiến phía tài liệu.
 
 ---
@@ -62,9 +62,9 @@ Mọi phản hồi JSON dùng một envelope thống nhất:
 
 ---
 
-## 2. Danh Mục Endpoint (562 hàng, 558 method+path duy nhất)
+## 2. Danh Mục Endpoint (571 hàng, 567 method+path duy nhất)
 
-Danh mục gồm 557 hàng endpoint trong các bảng mục 2.1–2.41 (553 method+path duy nhất; 4 hàng liệt kê trùng chéo mục), đồng bộ 20/12/2026 với tính năng 92–103 (#177–#188), các lát cắt tới #203, quản trị chi phí vận hành (tính năng 89, issue #54), công việc nội bộ & SLA (tính năng 54), tìm kiếm toàn cục (tính năng 61), CRM tuyển sinh & phễu lead (tính năng 32), khảo sát hài lòng & NPS (tính năng 45), quyền riêng tư & đồng ý dữ liệu (tính năng 41), workflow phê duyệt dùng chung (tính năng 52), cấu hình quy tắc nghiệp vụ (tính năng 53), đơn nghỉ phép giáo viên/TA (tính năng 37), thư viện tài liệu có phiên bản & phân quyền (tính năng 43), hồ sơ học viên 360° (tính năng 39) báo cáo quản trị & lợi nhuận theo lớp (tính năng 48) và đào tạo người dùng, hướng dẫn theo vai trò & hỗ trợ trong ứng dụng (tính năng 86), đo lường sản phẩm (tính năng 88), chấm công ca hành chính & KPI nhân sự (tính năng 55), tuyển dụng & đào tạo giáo viên (tính năng 56), lộ trình học cá nhân hóa (tính năng 57), cộng đồng học viên/forum/sự kiện (tính năng 58), bán lẻ & kho (tính năng 59) và thẻ học viên & kiểm soát ra vào (tính năng 60) — tương ứng PR #212–#228 và AI tutor tính năng 62 ở PR #242; PR #230/#239 chỉ thêm bảo mật CI. OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối cho hợp đồng API.
+Danh mục gồm 571 hàng endpoint trong các bảng mục 2.1–2.43 (567 method+path duy nhất; 4 hàng liệt kê trùng chéo mục), đồng bộ 20/12/2026 với tính năng 92–103 (#177–#188), các lát cắt tới #203, quản trị chi phí vận hành (tính năng 89, issue #54), công việc nội bộ & SLA (tính năng 54), tìm kiếm toàn cục (tính năng 61), CRM tuyển sinh & phễu lead (tính năng 32), khảo sát hài lòng & NPS (tính năng 45), quyền riêng tư & đồng ý dữ liệu (tính năng 41), workflow phê duyệt dùng chung (tính năng 52), cấu hình quy tắc nghiệp vụ (tính năng 53), đơn nghỉ phép giáo viên/TA (tính năng 37), thư viện tài liệu có phiên bản & phân quyền (tính năng 43), hồ sơ học viên 360° (tính năng 39) báo cáo quản trị & lợi nhuận theo lớp (tính năng 48) và đào tạo người dùng, hướng dẫn theo vai trò & hỗ trợ trong ứng dụng (tính năng 86), đo lường sản phẩm (tính năng 88), chấm công ca hành chính & KPI nhân sự (tính năng 55), tuyển dụng & đào tạo giáo viên (tính năng 56), lộ trình học cá nhân hóa (tính năng 57), cộng đồng học viên/forum/sự kiện (tính năng 58), bán lẻ & kho (tính năng 59) và thẻ học viên & kiểm soát ra vào (tính năng 60) — tương ứng PR #212–#228 và AI tutor tính năng 62 ở PR #242; PR #230/#239 chỉ thêm bảo mật CI. OpenAPI sinh từ code bằng `utoipa` là nguồn sự thật cuối cho hợp đồng API.
 
 ### 2.1 Xác Thực & Người Dùng (`auth`) — 18 endpoint
 
@@ -1035,6 +1035,22 @@ Danh mục gồm 557 hàng endpoint trong các bảng mục 2.1–2.41 (553 meth
 | `DELETE` | `/api/v1/sessions/{id}/meeting` | Gỡ liên kết họp của một buổi |
 
 Đã triển khai (GĐ6, tính năng 42, migration `0092_session_meetings`, module `meetings::handler`): một liên kết họp đang hiệu lực/buổi học (thay thế xoá mềm bản cũ), nền tảng `zoom`/`google_meet`/`microsoft_teams`/`other`, URL tham gia kiểm tra phía máy chủ (chỉ https, host đúng nền tảng, không thông tin đăng nhập nhúng, `other` chặn IP/localhost) kèm mã cuộc họp/mật mã/ghi chú tuỳ chọn; phạm vi đọc theo quan hệ thật với buổi — nhân viên SA/AM/CC toàn trung tâm, TEACHER/TA buổi mình phụ trách, STUDENT lớp đang ghi danh, PARENT con đã liên kết đang ghi danh — ngoài phạm vi trả `MEETING_NOT_FOUND`; quản lý SA/AM/CC toàn trung tâm, TEACHER chỉ buổi mình dạy; xuất lịch `.ics` 90 ngày tới (trần 500 sự kiện) cùng phạm vi đọc; kiểm toán cùng transaction chỉ ghi nền tảng, không URL/mã/mật mã/ghi chú. Quyền `meetings:read` 7 vai có quan hệ buổi, `meetings:manage` SA/AM/CC/TEACHER; vai tuỳ biến có quyền một mình hoặc tài khoản nền tảng không qua được. Frontend trang `/dashboard/meetings` (bảng 20 dòng/trang chọn 20/50/100, 4 trạng thái, nút vào họp/gỡ, form gắn liên kết, tải .ics) + menu 7 vai; type vào `packages/api-client`, thông điệp lỗi tiếng Việt cho mã mới. Danh mục API 557 → 562 hàng (553 → 558 duy nhất; mục 2.42 mới 5 endpoint), OpenAPI 550 → 555 operation. **Giả định chờ chủ dự án chốt:** một liên kết/buổi, CC quản lý toàn trung tâm, mật mã lưu dạng thường để người tham gia xem, lịch .ics 90 ngày; chưa tự tạo cuộc họp qua API nhà cung cấp/ghi hình/đồng bộ điểm danh/đồng bộ lịch hai chiều (cần tài khoản Zoom/Google Workspace/Microsoft 365 của trung tâm); chưa deploy, chưa kiểm chứng trình duyệt thật.
+
+### 2.43 Quản Lý Thiết Bị & Phòng Lab (`equipment`) — 9 endpoint
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/equipment` | Danh mục thiết bị của trung tâm, lọc trạng thái/loại/cơ sở, tìm mã/tên/sê-ri, phân trang |
+| `POST` | `/api/v1/equipment` | Thêm thiết bị gắn cơ sở (phòng tuỳ chọn trong cơ sở đó) |
+| `GET` | `/api/v1/equipment/{id}` | Một thiết bị trong trung tâm |
+| `PUT` | `/api/v1/equipment/{id}` | Sửa một thiết bị; đang cho mượn không đổi trạng thái được |
+| `DELETE` | `/api/v1/equipment/{id}` | Xoá mềm một thiết bị; đang cho mượn bị chặn |
+| `POST` | `/api/v1/equipment/{id}/loans` | Cho mượn thiết bị đang sẵn sàng cho người dùng cùng trung tâm |
+| `POST` | `/api/v1/equipment/loans/{loanId}/return` | Ghi nhận trả kèm tình trạng khi trả |
+| `GET` | `/api/v1/equipment/loans` | Sổ lượt mượn, lọc đang mượn/quá hạn/đã trả, phân trang |
+| `GET` | `/api/v1/equipment/summary` | Đếm thiết bị theo trạng thái + lượt mượn mở/quá hạn |
+
+Đã triển khai (GĐ6, tính năng 47, migration `0093_equipment_lab`, module `equipment::handler`): danh mục thiết bị toàn trung tâm gắn cơ sở (khoá ngoại tổ hợp `(campus_id, center_id)`) và phòng tuỳ chọn cùng cơ sở, mã duy nhất giữa bản ghi chưa xoá trong trung tâm, loại `computer`/`projector`/`audio`/`network`/`furniture`/`lab_kit`/`other`, trạng thái `available`/`in_use`/`maintenance`/`broken`/`retired` (`in_use` chỉ do luồng mượn đặt), số sê-ri/ghi chú tình trạng/ngày mua/hạn bảo hành tuỳ chọn; cho mượn chỉ khi `available`, người mượn là tài khoản đang hoạt động cùng trung tâm, hạn trả tương lai tối đa 180 ngày, một lượt mượn mở/thiết bị (chỉ mục duy nhất từng phần), thiết bị chuyển `in_use` cùng transaction; trả ghi thời điểm + tình trạng `good`/`worn`/`damaged`/`broken`, `damaged`/`broken` đưa thiết bị về `maintenance`, còn lại về `available`; xoá mềm/đổi trạng thái khi đang cho mượn trả `409 EQUIPMENT_ON_LOAN`, ngoài trung tâm/đã xoá trả `EQUIPMENT_NOT_FOUND`/`LOAN_NOT_FOUND`; kiểm toán mọi ghi cùng transaction chỉ mã/loại/trạng thái, không số sê-ri/ghi chú/mục đích mượn. Quyền `equipment:read` SA/AM/CC/TEACHER/TA, `equipment:manage`/`equipment:loan` SA/AM/CC; vai tuỳ biến có quyền một mình hoặc tài khoản nền tảng không qua được. Frontend trang `/dashboard/equipment` (thẻ tổng hợp, bảng 20 dòng/trang chọn 20/50/100, form tạo/sửa, cho mượn/ghi nhận trả, sổ lượt mượn) + menu 5 vai; type vào `packages/api-client`, thông điệp lỗi tiếng Việt cho mã mới. Danh mục API 562 → 571 hàng (558 → 567 duy nhất; mục 2.43 mới 9 endpoint), OpenAPI 555 → 564 operation. **Giả định chờ chủ dự án chốt:** danh mục loại/trạng thái/tình trạng khi trả như trên, chỉ mượn khi sẵn sàng, hạn mượn tối đa 180 ngày, mã phân biệt hoa/thường, người mượn nhập bằng mã người dùng; chưa quét mã vạch/RFID, khấu hao/đơn mua, phiếu bảo trì, lịch đặt trước, học viên tự mượn; chưa deploy, chưa kiểm chứng trình duyệt thật.
 
 ---
 

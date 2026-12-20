@@ -51,6 +51,7 @@ use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
 use crate::modules::documents::library as documents_handler;
+use crate::modules::equipment::handler as equipment_handler;
 use crate::modules::exams::exam_client as exam_client_handler;
 use crate::modules::exams::handler as exams_handler;
 use crate::modules::exams::item_analysis as item_analysis_handler;
@@ -919,6 +920,32 @@ pub fn router_with_state(state: AppState) -> Router {
             "/api/v1/access-events",
             get(student_card_handler::list_access_events)
                 .post(student_card_handler::create_access_event),
+        )
+        .route(
+            "/api/v1/equipment",
+            get(equipment_handler::list_equipment).post(equipment_handler::create_equipment),
+        )
+        .route(
+            "/api/v1/equipment/summary",
+            get(equipment_handler::equipment_summary),
+        )
+        .route(
+            "/api/v1/equipment/loans",
+            get(equipment_handler::list_loans),
+        )
+        .route(
+            "/api/v1/equipment/loans/{loanId}/return",
+            post(equipment_handler::return_loan),
+        )
+        .route(
+            "/api/v1/equipment/{id}",
+            get(equipment_handler::get_equipment)
+                .put(equipment_handler::update_equipment)
+                .delete(equipment_handler::delete_equipment),
+        )
+        .route(
+            "/api/v1/equipment/{id}/loans",
+            post(equipment_handler::create_loan),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

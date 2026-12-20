@@ -5735,6 +5735,64 @@ export interface AiTutorSummary {
   generatedAt: string;
 }
 
+/** Equipment and lab room management (phase 6, feature 47). */
+export type EquipmentCategory =
+  | 'computer' | 'projector' | 'audio' | 'network'
+  | 'furniture' | 'lab_kit' | 'other';
+
+export type EquipmentStatus =
+  | 'available' | 'in_use' | 'maintenance' | 'broken' | 'retired';
+
+export type EquipmentReturnCondition =
+  | 'good' | 'worn' | 'damaged' | 'broken';
+
+export interface EquipmentItem {
+  id: string;
+  campusId: string;
+  campusName: string;
+  roomId?: string | null;
+  roomName?: string | null;
+  code: string;
+  name: string;
+  category: EquipmentCategory;
+  serialNumber?: string | null;
+  status: EquipmentStatus;
+  conditionNote?: string | null;
+  purchasedAt?: string | null;
+  warrantyUntil?: string | null;
+  onLoan: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EquipmentLoan {
+  id: string;
+  equipmentId: string;
+  equipmentCode: string;
+  equipmentName: string;
+  borrowerUserId: string;
+  borrowerName: string;
+  purpose?: string | null;
+  borrowedAt: string;
+  dueAt: string;
+  returnedAt?: string | null;
+  returnCondition?: EquipmentReturnCondition | null;
+  overdue: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EquipmentSummary {
+  total: number;
+  available: number;
+  inUse: number;
+  maintenance: number;
+  broken: number;
+  retired: number;
+  openLoans: number;
+  overdueLoans: number;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';
