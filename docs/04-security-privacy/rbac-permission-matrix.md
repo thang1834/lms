@@ -262,6 +262,9 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `release:approve` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; phê duyệt khi cổng xanh + có kế hoạch quay lui (bốn mắt, người tạo không tự phê duyệt), ghi nhận phát hành và ghi nhận quay lui (người ghi nhận phát hành không tự ghi nhận quay lui) (tính năng 87); giả định chờ chủ dự án chốt |
 | `appointments:read` | ● | ● | ● | ◐ | — | — | — | — | SA/AM/CC toàn trung tâm; TEACHER chỉ lịch hẹn được phân công (tính năng 74); giả định chờ chủ dự án chốt |
 | `appointments:manage` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; đặt/sửa/dời lịch, xác nhận, hoàn thành kèm kết quả, không đến, huỷ kèm lý do (tính năng 74); giả định chờ chủ dự án chốt |
+| `careers:read` | ● | ● | ● | — | — | — | ◐ | — | SA/AM/CC toàn trung tâm (sổ cựu học viên, mọi tin, mọi hồ sơ, tổng hợp); STUDENT chỉ tin đang đăng + hồ sơ của mình, không xem sổ cựu học viên (tính năng 46); giả định chờ chủ dự án chốt |
+| `careers:manage` | ● | ● | ● | — | — | — | — | — | ALL trong trung tâm; hồ sơ cựu học viên, tin tuyển dụng (nháp/đăng/đóng), ghi nhận hồ sơ cho cựu học viên, chuyển phễu ứng tuyển (tính năng 46); giả định chờ chủ dự án chốt |
+| `careers:apply` | — | — | — | — | — | — | ◐ | — | STUDENT ứng tuyển tin đang đăng còn hạn và rút hồ sơ của mình (tính năng 46); giả định chờ chủ dự án chốt |
 | `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
 | `meetings:manage` | ● | ● | ● | ● | — | — | — | — | Nhân viên toàn trung tâm, giáo viên chỉ buổi mình dạy (tính năng 42); giả định chờ chủ dự án chốt |
 | `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |

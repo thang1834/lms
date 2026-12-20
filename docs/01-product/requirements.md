@@ -1039,3 +1039,19 @@ ghi danh/tạo tài khoản/hoá đơn. Giả định chờ chủ dự án chố
 danh mục loại/hình thức/kết quả, vòng đời, thời lượng 15–480
 phút, chặn trùng giờ, chuyển lead và phân quyền như trên; chưa
 deploy.
+
+Trạng thái bổ sung 21/12/2026 — **46 Việc làm & cựu học viên
+(GĐ9):** đã triển khai phía máy chủ + trang web (migration
+`0099_careers_alumni`): sổ cựu học viên theo trung tâm kèm cờ
+đồng ý liên hệ (từ chối liên hệ tự xoá cờ), tin tuyển dụng của
+doanh nghiệp vòng đời nháp → đang đăng → đã đóng, hồ sơ ứng
+tuyển phễu đã ứng tuyển → sàng lọc → phỏng vấn → offer → đã
+nhận việc (thoát không phù hợp/đã rút, chỉ tiến không lùi, một
+hồ sơ sống cho mỗi người trên một tin, chỉ ứng tuyển tin đang
+đăng còn hạn); SA/AM/CC quản trị, học viên chỉ xem tin đang
+đăng, tự ứng tuyển/rút hồ sơ của mình và không xem sổ cựu học
+viên. Ranh giới: sổ + tin nội bộ + phễu, không nối sàn việc làm
+ngoài, không lưu tệp CV, không tự gửi thông báo, đã nhận việc
+không tạo hợp đồng/lương/tài khoản. Giả định chờ chủ dự án
+chốt: danh mục trạng thái/hình thức/kinh nghiệm, vòng đời, phễu
+và phân quyền như trên; chưa deploy.

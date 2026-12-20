@@ -40,6 +40,7 @@ use crate::modules::billing::refunds;
 use crate::modules::business_rules::rules as business_rules;
 use crate::modules::campus::handler as campus;
 use crate::modules::capstone::handler as capstone;
+use crate::modules::careers::handler as careers;
 use crate::modules::catalog::handler as catalog;
 use crate::modules::certificates::handler as certificates;
 use crate::modules::community::handler as community;
@@ -483,6 +484,22 @@ impl Modify for SecurityAddon {
         appointments::complete_appointment,
         appointments::no_show_appointment,
         appointments::cancel_appointment,
+        careers::list_alumni,
+        careers::create_alumni,
+        careers::get_alumni,
+        careers::update_alumni,
+        careers::delete_alumni,
+        careers::list_jobs,
+        careers::create_job,
+        careers::get_job,
+        careers::update_job,
+        careers::delete_job,
+        careers::publish_job,
+        careers::close_job,
+        careers::list_applications,
+        careers::create_application,
+        careers::update_application_status,
+        careers::careers_summary,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -958,6 +975,13 @@ impl Modify for SecurityAddon {
         Envelope<appointments::ConsultationAppointment>,
         Envelope<Vec<appointments::ConsultationAppointment>>,
         Envelope<appointments::AppointmentSummary>,
+        Envelope<careers::AlumniProfile>,
+        Envelope<Vec<careers::AlumniProfile>>,
+        Envelope<careers::JobPosting>,
+        Envelope<Vec<careers::JobPosting>>,
+        Envelope<careers::JobApplication>,
+        Envelope<Vec<careers::JobApplication>>,
+        Envelope<careers::CareersSummary>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1490,6 +1514,14 @@ impl Modify for SecurityAddon {
         appointments::NoShowAppointmentRequest,
         appointments::CancelAppointmentRequest,
         appointments::AppointmentSummary,
+        careers::UpsertAlumniRequest,
+        careers::AlumniProfile,
+        careers::UpsertJobRequest,
+        careers::JobPosting,
+        careers::CreateApplicationRequest,
+        careers::UpdateApplicationStatusRequest,
+        careers::JobApplication,
+        careers::CareersSummary,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1779,6 +1811,7 @@ impl Modify for SecurityAddon {
         (name = "data-migration", description = "Data migration and reconciliation: a center ledger of migration batches from a source system, source-vs-target record counts per dataset, a parallel run, sign-off blocked while discrepancies are unresolved (four eyes), and immutable parallel-run, sign-off and rollback minutes, scoped to the caller's center"),
         (name = "release", description = "Release management and rollback: a center ledger of application releases, pre-release gate checks, approval blocked while a check is pending or failed or the rollback plan is missing (four eyes), recording the release and its rollback, and immutable review, approval, release and rollback minutes, scoped to the caller's center"),
         (name = "appointment", description = "Consultation and trial-lesson appointments: admissions scheduling optionally linked to a CRM lead and campus, one assigned staff member with an overlap guard, confirmation, completion with a recorded outcome, no-show and cancellation, scoped to the caller's center; a teacher reads only their assignments and no reminder is sent"),
+        (name = "careers", description = "Careers and alumni: a staff alumni registry with contact consent, employer job postings published to learners, and applications tracked through a hiring funnel (learners apply for themselves and read only published postings and own applications), scoped to the caller's center; no external job board, no CV storage"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -2149,6 +2182,15 @@ mod tests {
             "/api/v1/appointments/{id}/complete",
             "/api/v1/appointments/{id}/no-show",
             "/api/v1/appointments/{id}/cancel",
+            "/api/v1/careers/alumni",
+            "/api/v1/careers/alumni/{id}",
+            "/api/v1/careers/jobs",
+            "/api/v1/careers/jobs/{id}",
+            "/api/v1/careers/jobs/{id}/publish",
+            "/api/v1/careers/jobs/{id}/close",
+            "/api/v1/careers/applications",
+            "/api/v1/careers/applications/{id}/status",
+            "/api/v1/careers/summary",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2159,7 +2201,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 622, "health/ready + 620 API operations");
+        assert_eq!(operations, 638, "health/ready + 636 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

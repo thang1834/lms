@@ -224,6 +224,10 @@ jobs:
       # same pattern: own seeded centers against the ephemeral database.
       - name: Consultation appointment scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml appointments -- --ignored
+      # Careers and alumni scenario tests (feature 46) follow the same
+      # pattern: own seeded centers against the ephemeral database.
+      - name: Careers and alumni scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml careers -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

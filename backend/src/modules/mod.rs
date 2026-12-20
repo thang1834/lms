@@ -14,6 +14,7 @@ pub mod billing;
 pub mod business_rules;
 pub mod campus;
 pub mod capstone;
+pub mod careers;
 pub mod catalog;
 pub mod certificates;
 pub mod community;

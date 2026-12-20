@@ -453,6 +453,17 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Việc làm & cựu học viên',
+    icon: 'i-lucide-briefcase',
+    to: '/dashboard/careers',
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'STUDENT',
+    ],
+  },
+  {
     label: 'Phát hành & quay lui',
     icon: 'i-lucide-rocket',
     to: '/dashboard/releases',

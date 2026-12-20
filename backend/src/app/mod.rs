@@ -38,6 +38,7 @@ use crate::modules::billing::refunds as refunds_handler;
 use crate::modules::business_rules::rules as business_rules_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::capstone::handler as capstone_handler;
+use crate::modules::careers::handler as careers_handler;
 use crate::modules::catalog::handler as catalog_handler;
 use crate::modules::certificates::handler as certificates_handler;
 use crate::modules::community::handler as community_handler;
@@ -1132,6 +1133,46 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/appointments/{id}/cancel",
             post(appointments_handler::cancel_appointment),
+        )
+        .route(
+            "/api/v1/careers/alumni",
+            get(careers_handler::list_alumni).post(careers_handler::create_alumni),
+        )
+        .route(
+            "/api/v1/careers/alumni/{id}",
+            get(careers_handler::get_alumni)
+                .put(careers_handler::update_alumni)
+                .delete(careers_handler::delete_alumni),
+        )
+        .route(
+            "/api/v1/careers/jobs",
+            get(careers_handler::list_jobs).post(careers_handler::create_job),
+        )
+        .route(
+            "/api/v1/careers/jobs/{id}",
+            get(careers_handler::get_job)
+                .put(careers_handler::update_job)
+                .delete(careers_handler::delete_job),
+        )
+        .route(
+            "/api/v1/careers/jobs/{id}/publish",
+            post(careers_handler::publish_job),
+        )
+        .route(
+            "/api/v1/careers/jobs/{id}/close",
+            post(careers_handler::close_job),
+        )
+        .route(
+            "/api/v1/careers/applications",
+            get(careers_handler::list_applications).post(careers_handler::create_application),
+        )
+        .route(
+            "/api/v1/careers/applications/{id}/status",
+            put(careers_handler::update_application_status),
+        )
+        .route(
+            "/api/v1/careers/summary",
+            get(careers_handler::careers_summary),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(
