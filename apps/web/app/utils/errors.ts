@@ -372,6 +372,18 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy bộ dữ liệu này. Tải lại danh sách bộ dữ liệu.',
   DATA_EXCHANGE_DATASET_NOT_IMPORTABLE:
     'Bộ dữ liệu này chỉ xuất được, không nhập được.',
+  EQUIPMENT_NOT_FOUND:
+    'Không tìm thấy thiết bị này. Tải lại danh sách thiết bị rồi thử lại.',
+  EQUIPMENT_CODE_ALREADY_EXISTS:
+    'Mã thiết bị đã được dùng trong trung tâm. Đổi mã khác rồi lưu lại.',
+  EQUIPMENT_ON_LOAN:
+    'Thiết bị đang được mượn. Ghi nhận trả thiết bị trước khi sửa trạng thái hoặc xoá.',
+  EQUIPMENT_NOT_AVAILABLE:
+    'Chỉ thiết bị đang sẵn sàng mới cho mượn được. Kiểm tra trạng thái thiết bị.',
+  LOAN_NOT_FOUND:
+    'Không tìm thấy lượt mượn này. Tải lại danh sách mượn rồi thử lại.',
+  EQUIPMENT_LOAN_ALREADY_RETURNED:
+    'Lượt mượn này đã được ghi nhận trả rồi. Tải lại danh sách mượn.',
   MEETING_NOT_FOUND:
     'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
   MEETING_JOIN_URL_INVALID:

@@ -53,6 +53,7 @@ use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
 use crate::modules::documents::library as documents;
+use crate::modules::equipment::handler as equipment;
 use crate::modules::exams::exam_client;
 use crate::modules::exams::handler as exams;
 use crate::modules::exams::item_analysis;
@@ -410,6 +411,15 @@ impl Modify for SecurityAddon {
         ai_tutor::ask_ai_tutor_question,
         ai_tutor::list_ai_tutor_exchanges,
         ai_tutor::rate_ai_tutor_exchange,
+        equipment::list_equipment,
+        equipment::create_equipment,
+        equipment::get_equipment,
+        equipment::update_equipment,
+        equipment::delete_equipment,
+        equipment::create_loan,
+        equipment::return_loan,
+        equipment::list_loans,
+        equipment::equipment_summary,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -853,6 +863,11 @@ impl Modify for SecurityAddon {
         Envelope<ai_tutor::AiTutorExchange>,
         Envelope<Vec<ai_tutor::AiTutorExchange>>,
         Envelope<ai_tutor::AiTutorSummary>,
+        Envelope<equipment::EquipmentItem>,
+        Envelope<Vec<equipment::EquipmentItem>>,
+        Envelope<equipment::EquipmentLoan>,
+        Envelope<Vec<equipment::EquipmentLoan>>,
+        Envelope<equipment::EquipmentSummary>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1340,6 +1355,12 @@ impl Modify for SecurityAddon {
         ai_tutor::AiTutorExchange,
         ai_tutor::AiTutorFeedbackRequest,
         ai_tutor::AiTutorSummary,
+        equipment::UpsertEquipmentRequest,
+        equipment::EquipmentItem,
+        equipment::CreateLoanRequest,
+        equipment::ReturnLoanRequest,
+        equipment::EquipmentLoan,
+        equipment::EquipmentSummary,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1946,6 +1967,12 @@ mod tests {
             "/api/v1/admin/data-exchange/datasets/{dataset}/template",
             "/api/v1/admin/data-exchange/imports",
             "/api/v1/admin/data-exchange/jobs",
+            "/api/v1/equipment",
+            "/api/v1/equipment/{id}",
+            "/api/v1/equipment/{id}/loans",
+            "/api/v1/equipment/loans",
+            "/api/v1/equipment/loans/{loanId}/return",
+            "/api/v1/equipment/summary",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -1956,7 +1983,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 555, "health/ready + 553 API operations");
+        assert_eq!(operations, 564, "health/ready + 562 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

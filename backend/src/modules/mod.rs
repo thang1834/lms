@@ -23,6 +23,7 @@ pub mod devices;
 pub mod discounts;
 pub mod discussions;
 pub mod documents;
+pub mod equipment;
 pub mod exams;
 pub mod learning_path;
 pub mod lessons;
