@@ -452,6 +452,14 @@ const MESSAGES: Record<string, string> = {
     'Người đã ghi nhận phát hành không tự ghi nhận quay lui được. Nhờ quản trị viên khác ghi nhận (nguyên tắc bốn mắt).',
   RELEASE_CHECK_NOT_FOUND:
     'Không tìm thấy kiểm tra cổng này. Tải lại bảng kiểm tra rồi thử lại.',
+  APPOINTMENT_NOT_FOUND:
+    'Không tìm thấy lịch hẹn này. Tải lại danh sách lịch hẹn rồi thử lại.',
+  APPOINTMENT_STAFF_CONFLICT:
+    'Nhân viên phụ trách đã có lịch hẹn khác trùng giờ. Đổi giờ hoặc đổi người phụ trách rồi lưu lại.',
+  APPOINTMENT_INVALID_TRANSITION:
+    'Lịch hẹn không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
+  APPOINTMENT_LOCKED:
+    'Lịch hẹn đã hoàn thành/không đến/đã huỷ nên không sửa được nữa. Tạo lịch hẹn mới nếu cần.',
   MEETING_NOT_FOUND:
     'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
   MEETING_JOIN_URL_INVALID:

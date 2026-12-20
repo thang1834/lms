@@ -4,6 +4,7 @@ pub mod admin;
 pub mod ai_tutor;
 pub mod analytics;
 pub mod anti_abuse;
+pub mod appointments;
 pub mod approvals;
 pub mod assignments;
 pub mod attendance;

@@ -23,6 +23,7 @@ use crate::modules::analytics::class_profit as class_profit_handler;
 use crate::modules::analytics::handler as analytics_handler;
 use crate::modules::analytics::operating_costs as operating_costs_handler;
 use crate::modules::anti_abuse::handler as anti_abuse_handler;
+use crate::modules::appointments::handler as appointments_handler;
 use crate::modules::approvals::requests as approvals_handler;
 use crate::modules::assignments::grading_suggestions as grading_suggestions_handler;
 use crate::modules::assignments::handler as assignments_handler;
@@ -1100,6 +1101,37 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/releases/{id}/minutes",
             get(release_handler::list_release_minutes).post(release_handler::create_release_minute),
+        )
+        .route(
+            "/api/v1/appointments",
+            get(appointments_handler::list_appointments)
+                .post(appointments_handler::create_appointment),
+        )
+        .route(
+            "/api/v1/appointments/summary",
+            get(appointments_handler::appointment_summary),
+        )
+        .route(
+            "/api/v1/appointments/{id}",
+            get(appointments_handler::get_appointment)
+                .put(appointments_handler::update_appointment)
+                .delete(appointments_handler::delete_appointment),
+        )
+        .route(
+            "/api/v1/appointments/{id}/confirm",
+            post(appointments_handler::confirm_appointment),
+        )
+        .route(
+            "/api/v1/appointments/{id}/complete",
+            post(appointments_handler::complete_appointment),
+        )
+        .route(
+            "/api/v1/appointments/{id}/no-show",
+            post(appointments_handler::no_show_appointment),
+        )
+        .route(
+            "/api/v1/appointments/{id}/cancel",
+            post(appointments_handler::cancel_appointment),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

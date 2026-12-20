@@ -434,6 +434,10 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `RELEASE_SELF_APPROVAL` | 403 | Người tạo bản phát hành tự phê duyệt. | Nhờ quản trị viên khác phê duyệt (nguyên tắc bốn mắt). |
 | `RELEASE_SELF_ROLLBACK` | 403 | Người ghi nhận phát hành tự ghi nhận quay lui. | Nhờ quản trị viên khác ghi nhận quay lui (nguyên tắc bốn mắt). |
 | `RELEASE_CHECK_NOT_FOUND` | 404 | Kiểm tra cổng không tồn tại trong bản/trung tâm. | Tải lại bảng kiểm tra; kiểm tra trung tâm khác cũng trả mã này. |
+| `APPOINTMENT_NOT_FOUND` | 404 | Lịch hẹn không tồn tại trong trung tâm/phạm vi phân công. | Tải lại danh sách lịch hẹn; lịch trung tâm khác/đã xoá cũng trả mã này. |
+| `APPOINTMENT_STAFF_CONFLICT` | 409 | Nhân viên phụ trách đã có lịch mở trùng giờ. | Đổi giờ hoặc đổi người phụ trách rồi lưu lại. |
+| `APPOINTMENT_INVALID_TRANSITION` | 422 | Lịch hẹn không ở trạng thái cho phép thao tác này. | Đọc `details.status`; tải lại danh sách để xem trạng thái hiện tại. |
+| `APPOINTMENT_LOCKED` | 422 | Lịch hẹn đã đóng nên không sửa được. | Tạo lịch hẹn mới nếu cần hẹn lại. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

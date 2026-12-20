@@ -220,6 +220,10 @@ jobs:
       # pattern: own seeded centers against the ephemeral database.
       - name: Release management scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml release_management -- --ignored
+      # Consultation-appointment scenario tests (feature 74) follow the
+      # same pattern: own seeded centers against the ephemeral database.
+      - name: Consultation appointment scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml appointments -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

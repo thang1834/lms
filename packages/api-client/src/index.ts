@@ -6198,6 +6198,78 @@ export interface ReleaseSummary {
   blockingChecks: number;
 }
 
+/** Consultation and trial-lesson appointments (phase 5, feature 74). */
+export type AppointmentKind = 'consultation' | 'trial_lesson';
+
+export type AppointmentChannel = 'in_person' | 'online' | 'phone';
+
+export type AppointmentStatus =
+  | 'scheduled' | 'confirmed' | 'completed'
+  | 'no_show' | 'cancelled';
+
+export type AppointmentOutcome =
+  | 'enrolled' | 'follow_up' | 'not_interested' | 'other';
+
+export interface ConsultationAppointment {
+  id: string;
+  leadId?: string | null;
+  leadContactName?: string | null;
+  campusId?: string | null;
+  campusName?: string | null;
+  staffUserId: string;
+  staffName?: string | null;
+  kind: AppointmentKind;
+  channel: AppointmentChannel;
+  contactName: string;
+  phone?: string | null;
+  email?: string | null;
+  learnerName?: string | null;
+  interestText?: string | null;
+  locationNote?: string | null;
+  note?: string | null;
+  scheduledStart: string;
+  scheduledEnd: string;
+  status: AppointmentStatus;
+  outcome?: AppointmentOutcome | null;
+  outcomeNote?: string | null;
+  cancelReason?: string | null;
+  rescheduleCount: number;
+  confirmedAt?: string | null;
+  completedAt?: string | null;
+  cancelledAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertAppointmentRequest {
+  leadId?: string;
+  campusId?: string;
+  staffUserId: string;
+  kind?: AppointmentKind;
+  channel?: AppointmentChannel;
+  contactName: string;
+  phone?: string;
+  email?: string;
+  learnerName?: string;
+  interestText?: string;
+  locationNote?: string;
+  note?: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+}
+
+export interface AppointmentSummary {
+  total: number;
+  scheduled: number;
+  confirmed: number;
+  completed: number;
+  noShow: number;
+  cancelled: number;
+  upcoming: number;
+  overdue: number;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';

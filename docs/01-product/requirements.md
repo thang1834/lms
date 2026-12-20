@@ -1024,3 +1024,18 @@ kiểm tra/phê duyệt + ghi nhận quay lui, không tự deploy, không tự
 quay lui thật. Giả định chờ chủ dự án chốt: danh mục môi
 trường/kiểm tra cổng, vòng đời, điều kiện phê duyệt và bốn mắt
 như trên; chưa deploy.
+
+Trạng thái bổ sung 21/12/2026 — **74 Lịch hẹn tư vấn & học thử
+(GĐ5):** đã triển khai phía máy chủ + trang web (migration
+`0098_consultation_appointments`): lịch hẹn tư vấn/học thử theo
+trung tâm gắn lead CRM/cơ sở tuỳ chọn, phân công một nhân viên
+phụ trách với chặn trùng giờ lịch mở, vòng đời đã đặt → đã xác
+nhận → hoàn thành (kèm kết quả ghi danh/chăm sóc tiếp/không quan
+tâm/khác)/không đến/đã huỷ kèm lý do, sửa/dời lịch khi còn mở;
+đặt học thử chuyển lead còn mới/đã liên hệ sang đã đặt học thử;
+SA/AM/CC quản trị, giáo viên chỉ đọc lịch được phân công. Ranh
+giới: đặt lịch + ghi kết quả, không tự gửi nhắc lịch, không tự
+ghi danh/tạo tài khoản/hoá đơn. Giả định chờ chủ dự án chốt:
+danh mục loại/hình thức/kết quả, vòng đời, thời lượng 15–480
+phút, chặn trùng giờ, chuyển lead và phân quyền như trên; chưa
+deploy.
