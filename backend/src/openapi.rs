@@ -25,6 +25,7 @@ use crate::modules::analytics::class_profit;
 use crate::modules::analytics::handler as analytics;
 use crate::modules::analytics::operating_costs;
 use crate::modules::anti_abuse::handler as anti_abuse;
+use crate::modules::appointments::handler as appointments;
 use crate::modules::approvals::requests as approvals;
 use crate::modules::assignments::grading_suggestions;
 use crate::modules::assignments::handler as assignments;
@@ -472,6 +473,16 @@ impl Modify for SecurityAddon {
         release::delete_release_check,
         release::list_release_minutes,
         release::create_release_minute,
+        appointments::list_appointments,
+        appointments::create_appointment,
+        appointments::appointment_summary,
+        appointments::get_appointment,
+        appointments::update_appointment,
+        appointments::delete_appointment,
+        appointments::confirm_appointment,
+        appointments::complete_appointment,
+        appointments::no_show_appointment,
+        appointments::cancel_appointment,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -944,6 +955,9 @@ impl Modify for SecurityAddon {
         Envelope<release::ReleaseMinute>,
         Envelope<Vec<release::ReleaseMinute>>,
         Envelope<release::ReleaseSummary>,
+        Envelope<appointments::ConsultationAppointment>,
+        Envelope<Vec<appointments::ConsultationAppointment>>,
+        Envelope<appointments::AppointmentSummary>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1469,6 +1483,13 @@ impl Modify for SecurityAddon {
         release::CreateReleaseMinuteRequest,
         release::ReleaseMinute,
         release::ReleaseSummary,
+        appointments::UpsertAppointmentRequest,
+        appointments::ConsultationAppointment,
+        appointments::ConfirmAppointmentRequest,
+        appointments::CompleteAppointmentRequest,
+        appointments::NoShowAppointmentRequest,
+        appointments::CancelAppointmentRequest,
+        appointments::AppointmentSummary,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1757,6 +1778,7 @@ impl Modify for SecurityAddon {
         (name = "grade-appeals", description = "Grade appeals: a student appeals a published assignment grade or submitted quiz attempt score within 14 days, and the class teacher, an assigned examiner or a center manager adjusts the real score or upholds it with a reason, scoped to the caller's center and role"),
         (name = "data-migration", description = "Data migration and reconciliation: a center ledger of migration batches from a source system, source-vs-target record counts per dataset, a parallel run, sign-off blocked while discrepancies are unresolved (four eyes), and immutable parallel-run, sign-off and rollback minutes, scoped to the caller's center"),
         (name = "release", description = "Release management and rollback: a center ledger of application releases, pre-release gate checks, approval blocked while a check is pending or failed or the rollback plan is missing (four eyes), recording the release and its rollback, and immutable review, approval, release and rollback minutes, scoped to the caller's center"),
+        (name = "appointment", description = "Consultation and trial-lesson appointments: admissions scheduling optionally linked to a CRM lead and campus, one assigned staff member with an overlap guard, confirmation, completion with a recorded outcome, no-show and cancellation, scoped to the caller's center; a teacher reads only their assignments and no reminder is sent"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -2120,6 +2142,13 @@ mod tests {
             "/api/v1/releases/{id}/checks",
             "/api/v1/releases/{id}/checks/{checkId}",
             "/api/v1/releases/{id}/minutes",
+            "/api/v1/appointments",
+            "/api/v1/appointments/summary",
+            "/api/v1/appointments/{id}",
+            "/api/v1/appointments/{id}/confirm",
+            "/api/v1/appointments/{id}/complete",
+            "/api/v1/appointments/{id}/no-show",
+            "/api/v1/appointments/{id}/cancel",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2130,7 +2159,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 612, "health/ready + 610 API operations");
+        assert_eq!(operations, 622, "health/ready + 620 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
