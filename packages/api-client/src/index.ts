@@ -6459,6 +6459,78 @@ export interface PortfolioSummary {
   otherCount: number;
 }
 
+/**
+ * Operations forecast (phase 9, feature 66):
+ * deterministic monthly forecasts over existing
+ * center data with actual-value comparison. No AI
+ * provider, no external service.
+ */
+export type ForecastMetric =
+  | 'new_enrollments'
+  | 'active_students'
+  | 'collected_revenue'
+  | 'attendance_rate';
+
+export type ForecastMethod = 'linear_trend' | 'moving_average';
+
+export type ForecastRunStatus = 'completed' | 'archived';
+
+export interface ForecastRun {
+  id: string;
+  metric: ForecastMetric;
+  method: ForecastMethod;
+  historyMonths: number;
+  horizonMonths: number;
+  status: ForecastRunStatus;
+  sampleCount: number;
+  slope: number;
+  intercept: number;
+  rSquared?: number | null;
+  mapePercent?: number | null;
+  note?: string | null;
+  forecastPointCount: number;
+  actualizedPointCount: number;
+  createdByName?: string | null;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ForecastPoint {
+  id: string;
+  kind: 'history' | 'forecast';
+  periodStart: string;
+  sequence: number;
+  value: number;
+  lowerBound?: number | null;
+  upperBound?: number | null;
+  actualValue?: number | null;
+}
+
+export interface ForecastRunDetail extends ForecastRun {
+  points: ForecastPoint[];
+}
+
+export interface CreateForecastRunRequest {
+  metric: ForecastMetric;
+  method?: ForecastMethod;
+  historyMonths?: number;
+  horizonMonths?: number;
+  note?: string;
+}
+
+export interface ForecastSummary {
+  runsTotal: number;
+  runsCompleted: number;
+  runsArchived: number;
+  newEnrollmentsRuns: number;
+  activeStudentsRuns: number;
+  collectedRevenueRuns: number;
+  attendanceRateRuns: number;
+  averageMapePercent?: number | null;
+  latestRunAt?: string | null;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';

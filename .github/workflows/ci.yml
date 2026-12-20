@@ -233,6 +233,11 @@ jobs:
       # against the ephemeral database.
       - name: Digital portfolio scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml portfolio -- --ignored
+      # Operations forecast scenario tests (feature 66)
+      # follow the same pattern: own seeded centers
+      # against the ephemeral database.
+      - name: Operations forecast scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml forecast -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

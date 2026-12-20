@@ -472,6 +472,12 @@ const MESSAGES: Record<string, string> = {
     'Bạn đã xác nhận mục hồ sơ năng lực này rồi. Thu hồi xác nhận cũ nếu muốn xác nhận lại.',
   PORTFOLIO_ENDORSEMENT_SELF:
     'Bạn không thể tự xác nhận mục hồ sơ năng lực của chính mình.',
+  FORECAST_RUN_NOT_FOUND:
+    'Không tìm thấy lần dự báo này. Tải lại danh sách dự báo vận hành rồi thử lại.',
+  FORECAST_RUN_INVALID_TRANSITION:
+    'Lần dự báo không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
+  FORECAST_INSUFFICIENT_HISTORY:
+    'Chưa đủ 3 tháng dữ liệu đã quan sát để dự báo chỉ số này. Chọn chỉ số khác hoặc chờ thêm dữ liệu rồi chạy lại.',
   ALUMNI_NOT_FOUND:
     'Không tìm thấy hồ sơ cựu học viên này. Tải lại danh sách cựu học viên rồi thử lại.',
   ALUMNI_ALREADY_EXISTS:
