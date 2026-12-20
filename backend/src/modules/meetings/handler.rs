@@ -18,18 +18,20 @@
 //!
 //! Assumptions pending the owner's word: one live link
 //! per session (replacing soft-deletes the old row),
-//! CLASS_COORDINATOR manages center-wide, TEACHER only
+//! `CLASS_COORDINATOR` manages center-wide, `TEACHER` only
 //! own sessions, the passcode is stored in plain text
 //! because joiners must see it, and the .ics feed
 //! covers the next 90 days.
 //!
 //! RBAC: `meetings:read` for the seven center roles
 //! with a session tie (handler-narrowed),
-//! `meetings:manage` for SUPER_ADMIN, ACADEMIC_MANAGER,
-//! CLASS_COORDINATOR and TEACHER. Every handler also
+//! `meetings:manage` for `SUPER_ADMIN`, `ACADEMIC_MANAGER`,
+//! `CLASS_COORDINATOR` and `TEACHER`. Every handler also
 //! requires a matrix role plus a center scope. Audit
 //! metadata carries provider only -- never the join
 //! URL, meeting code, passcode or notes.
+
+use std::fmt::Write as _;
 
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -109,8 +111,7 @@ fn valid_join_url(provider: &str, raw: &str) -> bool {
                 .split('.')
                 .all(|part| part.chars().all(|ch| ch.is_ascii_digit()))
                 && host != "localhost"
-                && !host.ends_with(".local")
-                && !host.ends_with(".internal")
+                && !matches!(host.rsplit('.').next(), Some("local" | "internal"))
         }
         _ => false,
     }
@@ -118,13 +119,24 @@ fn valid_join_url(provider: &str, raw: &str) -> bool {
 
 /// Escapes one iCalendar text value (RFC 5545).
 fn ics_escape(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace(';', "\\;")
-        .replace(',', "\\,")
-        .replace("\r\n", "\\n")
-        .replace('\n', "\\n")
-        .replace('\r', "\\n")
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            ';' => out.push_str("\\;"),
+            ',' => out.push_str("\\,"),
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                out.push_str("\\n");
+            }
+            '\n' => out.push_str("\\n"),
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------------
@@ -701,20 +713,20 @@ pub async fn download_meeting_calendar(
         };
         let mut description = format!("Join ({provider}): {join_url}");
         if let Some(code) = &meeting_code {
-            description.push_str(&format!("\nMeeting code: {code}"));
+            let _ = write!(description, "\nMeeting code: {code}");
         }
         if let Some(code) = &passcode {
-            description.push_str(&format!("\nPasscode: {code}"));
+            let _ = write!(description, "\nPasscode: {code}");
         }
         body.push_str("BEGIN:VEVENT\r\n");
-        body.push_str(&format!("UID:{id}@lms-center-platform\r\n"));
-        body.push_str(&format!("DTSTAMP:{dt_stamp}\r\n"));
-        body.push_str(&format!("DTSTART:{dt_start}\r\n"));
-        body.push_str(&format!("DTEND:{dt_end}\r\n"));
-        body.push_str(&format!("SUMMARY:{}\r\n", ics_escape(&summary)));
-        body.push_str(&format!("DESCRIPTION:{}\r\n", ics_escape(&description)));
-        body.push_str(&format!("LOCATION:{}\r\n", ics_escape(&join_url)));
-        body.push_str(&format!("URL:{join_url}\r\n"));
+        let _ = write!(body, "UID:{id}@lms-center-platform\r\n");
+        let _ = write!(body, "DTSTAMP:{dt_stamp}\r\n");
+        let _ = write!(body, "DTSTART:{dt_start}\r\n");
+        let _ = write!(body, "DTEND:{dt_end}\r\n");
+        let _ = write!(body, "SUMMARY:{}\r\n", ics_escape(&summary));
+        let _ = write!(body, "DESCRIPTION:{}\r\n", ics_escape(&description));
+        let _ = write!(body, "LOCATION:{}\r\n", ics_escape(&join_url));
+        let _ = write!(body, "URL:{join_url}\r\n");
         body.push_str("END:VEVENT\r\n");
     }
     body.push_str("END:VCALENDAR\r\n");
