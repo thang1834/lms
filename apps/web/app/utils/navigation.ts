@@ -402,6 +402,20 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Phúc khảo điểm',
+    icon: 'i-lucide-scale',
+    to: '/dashboard/grade-appeals',
+    roles: [
+      'SUPER_ADMIN',
+      'ACADEMIC_MANAGER',
+      'CLASS_COORDINATOR',
+      'TEACHER',
+      'EXAMINER',
+      'STUDENT',
+      'PARENT',
+    ],
+  },
+  {
     label: 'Họp trực tuyến',
     icon: 'i-lucide-video',
     to: '/dashboard/meetings',

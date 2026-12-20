@@ -400,6 +400,14 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `EQUIPMENT_NOT_AVAILABLE` | 409 | Thiết bị không ở trạng thái sẵn sàng để cho mượn. | Chỉ cho mượn thiết bị `available`; kiểm tra trạng thái hiện tại. |
 | `LOAN_NOT_FOUND` | 404 | Lượt mượn không tồn tại trong trung tâm. | Tải lại sổ lượt mượn; lượt trung tâm khác/đã xoá cũng trả mã này. |
 | `EQUIPMENT_LOAN_ALREADY_RETURNED` | 409 | Lượt mượn đã được ghi nhận trả. | Tải lại sổ lượt mượn, không ghi nhận trả lần hai. |
+| `GRADE_APPEAL_NOT_FOUND` | 404 | Yêu cầu phúc khảo không tồn tại hoặc ngoài phạm vi người gọi. | Tải lại danh sách phúc khảo; yêu cầu trung tâm khác/của học viên khác cũng trả mã này. |
+| `GRADE_APPEAL_TARGET_NOT_FOUND` | 404 | Điểm cần phúc khảo không tồn tại hoặc không phải của học viên. | Chỉ phúc khảo điểm của chính mình; chọn lại từ danh sách điểm còn hạn. |
+| `GRADE_APPEAL_NOT_PUBLISHED` | 422 | Điểm chưa được công bố (bài tập chưa công bố/chưa chấm, lượt thi chưa nộp) nên chưa phúc khảo được. | Chờ giáo viên công bố điểm rồi gửi lại. |
+| `GRADE_APPEAL_WINDOW_CLOSED` | 422 | Đã hết hạn phúc khảo (14 ngày sau khi công bố điểm). | Liên hệ giáo viên/quản lý học thuật nếu có lý do đặc biệt. |
+| `GRADE_APPEAL_ALREADY_OPEN` | 409 | Đã có một yêu cầu phúc khảo đang mở cho điểm này. | Chờ kết quả xét yêu cầu hiện tại hoặc rút yêu cầu đó trước. |
+| `GRADE_APPEAL_INVALID_TRANSITION` | 422 | Yêu cầu phúc khảo không còn ở trạng thái chờ xét. | Tải lại danh sách; yêu cầu đã xét/đã rút không thao tác tiếp được. |
+| `GRADE_APPEAL_SELF_REVIEW` | 403 | Người xét là chính học viên gửi phúc khảo. | Chuyển yêu cầu cho giáo viên/giám khảo/quản lý khác xét. |
+| `GRADE_APPEAL_TARGET_CHANGED` | 409 | Bài/điểm đã thay đổi từ khi gửi phúc khảo (nộp lại, huỷ lượt thi). | Tải lại danh sách và kiểm tra trạng thái bài/điểm hiện tại. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

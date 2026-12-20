@@ -25,6 +25,7 @@ pub mod discussions;
 pub mod documents;
 pub mod equipment;
 pub mod exams;
+pub mod grade_appeals;
 pub mod learning_path;
 pub mod lessons;
 pub mod meetings;

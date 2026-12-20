@@ -203,6 +203,11 @@ jobs:
           assert me_after["mustChangePassword"] is False, me_after
           print("PostgreSQL smoke test passed: migrations, bootstrap, login, change-password")
           PYEOF
+      # Grade-appeal scenario tests (feature 44) seed their own centers
+      # against this ephemeral database; they are #[ignore]d in the plain
+      # unit run so only this job, with a real PostgreSQL, executes them.
+      - name: Grade appeal scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml grade_appeals -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

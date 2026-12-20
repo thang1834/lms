@@ -5793,6 +5793,61 @@ export interface EquipmentSummary {
   overdueLoans: number;
 }
 
+/** Grade appeals (phase 7, feature 44). */
+export type GradeAppealTargetType =
+  | 'assignment_submission' | 'quiz_attempt';
+
+export type GradeAppealStatus =
+  | 'pending' | 'adjusted' | 'upheld' | 'withdrawn';
+
+export interface GradeAppeal {
+  id: string;
+  targetType: GradeAppealTargetType;
+  targetId: string;
+  targetTitle: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  studentId: string;
+  studentName: string;
+  reason: string;
+  status: GradeAppealStatus;
+  originalScore: number;
+  maxScore: number;
+  currentScore?: number | null;
+  decidedScore?: number | null;
+  decisionReason?: string | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EligibleGradeAppealTarget {
+  targetType: GradeAppealTargetType;
+  targetId: string;
+  targetTitle: string;
+  classCode: string;
+  className: string;
+  score: number;
+  maxScore: number;
+  publishedAt: string;
+  appealDeadlineAt: string;
+  hasPendingAppeal: boolean;
+}
+
+export interface CreateGradeAppealRequest {
+  targetType: GradeAppealTargetType;
+  targetId: string;
+  reason: string;
+}
+
+export interface DecideGradeAppealRequest {
+  decision: 'adjusted' | 'upheld';
+  newScore?: number;
+  decisionReason: string;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';
