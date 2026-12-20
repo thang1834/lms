@@ -62,6 +62,7 @@ use crate::modules::exams::matrix as exam_matrix_handler;
 use crate::modules::exams::offline as offline_exams_handler;
 use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::exams::proctoring as exam_proctoring_handler;
+use crate::modules::forecast::handler as forecast_handler;
 use crate::modules::grade_appeals::handler as grade_appeals_handler;
 use crate::modules::learning_path::handler as learning_path_handler;
 use crate::modules::lessons::handler as lessons_handler;
@@ -1204,6 +1205,26 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/portfolio/summary",
             get(portfolio_handler::portfolio_summary),
+        )
+        .route(
+            "/api/v1/forecasts",
+            get(forecast_handler::list_runs).post(forecast_handler::create_run),
+        )
+        .route(
+            "/api/v1/forecasts/summary",
+            get(forecast_handler::forecast_summary),
+        )
+        .route(
+            "/api/v1/forecasts/{id}",
+            get(forecast_handler::get_run).delete(forecast_handler::delete_run),
+        )
+        .route(
+            "/api/v1/forecasts/{id}/refresh-actuals",
+            post(forecast_handler::refresh_actuals),
+        )
+        .route(
+            "/api/v1/forecasts/{id}/archive",
+            post(forecast_handler::archive_run),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

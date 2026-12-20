@@ -64,6 +64,7 @@ use crate::modules::exams::matrix as exam_matrix;
 use crate::modules::exams::offline as offline_exams;
 use crate::modules::exams::organization as bank_organization;
 use crate::modules::exams::proctoring;
+use crate::modules::forecast::handler as forecast;
 use crate::modules::grade_appeals::handler as grade_appeals;
 use crate::modules::learning_path::handler as learning_path;
 use crate::modules::lessons::handler as lessons;
@@ -512,6 +513,13 @@ impl Modify for SecurityAddon {
         portfolio::create_endorsement,
         portfolio::delete_endorsement,
         portfolio::portfolio_summary,
+        forecast::list_runs,
+        forecast::create_run,
+        forecast::get_run,
+        forecast::refresh_actuals,
+        forecast::archive_run,
+        forecast::delete_run,
+        forecast::forecast_summary,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -999,6 +1007,10 @@ impl Modify for SecurityAddon {
         Envelope<portfolio::PortfolioEndorsement>,
         Envelope<Vec<portfolio::PortfolioEndorsement>>,
         Envelope<portfolio::PortfolioSummary>,
+        Envelope<forecast::ForecastRun>,
+        Envelope<Vec<forecast::ForecastRun>>,
+        Envelope<forecast::ForecastRunDetail>,
+        Envelope<forecast::ForecastSummary>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1544,6 +1556,11 @@ impl Modify for SecurityAddon {
         portfolio::CreateEndorsementRequest,
         portfolio::PortfolioEndorsement,
         portfolio::PortfolioSummary,
+        forecast::CreateRunRequest,
+        forecast::ForecastRun,
+        forecast::ForecastPoint,
+        forecast::ForecastRunDetail,
+        forecast::ForecastSummary,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1835,6 +1852,7 @@ impl Modify for SecurityAddon {
         (name = "appointment", description = "Consultation and trial-lesson appointments: admissions scheduling optionally linked to a CRM lead and campus, one assigned staff member with an overlap guard, confirmation, completion with a recorded outcome, no-show and cancellation, scoped to the caller's center; a teacher reads only their assignments and no reminder is sent"),
         (name = "careers", description = "Careers and alumni: a staff alumni registry with contact consent, employer job postings published to learners, and applications tracked through a hiring funnel (learners apply for themselves and read only published postings and own applications), scoped to the caller's center; no external job board, no CV storage"),
         (name = "portfolio", description = "Digital competency portfolio: learners keep skill, project, achievement and language entries, publish the ones the center may see, and teachers endorse published entries, scoped to the caller's center; no file storage, no public link"),
+        (name = "forecast", description = "Operations forecast: deterministic monthly linear-trend or moving-average forecasts over existing center data (new enrollments, active students, collected tuition revenue, attendance rate) with bounds, stored history and forecast points, actual-value refresh and mean absolute percentage error, scoped to the caller's center; no AI provider, no external service"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -2221,6 +2239,11 @@ mod tests {
             "/api/v1/portfolio/entries/{id}/endorsements",
             "/api/v1/portfolio/entries/{id}/endorsements/{endorsementId}",
             "/api/v1/portfolio/summary",
+            "/api/v1/forecasts",
+            "/api/v1/forecasts/summary",
+            "/api/v1/forecasts/{id}",
+            "/api/v1/forecasts/{id}/refresh-actuals",
+            "/api/v1/forecasts/{id}/archive",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2231,7 +2254,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 649, "health/ready + 647 API operations");
+        assert_eq!(operations, 656, "health/ready + 654 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

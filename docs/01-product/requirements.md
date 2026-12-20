@@ -1072,3 +1072,21 @@ liên kết công khai ngoài trung tâm, không tự gửi thông
 báo, không cấp chứng chỉ. Giả định chờ chủ dự án chốt:
 danh mục loại/mức độ, vòng đời, phạm vi hiển thị mục đã
 xuất bản và phân quyền như trên; chưa deploy.
+
+Trạng thái bổ sung 21/12/2026 — **66 Dự báo vận hành
+(GĐ9):** đã triển khai phía máy chủ + trang web (migration
+`0101_operations_forecast`): dự báo theo tháng từ dữ liệu
+trung tâm đã có (ghi danh mới, học viên đang học, doanh
+thu học phí đã thu, tỷ lệ điểm danh) bằng xu hướng tuyến
+tính hoặc trung bình trượt 3 tháng, lịch sử 3–24 tháng đã
+kết thúc, tầm dự báo 1–12 tháng từ tháng hiện tại, khoảng
+dao động ±1,96 sai số dư, lưu điểm lịch sử/dự báo từng lần
+chạy và đối chiếu thực tế kèm MAPE khi tháng kết thúc;
+vòng đời đã chạy → đã lưu trữ (khoá đối chiếu, xoá mềm chỉ
+bản đã lưu trữ); SA/AM chạy/đối chiếu/lưu trữ/xoá, CC chỉ
+đọc. Ranh giới: dự báo xác định từ dữ liệu sẵn có, không
+AI/dịch vụ ngoài, không tự gửi thông báo, không ghi ngược
+bảng nguồn. Giả định chờ chủ dự án chốt: chỉ số/phương
+pháp/mặc định lịch sử–tầm dự báo/ngưỡng 3 tháng/khoảng dao
+động/cách tính học viên đang học và phân quyền như trên;
+chưa deploy.

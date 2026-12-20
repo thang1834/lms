@@ -804,6 +804,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0100_digital_portfolio.sql")),
             false,
         ),
+        Migration::new(
+            101,
+            Cow::Borrowed("operations_forecast"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0101_operations_forecast.sql"
+            )),
+            false,
+        ),
     ])
 }
 
