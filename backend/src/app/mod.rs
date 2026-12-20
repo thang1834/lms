@@ -47,6 +47,7 @@ use crate::modules::coordinator::internal_tasks as internal_tasks_handler;
 use crate::modules::coordinator::student_profile as student_profile_handler;
 use crate::modules::coordinator::surveys as surveys_handler;
 use crate::modules::data_exchange::handler as data_exchange_handler;
+use crate::modules::data_migration::handler as data_migration_handler;
 use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
@@ -999,6 +1000,55 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/teacher-matching/summary",
             get(teacher_matching_handler::matching_summary),
+        )
+        .route(
+            "/api/v1/data-migrations",
+            get(data_migration_handler::list_data_migration_batches)
+                .post(data_migration_handler::create_data_migration_batch),
+        )
+        .route(
+            "/api/v1/data-migrations/summary",
+            get(data_migration_handler::data_migration_summary),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}",
+            get(data_migration_handler::get_data_migration_batch)
+                .put(data_migration_handler::update_data_migration_batch)
+                .delete(data_migration_handler::delete_data_migration_batch),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}/start",
+            post(data_migration_handler::start_data_migration_batch),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}/parallel-run",
+            post(data_migration_handler::start_data_migration_parallel_run),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}/sign-off",
+            post(data_migration_handler::sign_off_data_migration_batch),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}/rollback",
+            post(data_migration_handler::rollback_data_migration_batch),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}/cancel",
+            post(data_migration_handler::cancel_data_migration_batch),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}/lines",
+            get(data_migration_handler::list_data_migration_lines)
+                .post(data_migration_handler::upsert_data_migration_line),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}/lines/{lineId}",
+            delete(data_migration_handler::delete_data_migration_line),
+        )
+        .route(
+            "/api/v1/data-migrations/{id}/minutes",
+            get(data_migration_handler::list_data_migration_minutes)
+                .post(data_migration_handler::create_data_migration_minute),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

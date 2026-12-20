@@ -416,6 +416,22 @@ const MESSAGES: Record<string, string> = {
     'Giáo viên này đang có đơn nghỉ phép đã duyệt trùng thời gian buổi học của lớp. Chọn ứng viên khác.',
   TEACHER_MATCHING_ASSIGNMENT_NOT_FOUND:
     'Không tìm thấy lần phân công này. Tải lại lịch sử phân công rồi thử lại.',
+  DATA_MIGRATION_BATCH_NOT_FOUND:
+    'Không tìm thấy đợt di trú này. Tải lại danh sách đợt di trú rồi thử lại.',
+  DATA_MIGRATION_CODE_ALREADY_EXISTS:
+    'Mã đợt di trú đã được dùng trong trung tâm. Đổi mã khác rồi lưu lại.',
+  DATA_MIGRATION_INVALID_TRANSITION:
+    'Đợt di trú không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
+  DATA_MIGRATION_BATCH_LOCKED:
+    'Đợt di trú đã chốt/quay lui/huỷ nên không sửa được nữa.',
+  DATA_MIGRATION_NO_RECONCILIATION_LINES:
+    'Chưa có dòng đối chiếu nào. Ghi số lượng nguồn–đích của ít nhất một bộ dữ liệu trước khi chốt đợt.',
+  DATA_MIGRATION_HAS_UNRESOLVED_DISCREPANCIES:
+    'Đợt di trú còn chênh lệch chưa xử lý. Đối chiếu lại hoặc chấp nhận chênh lệch kèm giải thích trước khi chốt.',
+  DATA_MIGRATION_SELF_SIGN_OFF:
+    'Người tạo đợt không tự chốt đợt được. Nhờ quản trị viên khác chốt (nguyên tắc bốn mắt).',
+  DATA_MIGRATION_LINE_NOT_FOUND:
+    'Không tìm thấy dòng đối chiếu này. Tải lại bảng đối chiếu rồi thử lại.',
   MEETING_NOT_FOUND:
     'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
   MEETING_JOIN_URL_INVALID:

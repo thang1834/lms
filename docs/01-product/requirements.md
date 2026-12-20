@@ -988,3 +988,19 @@ khi chưa có hồ sơ, tải đo 7 ngày tới trừ lớp đích, lịch rản
 tính khi lớp chưa có buổi sắp tới, CLASS_COORDINATOR chỉ đọc không
 áp dụng phân công; chưa tự động phân công/sinh lịch/ảnh hưởng
 lương/thông báo tự động, chưa deploy.
+
+Trạng thái bổ sung 20/12/2026 — **85 Di trú dữ liệu & đối chiếu
+(GĐ2):** đã triển khai phía máy chủ + trang web (migration
+`0096_data_migration_reconciliation`): sổ đợt di trú theo trung tâm
+(mã duy nhất, hệ thống nguồn, ngày cắt chuyển dự kiến) với vòng đời
+nháp → đang di trú → chạy song song → đã chốt, quay lui được cả sau
+chốt, huỷ giữ trong sổ; đối chiếu số lượng nguồn–đích theo bộ dữ
+liệu (học viên/giáo viên/lớp/ghi danh/môn/khoá/hoá đơn/khác), trạng
+thái khớp/còn chênh lệch/đã chấp nhận kèm giải thích; chốt đợt bị
+chặn khi chưa có dòng đối chiếu hoặc còn chênh lệch chưa xử lý và
+người tạo không tự chốt (bốn mắt); biên bản bất biến cho chạy song
+song/chốt/quay lui/ghi chú; chỉ SUPER_ADMIN/ACADEMIC_MANAGER. Ranh
+giới: sổ + cổng đối chiếu + biên bản, không tự chuyển dữ liệu,
+không so khớp từng dòng, không tự chạy quay lui. Giả định chờ chủ
+dự án chốt: danh mục bộ dữ liệu, vòng đời, điều kiện chốt và bốn
+mắt như trên; chưa deploy.

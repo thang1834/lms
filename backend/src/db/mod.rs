@@ -765,6 +765,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0095_teacher_matching.sql")),
             false,
         ),
+        Migration::new(
+            96,
+            Cow::Borrowed("data_migration_reconciliation"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0096_data_migration_reconciliation.sql"
+            )),
+            false,
+        ),
     ])
 }
 

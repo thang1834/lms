@@ -436,6 +436,12 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Di trú dữ liệu & đối chiếu',
+    icon: 'i-lucide-database-zap',
+    to: '/dashboard/data-migration',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER'],
+  },
+  {
     label: 'Nhập / xuất dữ liệu',
     icon: 'i-lucide-arrow-up-down',
     to: '/dashboard/data-exchange',

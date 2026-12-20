@@ -212,6 +212,10 @@ jobs:
       # pattern: own seeded centers against the ephemeral database.
       - name: Teacher matching scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml teacher_matching -- --ignored
+      # Data-migration scenario tests (feature 85) follow the same
+      # pattern: own seeded centers against the ephemeral database.
+      - name: Data migration scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml data_migration -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest
