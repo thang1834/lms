@@ -424,6 +424,16 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `DATA_MIGRATION_HAS_UNRESOLVED_DISCREPANCIES` | 422 | Đợt còn chênh lệch nguồn–đích chưa xử lý. | Đọc `details.unresolvedDiscrepancies`; đối chiếu lại hoặc chấp nhận chênh lệch kèm giải thích. |
 | `DATA_MIGRATION_SELF_SIGN_OFF` | 403 | Người tạo đợt tự chốt đợt của mình. | Nhờ quản trị viên khác chốt (nguyên tắc bốn mắt). |
 | `DATA_MIGRATION_LINE_NOT_FOUND` | 404 | Dòng đối chiếu không tồn tại trong đợt/trung tâm. | Tải lại bảng đối chiếu; dòng trung tâm khác cũng trả mã này. |
+| `RELEASE_NOT_FOUND` | 404 | Bản phát hành không tồn tại trong trung tâm. | Tải lại danh sách bản; bản trung tâm khác/đã xoá cũng trả mã này. |
+| `RELEASE_CODE_ALREADY_EXISTS` | 409 | Mã bản phát hành đã được dùng trong trung tâm. | Đổi mã bản khác rồi lưu lại. |
+| `RELEASE_INVALID_TRANSITION` | 422 | Bản phát hành không ở trạng thái cho phép thao tác này. | Đọc `details.status`; tải lại danh sách để xem trạng thái hiện tại. |
+| `RELEASE_LOCKED` | 422 | Bản phát hành đã phê duyệt trở đi nên không sửa được. | Bằng chứng cổng đã đóng băng; tạo bản mới nếu cần phát hành tiếp. |
+| `RELEASE_NO_GATE_CHECKS` | 422 | Chưa có kiểm tra cổng nào để phê duyệt. | Ghi ít nhất một kiểm tra trước phát hành trước khi phê duyệt. |
+| `RELEASE_GATE_CHECKS_BLOCKING` | 422 | Còn kiểm tra cổng đang chờ hoặc không đạt. | Đọc `details.blockingChecks`; xử lý hết hoặc miễn trừ kèm giải thích trước khi phê duyệt. |
+| `RELEASE_ROLLBACK_PLAN_REQUIRED` | 422 | Chưa viết kế hoạch quay lui. | Viết kế hoạch quay lui vào bản phát hành trước khi phê duyệt. |
+| `RELEASE_SELF_APPROVAL` | 403 | Người tạo bản phát hành tự phê duyệt. | Nhờ quản trị viên khác phê duyệt (nguyên tắc bốn mắt). |
+| `RELEASE_SELF_ROLLBACK` | 403 | Người ghi nhận phát hành tự ghi nhận quay lui. | Nhờ quản trị viên khác ghi nhận quay lui (nguyên tắc bốn mắt). |
+| `RELEASE_CHECK_NOT_FOUND` | 404 | Kiểm tra cổng không tồn tại trong bản/trung tâm. | Tải lại bảng kiểm tra; kiểm tra trung tâm khác cũng trả mã này. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

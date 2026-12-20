@@ -257,6 +257,9 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `data-migration:read` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; sổ đợt di trú, dòng đối chiếu nguồn–đích, biên bản và tổng hợp (tính năng 85); giả định chờ chủ dự án chốt |
 | `data-migration:manage` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; tạo/sửa/bắt đầu/chạy song song/huỷ đợt, ghi đối chiếu và biên bản (tính năng 85); giả định chờ chủ dự án chốt |
 | `data-migration:approve` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; chốt đợt khi không còn chênh lệch chưa xử lý (bốn mắt, người tạo không tự chốt) và ghi nhận quay lui kèm lý do (tính năng 85); giả định chờ chủ dự án chốt |
+| `release:read` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; sổ bản phát hành, kiểm tra cổng, biên bản và tổng hợp (tính năng 87); giả định chờ chủ dự án chốt |
+| `release:manage` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; tạo/sửa/gửi phê duyệt/trả về nháp/huỷ bản, ghi kiểm tra cổng và biên bản (tính năng 87); giả định chờ chủ dự án chốt |
+| `release:approve` | ● | ● | — | — | — | — | — | — | ALL trong trung tâm; phê duyệt khi cổng xanh + có kế hoạch quay lui (bốn mắt, người tạo không tự phê duyệt), ghi nhận phát hành và ghi nhận quay lui (người ghi nhận phát hành không tự ghi nhận quay lui) (tính năng 87); giả định chờ chủ dự án chốt |
 | `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
 | `meetings:manage` | ● | ● | ● | ● | — | — | — | — | Nhân viên toàn trung tâm, giáo viên chỉ buổi mình dạy (tính năng 42); giả định chờ chủ dự án chốt |
 | `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |
