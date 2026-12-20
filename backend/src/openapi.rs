@@ -1946,6 +1946,9 @@ mod tests {
             "/api/v1/admin/data-exchange/datasets/{dataset}/template",
             "/api/v1/admin/data-exchange/imports",
             "/api/v1/admin/data-exchange/jobs",
+            "/api/v1/meetings",
+            "/api/v1/meetings/calendar.ics",
+            "/api/v1/sessions/{id}/meeting",
         ] {
             assert!(paths.contains_key(expected), "missing path {expected}");
         }
@@ -1953,7 +1956,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 550, "health/ready + 548 API operations");
+        assert_eq!(operations, 555, "health/ready + 553 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
