@@ -18,6 +18,7 @@ pub mod certificates;
 pub mod community;
 pub mod contracts;
 pub mod coordinator;
+pub mod data_exchange;
 pub mod devices;
 pub mod discounts;
 pub mod discussions;

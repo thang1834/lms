@@ -5735,6 +5735,43 @@ export interface AiTutorSummary {
   generatedAt: string;
 }
 
+/** Standardised data import/export (phase 2, feature 36). */
+export interface DataExchangeDataset {
+  code: string;
+  columns: string[];
+  importable: boolean;
+  maxRows: number;
+}
+
+export interface DataExchangeImportRowResult {
+  row: number;
+  code: string;
+  status: 'created' | 'would_create' | 'error';
+  errorCode?: string | null;
+}
+
+export interface DataExchangeImportResult {
+  jobId: string;
+  dataset: string;
+  dryRun: boolean;
+  totalRows: number;
+  succeededRows: number;
+  failedRows: number;
+  results: DataExchangeImportRowResult[];
+}
+
+export interface DataExchangeJob {
+  id: string;
+  kind: 'export' | 'import';
+  dataset: string;
+  dryRun: boolean;
+  totalRows: number;
+  succeededRows: number;
+  failedRows: number;
+  truncated: boolean;
+  createdAt: string;
+}
+
 /** Generic approval workflow (phase 1, feature 52). */
 export type ApprovalRequestType =
   | 'class_transfer' | 'enrollment_deferral' | 'tuition_refund'

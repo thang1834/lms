@@ -390,6 +390,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER'],
   },
   {
+    label: 'Nhập / xuất dữ liệu',
+    icon: 'i-lucide-arrow-up-down',
+    to: '/dashboard/data-exchange',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER'],
+  },
+  {
     label: 'Chỉ số điều hành',
     icon: 'i-lucide-chart-column',
     to: '/dashboard/analytics',
