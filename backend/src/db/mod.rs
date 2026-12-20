@@ -813,6 +813,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            102,
+            Cow::Borrowed("feature_flags_status"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0102_feature_flags_status.sql"
+            )),
+            false,
+        ),
     ])
 }
 

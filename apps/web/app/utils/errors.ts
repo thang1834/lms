@@ -478,6 +478,16 @@ const MESSAGES: Record<string, string> = {
     'Lần dự báo không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
   FORECAST_INSUFFICIENT_HISTORY:
     'Chưa đủ 3 tháng dữ liệu đã quan sát để dự báo chỉ số này. Chọn chỉ số khác hoặc chờ thêm dữ liệu rồi chạy lại.',
+  FEATURE_FLAG_NOT_FOUND:
+    'Không tìm thấy cờ tính năng này. Tải lại danh sách cờ tính năng rồi thử lại.',
+  FEATURE_FLAG_KEY_ALREADY_EXISTS:
+    'Đã có cờ tính năng đang dùng khoá này trong trung tâm. Chọn khoá khác hoặc xoá cờ cũ đã lưu trữ/nháp trước.',
+  FEATURE_FLAG_INVALID_TRANSITION:
+    'Cờ tính năng không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại (cờ đang bật cần tạm dừng trước khi lưu trữ/xoá).',
+  STATUS_INCIDENT_NOT_FOUND:
+    'Không tìm thấy sự cố trạng thái này. Tải lại danh sách sự cố rồi thử lại.',
+  STATUS_INCIDENT_INVALID_TRANSITION:
+    'Sự cố đã được xử lý xong nên không đổi trạng thái nữa. Mở sự cố mới nếu vấn đề tái diễn.',
   ALUMNI_NOT_FOUND:
     'Không tìm thấy hồ sơ cựu học viên này. Tải lại danh sách cựu học viên rồi thử lại.',
   ALUMNI_ALREADY_EXISTS:

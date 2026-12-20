@@ -28,6 +28,7 @@ pub mod discussions;
 pub mod documents;
 pub mod equipment;
 pub mod exams;
+pub mod feature_flags;
 pub mod forecast;
 pub mod grade_appeals;
 pub mod learning_path;

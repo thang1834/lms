@@ -457,6 +457,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `FORECAST_RUN_NOT_FOUND` | 404 | Lần dự báo vận hành không tồn tại trong trung tâm. | Tải lại danh sách dự báo; lần chạy của trung tâm khác/đã xoá cũng trả mã này. |
 | `FORECAST_RUN_INVALID_TRANSITION` | 422 | Lần dự báo không ở trạng thái cho phép thao tác này. | Đọc `details.status`; đã lưu trữ thì không đối chiếu/lưu trữ lại, chưa lưu trữ thì chưa xoá được. |
 | `FORECAST_INSUFFICIENT_HISTORY` | 422 | Dưới 3 tháng lịch sử có số liệu quan sát cho chỉ số đã chọn. | Đọc `details.sampleCount`; chọn chỉ số khác hoặc chờ thêm dữ liệu rồi chạy lại. |
+| `FEATURE_FLAG_NOT_FOUND` | 404 | Cờ tính năng không tồn tại trong trung tâm (theo id hoặc khoá khi đánh giá). | Tải lại danh sách cờ; cờ của trung tâm khác/đã xoá cũng trả mã này. |
+| `FEATURE_FLAG_KEY_ALREADY_EXISTS` | 409 | Đã có cờ còn sống của trung tâm dùng khoá này. | Chọn khoá khác, hoặc xoá cờ nháp/đã lưu trữ đang giữ khoá trước. |
+| `FEATURE_FLAG_INVALID_TRANSITION` | 422 | Cờ tính năng không ở trạng thái cho phép thao tác này. | Đọc `details.status`; cờ đang bật cần tạm dừng trước khi lưu trữ/xoá, cờ đã lưu trữ khoá sửa. |
+| `STATUS_INCIDENT_NOT_FOUND` | 404 | Sự cố trạng thái không tồn tại trong trung tâm. | Tải lại danh sách sự cố; sự cố của trung tâm khác cũng trả mã này. |
+| `STATUS_INCIDENT_INVALID_TRANSITION` | 422 | Sự cố đã xử lý xong (hoặc đã ở đúng trạng thái đích). | Đọc `details.status`; mở sự cố mới nếu vấn đề tái diễn. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |
