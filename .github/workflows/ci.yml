@@ -228,6 +228,11 @@ jobs:
       # pattern: own seeded centers against the ephemeral database.
       - name: Careers and alumni scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml careers -- --ignored
+      # Digital portfolio scenario tests (feature 71)
+      # follow the same pattern: own seeded centers
+      # against the ephemeral database.
+      - name: Digital portfolio scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml portfolio -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

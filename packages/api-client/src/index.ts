@@ -6392,6 +6392,73 @@ export interface CareersSummary {
   applicationsHired: number;
 }
 
+/**
+ * Digital competency portfolio (phase 7, feature 71):
+ * learner entries published inside the center and
+ * teacher endorsements. No file storage, no public
+ * link.
+ */
+export type PortfolioCategory =
+  | 'skill' | 'project' | 'achievement' | 'language' | 'other';
+
+export type PortfolioProficiencyLevel =
+  | 'beginner' | 'intermediate' | 'advanced' | 'expert';
+
+export type PortfolioEntryStatus = 'draft' | 'published' | 'archived';
+
+export interface PortfolioEntry {
+  id: string;
+  studentId: string;
+  studentName?: string | null;
+  courseId?: string | null;
+  courseName?: string | null;
+  category: PortfolioCategory;
+  title: string;
+  description?: string | null;
+  proficiencyLevel?: PortfolioProficiencyLevel | null;
+  evidenceUrl?: string | null;
+  occurredOn?: string | null;
+  status: PortfolioEntryStatus;
+  publishedAt?: string | null;
+  archivedAt?: string | null;
+  endorsementCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertPortfolioEntryRequest {
+  courseId?: string;
+  category?: PortfolioCategory;
+  title: string;
+  description?: string;
+  proficiencyLevel?: PortfolioProficiencyLevel;
+  evidenceUrl?: string;
+  occurredOn?: string;
+}
+
+export interface PortfolioEndorsement {
+  id: string;
+  entryId: string;
+  endorserId: string;
+  endorserName?: string | null;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface PortfolioSummary {
+  entriesTotal: number;
+  entriesDraft: number;
+  entriesPublished: number;
+  entriesArchived: number;
+  endorsementsTotal: number;
+  studentsWithPublished: number;
+  skillCount: number;
+  projectCount: number;
+  achievementCount: number;
+  languageCount: number;
+  otherCount: number;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';

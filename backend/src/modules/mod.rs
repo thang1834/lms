@@ -35,6 +35,7 @@ pub mod meetings;
 pub mod notifications;
 pub mod payroll;
 pub mod platform;
+pub mod portfolio;
 pub mod privacy;
 pub mod product_analytics;
 pub mod release_management;

@@ -1055,3 +1055,20 @@ ngoài, không lưu tệp CV, không tự gửi thông báo, đã nhận việc
 không tạo hợp đồng/lương/tài khoản. Giả định chờ chủ dự án
 chốt: danh mục trạng thái/hình thức/kinh nghiệm, vòng đời, phễu
 và phân quyền như trên; chưa deploy.
+
+Trạng thái bổ sung 21/12/2026 — **71 Hồ sơ năng lực số
+(GĐ7):** đã triển khai phía máy chủ + trang web (migration
+`0100_digital_portfolio`): học viên giữ mục kỹ năng/dự
+án/thành tích/ngoại ngữ gắn khoá tuỳ chọn kèm liên kết
+minh chứng https, vòng đời nháp → đã xuất bản trong trung
+tâm → đã lưu trữ (đã lưu trữ khoá sửa, xoá mềm chỉ
+nháp/đã lưu trữ), giáo viên/SA/AM xác nhận mục đã xuất
+bản (một xác nhận sống mỗi người mỗi mục, không tự xác
+nhận, thu hồi được); SA/AM/CC giám sát toàn trung tâm,
+giáo viên chỉ đọc mục đã xuất bản, học viên đọc mục của
+mình + mục đã xuất bản của trung tâm. Ranh giới: mục hồ
+sơ + xác nhận trong trung tâm, không lưu tệp/CV, không
+liên kết công khai ngoài trung tâm, không tự gửi thông
+báo, không cấp chứng chỉ. Giả định chờ chủ dự án chốt:
+danh mục loại/mức độ, vòng đời, phạm vi hiển thị mục đã
+xuất bản và phân quyền như trên; chưa deploy.
