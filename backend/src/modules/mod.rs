@@ -19,6 +19,7 @@ pub mod community;
 pub mod contracts;
 pub mod coordinator;
 pub mod data_exchange;
+pub mod data_migration;
 pub mod devices;
 pub mod discounts;
 pub mod discussions;

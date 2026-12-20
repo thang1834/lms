@@ -416,6 +416,14 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `TEACHER_MATCHING_CONFLICT` | 409 | Ứng viên bị loại cứng: không hoạt động, đã giữ vai trò còn lại trong lớp hoặc trùng lịch buổi học. | Đọc `details.exclusionReasons` rồi chọn ứng viên khác hoặc đổi lịch buổi học. |
 | `TEACHER_MATCHING_ON_LEAVE` | 409 | Ứng viên có nghỉ phép đã duyệt trùng buổi học của lớp. | Chọn ứng viên khác hoặc chờ hết kỳ nghỉ phép. |
 | `TEACHER_MATCHING_ASSIGNMENT_NOT_FOUND` | 404 | Lần phân công qua ghép giáo viên không tồn tại trong trung tâm. | Tải lại lịch sử phân công; bản ghi trung tâm khác cũng trả mã này. |
+| `DATA_MIGRATION_BATCH_NOT_FOUND` | 404 | Đợt di trú không tồn tại trong trung tâm. | Tải lại danh sách đợt; đợt trung tâm khác/đã xoá cũng trả mã này. |
+| `DATA_MIGRATION_CODE_ALREADY_EXISTS` | 409 | Mã đợt di trú đã được dùng trong trung tâm. | Đổi mã đợt khác rồi lưu lại. |
+| `DATA_MIGRATION_INVALID_TRANSITION` | 422 | Đợt di trú không ở trạng thái cho phép thao tác này. | Đọc `details.status`; tải lại danh sách để xem trạng thái hiện tại. |
+| `DATA_MIGRATION_BATCH_LOCKED` | 422 | Đợt di trú đã chốt/quay lui/huỷ nên không sửa được. | Đợt đã đóng là sổ bất biến; tạo đợt mới nếu cần di trú tiếp. |
+| `DATA_MIGRATION_NO_RECONCILIATION_LINES` | 422 | Chưa có dòng đối chiếu nào để chốt đợt. | Ghi số lượng nguồn–đích của ít nhất một bộ dữ liệu trước khi chốt. |
+| `DATA_MIGRATION_HAS_UNRESOLVED_DISCREPANCIES` | 422 | Đợt còn chênh lệch nguồn–đích chưa xử lý. | Đọc `details.unresolvedDiscrepancies`; đối chiếu lại hoặc chấp nhận chênh lệch kèm giải thích. |
+| `DATA_MIGRATION_SELF_SIGN_OFF` | 403 | Người tạo đợt tự chốt đợt của mình. | Nhờ quản trị viên khác chốt (nguyên tắc bốn mắt). |
+| `DATA_MIGRATION_LINE_NOT_FOUND` | 404 | Dòng đối chiếu không tồn tại trong đợt/trung tâm. | Tải lại bảng đối chiếu; dòng trung tâm khác cũng trả mã này. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

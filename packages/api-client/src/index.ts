@@ -5989,6 +5989,107 @@ export interface MatchingSummary {
   overloaded: OverloadedTeacher[];
 }
 
+/** Data migration and reconciliation (phase 2, feature 85). */
+export type DataMigrationBatchStatus =
+  | 'draft' | 'in_progress' | 'parallel_run'
+  | 'signed_off' | 'rolled_back' | 'cancelled';
+
+export type DataMigrationDatasetCode =
+  | 'students' | 'teachers' | 'classes' | 'enrollments'
+  | 'subjects' | 'courses' | 'invoices' | 'other';
+
+export type DataMigrationLineStatus =
+  | 'matched' | 'unresolved' | 'accepted';
+
+export type DataMigrationMinuteKind =
+  | 'parallel_run' | 'sign_off' | 'rollback' | 'note';
+
+export type DataMigrationMinuteOutcome =
+  | 'passed' | 'failed' | 'not_applicable';
+
+export interface DataMigrationBatch {
+  id: string;
+  code: string;
+  name: string;
+  sourceSystem: string;
+  status: DataMigrationBatchStatus;
+  plannedCutoverDate?: string | null;
+  note?: string | null;
+  startedAt?: string | null;
+  parallelRunStartedAt?: string | null;
+  signedOffByName?: string | null;
+  signedOffAt?: string | null;
+  rolledBackByName?: string | null;
+  rolledBackAt?: string | null;
+  rollbackReason?: string | null;
+  createdByName?: string | null;
+  lineCount: number;
+  unresolvedDiscrepancies: number;
+  acceptedDiscrepancies: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertDataMigrationBatchRequest {
+  code: string;
+  name: string;
+  sourceSystem: string;
+  plannedCutoverDate?: string;
+  note?: string;
+}
+
+export interface DataMigrationReconciliationLine {
+  id: string;
+  batchId: string;
+  datasetCode: DataMigrationDatasetCode;
+  sourceCount: number;
+  targetCount: number;
+  discrepancy: number;
+  status: DataMigrationLineStatus;
+  acceptedDiscrepancy: boolean;
+  explanation?: string | null;
+  updatedByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertDataMigrationLineRequest {
+  datasetCode: DataMigrationDatasetCode;
+  sourceCount: number;
+  targetCount: number;
+  acceptedDiscrepancy?: boolean;
+  explanation?: string;
+}
+
+export interface DataMigrationMinute {
+  id: string;
+  batchId: string;
+  kind: DataMigrationMinuteKind;
+  title: string;
+  content: string;
+  outcome: DataMigrationMinuteOutcome;
+  createdByName?: string | null;
+  createdAt: string;
+}
+
+export interface CreateDataMigrationMinuteRequest {
+  kind: 'parallel_run' | 'note';
+  title: string;
+  content: string;
+  outcome?: DataMigrationMinuteOutcome;
+}
+
+export interface DataMigrationSummary {
+  total: number;
+  draft: number;
+  inProgress: number;
+  parallelRun: number;
+  signedOff: number;
+  rolledBack: number;
+  cancelled: number;
+  unresolvedDiscrepancies: number;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';

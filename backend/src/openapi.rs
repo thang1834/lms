@@ -49,6 +49,7 @@ use crate::modules::coordinator::internal_tasks;
 use crate::modules::coordinator::student_profile;
 use crate::modules::coordinator::surveys;
 use crate::modules::data_exchange::handler as data_exchange;
+use crate::modules::data_migration::handler as data_migration;
 use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
@@ -437,6 +438,22 @@ impl Modify for SecurityAddon {
         teacher_matching::assign_teacher,
         teacher_matching::list_assignments,
         teacher_matching::matching_summary,
+        data_migration::list_data_migration_batches,
+        data_migration::create_data_migration_batch,
+        data_migration::data_migration_summary,
+        data_migration::get_data_migration_batch,
+        data_migration::update_data_migration_batch,
+        data_migration::delete_data_migration_batch,
+        data_migration::start_data_migration_batch,
+        data_migration::start_data_migration_parallel_run,
+        data_migration::sign_off_data_migration_batch,
+        data_migration::rollback_data_migration_batch,
+        data_migration::cancel_data_migration_batch,
+        data_migration::list_data_migration_lines,
+        data_migration::upsert_data_migration_line,
+        data_migration::delete_data_migration_line,
+        data_migration::list_data_migration_minutes,
+        data_migration::create_data_migration_minute,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -895,6 +912,13 @@ impl Modify for SecurityAddon {
         Envelope<teacher_matching::MatchingAssignment>,
         Envelope<Vec<teacher_matching::MatchingAssignment>>,
         Envelope<teacher_matching::MatchingSummary>,
+        Envelope<data_migration::DataMigrationBatch>,
+        Envelope<Vec<data_migration::DataMigrationBatch>>,
+        Envelope<data_migration::DataMigrationReconciliationLine>,
+        Envelope<Vec<data_migration::DataMigrationReconciliationLine>>,
+        Envelope<data_migration::DataMigrationMinute>,
+        Envelope<Vec<data_migration::DataMigrationMinute>>,
+        Envelope<data_migration::DataMigrationSummary>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1402,6 +1426,15 @@ impl Modify for SecurityAddon {
         teacher_matching::MatchingAssignment,
         teacher_matching::OverloadedTeacher,
         teacher_matching::MatchingSummary,
+        data_migration::UpsertDataMigrationBatchRequest,
+        data_migration::DataMigrationBatch,
+        data_migration::DataMigrationNoteRequest,
+        data_migration::RollbackDataMigrationBatchRequest,
+        data_migration::UpsertReconciliationLineRequest,
+        data_migration::DataMigrationReconciliationLine,
+        data_migration::CreateDataMigrationMinuteRequest,
+        data_migration::DataMigrationMinute,
+        data_migration::DataMigrationSummary,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1688,6 +1721,7 @@ impl Modify for SecurityAddon {
         (name = "trash", description = "Trash of soft-deleted master-data and question-bank records: listing with the projected 90-day retention expiry, restore under live code/name and parent guards, and SUPER_ADMIN-only permanent purge with typed confirmation, a foreign-key reference guard and an audit snapshot, scoped to the caller's center"),
         (name = "payroll", description = "Teacher salary grades and monthly payroll: manager grade configuration and assignment, monthly run generation from the timesheet with per-session traceability, draft allowance adjustment, four-eyes approval and payment, own published payslips and the printable payslip HTML, scoped to the caller's center"),
         (name = "grade-appeals", description = "Grade appeals: a student appeals a published assignment grade or submitted quiz attempt score within 14 days, and the class teacher, an assigned examiner or a center manager adjusts the real score or upholds it with a reason, scoped to the caller's center and role"),
+        (name = "data-migration", description = "Data migration and reconciliation: a center ledger of migration batches from a source system, source-vs-target record counts per dataset, a parallel run, sign-off blocked while discrepancies are unresolved (four eyes), and immutable parallel-run, sign-off and rollback minutes, scoped to the caller's center"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -2028,6 +2062,17 @@ mod tests {
             "/api/v1/teacher-matching/classes/{classId}/assign",
             "/api/v1/teacher-matching/assignments",
             "/api/v1/teacher-matching/summary",
+            "/api/v1/data-migrations",
+            "/api/v1/data-migrations/summary",
+            "/api/v1/data-migrations/{id}",
+            "/api/v1/data-migrations/{id}/start",
+            "/api/v1/data-migrations/{id}/parallel-run",
+            "/api/v1/data-migrations/{id}/sign-off",
+            "/api/v1/data-migrations/{id}/rollback",
+            "/api/v1/data-migrations/{id}/cancel",
+            "/api/v1/data-migrations/{id}/lines",
+            "/api/v1/data-migrations/{id}/lines/{lineId}",
+            "/api/v1/data-migrations/{id}/minutes",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2038,7 +2083,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 579, "health/ready + 577 API operations");
+        assert_eq!(operations, 595, "health/ready + 593 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
