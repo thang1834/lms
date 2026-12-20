@@ -460,6 +460,26 @@ const MESSAGES: Record<string, string> = {
     'Lịch hẹn không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
   APPOINTMENT_LOCKED:
     'Lịch hẹn đã hoàn thành/không đến/đã huỷ nên không sửa được nữa. Tạo lịch hẹn mới nếu cần.',
+  ALUMNI_NOT_FOUND:
+    'Không tìm thấy hồ sơ cựu học viên này. Tải lại danh sách cựu học viên rồi thử lại.',
+  ALUMNI_ALREADY_EXISTS:
+    'Đã có hồ sơ cựu học viên dùng email hoặc tài khoản học viên này. Kiểm tra lại danh sách trước khi tạo mới.',
+  ALUMNI_INVALID_TRANSITION:
+    'Chỉ xoá được hồ sơ cựu học viên không còn hoạt động hoặc đã từ chối liên hệ. Đổi trạng thái trước rồi xoá lại.',
+  JOB_POSTING_NOT_FOUND:
+    'Không tìm thấy tin tuyển dụng này. Tải lại danh sách việc làm rồi thử lại.',
+  JOB_POSTING_INVALID_TRANSITION:
+    'Tin tuyển dụng không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
+  JOB_POSTING_LOCKED:
+    'Tin tuyển dụng đã đóng nên không sửa được nữa. Tạo tin mới nếu cần đăng lại.',
+  JOB_APPLICATION_NOT_FOUND:
+    'Không tìm thấy hồ sơ ứng tuyển này. Tải lại danh sách ứng tuyển rồi thử lại.',
+  JOB_APPLICATION_ALREADY_EXISTS:
+    'Đã có hồ sơ ứng tuyển cho tin này rồi. Xem trạng thái trong danh sách ứng tuyển của bạn.',
+  JOB_APPLICATION_INVALID_TRANSITION:
+    'Hồ sơ ứng tuyển không chuyển được sang trạng thái này. Tải lại danh sách để xem trạng thái hiện tại.',
+  JOB_APPLICATION_DEADLINE_PASSED:
+    'Tin tuyển dụng này đã qua hạn ứng tuyển. Chọn tin còn hạn khác để ứng tuyển.',
   MEETING_NOT_FOUND:
     'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
   MEETING_JOIN_URL_INVALID:

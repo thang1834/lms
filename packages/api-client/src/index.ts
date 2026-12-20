@@ -6270,6 +6270,128 @@ export interface AppointmentSummary {
   overdue: number;
 }
 
+/** Careers and alumni (phase 9, feature 46). */
+export type AlumniStatus = 'active' | 'inactive' | 'opted_out';
+
+export type JobPostingStatus = 'draft' | 'published' | 'closed';
+
+export type EmploymentType =
+  | 'full_time' | 'part_time' | 'internship'
+  | 'freelance' | 'contract';
+
+export type ExperienceLevel =
+  | 'entry' | 'junior' | 'mid' | 'senior' | 'any';
+
+export type JobApplicationStatus =
+  | 'applied' | 'screening' | 'interview' | 'offer'
+  | 'hired' | 'rejected' | 'withdrawn';
+
+export interface AlumniProfile {
+  id: string;
+  userId?: string | null;
+  userName?: string | null;
+  courseId?: string | null;
+  courseName?: string | null;
+  fullName: string;
+  email?: string | null;
+  phone?: string | null;
+  graduationYear?: number | null;
+  currentCompany?: string | null;
+  currentTitle?: string | null;
+  industry?: string | null;
+  city?: string | null;
+  status: AlumniStatus;
+  contactConsent: boolean;
+  note?: string | null;
+  applicationCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertAlumniRequest {
+  userId?: string;
+  courseId?: string;
+  fullName: string;
+  email?: string;
+  phone?: string;
+  graduationYear?: number;
+  currentCompany?: string;
+  currentTitle?: string;
+  industry?: string;
+  city?: string;
+  status?: AlumniStatus;
+  contactConsent?: boolean;
+  note?: string;
+}
+
+export interface JobPosting {
+  id: string;
+  employerName: string;
+  title: string;
+  description: string;
+  location?: string | null;
+  employmentType: EmploymentType;
+  experienceLevel: ExperienceLevel;
+  salaryMinVnd?: number | null;
+  salaryMaxVnd?: number | null;
+  openings: number;
+  applicationDeadline?: string | null;
+  contactEmail?: string | null;
+  applicationUrl?: string | null;
+  status: JobPostingStatus;
+  publishedAt?: string | null;
+  closedAt?: string | null;
+  applicationCount: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertJobRequest {
+  employerName: string;
+  title: string;
+  description: string;
+  location?: string;
+  employmentType?: EmploymentType;
+  experienceLevel?: ExperienceLevel;
+  salaryMinVnd?: number;
+  salaryMaxVnd?: number;
+  openings?: number;
+  applicationDeadline?: string;
+  contactEmail?: string;
+  applicationUrl?: string;
+}
+
+export interface JobApplication {
+  id: string;
+  jobId: string;
+  jobTitle?: string | null;
+  employerName?: string | null;
+  alumniId?: string | null;
+  applicantUserId?: string | null;
+  applicantName: string;
+  applicantEmail?: string | null;
+  coverNote?: string | null;
+  status: JobApplicationStatus;
+  statusNote?: string | null;
+  decidedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CareersSummary {
+  alumniTotal: number;
+  alumniActive: number;
+  alumniEmployed: number;
+  jobsDraft: number;
+  jobsPublished: number;
+  jobsClosed: number;
+  jobsClosingSoon: number;
+  applicationsTotal: number;
+  applicationsOpen: number;
+  applicationsHired: number;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';
