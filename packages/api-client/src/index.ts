@@ -6600,9 +6600,9 @@ export interface StatusPage extends FeatureFlagSummary {
   overallStatus: OverallStatus;
 }
 
-export type IncidentSeverity = 'minor' | 'major' | 'critical';
+export type StatusIncidentSeverity = 'minor' | 'major' | 'critical';
 
-export type IncidentStatus =
+export type StatusIncidentStatus =
   | 'investigating'
   | 'identified'
   | 'monitoring'
@@ -6612,8 +6612,8 @@ export interface StatusIncident {
   id: string;
   title: string;
   message?: string | null;
-  severity: IncidentSeverity;
-  status: IncidentStatus;
+  severity: StatusIncidentSeverity;
+  status: StatusIncidentStatus;
   createdByName?: string | null;
   startedAt: string;
   resolvedAt?: string | null;
