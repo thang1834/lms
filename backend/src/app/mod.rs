@@ -70,6 +70,7 @@ use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::privacy::consents as privacy_consents_handler;
 use crate::modules::product_analytics::handler as product_analytics_handler;
+use crate::modules::release_management::handler as release_handler;
 use crate::modules::retail::handler as retail_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
@@ -1049,6 +1050,56 @@ pub fn router_with_state(state: AppState) -> Router {
             "/api/v1/data-migrations/{id}/minutes",
             get(data_migration_handler::list_data_migration_minutes)
                 .post(data_migration_handler::create_data_migration_minute),
+        )
+        .route(
+            "/api/v1/releases",
+            get(release_handler::list_releases).post(release_handler::create_release),
+        )
+        .route(
+            "/api/v1/releases/summary",
+            get(release_handler::release_summary),
+        )
+        .route(
+            "/api/v1/releases/{id}",
+            get(release_handler::get_release)
+                .put(release_handler::update_release)
+                .delete(release_handler::delete_release),
+        )
+        .route(
+            "/api/v1/releases/{id}/submit",
+            post(release_handler::submit_release),
+        )
+        .route(
+            "/api/v1/releases/{id}/approve",
+            post(release_handler::approve_release),
+        )
+        .route(
+            "/api/v1/releases/{id}/return",
+            post(release_handler::return_release),
+        )
+        .route(
+            "/api/v1/releases/{id}/record-release",
+            post(release_handler::record_release),
+        )
+        .route(
+            "/api/v1/releases/{id}/rollback",
+            post(release_handler::rollback_release),
+        )
+        .route(
+            "/api/v1/releases/{id}/cancel",
+            post(release_handler::cancel_release),
+        )
+        .route(
+            "/api/v1/releases/{id}/checks",
+            get(release_handler::list_release_checks).post(release_handler::upsert_release_check),
+        )
+        .route(
+            "/api/v1/releases/{id}/checks/{checkId}",
+            delete(release_handler::delete_release_check),
+        )
+        .route(
+            "/api/v1/releases/{id}/minutes",
+            get(release_handler::list_release_minutes).post(release_handler::create_release_minute),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

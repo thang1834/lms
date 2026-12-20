@@ -1004,3 +1004,23 @@ giới: sổ + cổng đối chiếu + biên bản, không tự chuyển dữ li
 không so khớp từng dòng, không tự chạy quay lui. Giả định chờ chủ
 dự án chốt: danh mục bộ dữ liệu, vòng đời, điều kiện chốt và bốn
 mắt như trên; chưa deploy.
+
+Trạng thái bổ sung 20/12/2026 — **87 Quản lý phát hành & quay lui
+(GĐ9):** đã triển khai phía máy chủ + trang web (migration
+`0097_release_management`): sổ bản phát hành theo trung tâm (mã
+duy nhất, phiên bản, môi trường, ngày dự kiến, phiên bản trước,
+kế hoạch quay lui) với vòng đời nháp → chờ phê duyệt → đã phê
+duyệt → đã phát hành → đã quay lui, trả về nháp khi rà soát chưa
+đạt, huỷ giữ trong sổ; kiểm tra cổng trước phát hành theo danh
+mục (kiểm thử/sao lưu/migration/bảo mật/smoke test/tài liệu/kế
+hoạch quay lui/khác) với kết quả chờ/đạt/không đạt/miễn trừ (đạt
+bắt buộc bằng chứng, miễn trừ bắt buộc giải thích); phê duyệt bị
+chặn khi chưa có kiểm tra, còn kiểm tra chờ/không đạt, chưa có kế
+hoạch quay lui hoặc người tạo tự phê duyệt (bốn mắt), người ghi
+nhận phát hành không tự ghi nhận quay lui (bốn mắt); biên bản bất
+biến rà soát/phê duyệt/phát hành/quay lui/ghi chú; chỉ
+SUPER_ADMIN/ACADEMIC_MANAGER. Ranh giới: sổ + cổng
+kiểm tra/phê duyệt + ghi nhận quay lui, không tự deploy, không tự
+quay lui thật. Giả định chờ chủ dự án chốt: danh mục môi
+trường/kiểm tra cổng, vòng đời, điều kiện phê duyệt và bốn mắt
+như trên; chưa deploy.

@@ -72,6 +72,7 @@ use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
 use crate::modules::privacy::consents as privacy_consents;
 use crate::modules::product_analytics::handler as product_analytics;
+use crate::modules::release_management::handler as release;
 use crate::modules::retail::handler as retail;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::search::handler as search;
@@ -454,6 +455,23 @@ impl Modify for SecurityAddon {
         data_migration::delete_data_migration_line,
         data_migration::list_data_migration_minutes,
         data_migration::create_data_migration_minute,
+        release::list_releases,
+        release::create_release,
+        release::release_summary,
+        release::get_release,
+        release::update_release,
+        release::delete_release,
+        release::submit_release,
+        release::approve_release,
+        release::return_release,
+        release::record_release,
+        release::rollback_release,
+        release::cancel_release,
+        release::list_release_checks,
+        release::upsert_release_check,
+        release::delete_release_check,
+        release::list_release_minutes,
+        release::create_release_minute,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -919,6 +937,13 @@ impl Modify for SecurityAddon {
         Envelope<data_migration::DataMigrationMinute>,
         Envelope<Vec<data_migration::DataMigrationMinute>>,
         Envelope<data_migration::DataMigrationSummary>,
+        Envelope<release::ReleaseRecord>,
+        Envelope<Vec<release::ReleaseRecord>>,
+        Envelope<release::ReleaseGateCheck>,
+        Envelope<Vec<release::ReleaseGateCheck>>,
+        Envelope<release::ReleaseMinute>,
+        Envelope<Vec<release::ReleaseMinute>>,
+        Envelope<release::ReleaseSummary>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1435,6 +1460,15 @@ impl Modify for SecurityAddon {
         data_migration::CreateDataMigrationMinuteRequest,
         data_migration::DataMigrationMinute,
         data_migration::DataMigrationSummary,
+        release::UpsertReleaseRequest,
+        release::ReleaseRecord,
+        release::ReleaseNoteRequest,
+        release::RollbackReleaseRequest,
+        release::UpsertReleaseCheckRequest,
+        release::ReleaseGateCheck,
+        release::CreateReleaseMinuteRequest,
+        release::ReleaseMinute,
+        release::ReleaseSummary,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1722,6 +1756,7 @@ impl Modify for SecurityAddon {
         (name = "payroll", description = "Teacher salary grades and monthly payroll: manager grade configuration and assignment, monthly run generation from the timesheet with per-session traceability, draft allowance adjustment, four-eyes approval and payment, own published payslips and the printable payslip HTML, scoped to the caller's center"),
         (name = "grade-appeals", description = "Grade appeals: a student appeals a published assignment grade or submitted quiz attempt score within 14 days, and the class teacher, an assigned examiner or a center manager adjusts the real score or upholds it with a reason, scoped to the caller's center and role"),
         (name = "data-migration", description = "Data migration and reconciliation: a center ledger of migration batches from a source system, source-vs-target record counts per dataset, a parallel run, sign-off blocked while discrepancies are unresolved (four eyes), and immutable parallel-run, sign-off and rollback minutes, scoped to the caller's center"),
+        (name = "release", description = "Release management and rollback: a center ledger of application releases, pre-release gate checks, approval blocked while a check is pending or failed or the rollback plan is missing (four eyes), recording the release and its rollback, and immutable review, approval, release and rollback minutes, scoped to the caller's center"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -2073,6 +2108,18 @@ mod tests {
             "/api/v1/data-migrations/{id}/lines",
             "/api/v1/data-migrations/{id}/lines/{lineId}",
             "/api/v1/data-migrations/{id}/minutes",
+            "/api/v1/releases",
+            "/api/v1/releases/summary",
+            "/api/v1/releases/{id}",
+            "/api/v1/releases/{id}/submit",
+            "/api/v1/releases/{id}/approve",
+            "/api/v1/releases/{id}/return",
+            "/api/v1/releases/{id}/record-release",
+            "/api/v1/releases/{id}/rollback",
+            "/api/v1/releases/{id}/cancel",
+            "/api/v1/releases/{id}/checks",
+            "/api/v1/releases/{id}/checks/{checkId}",
+            "/api/v1/releases/{id}/minutes",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2083,7 +2130,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 595, "health/ready + 593 API operations");
+        assert_eq!(operations, 612, "health/ready + 610 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

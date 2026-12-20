@@ -6090,6 +6090,114 @@ export interface DataMigrationSummary {
   unresolvedDiscrepancies: number;
 }
 
+/** Release management and rollback (phase 9, feature 87). */
+export type ReleaseStatus =
+  | 'draft' | 'in_review' | 'approved'
+  | 'released' | 'rolled_back' | 'cancelled';
+
+export type ReleaseEnvironment =
+  | 'production' | 'staging' | 'desktop' | 'mobile' | 'other';
+
+export type ReleaseCheckCode =
+  | 'tests' | 'backup' | 'migration' | 'security_review'
+  | 'smoke_test' | 'documentation' | 'rollback_plan' | 'other';
+
+export type ReleaseCheckStatus =
+  | 'pending' | 'passed' | 'failed' | 'waived';
+
+export type ReleaseMinuteKind =
+  | 'review' | 'approval' | 'release' | 'rollback' | 'note';
+
+export type ReleaseMinuteOutcome =
+  | 'passed' | 'failed' | 'not_applicable';
+
+export interface ReleaseRecord {
+  id: string;
+  code: string;
+  versionLabel: string;
+  title: string;
+  environment: ReleaseEnvironment;
+  status: ReleaseStatus;
+  plannedReleaseDate?: string | null;
+  previousVersionLabel?: string | null;
+  rollbackPlan?: string | null;
+  note?: string | null;
+  submittedAt?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  releasedByName?: string | null;
+  releasedAt?: string | null;
+  rolledBackByName?: string | null;
+  rolledBackAt?: string | null;
+  rollbackReason?: string | null;
+  createdByName?: string | null;
+  checkCount: number;
+  passedChecks: number;
+  blockingChecks: number;
+  waivedChecks: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertReleaseRequest {
+  code: string;
+  versionLabel: string;
+  title: string;
+  environment?: ReleaseEnvironment;
+  plannedReleaseDate?: string;
+  previousVersionLabel?: string;
+  rollbackPlan?: string;
+  note?: string;
+}
+
+export interface ReleaseGateCheck {
+  id: string;
+  releaseId: string;
+  checkCode: ReleaseCheckCode;
+  status: ReleaseCheckStatus;
+  evidenceNote?: string | null;
+  explanation?: string | null;
+  updatedByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertReleaseCheckRequest {
+  checkCode: ReleaseCheckCode;
+  status: ReleaseCheckStatus;
+  evidenceNote?: string;
+  explanation?: string;
+}
+
+export interface ReleaseMinute {
+  id: string;
+  releaseId: string;
+  kind: ReleaseMinuteKind;
+  title: string;
+  content: string;
+  outcome: ReleaseMinuteOutcome;
+  createdByName?: string | null;
+  createdAt: string;
+}
+
+export interface CreateReleaseMinuteRequest {
+  kind: 'review' | 'note';
+  title: string;
+  content: string;
+  outcome?: ReleaseMinuteOutcome;
+}
+
+export interface ReleaseSummary {
+  total: number;
+  draft: number;
+  inReview: number;
+  approved: number;
+  released: number;
+  rolledBack: number;
+  cancelled: number;
+  blockingChecks: number;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';

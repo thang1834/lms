@@ -774,6 +774,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            97,
+            Cow::Borrowed("release_management"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0097_release_management.sql")),
+            false,
+        ),
     ])
 }
 

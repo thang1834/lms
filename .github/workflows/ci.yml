@@ -216,6 +216,10 @@ jobs:
       # pattern: own seeded centers against the ephemeral database.
       - name: Data migration scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml data_migration -- --ignored
+      # Release-management scenario tests (feature 87) follow the same
+      # pattern: own seeded centers against the ephemeral database.
+      - name: Release management scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml release_management -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

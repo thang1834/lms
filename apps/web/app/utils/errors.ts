@@ -432,6 +432,26 @@ const MESSAGES: Record<string, string> = {
     'Người tạo đợt không tự chốt đợt được. Nhờ quản trị viên khác chốt (nguyên tắc bốn mắt).',
   DATA_MIGRATION_LINE_NOT_FOUND:
     'Không tìm thấy dòng đối chiếu này. Tải lại bảng đối chiếu rồi thử lại.',
+  RELEASE_NOT_FOUND:
+    'Không tìm thấy bản phát hành này. Tải lại danh sách bản phát hành rồi thử lại.',
+  RELEASE_CODE_ALREADY_EXISTS:
+    'Mã bản phát hành đã được dùng trong trung tâm. Đổi mã khác rồi lưu lại.',
+  RELEASE_INVALID_TRANSITION:
+    'Bản phát hành không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại.',
+  RELEASE_LOCKED:
+    'Bản phát hành đã phê duyệt/đã phát hành/đã quay lui/đã huỷ nên không sửa được nữa.',
+  RELEASE_NO_GATE_CHECKS:
+    'Chưa có kiểm tra cổng nào. Ghi ít nhất một kiểm tra trước phát hành trước khi phê duyệt.',
+  RELEASE_GATE_CHECKS_BLOCKING:
+    'Còn kiểm tra cổng đang chờ hoặc không đạt. Xử lý hết hoặc miễn trừ kèm giải thích trước khi phê duyệt.',
+  RELEASE_ROLLBACK_PLAN_REQUIRED:
+    'Chưa có kế hoạch quay lui. Viết kế hoạch quay lui trước khi phê duyệt.',
+  RELEASE_SELF_APPROVAL:
+    'Người tạo bản phát hành không tự phê duyệt được. Nhờ quản trị viên khác phê duyệt (nguyên tắc bốn mắt).',
+  RELEASE_SELF_ROLLBACK:
+    'Người đã ghi nhận phát hành không tự ghi nhận quay lui được. Nhờ quản trị viên khác ghi nhận (nguyên tắc bốn mắt).',
+  RELEASE_CHECK_NOT_FOUND:
+    'Không tìm thấy kiểm tra cổng này. Tải lại bảng kiểm tra rồi thử lại.',
   MEETING_NOT_FOUND:
     'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
   MEETING_JOIN_URL_INVALID:
