@@ -18,13 +18,14 @@ on:
   schedule:
     - cron: '41 3 * * 1'
 
-permissions:
-  contents: read
-  security-events: write # Upload SARIF to code scanning.
+permissions: {}
 
 jobs:
   trivy-config:
     name: Trivy config scan
+    permissions:
+      contents: read
+      security-events: write # Upload SARIF to code scanning.
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository

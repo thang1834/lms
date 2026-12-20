@@ -1,28 +1,38 @@
 version: 2
+# Cooldown delays routine version-update PRs so a compromised fresh
+# release has time to be noticed; Dependabot security updates are not
+# delayed by cooldown and still open immediately.
 updates:
   - package-ecosystem: cargo
     directory: /backend
     schedule: { interval: weekly }
+    cooldown: { default-days: 7, semver-major-days: 14 }
   # Tauri shells are separate Cargo projects with their own manifests;
   # the backend lockfile does not cover them.
   - package-ecosystem: cargo
     directory: /apps/desktop/src-tauri
     schedule: { interval: weekly }
+    cooldown: { default-days: 7, semver-major-days: 14 }
   - package-ecosystem: cargo
     directory: /apps/mobile/src-tauri
     schedule: { interval: weekly }
+    cooldown: { default-days: 7, semver-major-days: 14 }
   - package-ecosystem: npm
     directory: /apps/web
     schedule: { interval: weekly }
+    cooldown: { default-days: 7, semver-major-days: 14 }
   # The Tauri shells carry @tauri-apps/cli outside the web lockfile.
   # packages/api-client and packages/shared declare no dependencies,
   # so they need no Dependabot entry.
   - package-ecosystem: npm
     directory: /apps/desktop
     schedule: { interval: weekly }
+    cooldown: { default-days: 7, semver-major-days: 14 }
   - package-ecosystem: npm
     directory: /apps/mobile
     schedule: { interval: weekly }
+    cooldown: { default-days: 7, semver-major-days: 14 }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
