@@ -10,7 +10,7 @@
 //! nothing.
 //!
 //! Assumptions pending the owner's word: route
-//! directions pickup/dropoff/round_trip, capacity
+//! directions `pickup`/`dropoff`/`round_trip`, capacity
 //! 1-100 seats (default 16), at most 100
 //! passengers on creation, route lifecycle draft
 //! -> active <-> suspended -> archived, passenger
@@ -19,7 +19,7 @@
 //! per-day trip entity yet), cancelled passengers
 //! free their seat, soft-delete only a
 //! draft/suspended/archived route, boarding meal
-//! types lunch/snack/lunch_and_snack/none with a
+//! types `lunch`/`snack`/`lunch_and_snack`/`none` with a
 //! nap flag, one live boarding record per student
 //! per day, boarding lifecycle registered ->
 //! present -> completed or registered ->
@@ -180,11 +180,10 @@ pub fn valid_uuid(raw: &str) -> bool {
 pub fn route_transition_allowed(action: &str, status: &str) -> bool {
     match action {
         "activate" => matches!(status, "draft" | "suspended"),
-        "suspend" => status == "active",
+        "suspend" | "passenger_status" => status == "active",
         "archive" => matches!(status, "draft" | "suspended"),
         "delete" => matches!(status, "draft" | "suspended" | "archived"),
         "add_passenger" => matches!(status, "draft" | "active"),
-        "passenger_status" => status == "active",
         _ => false,
     }
 }
