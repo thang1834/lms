@@ -476,8 +476,9 @@ pub async fn set_metric_enabled(
     pool: &PgPool,
     caller: &Caller,
     metric_id: &str,
-    enabled: bool,
+    target: &str,
 ) -> Result<MetricRow, ApiError> {
+    let enabled = target == "enabled";
     require_manager(caller)?;
     let metric_id = parse_id(metric_id).map_err(|_| metric_not_found())?;
     let mut tx = pool.begin().await?;
@@ -492,7 +493,7 @@ pub async fn set_metric_enabled(
         &caller.center_id,
         &caller.user_id,
         &metric_id,
-        enabled,
+        target,
     )
     .await?;
     repository::audit_tx(
@@ -613,64 +614,61 @@ pub async fn record_sample(
     if let Some(severity) = severity {
         let live =
             repository::lock_live_incident_tx(&mut tx, &caller.center_id, &metric_id).await?;
-        match live {
-            Some(live) => {
-                repository::touch_incident_tx(
-                    &mut tx,
-                    &caller.center_id,
-                    &caller.user_id,
-                    &live.id,
-                    &sample_id,
-                    severity,
-                    input.value,
-                )
-                .await?;
-                repository::audit_tx(
-                    &mut tx,
-                    &caller.center_id,
-                    &caller.user_id,
-                    "observability.incident_breached",
-                    "observability_incident",
-                    &live.id,
-                    serde_json::json!({
-                        "severity": severity,
-                        "status": live.status,
-                        "source": source,
-                        "breachCount": live.breach_count + 1,
-                    }),
-                )
-                .await?;
-                incident_id = Some(live.id);
-            }
-            None => {
-                let new_id = repository::insert_incident_tx(
-                    &mut tx,
-                    &caller.center_id,
-                    &caller.user_id,
-                    &metric_id,
-                    &sample_id,
-                    severity,
-                    input.value,
-                )
-                .await?;
-                repository::audit_tx(
-                    &mut tx,
-                    &caller.center_id,
-                    &caller.user_id,
-                    "observability.incident_opened",
-                    "observability_incident",
-                    &new_id,
-                    serde_json::json!({
-                        "severity": severity,
-                        "status": "open",
-                        "source": source,
-                        "breachCount": 1,
-                    }),
-                )
-                .await?;
-                incident_id = Some(new_id);
-                incident_created = true;
-            }
+        if let Some(live) = live {
+            repository::touch_incident_tx(
+                &mut tx,
+                &caller.center_id,
+                &caller.user_id,
+                &live.id,
+                &sample_id,
+                severity,
+                input.value,
+            )
+            .await?;
+            repository::audit_tx(
+                &mut tx,
+                &caller.center_id,
+                &caller.user_id,
+                "observability.incident_breached",
+                "observability_incident",
+                &live.id,
+                serde_json::json!({
+                    "severity": severity,
+                    "status": live.status,
+                    "source": source,
+                    "breachCount": live.breach_count + 1,
+                }),
+            )
+            .await?;
+            incident_id = Some(live.id);
+        } else {
+            let new_id = repository::insert_incident_tx(
+                &mut tx,
+                &caller.center_id,
+                &caller.user_id,
+                &metric_id,
+                &sample_id,
+                severity,
+                input.value,
+            )
+            .await?;
+            repository::audit_tx(
+                &mut tx,
+                &caller.center_id,
+                &caller.user_id,
+                "observability.incident_opened",
+                "observability_incident",
+                &new_id,
+                serde_json::json!({
+                    "severity": severity,
+                    "status": "open",
+                    "source": source,
+                    "breachCount": 1,
+                }),
+            )
+            .await?;
+            incident_id = Some(new_id);
+            incident_created = true;
         }
     }
     repository::audit_tx(
@@ -763,7 +761,7 @@ pub async fn set_incident_status(
             .ok_or_else(incident_not_found)?;
     let allowed = matches!(
         (current.as_str(), target),
-        ("open", "acknowledged") | ("open", "resolved") | ("acknowledged", "resolved")
+        ("open", "acknowledged" | "resolved") | ("acknowledged", "resolved")
     );
     if !allowed {
         return Err(invalid_transition());
@@ -1067,7 +1065,7 @@ mod integration_tests {
         // Disabling stops recording but the live
         // incident stays workable; deletion needs
         // disabled plus no live incident.
-        let metric = set_metric_enabled(&pool, &manager, &metric.id, false)
+        let metric = set_metric_enabled(&pool, &manager, &metric.id, "disabled")
             .await
             .expect("disable metric");
         assert!(!metric.enabled);

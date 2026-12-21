@@ -449,7 +449,7 @@ pub async fn enable_metric(
     Path(metric_id): Path<String>,
 ) -> Result<Json<Envelope<ObservabilityMetric>>, ApiError> {
     let caller = authorize(&state, &headers, "observability:manage").await?;
-    let metric = service::set_metric_enabled(&state.pool, &caller, &metric_id, true).await?;
+    let metric = service::set_metric_enabled(&state.pool, &caller, &metric_id, "enabled").await?;
     Ok(Envelope::ok(ObservabilityMetric::from(metric)))
 }
 
@@ -468,7 +468,7 @@ pub async fn disable_metric(
     Path(metric_id): Path<String>,
 ) -> Result<Json<Envelope<ObservabilityMetric>>, ApiError> {
     let caller = authorize(&state, &headers, "observability:manage").await?;
-    let metric = service::set_metric_enabled(&state.pool, &caller, &metric_id, false).await?;
+    let metric = service::set_metric_enabled(&state.pool, &caller, &metric_id, "disabled").await?;
     Ok(Envelope::ok(ObservabilityMetric::from(metric)))
 }
 

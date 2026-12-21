@@ -394,17 +394,17 @@ pub async fn set_metric_enabled_tx(
     center_id: &str,
     user_id: &str,
     metric_id: &str,
-    enabled: bool,
+    target: &str,
 ) -> Result<(), ApiError> {
     sqlx::query(
-        "UPDATE observability_metrics SET enabled = $3, \
+        "UPDATE observability_metrics SET enabled = ($3 = 'enabled'), \
              updated_at = now(), updated_by = $4::uuid \
          WHERE id = $1::uuid AND center_id = $2::uuid \
            AND deleted_at IS NULL",
     )
     .bind(metric_id)
     .bind(center_id)
-    .bind(enabled)
+    .bind(target)
     .bind(user_id)
     .execute(&mut **tx)
     .await?;
