@@ -82,6 +82,7 @@ use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::observability::handler as observability;
 use crate::modules::offline_pwa::handler as offline_pwa;
 use crate::modules::payroll::handler as payroll;
+use crate::modules::performance::handler as performance;
 use crate::modules::platform::handler as platform;
 use crate::modules::portfolio::handler as portfolio;
 use crate::modules::privacy::consents as privacy_consents;
@@ -677,6 +678,19 @@ impl Modify for SecurityAddon {
         observability::acknowledge_incident,
         observability::resolve_incident,
         observability::observability_summary,
+        performance::list_scenarios,
+        performance::create_scenario,
+        performance::get_scenario,
+        performance::update_scenario,
+        performance::enable_scenario,
+        performance::disable_scenario,
+        performance::delete_scenario,
+        performance::list_scenario_runs,
+        performance::record_run,
+        performance::list_runs,
+        performance::get_run,
+        performance::mark_baseline,
+        performance::performance_summary,
         branding::list_brands,
         branding::create_brand,
         branding::get_brand,
@@ -1292,6 +1306,11 @@ impl Modify for SecurityAddon {
         Envelope<Vec<observability::ObservabilityIncident>>,
         Envelope<observability::ObservabilityIncident>,
         Envelope<observability::ObservabilitySummary>,
+        Envelope<Vec<performance::LoadTestScenario>>,
+        Envelope<performance::LoadTestScenario>,
+        Envelope<Vec<performance::LoadTestRun>>,
+        Envelope<performance::LoadTestRun>,
+        Envelope<performance::PerformanceSummary>,
         Envelope<Vec<branding::BrandProfile>>,
         Envelope<branding::BrandProfile>,
         Envelope<Vec<branding::BrandDomain>>,
@@ -1947,6 +1966,11 @@ impl Modify for SecurityAddon {
         observability::RecordedObservabilitySample,
         observability::ObservabilityIncident,
         observability::ObservabilitySummary,
+        performance::LoadTestScenarioRequest,
+        performance::LoadTestScenario,
+        performance::LoadTestRunRequest,
+        performance::LoadTestRun,
+        performance::PerformanceSummary,
         branding::BrandProfileRequest,
         branding::BrandProfile,
         branding::CreateBrandDomainRequest,
@@ -2231,6 +2255,7 @@ impl Modify for SecurityAddon {
         (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
         (name = "campus-map", description = "Campus map and directions: per-center map points on campuses and rooms with optional coordinates, opening hours and external reference links, routes with step-by-step directions and a deterministic directions lookup over published routes; no paid map API, no real-time tracking"),
         (name = "observability", description = "Observability registry: per-center metric definitions with warn/critical thresholds, samples recorded through the API and alert incidents breaching samples open or dedupe into; complements the process /metrics endpoint, health probes and audit log, no external service and no outbound alerts"),
+        (name = "performance", description = "Performance and load-testing registry: per-center load test scenarios with performance budgets, recorded run results with a deterministic budget verdict and regression comparison against the baseline run; no load is generated and no external service is called"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
         (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
@@ -2740,7 +2765,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 857, "health/ready + 855 API operations");
+        assert_eq!(operations, 870, "health/ready + 868 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

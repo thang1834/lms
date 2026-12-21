@@ -298,6 +298,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `campus_map:manage` | ● | ● | — | — | — | — | — | — | SA/AM tạo/sửa/xuất bản/lưu trữ/xoá điểm bản đồ và tuyến (tính năng 76); không API bản đồ trả phí, không định vị thời gian thực, giả định chờ chủ dự án chốt |
 | `observability:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc định nghĩa chỉ số, mẫu, sự cố cảnh báo và tổng hợp quan trắc của trung tâm (tính năng 83); giả định chờ chủ dự án chốt |
 | `observability:manage` | ● | ● | — | — | — | — | — | — | SA/AM quản lý định nghĩa chỉ số, ghi mẫu và xử lý sự cố cảnh báo (tính năng 83); không gọi dịch vụ quan trắc ngoài, không gửi cảnh báo ra ngoài, giả định chờ chủ dự án chốt |
+| `performance:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc kịch bản kiểm thử tải, ngân sách hiệu năng, lượt chạy đã ghi và tổng hợp của trung tâm (tính năng 82); giả định chờ chủ dự án chốt |
+| `performance:manage` | ● | ● | — | — | — | — | — | — | SA/AM quản lý kịch bản/ngân sách, ghi lượt chạy và đặt lượt mốc (tính năng 82); không tự tạo tải, không chạy tải lên production, giả định chờ chủ dự án chốt |
 | `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
 | `meetings:manage` | ● | ● | ● | ● | — | — | — | — | Nhân viên toàn trung tâm, giáo viên chỉ buổi mình dạy (tính năng 42); giả định chờ chủ dự án chốt |
 | `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |

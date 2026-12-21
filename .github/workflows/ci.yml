@@ -292,6 +292,11 @@ jobs:
       # seeded centers against the ephemeral database.
       - name: Observability scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml observability -- --ignored
+      # Performance scenario tests
+      # (feature 82) follow the same pattern: own
+      # seeded centers against the ephemeral database.
+      - name: Performance scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml performance -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

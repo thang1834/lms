@@ -7846,6 +7846,84 @@ export interface ObservabilitySummary {
   latestIncidentAt?: string | null;
 }
 
+// Performance and load-testing registry
+// (feature 82): per-center load test scenarios
+// with performance budgets, recorded run
+// results with a deterministic budget verdict
+// and regression comparison against the
+// baseline run. No load is generated and no
+// external service is called.
+export interface LoadTestScenario {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string | null;
+  targetKind: string;
+  environment: string;
+  virtualUsers: number;
+  durationSeconds: number;
+  rampUpSeconds: number;
+  p95BudgetMs: number;
+  p99BudgetMs?: number | null;
+  maxErrorRateBp: number;
+  minThroughputRps?: number | null;
+  regressionToleranceBp: number;
+  enabled: boolean;
+  runsTotal: number;
+  runsPassed: number;
+  runsFailed: number;
+  regressionsTotal: number;
+  baselineRunId?: string | null;
+  latestVerdict?: string | null;
+  latestP95LatencyMs?: number | null;
+  latestRunAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoadTestRun {
+  id: string;
+  scenarioId: string;
+  scenarioSlug?: string | null;
+  scenarioName?: string | null;
+  source: string;
+  verdict: string;
+  isBaseline: boolean;
+  baselineRunId?: string | null;
+  regression: boolean;
+  requestsTotal: number;
+  errorsTotal: number;
+  errorRateBp: number;
+  throughputRps: number;
+  avgLatencyMs: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  p99LatencyMs: number;
+  maxLatencyMs: number;
+  durationSeconds: number;
+  virtualUsers: number;
+  commitSha?: string | null;
+  p95DeltaBp?: number | null;
+  throughputDeltaBp?: number | null;
+  errorRateDeltaBp?: number | null;
+  recordedAt: string;
+  recordedByName?: string | null;
+  createdAt: string;
+}
+
+export interface PerformanceSummary {
+  scenariosTotal: number;
+  scenariosEnabled: number;
+  scenariosDisabled: number;
+  runsTotal: number;
+  runsPassed: number;
+  runsFailed: number;
+  regressionsTotal: number;
+  baselinesTotal: number;
+  latestRunAt?: string | null;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;
