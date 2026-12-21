@@ -530,6 +530,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER'],
   },
   {
+    label: 'API công khai · Webhook',
+    icon: 'i-lucide-webhook',
+    to: '/dashboard/public-api',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER'],
+  },
+  {
     label: 'Ngoại tuyến · Ngôn ngữ · Trợ năng',
     icon: 'i-lucide-accessibility',
     to: '/dashboard/client-experience',

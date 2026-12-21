@@ -284,6 +284,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `landing_pages:manage` | ● | ● | — | — | — | — | — | — | SA/AM tạo/sửa/xuất bản/tạm dừng/lưu trữ/xoá trang đích, chuyển trạng thái lượt gửi (tính năng 70); giả định chờ chủ dự án chốt |
 | `client_experience:use` | ● | ● | ● | ● | ● | ● | ● | ● | Mọi vai trung tâm đọc cài đặt PWA/ngoại tuyến/ngôn ngữ của trung tâm, giữ tuỳ chọn ngôn ngữ/trợ năng của mình, đăng ký/báo kết quả/đọc lô đồng bộ ngoại tuyến của mình (tính năng 80); giả định chờ chủ dự án chốt |
 | `client_experience:manage` | ● | ● | — | — | — | — | — | — | SA/AM sửa cài đặt PWA/ngoại tuyến/ngôn ngữ của trung tâm và đọc mọi lô đồng bộ của trung tâm (tính năng 80); giả định chờ chủ dự án chốt |
+| `public_api:read` | ● | ● | — | — | — | — | — | — | SA/AM đọc khoá API, điểm cuối webhook, lượt gửi và tổng hợp API công khai của trung tâm (tính năng 49); giả định chờ chủ dự án chốt |
+| `public_api:manage` | ● | — | — | — | — | — | — | — | Chỉ SA cấp/xoay/thu hồi khoá API, đăng ký/tạm dừng/tiếp tục/xoay bí mật điểm cuối webhook, xếp hàng/ghi kết quả/huỷ/thử lại lượt gửi (tính năng 49); giả định chờ chủ dự án chốt |
 | `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
 | `meetings:manage` | ● | ● | ● | ● | — | — | — | — | Nhân viên toàn trung tâm, giáo viên chỉ buổi mình dạy (tính năng 42); giả định chờ chủ dự án chốt |
 | `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |

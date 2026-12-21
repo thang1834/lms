@@ -748,6 +748,16 @@ Nhóm bổ sung gồm:
   (không đệm API/dữ liệu tenant). Chưa dịch toàn bộ màn hình nghiệp vụ,
   chưa hàng đợi gốc Tauri/push, chưa kiểm chứng trình duyệt/thiết bị thật;
   giả định chờ chủ dự án chốt ghi ở mục 2.56 của đặc tả API.
+- **49 API/webhook công khai (P2, mở rộng hệ sinh thái):** đã triển khai
+  lát cắt tự chứa (migration `0107_public_api_webhooks`): khoá API theo
+  trung tâm chỉ lưu bản băm, phạm vi allowlist cố định, hạn dùng/thu
+  hồi/xoay bí mật hiển thị một lần, đường đọc công khai bằng khoá
+  (`ping`, hồ sơ trung tâm theo `center:read`), điểm cuối webhook HTTPS
+  theo danh mục sự kiện cố định và hàng đợi lượt gửi ký HMAC-SHA256 ghi
+  kết quả lần thử. Chưa gửi HTTP ra ngoài (worker gửi là việc tiếp
+  nối), chưa tự phát sự kiện nghiệp vụ, phạm vi ngoài `center:read`
+  chưa có endpoint đọc, chưa giới hạn tần suất theo khoá; giả định chờ
+  chủ dự án chốt ghi ở mục 2.57 của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

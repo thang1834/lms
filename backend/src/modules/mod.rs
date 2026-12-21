@@ -43,6 +43,7 @@ pub mod platform;
 pub mod portfolio;
 pub mod privacy;
 pub mod product_analytics;
+pub mod public_api;
 pub mod release_management;
 pub mod retail;
 pub mod scheduling;

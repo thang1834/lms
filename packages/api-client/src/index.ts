@@ -7007,6 +7007,150 @@ export interface SyncBatchOutcomeRequest {
   failedCount: number;
 }
 
+/**
+ * Public API keys and outbound webhooks (phase 9,
+ * feature 49): per-center API keys stored as
+ * SHA-256 hashes with a fixed scope allowlist and
+ * shown-once secrets, HTTPS webhook endpoints
+ * subscribed to a fixed event catalog, and a
+ * signed delivery queue with recorded attempt
+ * outcomes. No outbound HTTP call is made and no
+ * domain event is emitted automatically yet.
+ */
+export type ApiKeyScope =
+  | 'center:read'
+  | 'students:read'
+  | 'classes:read'
+  | 'enrollments:read'
+  | 'billing:read';
+
+export type ApiKeyStatus = 'active' | 'revoked' | 'expired';
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: ApiKeyScope[];
+  status: ApiKeyStatus;
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  lastUsedAt?: string | null;
+  usageCount: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateApiKeyRequest {
+  name: string;
+  scopes: ApiKeyScope[];
+  expiresInDays?: number;
+}
+
+/** The issued key with its full secret, shown once. */
+export interface IssuedApiKey {
+  apiKey: ApiKey;
+  secret: string;
+}
+
+export type WebhookEventType =
+  | 'student.created'
+  | 'enrollment.created'
+  | 'payment.received'
+  | 'class.session_completed'
+  | 'certificate.issued'
+  | 'test.ping';
+
+export type WebhookEndpointStatus = 'active' | 'paused';
+
+export interface WebhookEndpoint {
+  id: string;
+  name: string;
+  url: string;
+  events: WebhookEventType[];
+  status: WebhookEndpointStatus;
+  deliveriesTotal: number;
+  deliveriesQueued: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateWebhookEndpointRequest {
+  name: string;
+  url: string;
+  events: WebhookEventType[];
+}
+
+/** The registered endpoint with its signing secret, shown once. */
+export interface RegisteredWebhookEndpoint {
+  endpoint: WebhookEndpoint;
+  secret: string;
+}
+
+export type WebhookDeliveryStatus =
+  | 'queued'
+  | 'delivered'
+  | 'failed'
+  | 'cancelled';
+
+export interface WebhookDelivery {
+  id: string;
+  endpointId: string;
+  endpointName?: string | null;
+  eventType: WebhookEventType;
+  payload: Record<string, unknown>;
+  signature: string;
+  status: WebhookDeliveryStatus;
+  attemptCount: number;
+  lastStatusCode?: number | null;
+  lastError?: string | null;
+  deliveredAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EnqueueWebhookDeliveryRequest {
+  endpointId: string;
+  eventType: WebhookEventType;
+  payload: Record<string, unknown>;
+}
+
+export interface RecordDeliveryAttemptRequest {
+  outcome: 'delivered' | 'failed';
+  statusCode?: number;
+  error?: string;
+}
+
+export interface PublicApiSummary {
+  keysTotal: number;
+  keysActive: number;
+  keysRevoked: number;
+  keysExpired: number;
+  keyUsageTotal: number;
+  endpointsTotal: number;
+  endpointsActive: number;
+  endpointsPaused: number;
+  deliveriesTotal: number;
+  deliveriesQueued: number;
+  deliveriesDelivered: number;
+  deliveriesFailed: number;
+  deliveriesCancelled: number;
+  latestDeliveryAt?: string | null;
+}
+
+export interface PublicPing {
+  centerId: string;
+  scopes: ApiKeyScope[];
+}
+
+export interface PublicCenterProfile {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;

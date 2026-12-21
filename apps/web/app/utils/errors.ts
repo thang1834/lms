@@ -556,6 +556,26 @@ const MESSAGES: Record<string, string> = {
     'Số lượng kết quả đồng bộ không khớp với lô này. Kiểm tra lại số mục đã áp dụng/thất bại rồi báo lại.',
   OFFLINE_SYNC_DISABLED:
     'Đồng bộ ngoại tuyến đang bị tắt cho trung tâm hoặc tài khoản của bạn. Liên hệ quản trị trung tâm nếu cần bật lại.',
+  API_KEY_NOT_FOUND:
+    'Không tìm thấy khoá API này. Tải lại danh sách rồi thử lại.',
+  API_KEY_INVALID_TRANSITION:
+    'Khoá API này không đổi trạng thái như vậy được (đã thu hồi hoặc đã hết hạn). Tải lại danh sách rồi thử lại.',
+  API_KEY_INVALID:
+    'Khoá API không hợp lệ, đã bị thu hồi hoặc đã hết hạn. Kiểm tra lại khoá rồi thử lại.',
+  API_KEY_SCOPE_DENIED:
+    'Khoá API không có phạm vi quyền cho thao tác này. Cấp khoá mới với phạm vi phù hợp.',
+  WEBHOOK_ENDPOINT_NOT_FOUND:
+    'Không tìm thấy điểm cuối webhook này. Tải lại danh sách rồi thử lại.',
+  WEBHOOK_ENDPOINT_INVALID_TRANSITION:
+    'Điểm cuối webhook này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  WEBHOOK_ENDPOINT_DISABLED:
+    'Điểm cuối webhook đang tạm dừng. Tiếp tục điểm cuối trước khi xếp hàng gửi.',
+  WEBHOOK_EVENT_NOT_SUBSCRIBED:
+    'Điểm cuối webhook chưa đăng ký sự kiện này. Chọn sự kiện đã đăng ký hoặc đăng ký thêm.',
+  WEBHOOK_DELIVERY_NOT_FOUND:
+    'Không tìm thấy lượt gửi webhook này. Tải lại danh sách rồi thử lại.',
+  WEBHOOK_DELIVERY_INVALID_TRANSITION:
+    'Lượt gửi webhook này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:
