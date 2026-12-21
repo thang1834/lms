@@ -368,8 +368,9 @@ fn parse_timestamp_unix(raw: &str) -> Option<i64> {
 fn now_unix() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
-        .unwrap_or(0)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+        })
 }
 
 fn clean_name(raw: &str, message: &'static str) -> Result<String, ApiError> {

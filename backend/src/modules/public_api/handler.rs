@@ -71,8 +71,9 @@ impl From<ApiKeyRow> for ApiKey {
     fn from(row: ApiKeyRow) -> Self {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
-            .unwrap_or(0);
+            .map_or(0, |elapsed| {
+                i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+            });
         Self {
             status: service::effective_key_status(&row.status, row.expires_at.as_deref(), now),
             scopes: row
