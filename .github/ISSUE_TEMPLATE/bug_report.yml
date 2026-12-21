@@ -1,0 +1,27 @@
+name: Bug report
+description: Báo lỗi kèm bằng chứng đo được
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Vấn đề và bằng chứng
+      description: Hiện tượng, tần suất/số liệu, log hoặc ảnh chụp đã che dữ liệu cá nhân.
+    validations: { required: true }
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Các bước tái hiện
+      description: Môi trường, commit/phiên bản, dữ liệu mẫu hư cấu, kết quả thực tế và kỳ vọng.
+    validations: { required: true }
+  - type: textarea
+    id: cause
+    attributes:
+      label: Nguyên nhân dự kiến
+      description: Đã xác minh tới đâu, phần nào còn là giả thuyết.
+  - type: textarea
+    id: done
+    attributes:
+      label: Tiêu chí hoàn thành
+      description: Điều kiện kiểm chứng được để đóng issue (test/CI/kiểm tra trực quan).
+    validations: { required: true }

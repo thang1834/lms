@@ -1,0 +1,30 @@
+name: Repo config setup
+# One-off standard-configuration setup approved 21/12/2026 (labels,
+# milestone, issue backfill, production environment, Actions allowlist
+# + SHA pinning, Dependabot/security toggles, CodeQL default setup).
+# Idempotent; re-running changes nothing twice. Project #12 fields are
+# not synced here (PAT has no Projects permission; browser task).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/repo_config_setup.py'
+      - '.github/workflows/repo-config-setup.yml'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: repo-config-setup
+  cancel-in-progress: false
+jobs:
+  setup:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Apply standard repository configuration
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT }}
+        run: python3 scripts/repo_config_setup.py
