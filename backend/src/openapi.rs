@@ -79,6 +79,7 @@ use crate::modules::loyalty::handler as loyalty;
 use crate::modules::meetings::handler as meetings;
 use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
+use crate::modules::observability::handler as observability;
 use crate::modules::offline_pwa::handler as offline_pwa;
 use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
@@ -662,6 +663,20 @@ impl Modify for SecurityAddon {
         campus_map::delete_route,
         campus_map::directions,
         campus_map::campus_map_summary,
+        observability::list_metrics,
+        observability::create_metric,
+        observability::get_metric,
+        observability::update_metric,
+        observability::enable_metric,
+        observability::disable_metric,
+        observability::delete_metric,
+        observability::list_samples,
+        observability::record_sample,
+        observability::list_incidents,
+        observability::get_incident,
+        observability::acknowledge_incident,
+        observability::resolve_incident,
+        observability::observability_summary,
         branding::list_brands,
         branding::create_brand,
         branding::get_brand,
@@ -1270,6 +1285,13 @@ impl Modify for SecurityAddon {
         Envelope<campus_map::CampusRoute>,
         Envelope<campus_map::CampusDirections>,
         Envelope<campus_map::CampusMapSummary>,
+        Envelope<Vec<observability::ObservabilityMetric>>,
+        Envelope<observability::ObservabilityMetric>,
+        Envelope<Vec<observability::ObservabilitySample>>,
+        Envelope<observability::RecordedObservabilitySample>,
+        Envelope<Vec<observability::ObservabilityIncident>>,
+        Envelope<observability::ObservabilityIncident>,
+        Envelope<observability::ObservabilitySummary>,
         Envelope<Vec<branding::BrandProfile>>,
         Envelope<branding::BrandProfile>,
         Envelope<Vec<branding::BrandDomain>>,
@@ -1918,6 +1940,13 @@ impl Modify for SecurityAddon {
         campus_map::CampusRoute,
         campus_map::CampusDirections,
         campus_map::CampusMapSummary,
+        observability::ObservabilityMetricRequest,
+        observability::ObservabilityMetric,
+        observability::ObservabilitySampleRequest,
+        observability::ObservabilitySample,
+        observability::RecordedObservabilitySample,
+        observability::ObservabilityIncident,
+        observability::ObservabilitySummary,
         branding::BrandProfileRequest,
         branding::BrandProfile,
         branding::CreateBrandDomainRequest,
@@ -2201,6 +2230,7 @@ impl Modify for SecurityAddon {
         (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data"),
         (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
         (name = "campus-map", description = "Campus map and directions: per-center map points on campuses and rooms with optional coordinates, opening hours and external reference links, routes with step-by-step directions and a deterministic directions lookup over published routes; no paid map API, no real-time tracking"),
+        (name = "observability", description = "Observability registry: per-center metric definitions with warn/critical thresholds, samples recorded through the API and alert incidents breaching samples open or dedupe into; complements the process /metrics endpoint, health probes and audit log, no external service and no outbound alerts"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
         (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
@@ -2710,7 +2740,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 843, "health/ready + 841 API operations");
+        assert_eq!(operations, 857, "health/ready + 855 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

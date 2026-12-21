@@ -898,6 +898,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0112_campus_map.sql")),
             false,
         ),
+        Migration::new(
+            113,
+            Cow::Borrowed("observability"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0113_observability.sql")),
+            false,
+        ),
     ])
 }
 

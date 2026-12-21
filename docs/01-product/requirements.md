@@ -1324,3 +1324,31 @@ khai tương lai. **Giả định chờ chủ dự án chốt:** mười loại 
 phương tiện tuyến, vòng đời xuất bản, ý nghĩa cờ công khai và phân
 quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt thật,
 Project #12 chưa đồng bộ (PAT không có quyền Projects).
+
+Trạng thái bổ sung 21/12/2026 — **83 Quan trắc & cảnh báo:**
+đã triển khai phía máy chủ + trang web (migration `0113_observability`,
+module `observability::{handler,service,repository}`), sổ đăng ký theo
+trung tâm: định nghĩa chỉ số (mã slug duy nhất trong trung tâm, ba loại
+gauge/counter/histogram, đơn vị tuỳ chọn, ngưỡng cảnh báo/nghiêm trọng
+tuỳ chọn, chiều vượt trên/dưới, cờ bật/tắt, xoá mềm chỉ khi đang tắt và
+không còn sự cố đang sống); mẫu ghi qua API (nguồn ghi tay/sức
+khoẻ/endpoint metrics/nhập chỉ nêu xuất xứ); mẫu bằng hoặc vượt ngưỡng
+mở sự cố cảnh báo, mẫu vượt tiếp gộp vào sự cố đang sống duy nhất của
+chỉ số (số lần vượt tăng, mức độ chỉ leo thang), vòng đời đang mở → đã
+ghi nhận → đã xử lý; kiểm toán chỉ loại/trạng thái/số lượng. Quyền
+`observability:read` SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR,
+`observability:manage` SUPER_ADMIN/ACADEMIC_MANAGER; vai tuỳ biến có
+quyền một mình hoặc tài khoản nền tảng không qua được. Frontend trang
+`/dashboard/observability` (thẻ tổng hợp, form chỉ số kèm sửa/bật/tắt/xoá,
+ghi mẫu kèm kết quả mở/gộp sự cố, ghi nhận/xử lý sự cố, ba bảng
+chỉ số/mẫu/sự cố 20 dòng/trang chọn 20/50/100 đủ trạng thái
+tải/rỗng/lỗi/có dữ liệu) + menu SA/AM/CC; type vào `packages/api-client`,
+thông điệp lỗi tiếng Việt. Danh mục API 850 → 864 hàng duy nhất (mục
+2.63 mới 14 endpoint), OpenAPI 843 → 857 operation. **Ranh giới:** sổ
+chỉ số/mẫu/sự cố trong trung tâm, bổ sung chứ không thay endpoint
+Prometheus `GET /metrics` cấp tiến trình, probe `/health` và nhật ký
+kiểm toán; không scrape, không dịch vụ quan trắc ngoài, không gửi cảnh
+báo ra ngoài. **Giả định chờ chủ dự án chốt:** ba loại chỉ số, bốn nguồn
+mẫu, ngữ nghĩa bằng-hoặc-vượt ngưỡng, mức độ chỉ leo thang, vòng đời sự
+cố và phân quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt
+thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).

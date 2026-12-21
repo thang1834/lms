@@ -287,6 +287,11 @@ jobs:
       # centers against the ephemeral database.
       - name: Campus map scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml campus_map -- --ignored
+      # Observability scenario tests
+      # (feature 83) follow the same pattern: own
+      # seeded centers against the ephemeral database.
+      - name: Observability scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml observability -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest
