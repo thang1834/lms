@@ -494,6 +494,19 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `WEBHOOK_EVENT_NOT_SUBSCRIBED` | 422 | Điểm cuối webhook chưa đăng ký sự kiện được xếp hàng. | Chọn sự kiện đã đăng ký hoặc đăng ký thêm sự kiện cho điểm cuối (tính năng 49). |
 | `WEBHOOK_DELIVERY_NOT_FOUND` | 404 | Không tìm thấy lượt gửi webhook, hoặc lượt gửi ngoài phạm vi người gọi. | Lượt gửi của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 49). |
 | `WEBHOOK_DELIVERY_INVALID_TRANSITION` | 422 | Lượt gửi webhook không ở trạng thái cho phép thao tác (ghi kết quả/huỷ chỉ khi đang xếp hàng, thử lại chỉ khi thất bại). | Tải lại trạng thái lượt gửi; `details.status` cho biết trạng thái hiện tại (tính năng 49). |
+| `LOYALTY_PROGRAM_DISABLED` | 422 | Chương trình giới thiệu/điểm thưởng của trung tâm đang tắt. | Bật lại trong cài đặt chương trình rồi thao tác lại (tính năng 68). |
+| `REFERRAL_CODE_NOT_FOUND` | 404 | Không tìm thấy mã giới thiệu, hoặc mã ngoài phạm vi người gọi. | Mã của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 68). |
+| `REFERRAL_CODE_ALREADY_EXISTS` | 409 | Mã giới thiệu đã được cấp trong trung tâm. | Chọn mã khác hoặc để hệ thống tự sinh (tính năng 68). |
+| `REFERRAL_CODE_INVALID_TRANSITION` | 422 | Mã giới thiệu không ở trạng thái cho phép thao tác (tạm dừng/tiếp tục/thu hồi). | Tải lại trạng thái mã; `details.status` cho biết trạng thái hiện tại (tính năng 68). |
+| `REFERRAL_CODE_DISABLED` | 422 | Mã giới thiệu đang tạm dừng, đã thu hồi, hết hạn hoặc hết lượt dùng. | Tiếp tục mã hoặc cấp mã mới; `details.status` nêu lý do (tính năng 68). |
+| `REFERRAL_NOT_FOUND` | 404 | Không tìm thấy lượt giới thiệu, hoặc lượt ngoài phạm vi người gọi. | Lượt của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 68). |
+| `REFERRAL_ALREADY_EXISTS` | 409 | Người được giới thiệu đã có một lượt còn hiệu lực trong trung tâm. | Xử lý lượt hiện tại trước; lượt bị từ chối/huỷ không chặn lượt mới (tính năng 68). |
+| `REFERRAL_SELF_REFERRAL` | 422 | Người giới thiệu và người được giới thiệu là cùng một thành viên. | Kiểm tra lại tên/mã thành viên của người được giới thiệu (tính năng 68). |
+| `REFERRAL_MONTHLY_CAP_REACHED` | 422 | Mã giới thiệu đã đạt trần lượt giới thiệu trong tháng. | Chờ tháng sau hoặc nâng trần trong cài đặt chương trình (tính năng 68). |
+| `REFERRAL_INVALID_TRANSITION` | 422 | Lượt giới thiệu không ở trạng thái cho phép thao tác (đủ điều kiện/thưởng/từ chối/huỷ). | Tải lại trạng thái lượt; chỉ lượt đủ điều kiện mới thưởng được (tính năng 68). |
+| `POINTS_INSUFFICIENT_BALANCE` | 422 | Số dư điểm khả dụng không đủ (đã trừ phần đang chờ đổi). | Kiểm tra số dư và các yêu cầu đổi đang chờ; `details` nêu số dư/yêu cầu (tính năng 68). |
+| `POINT_REDEMPTION_NOT_FOUND` | 404 | Không tìm thấy yêu cầu đổi điểm, hoặc yêu cầu ngoài phạm vi người gọi. | Yêu cầu của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 68). |
+| `POINT_REDEMPTION_INVALID_TRANSITION` | 422 | Yêu cầu đổi điểm không ở trạng thái cho phép thao tác (duyệt/áp dụng/từ chối/huỷ). | Tải lại trạng thái yêu cầu; `details.status` cho biết trạng thái hiện tại (tính năng 68). |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |

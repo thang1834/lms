@@ -758,6 +758,17 @@ Nhóm bổ sung gồm:
   nối), chưa tự phát sự kiện nghiệp vụ, phạm vi ngoài `center:read`
   chưa có endpoint đọc, chưa giới hạn tần suất theo khoá; giả định chờ
   chủ dự án chốt ghi ở mục 2.57 của đặc tả API.
+- **68 Referral & điểm thưởng (P2, GĐ8):** đã triển khai lát cắt tự
+  chứa (migration `0108_referral_points`): cài đặt chương trình theo
+  trung tâm (điểm hai phía, giá trị VNĐ/điểm, giới hạn đổi, hạn điểm,
+  trần giới thiệu/mã/tháng — mọi con số tiền/điểm cấu hình được, mặc
+  định chờ chủ dự án chốt), mã giới thiệu, vòng đời lượt giới thiệu
+  chờ/đủ điều kiện/đã thưởng kèm chống tự giới thiệu/trùng người/trần
+  tháng, sổ điểm theo thành viên với điều chỉnh thủ công có lý do, đổi
+  điểm chờ duyệt/duyệt/áp dụng chốt giá trị VNĐ khi duyệt. Điểm chưa
+  áp vào hoá đơn/thanh toán thật, chưa thông báo tự động, chưa quét
+  hết hạn điểm; giả định chờ chủ dự án chốt ghi ở mục 2.58 của đặc tả
+  API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

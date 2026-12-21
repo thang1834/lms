@@ -7151,6 +7151,187 @@ export interface PublicCenterProfile {
   status: string;
 }
 
+/**
+ * Referral and loyalty points (feature 68):
+ * per-center program settings, referral codes,
+ * a pending/qualified/rewarded referral
+ * lifecycle awarding points to both members, a
+ * points ledger with balances, and a redemption
+ * registry. Points are never applied to a real
+ * invoice by this slice.
+ */
+export interface LoyaltySettings {
+  isConfigured: boolean;
+  enabled: boolean;
+  referrerPoints: number;
+  refereePoints: number;
+  pointValueVnd: number;
+  minRedeemPoints: number;
+  maxRedeemPoints: number;
+  pointsExpiryDays?: number | null;
+  monthlyReferralCap: number;
+  updatedAt?: string | null;
+}
+
+export interface UpdateLoyaltySettingsRequest {
+  enabled?: boolean;
+  referrerPoints?: number;
+  refereePoints?: number;
+  pointValueVnd?: number;
+  minRedeemPoints?: number;
+  maxRedeemPoints?: number;
+  pointsExpiryDays?: number | null;
+  monthlyReferralCap?: number;
+}
+
+export type ReferralCodeStatus = 'active' | 'paused' | 'revoked';
+
+export interface ReferralCode {
+  id: string;
+  ownerName: string;
+  ownerCode?: string | null;
+  code: string;
+  status: ReferralCodeStatus;
+  maxUses?: number | null;
+  usageCount: number;
+  referralsTotal: number;
+  referralsRewarded: number;
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateReferralCodeRequest {
+  ownerName: string;
+  ownerCode?: string;
+  code?: string;
+  maxUses?: number;
+  expiresInDays?: number;
+}
+
+export type ReferralStatus =
+  | 'pending'
+  | 'qualified'
+  | 'rewarded'
+  | 'rejected'
+  | 'cancelled';
+
+export interface Referral {
+  id: string;
+  codeId: string;
+  code?: string | null;
+  referrerName: string;
+  referrerCode?: string | null;
+  refereeName: string;
+  refereeCode?: string | null;
+  status: ReferralStatus;
+  referrerPoints: number;
+  refereePoints: number;
+  note?: string | null;
+  qualifiedAt?: string | null;
+  rewardedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateReferralRequest {
+  codeId: string;
+  refereeName: string;
+  refereeCode?: string;
+  note?: string;
+}
+
+export interface PointAccount {
+  id: string;
+  memberName: string;
+  memberCode?: string | null;
+  balance: number;
+  lifetimeEarned: number;
+  lifetimeRedeemed: number;
+  pendingRedemptionPoints: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PointEntryType = 'earn' | 'redeem' | 'adjust' | 'expire';
+
+export interface PointEntry {
+  id: string;
+  accountId: string;
+  memberName: string;
+  memberCode?: string | null;
+  entryType: PointEntryType;
+  points: number;
+  balanceAfter: number;
+  sourceType: 'referral' | 'manual' | 'redemption';
+  sourceId?: string | null;
+  reason?: string | null;
+  expiresAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+}
+
+export interface AdjustPointsRequest {
+  memberName: string;
+  memberCode?: string;
+  points: number;
+  reason: string;
+}
+
+export type PointRedemptionStatus =
+  | 'requested'
+  | 'approved'
+  | 'applied'
+  | 'rejected'
+  | 'cancelled';
+
+export interface PointRedemption {
+  id: string;
+  accountId: string;
+  memberName: string;
+  memberCode?: string | null;
+  points: number;
+  valueVnd: number;
+  status: PointRedemptionStatus;
+  note?: string | null;
+  decidedAt?: string | null;
+  appliedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatePointRedemptionRequest {
+  memberName: string;
+  memberCode?: string;
+  points: number;
+  note?: string;
+}
+
+export interface LoyaltySummary {
+  codesTotal: number;
+  codesActive: number;
+  referralsTotal: number;
+  referralsPending: number;
+  referralsQualified: number;
+  referralsRewarded: number;
+  referralsRejected: number;
+  referralsCancelled: number;
+  accountsTotal: number;
+  pointsOutstanding: number;
+  pointsEarnedTotal: number;
+  pointsRedeemedTotal: number;
+  redemptionsTotal: number;
+  redemptionsRequested: number;
+  redemptionsApproved: number;
+  redemptionsApplied: number;
+  redeemedValueVnd: number;
+  latestReferralAt?: string | null;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;

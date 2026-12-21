@@ -35,6 +35,7 @@ pub mod grade_appeals;
 pub mod landing_pages;
 pub mod learning_path;
 pub mod lessons;
+pub mod loyalty;
 pub mod meetings;
 pub mod notifications;
 pub mod offline_pwa;

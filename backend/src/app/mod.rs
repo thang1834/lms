@@ -69,6 +69,7 @@ use crate::modules::grade_appeals::handler as grade_appeals_handler;
 use crate::modules::landing_pages::handler as landing_pages_handler;
 use crate::modules::learning_path::handler as learning_path_handler;
 use crate::modules::lessons::handler as lessons_handler;
+use crate::modules::loyalty::handler as loyalty_handler;
 use crate::modules::meetings::handler as meetings_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
@@ -1398,6 +1399,95 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/public-api/webhook-deliveries/{id}/retry",
             post(public_api_handler::retry_webhook_delivery),
+        )
+        .route(
+            "/api/v1/loyalty/settings",
+            get(loyalty_handler::get_settings).put(loyalty_handler::update_settings),
+        )
+        .route(
+            "/api/v1/loyalty/referral-codes",
+            get(loyalty_handler::list_referral_codes).post(loyalty_handler::create_referral_code),
+        )
+        .route(
+            "/api/v1/loyalty/referral-codes/{id}",
+            get(loyalty_handler::get_referral_code),
+        )
+        .route(
+            "/api/v1/loyalty/referral-codes/{id}/pause",
+            post(loyalty_handler::pause_referral_code),
+        )
+        .route(
+            "/api/v1/loyalty/referral-codes/{id}/resume",
+            post(loyalty_handler::resume_referral_code),
+        )
+        .route(
+            "/api/v1/loyalty/referral-codes/{id}/revoke",
+            post(loyalty_handler::revoke_referral_code),
+        )
+        .route(
+            "/api/v1/loyalty/referrals",
+            get(loyalty_handler::list_referrals).post(loyalty_handler::create_referral),
+        )
+        .route(
+            "/api/v1/loyalty/referrals/{id}",
+            get(loyalty_handler::get_referral),
+        )
+        .route(
+            "/api/v1/loyalty/referrals/{id}/qualify",
+            post(loyalty_handler::qualify_referral),
+        )
+        .route(
+            "/api/v1/loyalty/referrals/{id}/reward",
+            post(loyalty_handler::reward_referral),
+        )
+        .route(
+            "/api/v1/loyalty/referrals/{id}/reject",
+            post(loyalty_handler::reject_referral),
+        )
+        .route(
+            "/api/v1/loyalty/referrals/{id}/cancel",
+            post(loyalty_handler::cancel_referral),
+        )
+        .route(
+            "/api/v1/loyalty/accounts",
+            get(loyalty_handler::list_point_accounts),
+        )
+        .route(
+            "/api/v1/loyalty/point-entries",
+            get(loyalty_handler::list_point_entries),
+        )
+        .route(
+            "/api/v1/loyalty/point-entries/adjust",
+            post(loyalty_handler::adjust_points),
+        )
+        .route(
+            "/api/v1/loyalty/redemptions",
+            get(loyalty_handler::list_point_redemptions)
+                .post(loyalty_handler::create_point_redemption),
+        )
+        .route(
+            "/api/v1/loyalty/redemptions/{id}",
+            get(loyalty_handler::get_point_redemption),
+        )
+        .route(
+            "/api/v1/loyalty/redemptions/{id}/approve",
+            post(loyalty_handler::approve_point_redemption),
+        )
+        .route(
+            "/api/v1/loyalty/redemptions/{id}/apply",
+            post(loyalty_handler::apply_point_redemption),
+        )
+        .route(
+            "/api/v1/loyalty/redemptions/{id}/reject",
+            post(loyalty_handler::reject_point_redemption),
+        )
+        .route(
+            "/api/v1/loyalty/redemptions/{id}/cancel",
+            post(loyalty_handler::cancel_point_redemption),
+        )
+        .route(
+            "/api/v1/loyalty/summary",
+            get(loyalty_handler::loyalty_summary),
         )
         .route(
             "/api/v1/public-api/summary",

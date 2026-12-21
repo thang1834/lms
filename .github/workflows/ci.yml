@@ -259,6 +259,12 @@ jobs:
       # against the ephemeral database.
       - name: Student care scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml student_care -- --ignored
+      # Referral / loyalty points scenario tests
+      # (feature 68) follow the same pattern: own
+      # seeded centers against the ephemeral
+      # database.
+      - name: Loyalty scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml loyalty -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

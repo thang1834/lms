@@ -71,6 +71,7 @@ use crate::modules::grade_appeals::handler as grade_appeals;
 use crate::modules::landing_pages::handler as landing_pages;
 use crate::modules::learning_path::handler as learning_path;
 use crate::modules::lessons::handler as lessons;
+use crate::modules::loyalty::handler as loyalty;
 use crate::modules::meetings::handler as meetings;
 use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
@@ -582,6 +583,32 @@ impl Modify for SecurityAddon {
         public_api::public_api_summary,
         public_api::public_ping,
         public_api::public_center,
+        loyalty::get_settings,
+        loyalty::update_settings,
+        loyalty::list_referral_codes,
+        loyalty::create_referral_code,
+        loyalty::get_referral_code,
+        loyalty::pause_referral_code,
+        loyalty::resume_referral_code,
+        loyalty::revoke_referral_code,
+        loyalty::list_referrals,
+        loyalty::create_referral,
+        loyalty::get_referral,
+        loyalty::qualify_referral,
+        loyalty::reward_referral,
+        loyalty::reject_referral,
+        loyalty::cancel_referral,
+        loyalty::list_point_accounts,
+        loyalty::list_point_entries,
+        loyalty::adjust_points,
+        loyalty::list_point_redemptions,
+        loyalty::create_point_redemption,
+        loyalty::get_point_redemption,
+        loyalty::approve_point_redemption,
+        loyalty::apply_point_redemption,
+        loyalty::reject_point_redemption,
+        loyalty::cancel_point_redemption,
+        loyalty::loyalty_summary,
         feature_flags::list_flags,
         feature_flags::create_flag,
         feature_flags::flag_summary,
@@ -1129,6 +1156,17 @@ impl Modify for SecurityAddon {
         Envelope<public_api::PublicApiSummary>,
         Envelope<public_api::PublicPing>,
         Envelope<public_api::PublicCenterProfile>,
+        Envelope<loyalty::LoyaltySettings>,
+        Envelope<Vec<loyalty::ReferralCode>>,
+        Envelope<loyalty::ReferralCode>,
+        Envelope<Vec<loyalty::Referral>>,
+        Envelope<loyalty::Referral>,
+        Envelope<Vec<loyalty::PointAccount>>,
+        Envelope<Vec<loyalty::PointEntry>>,
+        Envelope<loyalty::PointEntry>,
+        Envelope<Vec<loyalty::PointRedemption>>,
+        Envelope<loyalty::PointRedemption>,
+        Envelope<loyalty::LoyaltySummary>,
         Envelope<feature_flags::FeatureFlag>,
         Envelope<Vec<feature_flags::FeatureFlag>>,
         Envelope<feature_flags::FlagEvaluation>,
@@ -1733,6 +1771,18 @@ impl Modify for SecurityAddon {
         public_api::PublicApiSummary,
         public_api::PublicPing,
         public_api::PublicCenterProfile,
+        loyalty::UpdateLoyaltySettingsRequest,
+        loyalty::LoyaltySettings,
+        loyalty::CreateReferralCodeRequest,
+        loyalty::ReferralCode,
+        loyalty::CreateReferralRequest,
+        loyalty::Referral,
+        loyalty::PointAccount,
+        loyalty::AdjustPointsRequest,
+        loyalty::PointEntry,
+        loyalty::CreatePointRedemptionRequest,
+        loyalty::PointRedemption,
+        loyalty::LoyaltySummary,
         feature_flags::FlagRequest,
         feature_flags::FeatureFlag,
         feature_flags::EvaluateFlagRequest,
@@ -2046,6 +2096,7 @@ impl Modify for SecurityAddon {
         (name = "student-care", description = "Student care services: per-center school-bus routes with passenger rosters and boarding/alighting outcomes, boarding meal and nap records per student per day, and medical records followed until resolved or referred, scoped to the caller's center; no vehicle tracking, no fee charging, no guardian notification, no medical file storage"),
         (name = "client-experience", description = "Offline/PWA, multilingual and accessibility foundation: per-center PWA and offline-shell settings, per-user locale and accessibility preferences, and an idempotent offline sync batch registry storing counts and outcomes only, scoped to the caller's center; the service worker caches only the static shell, queued payloads are never stored and no external provider is called"),
         (name = "public-api", description = "Public API keys and outbound webhooks: per-center keys stored as SHA-256 hashes with a fixed scope allowlist and shown-once secrets, HTTPS webhook endpoints subscribed to a fixed event catalog, and a signed delivery queue with recorded attempt outcomes, scoped to the caller's center; no outbound HTTP call is made and no domain event is emitted automatically yet"),
+        (name = "loyalty", description = "Referral and loyalty points: per-center program settings with configurable point and VND values, referral codes, a pending/qualified/rewarded referral lifecycle with anti-fraud guards, a points ledger with member balances, and a redemption registry, scoped to the caller's center; points are never applied to a real invoice yet"),
         (name = "feature-flags", description = "Feature flags, A/B assignment and status page: per-center flags with rollout and treatment percentages, deterministic bucket evaluation for a subject, and status incidents driving the overall operational/degraded/outage state, scoped to the caller's center; no external flag service, no public status page"),
         (name = "landing-pages", description = "Landing pages and self-built forms: per-center pages with an immutable slug and a self-defined form of at most 20 fields, a draft/published/paused/archived lifecycle, public read and submission endpoints for published pages without authentication (rate-limited, answers validated against the form definition), and a staff lead funnel over the submissions, scoped to the caller's center; no public web rendering, no notification, no lead or account creation"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
@@ -2514,7 +2565,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 740, "health/ready + 738 API operations");
+        assert_eq!(operations, 766, "health/ready + 764 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

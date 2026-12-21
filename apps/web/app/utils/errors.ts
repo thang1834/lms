@@ -576,6 +576,32 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy lượt gửi webhook này. Tải lại danh sách rồi thử lại.',
   WEBHOOK_DELIVERY_INVALID_TRANSITION:
     'Lượt gửi webhook này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  LOYALTY_PROGRAM_DISABLED:
+    'Chương trình giới thiệu/điểm thưởng đang bị tắt cho trung tâm. Bật lại trong cài đặt chương trình trước khi thao tác.',
+  REFERRAL_CODE_NOT_FOUND:
+    'Không tìm thấy mã giới thiệu này. Tải lại danh sách rồi thử lại.',
+  REFERRAL_CODE_ALREADY_EXISTS:
+    'Mã giới thiệu này đã được cấp trong trung tâm. Chọn mã khác rồi thử lại.',
+  REFERRAL_CODE_INVALID_TRANSITION:
+    'Mã giới thiệu này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  REFERRAL_CODE_DISABLED:
+    'Mã giới thiệu đang tạm dừng, đã thu hồi, hết hạn hoặc hết lượt dùng. Kiểm tra lại mã rồi thử lại.',
+  REFERRAL_NOT_FOUND:
+    'Không tìm thấy lượt giới thiệu này. Tải lại danh sách rồi thử lại.',
+  REFERRAL_ALREADY_EXISTS:
+    'Thành viên này đã có một lượt giới thiệu đang hiệu lực trong trung tâm.',
+  REFERRAL_SELF_REFERRAL:
+    'Thành viên không thể tự giới thiệu chính mình. Kiểm tra lại người được giới thiệu.',
+  REFERRAL_MONTHLY_CAP_REACHED:
+    'Mã giới thiệu đã đạt trần lượt giới thiệu trong tháng. Thử lại vào tháng sau hoặc nâng trần trong cài đặt.',
+  REFERRAL_INVALID_TRANSITION:
+    'Lượt giới thiệu này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  POINTS_INSUFFICIENT_BALANCE:
+    'Số dư điểm không đủ cho thao tác này (kể cả phần đang chờ đổi). Kiểm tra lại số dư rồi thử lại.',
+  POINT_REDEMPTION_NOT_FOUND:
+    'Không tìm thấy yêu cầu đổi điểm này. Tải lại danh sách rồi thử lại.',
+  POINT_REDEMPTION_INVALID_TRANSITION:
+    'Yêu cầu đổi điểm này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:
