@@ -17,6 +17,7 @@ pub mod branding;
 pub mod bulk_printing;
 pub mod business_rules;
 pub mod campus;
+pub mod campus_map;
 pub mod capstone;
 pub mod careers;
 pub mod catalog;
