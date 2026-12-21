@@ -322,7 +322,7 @@ pub async fn lock_page(
 ) -> Result<Option<LockedPage>, ApiError> {
     let row = sqlx::query(
         "SELECT slug, status, \
-                jsonb_array_length(form_fields) \
+                jsonb_array_length(form_fields)::bigint \
                     AS form_field_count \
          FROM landing_pages \
          WHERE id = $1::uuid AND center_id = $2::uuid \
