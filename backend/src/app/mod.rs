@@ -35,6 +35,7 @@ use crate::modules::billing::handler as billing_handler;
 use crate::modules::billing::invoices as invoices_handler;
 use crate::modules::billing::practice_packs as practice_packs_handler;
 use crate::modules::billing::refunds as refunds_handler;
+use crate::modules::bulk_printing::handler as bulk_printing_handler;
 use crate::modules::business_rules::rules as business_rules_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::capstone::handler as capstone_handler;
@@ -1227,6 +1228,38 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/forecasts/{id}/archive",
             post(forecast_handler::archive_run),
+        )
+        .route(
+            "/api/v1/print-batches",
+            get(bulk_printing_handler::list_batches).post(bulk_printing_handler::create_batch),
+        )
+        .route(
+            "/api/v1/print-batches/summary",
+            get(bulk_printing_handler::print_summary),
+        )
+        .route(
+            "/api/v1/print-batches/{id}",
+            get(bulk_printing_handler::get_batch).delete(bulk_printing_handler::delete_batch),
+        )
+        .route(
+            "/api/v1/print-batches/{id}/queue",
+            post(bulk_printing_handler::queue_batch),
+        )
+        .route(
+            "/api/v1/print-batches/{id}/start",
+            post(bulk_printing_handler::start_batch),
+        )
+        .route(
+            "/api/v1/print-batches/{id}/complete",
+            post(bulk_printing_handler::complete_batch),
+        )
+        .route(
+            "/api/v1/print-batches/{id}/cancel",
+            post(bulk_printing_handler::cancel_batch),
+        )
+        .route(
+            "/api/v1/print-batches/{id}/items/{itemId}/status",
+            post(bulk_printing_handler::set_item_status),
         )
         .route(
             "/api/v1/feature-flags",

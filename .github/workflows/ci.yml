@@ -249,6 +249,11 @@ jobs:
       # database.
       - name: Landing pages scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml landing_pages -- --ignored
+      # Bulk printing scenario tests (feature 72)
+      # follow the same pattern: own seeded centers
+      # against the ephemeral database.
+      - name: Bulk printing scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml bulk_printing -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

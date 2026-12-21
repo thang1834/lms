@@ -1245,6 +1245,23 @@ Danh mục gồm 677 hàng endpoint trong các bảng mục 2.1–2.52 (673 meth
 
 ---
 
+### 2.54 In Ấn Hàng Loạt (`bulk-printing`) — 10 endpoint
+
+| Method | Path | Mô tả |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/print-batches` | Danh sách lô in của trung tâm, đang in/chờ in lên trước theo ưu tiên, lọc trạng thái/loại tài liệu/tìm tiêu đề, phân trang |
+| `POST` | `/api/v1/print-batches` | Tạo lô in nháp 1–500 mục người nhận với khổ giấy/hướng/màu/hai mặt/số bản/ưu tiên chung |
+| `GET` | `/api/v1/print-batches/summary` | Tổng hợp lô in theo trạng thái, tổng mục/mục đã in/tổng trang, lô gần nhất |
+| `GET` | `/api/v1/print-batches/{id}` | Chi tiết một lô in kèm mọi mục người nhận theo thứ tự in |
+| `DELETE` | `/api/v1/print-batches/{id}` | Xoá mềm lô nháp/đã xong/có mục lỗi/đã huỷ cùng các mục của nó |
+| `POST` | `/api/v1/print-batches/{id}/queue` | Đưa lô nháp vào hàng đợi in |
+| `POST` | `/api/v1/print-batches/{id}/start` | Bắt đầu in lô đang chờ |
+| `POST` | `/api/v1/print-batches/{id}/complete` | Kết thúc lô đang in: mục chưa ghi kết quả tính đã in, còn mục lỗi thì lô `failed` |
+| `POST` | `/api/v1/print-batches/{id}/cancel` | Huỷ lô nháp/đang chờ/đang in |
+| `POST` | `/api/v1/print-batches/{id}/items/{itemId}/status` | Ghi kết quả một mục (chưa in/đã in/lỗi/bỏ qua) khi lô đang chờ/đang in |
+
+Đã triển khai (GĐ9, tính năng 72, migration `0104_bulk_printing`, module `bulk_printing::{handler,service,repository}`): lô in theo từng trung tâm theo tám loại tài liệu (chứng chỉ/thẻ học viên/biên lai/bảng điểm/hợp đồng/bảng điểm danh/đề thi giấy/tài liệu khác), 1–500 mục người nhận (họ tên, mã tham chiếu tuỳ chọn, 1–100 trang/mục, khoá ngoại tổ hợp `(batch_id, center_id)`), thiết lập giấy chung (khổ A4/A5/A3/Letter/thẻ, dọc/ngang, đen trắng/màu, hai mặt, 1–20 bản mỗi mục, ưu tiên thường/cao/khẩn), tổng trang bằng trang các mục nhân số bản; vòng đời `draft` → `queued` → `printing` → `completed`/`failed` (mục chưa ghi kết quả tính đã in khi kết thúc, còn mục lỗi thì lô `failed`), huỷ từ nháp/chờ/đang in, ghi kết quả từng mục chỉ khi đang chờ/đang in, xoá mềm chỉ lô ngoài hàng đợi kèm mục, sai vòng đời `422 PRINT_BATCH_INVALID_TRANSITION`, lô trung tâm khác `404 PRINT_BATCH_NOT_FOUND`, mục ngoài lô `404 PRINT_ITEM_NOT_FOUND`; tổng hợp theo trạng thái kèm tổng mục/mục đã in/tổng trang; kiểm toán cùng transaction chỉ loại tài liệu/trạng thái/số lượng, không tên người nhận/ghi chú. Quyền `print:read` và `print:manage` SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR; vai tuỳ biến có quyền một mình hoặc tài khoản nền tảng không qua được. Frontend trang `/dashboard/print-batches` (thẻ tổng hợp, form tạo lô với danh sách người nhận mỗi dòng một người, bảng 20 dòng/trang chọn 20/50/100 đủ trạng thái tải/rỗng/lỗi/có dữ liệu, panel chi tiết mục kèm ghi kết quả) + menu 3 vai; type vào `packages/api-client`, thông điệp lỗi tiếng Việt cho mã mới. Danh mục API 691 → 701 hàng (687 → 697 duy nhất; mục 2.54 mới 10 endpoint), OpenAPI 684 → 694 operation. **Ranh giới:** chỉ sổ lô in và hàng đợi; không dựng tài liệu, không lưu file, không nối máy in/dịch vụ in, không tự gửi thông báo. **Giả định chờ chủ dự án chốt:** tám loại tài liệu, khổ giấy/hướng/màu/hai mặt, 1–20 bản mỗi mục, ưu tiên ba mức, trần 500 mục/100 trang mỗi mục, vòng đời và quy tắc kết thúc như trên, phân quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).
+
 ## 3. Bổ Sung Endpoint Theo Giai Đoạn
 
 - **GĐ1–GĐ8:** các nhóm mục 2.1–2.32 đã triển khai theo giai đoạn (nền

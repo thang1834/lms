@@ -37,6 +37,7 @@ use crate::modules::billing::handler as billing;
 use crate::modules::billing::invoices;
 use crate::modules::billing::practice_packs;
 use crate::modules::billing::refunds;
+use crate::modules::bulk_printing::handler as bulk_printing;
 use crate::modules::business_rules::rules as business_rules;
 use crate::modules::campus::handler as campus;
 use crate::modules::capstone::handler as capstone;
@@ -522,6 +523,16 @@ impl Modify for SecurityAddon {
         forecast::archive_run,
         forecast::delete_run,
         forecast::forecast_summary,
+        bulk_printing::list_batches,
+        bulk_printing::create_batch,
+        bulk_printing::print_summary,
+        bulk_printing::get_batch,
+        bulk_printing::delete_batch,
+        bulk_printing::queue_batch,
+        bulk_printing::start_batch,
+        bulk_printing::complete_batch,
+        bulk_printing::cancel_batch,
+        bulk_printing::set_item_status,
         feature_flags::list_flags,
         feature_flags::create_flag,
         feature_flags::flag_summary,
@@ -1041,6 +1052,10 @@ impl Modify for SecurityAddon {
         Envelope<Vec<forecast::ForecastRun>>,
         Envelope<forecast::ForecastRunDetail>,
         Envelope<forecast::ForecastSummary>,
+        Envelope<bulk_printing::PrintBatch>,
+        Envelope<Vec<bulk_printing::PrintBatch>>,
+        Envelope<bulk_printing::PrintBatchDetail>,
+        Envelope<bulk_printing::PrintSummary>,
         Envelope<feature_flags::FeatureFlag>,
         Envelope<Vec<feature_flags::FeatureFlag>>,
         Envelope<feature_flags::FlagEvaluation>,
@@ -1605,6 +1620,13 @@ impl Modify for SecurityAddon {
         forecast::ForecastPoint,
         forecast::ForecastRunDetail,
         forecast::ForecastSummary,
+        bulk_printing::PrintItemRequest,
+        bulk_printing::CreatePrintBatchRequest,
+        bulk_printing::PrintItemStatusRequest,
+        bulk_printing::PrintBatch,
+        bulk_printing::PrintBatchItem,
+        bulk_printing::PrintBatchDetail,
+        bulk_printing::PrintSummary,
         feature_flags::FlagRequest,
         feature_flags::FeatureFlag,
         feature_flags::EvaluateFlagRequest,
@@ -1914,6 +1936,7 @@ impl Modify for SecurityAddon {
         (name = "careers", description = "Careers and alumni: a staff alumni registry with contact consent, employer job postings published to learners, and applications tracked through a hiring funnel (learners apply for themselves and read only published postings and own applications), scoped to the caller's center; no external job board, no CV storage"),
         (name = "portfolio", description = "Digital competency portfolio: learners keep skill, project, achievement and language entries, publish the ones the center may see, and teachers endorse published entries, scoped to the caller's center; no file storage, no public link"),
         (name = "forecast", description = "Operations forecast: deterministic monthly linear-trend or moving-average forecasts over existing center data (new enrollments, active students, collected tuition revenue, attendance rate) with bounds, stored history and forecast points, actual-value refresh and mean absolute percentage error, scoped to the caller's center; no AI provider, no external service"),
+        (name = "bulk-printing", description = "Bulk printing: per-center print batches per document type with one item per recipient, shared paper settings and copies, a draft/queued/printing/completed-failed/cancelled queue lifecycle and per-item outcomes, scoped to the caller's center; no document rendering, no file storage, no printer integration"),
         (name = "feature-flags", description = "Feature flags, A/B assignment and status page: per-center flags with rollout and treatment percentages, deterministic bucket evaluation for a subject, and status incidents driving the overall operational/degraded/outage state, scoped to the caller's center; no external flag service, no public status page"),
         (name = "landing-pages", description = "Landing pages and self-built forms: per-center pages with an immutable slug and a self-defined form of at most 20 fields, a draft/published/paused/archived lifecycle, public read and submission endpoints for published pages without authentication (rate-limited, answers validated against the form definition), and a staff lead funnel over the submissions, scoped to the caller's center; no public web rendering, no notification, no lead or account creation"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
@@ -2307,6 +2330,14 @@ mod tests {
             "/api/v1/forecasts/{id}",
             "/api/v1/forecasts/{id}/refresh-actuals",
             "/api/v1/forecasts/{id}/archive",
+            "/api/v1/print-batches",
+            "/api/v1/print-batches/summary",
+            "/api/v1/print-batches/{id}",
+            "/api/v1/print-batches/{id}/queue",
+            "/api/v1/print-batches/{id}/start",
+            "/api/v1/print-batches/{id}/complete",
+            "/api/v1/print-batches/{id}/cancel",
+            "/api/v1/print-batches/{id}/items/{itemId}/status",
             "/api/v1/feature-flags",
             "/api/v1/feature-flags/summary",
             "/api/v1/feature-flags/evaluate",
@@ -2338,7 +2369,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 684, "health/ready + 682 API operations");
+        assert_eq!(operations, 694, "health/ready + 692 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

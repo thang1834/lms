@@ -488,6 +488,12 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy sự cố trạng thái này. Tải lại danh sách sự cố rồi thử lại.',
   STATUS_INCIDENT_INVALID_TRANSITION:
     'Sự cố đã được xử lý xong nên không đổi trạng thái nữa. Mở sự cố mới nếu vấn đề tái diễn.',
+  PRINT_BATCH_NOT_FOUND:
+    'Không tìm thấy lô in này. Tải lại danh sách in ấn hàng loạt rồi thử lại.',
+  PRINT_BATCH_INVALID_TRANSITION:
+    'Lô in không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại (lô đang chờ/đang in cần huỷ hoặc in xong trước khi xoá).',
+  PRINT_ITEM_NOT_FOUND:
+    'Không tìm thấy mục in này trong lô. Tải lại chi tiết lô in rồi thử lại.',
   LANDING_PAGE_NOT_FOUND:
     'Không tìm thấy trang đích này. Tải lại danh sách trang đích rồi thử lại (trang chưa xuất bản cũng trả lỗi này ở đường dẫn công khai).',
   LANDING_PAGE_SLUG_ALREADY_EXISTS:

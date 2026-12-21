@@ -1154,3 +1154,41 @@ xuất bản và dùng chung giới hạn tần suất endpoint nhạy cảm (ch
 CAPTCHA), sửa trang đang xuất bản có tác dụng ngay trên bản công
 khai, phân quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt
 thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).
+
+Trạng thái bổ sung 21/12/2026 — **72 In ấn hàng loạt (GĐ9):** đã
+triển khai phía máy chủ + trang web (migration `0104_bulk_printing`):
+lô in theo từng trung tâm theo loại tài liệu (chứng chỉ, thẻ học
+viên, biên lai, bảng điểm/học bạ, hợp đồng, bảng điểm danh, đề thi
+giấy, tài liệu khác) với 1–500 mục người nhận theo thứ tự in (họ tên,
+mã tham chiếu tuỳ chọn, 1–100 trang/mục), thiết lập giấy chung (khổ
+A4/A5/A3/Letter/thẻ, dọc/ngang, đen trắng/màu, in hai mặt, 1–20 bản
+mỗi mục, ưu tiên thường/cao/khẩn), tổng trang = trang các mục × số
+bản; vòng đời `draft` → `queued` → `printing` → `completed` (hoặc
+`failed` khi còn mục lỗi lúc kết thúc, mục chưa ghi kết quả tính là
+đã in), huỷ từ nháp/chờ in/đang in, ghi kết quả từng mục
+(chưa in/đã in/lỗi/bỏ qua) chỉ khi lô đang chờ/đang in, xoá mềm chỉ
+lô nháp/đã xong/có mục lỗi/đã huỷ kèm các mục, sai vòng đời `422
+PRINT_BATCH_INVALID_TRANSITION`, lô trung tâm khác trả `404
+PRINT_BATCH_NOT_FOUND`, mục ngoài lô trả `404 PRINT_ITEM_NOT_FOUND`;
+danh sách lọc trạng thái/loại tài liệu/tìm tiêu đề (đang in và đang
+chờ lên trước theo ưu tiên), tổng hợp lô theo trạng thái kèm tổng
+mục/mục đã in/tổng trang; kiểm toán cùng transaction chỉ loại tài
+liệu/trạng thái/số lượng, không tên người nhận/ghi chú. Quyền
+`print:read` và `print:manage` SUPER_ADMIN/ACADEMIC_MANAGER/
+CLASS_COORDINATOR (in ấn là việc quầy lễ tân hằng ngày); vai tuỳ biến
+có quyền một mình hoặc tài khoản nền tảng không qua được. Frontend
+trang `/dashboard/print-batches` (thẻ tổng hợp, form tạo lô với danh
+sách người nhận mỗi dòng một người, bảng 20 dòng/trang chọn
+20/50/100 đủ trạng thái tải/rỗng/lỗi/có dữ liệu, panel chi tiết mục
+kèm ghi kết quả từng mục) + menu 3 vai; type vào
+`packages/api-client`, thông điệp lỗi tiếng Việt cho mã mới. Danh
+mục API 691 → 701 hàng (687 → 697 duy nhất; mục 2.54 mới 10
+endpoint), OpenAPI 684 → 694 operation. **Ranh giới:** chỉ sổ lô in
+và hàng đợi trong trung tâm; không dựng tài liệu, không lưu file,
+không nối máy in/dịch vụ in, không tự gửi thông báo — nhân viên in
+từ màn hình nguồn rồi ghi kết quả từng mục. **Giả định chờ chủ dự án
+chốt:** tám loại tài liệu, khổ giấy/hướng/màu/hai mặt, 1–20 bản mỗi
+mục, ưu tiên ba mức, trần 500 mục và 100 trang/mục, vòng đời và quy
+tắc kết thúc như trên, phân quyền như trên; chưa deploy, chưa kiểm
+chứng trình duyệt thật, Project #12 chưa đồng bộ (PAT không có quyền
+Projects).
