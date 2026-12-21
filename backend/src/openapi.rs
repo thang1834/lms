@@ -80,6 +80,7 @@ use crate::modules::platform::handler as platform;
 use crate::modules::portfolio::handler as portfolio;
 use crate::modules::privacy::consents as privacy_consents;
 use crate::modules::product_analytics::handler as product_analytics;
+use crate::modules::public_api::handler as public_api;
 use crate::modules::release_management::handler as release;
 use crate::modules::retail::handler as retail;
 use crate::modules::scheduling::handler as scheduling;
@@ -561,6 +562,26 @@ impl Modify for SecurityAddon {
         offline_pwa::get_sync_batch,
         offline_pwa::report_sync_batch_outcome,
         offline_pwa::client_experience_summary,
+        public_api::list_api_keys,
+        public_api::create_api_key,
+        public_api::get_api_key,
+        public_api::revoke_api_key,
+        public_api::rotate_api_key,
+        public_api::list_webhook_endpoints,
+        public_api::create_webhook_endpoint,
+        public_api::get_webhook_endpoint,
+        public_api::pause_webhook_endpoint,
+        public_api::resume_webhook_endpoint,
+        public_api::rotate_webhook_secret,
+        public_api::list_webhook_deliveries,
+        public_api::enqueue_webhook_delivery,
+        public_api::get_webhook_delivery,
+        public_api::record_webhook_delivery_attempt,
+        public_api::cancel_webhook_delivery,
+        public_api::retry_webhook_delivery,
+        public_api::public_api_summary,
+        public_api::public_ping,
+        public_api::public_center,
         feature_flags::list_flags,
         feature_flags::create_flag,
         feature_flags::flag_summary,
@@ -1097,6 +1118,17 @@ impl Modify for SecurityAddon {
         Envelope<offline_pwa::OfflineSyncBatch>,
         Envelope<Vec<offline_pwa::OfflineSyncBatch>>,
         Envelope<offline_pwa::ClientExperienceSummary>,
+        Envelope<Vec<public_api::ApiKey>>,
+        Envelope<public_api::ApiKey>,
+        Envelope<public_api::IssuedApiKey>,
+        Envelope<Vec<public_api::WebhookEndpoint>>,
+        Envelope<public_api::WebhookEndpoint>,
+        Envelope<public_api::RegisteredWebhookEndpoint>,
+        Envelope<Vec<public_api::WebhookDelivery>>,
+        Envelope<public_api::WebhookDelivery>,
+        Envelope<public_api::PublicApiSummary>,
+        Envelope<public_api::PublicPing>,
+        Envelope<public_api::PublicCenterProfile>,
         Envelope<feature_flags::FeatureFlag>,
         Envelope<Vec<feature_flags::FeatureFlag>>,
         Envelope<feature_flags::FlagEvaluation>,
@@ -1689,6 +1721,18 @@ impl Modify for SecurityAddon {
         offline_pwa::SyncBatchOutcomeRequest,
         offline_pwa::OfflineSyncBatch,
         offline_pwa::ClientExperienceSummary,
+        public_api::CreateApiKeyRequest,
+        public_api::ApiKey,
+        public_api::IssuedApiKey,
+        public_api::CreateWebhookEndpointRequest,
+        public_api::WebhookEndpoint,
+        public_api::RegisteredWebhookEndpoint,
+        public_api::EnqueueWebhookDeliveryRequest,
+        public_api::RecordDeliveryAttemptRequest,
+        public_api::WebhookDelivery,
+        public_api::PublicApiSummary,
+        public_api::PublicPing,
+        public_api::PublicCenterProfile,
         feature_flags::FlagRequest,
         feature_flags::FeatureFlag,
         feature_flags::EvaluateFlagRequest,
@@ -2001,6 +2045,7 @@ impl Modify for SecurityAddon {
         (name = "bulk-printing", description = "Bulk printing: per-center print batches per document type with one item per recipient, shared paper settings and copies, a draft/queued/printing/completed-failed/cancelled queue lifecycle and per-item outcomes, scoped to the caller's center; no document rendering, no file storage, no printer integration"),
         (name = "student-care", description = "Student care services: per-center school-bus routes with passenger rosters and boarding/alighting outcomes, boarding meal and nap records per student per day, and medical records followed until resolved or referred, scoped to the caller's center; no vehicle tracking, no fee charging, no guardian notification, no medical file storage"),
         (name = "client-experience", description = "Offline/PWA, multilingual and accessibility foundation: per-center PWA and offline-shell settings, per-user locale and accessibility preferences, and an idempotent offline sync batch registry storing counts and outcomes only, scoped to the caller's center; the service worker caches only the static shell, queued payloads are never stored and no external provider is called"),
+        (name = "public-api", description = "Public API keys and outbound webhooks: per-center keys stored as SHA-256 hashes with a fixed scope allowlist and shown-once secrets, HTTPS webhook endpoints subscribed to a fixed event catalog, and a signed delivery queue with recorded attempt outcomes, scoped to the caller's center; no outbound HTTP call is made and no domain event is emitted automatically yet"),
         (name = "feature-flags", description = "Feature flags, A/B assignment and status page: per-center flags with rollout and treatment percentages, deterministic bucket evaluation for a subject, and status incidents driving the overall operational/degraded/outage state, scoped to the caller's center; no external flag service, no public status page"),
         (name = "landing-pages", description = "Landing pages and self-built forms: per-center pages with an immutable slug and a self-defined form of at most 20 fields, a draft/published/paused/archived lifecycle, public read and submission endpoints for published pages without authentication (rate-limited, answers validated against the form definition), and a staff lead funnel over the submissions, scoped to the caller's center; no public web rendering, no notification, no lead or account creation"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
@@ -2430,6 +2475,23 @@ mod tests {
             "/api/v1/client-experience/sync-batches/{id}",
             "/api/v1/client-experience/sync-batches/{id}/outcome",
             "/api/v1/client-experience/summary",
+            "/api/v1/public-api/api-keys",
+            "/api/v1/public-api/api-keys/{id}",
+            "/api/v1/public-api/api-keys/{id}/revoke",
+            "/api/v1/public-api/api-keys/{id}/rotate",
+            "/api/v1/public-api/webhook-endpoints",
+            "/api/v1/public-api/webhook-endpoints/{id}",
+            "/api/v1/public-api/webhook-endpoints/{id}/pause",
+            "/api/v1/public-api/webhook-endpoints/{id}/resume",
+            "/api/v1/public-api/webhook-endpoints/{id}/rotate-secret",
+            "/api/v1/public-api/webhook-deliveries",
+            "/api/v1/public-api/webhook-deliveries/{id}",
+            "/api/v1/public-api/webhook-deliveries/{id}/attempt",
+            "/api/v1/public-api/webhook-deliveries/{id}/cancel",
+            "/api/v1/public-api/webhook-deliveries/{id}/retry",
+            "/api/v1/public-api/summary",
+            "/api/v1/public/ping",
+            "/api/v1/public/center",
             "/api/v1/status-page",
             "/api/v1/landing-pages",
             "/api/v1/landing-pages/summary",
@@ -2452,7 +2514,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 720, "health/ready + 718 API operations");
+        assert_eq!(operations, 740, "health/ready + 738 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

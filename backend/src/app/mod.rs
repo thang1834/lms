@@ -78,6 +78,7 @@ use crate::modules::platform::handler as platform_handler;
 use crate::modules::portfolio::handler as portfolio_handler;
 use crate::modules::privacy::consents as privacy_consents_handler;
 use crate::modules::product_analytics::handler as product_analytics_handler;
+use crate::modules::public_api::handler as public_api_handler;
 use crate::modules::release_management::handler as release_handler;
 use crate::modules::retail::handler as retail_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
@@ -1339,6 +1340,73 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/client-experience/summary",
             get(offline_pwa_handler::client_experience_summary),
+        )
+        .route(
+            "/api/v1/public-api/api-keys",
+            get(public_api_handler::list_api_keys).post(public_api_handler::create_api_key),
+        )
+        .route(
+            "/api/v1/public-api/api-keys/{id}",
+            get(public_api_handler::get_api_key),
+        )
+        .route(
+            "/api/v1/public-api/api-keys/{id}/revoke",
+            post(public_api_handler::revoke_api_key),
+        )
+        .route(
+            "/api/v1/public-api/api-keys/{id}/rotate",
+            post(public_api_handler::rotate_api_key),
+        )
+        .route(
+            "/api/v1/public-api/webhook-endpoints",
+            get(public_api_handler::list_webhook_endpoints)
+                .post(public_api_handler::create_webhook_endpoint),
+        )
+        .route(
+            "/api/v1/public-api/webhook-endpoints/{id}",
+            get(public_api_handler::get_webhook_endpoint),
+        )
+        .route(
+            "/api/v1/public-api/webhook-endpoints/{id}/pause",
+            post(public_api_handler::pause_webhook_endpoint),
+        )
+        .route(
+            "/api/v1/public-api/webhook-endpoints/{id}/resume",
+            post(public_api_handler::resume_webhook_endpoint),
+        )
+        .route(
+            "/api/v1/public-api/webhook-endpoints/{id}/rotate-secret",
+            post(public_api_handler::rotate_webhook_secret),
+        )
+        .route(
+            "/api/v1/public-api/webhook-deliveries",
+            get(public_api_handler::list_webhook_deliveries)
+                .post(public_api_handler::enqueue_webhook_delivery),
+        )
+        .route(
+            "/api/v1/public-api/webhook-deliveries/{id}",
+            get(public_api_handler::get_webhook_delivery),
+        )
+        .route(
+            "/api/v1/public-api/webhook-deliveries/{id}/attempt",
+            post(public_api_handler::record_webhook_delivery_attempt),
+        )
+        .route(
+            "/api/v1/public-api/webhook-deliveries/{id}/cancel",
+            post(public_api_handler::cancel_webhook_delivery),
+        )
+        .route(
+            "/api/v1/public-api/webhook-deliveries/{id}/retry",
+            post(public_api_handler::retry_webhook_delivery),
+        )
+        .route(
+            "/api/v1/public-api/summary",
+            get(public_api_handler::public_api_summary),
+        )
+        .route("/api/v1/public/ping", get(public_api_handler::public_ping))
+        .route(
+            "/api/v1/public/center",
+            get(public_api_handler::public_center),
         )
         .route(
             "/api/v1/feature-flags",

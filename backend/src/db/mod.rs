@@ -852,6 +852,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0106_offline_pwa.sql")),
             false,
         ),
+        Migration::new(
+            107,
+            Cow::Borrowed("public_api_webhooks"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0107_public_api_webhooks.sql"
+            )),
+            false,
+        ),
     ])
 }
 

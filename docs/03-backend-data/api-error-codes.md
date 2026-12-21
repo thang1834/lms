@@ -484,6 +484,16 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `OFFLINE_SYNC_BATCH_CONFLICT` | 409 | `clientBatchId` đã đăng ký với nền tảng/số mục khác. | Tạo mã lô mới cho lần đồng bộ này; không sửa mã đã dùng. |
 | `OFFLINE_SYNC_BATCH_INVALID_OUTCOME` | 422 | Số mục áp dụng/thất bại giảm, vượt số mục xếp hàng, hoặc lô đã kết thúc mà báo khác kết quả cũ. | Đọc `details.status`; báo số tích luỹ đúng, lô đã kết thúc chỉ báo lại y hệt. |
 | `OFFLINE_SYNC_DISABLED` | 422 | PWA/đệm ngoại tuyến của trung tâm hoặc tuỳ chọn ngoại tuyến của người dùng đang tắt. | Bật lại ở cài đặt trung tâm/tuỳ chọn cá nhân rồi đăng ký lô mới; lô đã đăng ký vẫn đọc/báo kết quả được. |
+| `API_KEY_NOT_FOUND` | 404 | Không tìm thấy khoá API, hoặc khoá ngoài phạm vi người gọi. | Khoá của trung tâm khác cũng trả mã này; tải lại danh sách khoá (tính năng 49). |
+| `API_KEY_INVALID_TRANSITION` | 422 | Khoá API đã thu hồi hoặc đã hết hạn nên không thu hồi/xoay được nữa. | Cấp khoá mới thay thế; `details.status` cho biết trạng thái hiện tại (tính năng 49). |
+| `API_KEY_INVALID` | 401 | Khoá API thiếu, không rõ, đã thu hồi hoặc đã hết hạn trên đường đọc công khai. | Kiểm tra header `X-Api-Key`/Bearer và trạng thái khoá; không phân biệt nguyên nhân để tránh lộ thông tin (tính năng 49). |
+| `API_KEY_SCOPE_DENIED` | 403 | Khoá API không mang phạm vi quyền mà thao tác đọc yêu cầu. | Cấp khoá mới với phạm vi phù hợp; `details.scope` nêu phạm vi còn thiếu (tính năng 49). |
+| `WEBHOOK_ENDPOINT_NOT_FOUND` | 404 | Không tìm thấy điểm cuối webhook, hoặc điểm cuối ngoài phạm vi người gọi. | Điểm cuối của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 49). |
+| `WEBHOOK_ENDPOINT_INVALID_TRANSITION` | 422 | Điểm cuối webhook đã ở trạng thái đích (tạm dừng điểm cuối đang tạm dừng, tiếp tục điểm cuối đang hoạt động). | Tải lại trạng thái điểm cuối rồi thử lại (tính năng 49). |
+| `WEBHOOK_ENDPOINT_DISABLED` | 422 | Điểm cuối webhook đang tạm dừng nên không xếp hàng lượt gửi mới được. | Tiếp tục điểm cuối trước, hoặc chọn điểm cuối đang hoạt động (tính năng 49). |
+| `WEBHOOK_EVENT_NOT_SUBSCRIBED` | 422 | Điểm cuối webhook chưa đăng ký sự kiện được xếp hàng. | Chọn sự kiện đã đăng ký hoặc đăng ký thêm sự kiện cho điểm cuối (tính năng 49). |
+| `WEBHOOK_DELIVERY_NOT_FOUND` | 404 | Không tìm thấy lượt gửi webhook, hoặc lượt gửi ngoài phạm vi người gọi. | Lượt gửi của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 49). |
+| `WEBHOOK_DELIVERY_INVALID_TRANSITION` | 422 | Lượt gửi webhook không ở trạng thái cho phép thao tác (ghi kết quả/huỷ chỉ khi đang xếp hàng, thử lại chỉ khi thất bại). | Tải lại trạng thái lượt gửi; `details.status` cho biết trạng thái hiện tại (tính năng 49). |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
