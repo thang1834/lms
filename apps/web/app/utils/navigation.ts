@@ -554,6 +554,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Quan trắc & cảnh báo',
+    icon: 'i-lucide-activity',
+    to: '/dashboard/observability',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Bản đồ cơ sở',
     icon: 'i-lucide-map-pin',
     to: '/dashboard/campus-map',

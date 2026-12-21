@@ -42,6 +42,7 @@ pub mod lessons;
 pub mod loyalty;
 pub mod meetings;
 pub mod notifications;
+pub mod observability;
 pub mod offline_pwa;
 pub mod payroll;
 pub mod platform;

@@ -666,6 +666,16 @@ const MESSAGES: Record<string, string> = {
     'Mã điểm này đã được dùng trong trung tâm. Chọn mã khác.',
   CAMPUS_MAP_NO_LOCATION:
     'Điểm này chưa có liên kết ngoài, toạ độ hay địa chỉ để mở bản đồ.',
+  OBSERVABILITY_METRIC_NOT_FOUND:
+    'Không tìm thấy chỉ số quan trắc này. Tải lại danh sách rồi thử lại.',
+  OBSERVABILITY_INCIDENT_NOT_FOUND:
+    'Không tìm thấy sự cố cảnh báo này. Tải lại danh sách rồi thử lại.',
+  OBSERVABILITY_INVALID_TRANSITION:
+    'Chỉ số/sự cố này không đổi trạng thái như vậy được. Chỉ số phải tắt và không còn sự cố đang mở mới xoá được.',
+  OBSERVABILITY_SLUG_ALREADY_EXISTS:
+    'Mã chỉ số này đã được dùng trong trung tâm. Chọn mã khác.',
+  OBSERVABILITY_METRIC_DISABLED:
+    'Chỉ số đang tắt nên không ghi mẫu được. Bật chỉ số trước.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:

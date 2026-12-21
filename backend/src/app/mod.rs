@@ -77,6 +77,7 @@ use crate::modules::loyalty::handler as loyalty_handler;
 use crate::modules::meetings::handler as meetings_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
+use crate::modules::observability::handler as observability_handler;
 use crate::modules::offline_pwa::handler as offline_pwa_handler;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
@@ -1729,6 +1730,48 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/campus-map/summary",
             get(campus_map_handler::campus_map_summary),
+        )
+        .route(
+            "/api/v1/observability/metrics",
+            get(observability_handler::list_metrics).post(observability_handler::create_metric),
+        )
+        .route(
+            "/api/v1/observability/metrics/{id}",
+            get(observability_handler::get_metric)
+                .put(observability_handler::update_metric)
+                .delete(observability_handler::delete_metric),
+        )
+        .route(
+            "/api/v1/observability/metrics/{id}/enable",
+            post(observability_handler::enable_metric),
+        )
+        .route(
+            "/api/v1/observability/metrics/{id}/disable",
+            post(observability_handler::disable_metric),
+        )
+        .route(
+            "/api/v1/observability/metrics/{id}/samples",
+            get(observability_handler::list_samples).post(observability_handler::record_sample),
+        )
+        .route(
+            "/api/v1/observability/incidents",
+            get(observability_handler::list_incidents),
+        )
+        .route(
+            "/api/v1/observability/incidents/{id}",
+            get(observability_handler::get_incident),
+        )
+        .route(
+            "/api/v1/observability/incidents/{id}/acknowledge",
+            post(observability_handler::acknowledge_incident),
+        )
+        .route(
+            "/api/v1/observability/incidents/{id}/resolve",
+            post(observability_handler::resolve_incident),
+        )
+        .route(
+            "/api/v1/observability/summary",
+            get(observability_handler::observability_summary),
         )
         .route(
             "/api/v1/public-api/summary",

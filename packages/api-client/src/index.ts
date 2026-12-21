@@ -7769,6 +7769,83 @@ export interface CampusMapSummary {
   latestPointAt?: string | null;
 }
 
+// Observability registry (feature 83):
+// per-center metric definitions with
+// warn/critical thresholds, samples recorded
+// through the API and alert incidents that
+// breaching samples open or dedupe into. No
+// external observability service is called
+// and no alert is sent anywhere.
+export interface ObservabilityMetric {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string | null;
+  kind: string;
+  unit?: string | null;
+  warnThreshold?: number | null;
+  criticalThreshold?: number | null;
+  direction: string;
+  enabled: boolean;
+  samplesTotal: number;
+  liveIncidents: number;
+  latestValue?: number | null;
+  latestSampleAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ObservabilitySample {
+  id: string;
+  metricId: string;
+  metricSlug?: string | null;
+  value: number;
+  source: string;
+  recordedAt: string;
+  recordedByName?: string | null;
+  createdAt: string;
+}
+
+export interface ObservabilityIncident {
+  id: string;
+  metricId: string;
+  metricSlug?: string | null;
+  metricName?: string | null;
+  severity: string;
+  status: string;
+  breachCount: number;
+  firstValue: number;
+  lastValue: number;
+  openedAt: string;
+  lastBreachedAt: string;
+  acknowledgedAt?: string | null;
+  acknowledgedByName?: string | null;
+  resolvedAt?: string | null;
+  resolvedByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecordedObservabilitySample {
+  sample: ObservabilitySample;
+  incident?: ObservabilityIncident | null;
+  incidentCreated: boolean;
+}
+
+export interface ObservabilitySummary {
+  metricsTotal: number;
+  metricsEnabled: number;
+  metricsDisabled: number;
+  samplesTotal: number;
+  incidentsOpen: number;
+  incidentsAcknowledged: number;
+  incidentsResolved: number;
+  incidentsCriticalLive: number;
+  latestSampleAt?: string | null;
+  latestIncidentAt?: string | null;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;

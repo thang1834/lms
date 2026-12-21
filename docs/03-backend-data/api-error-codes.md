@@ -539,6 +539,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `CAMPUS_MAP_ROOM_MISMATCH` | 422 | Phòng liên kết thuộc cơ sở khác với điểm bản đồ. | Chọn phòng của đúng cơ sở. |
 | `CAMPUS_MAP_CODE_ALREADY_EXISTS` | 409 | Mã điểm đã được dùng bởi điểm còn sống khác trong trung tâm. | Chọn mã điểm khác. |
 | `CAMPUS_MAP_NO_LOCATION` | 422 | Điểm chưa có liên kết ngoài, toạ độ hay địa chỉ để tạo liên kết bản đồ. | Bổ sung một trong ba thông tin vị trí. |
+| `OBSERVABILITY_METRIC_NOT_FOUND` | 404 | Chỉ số quan trắc không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách chỉ số (tính năng 83). |
+| `OBSERVABILITY_INCIDENT_NOT_FOUND` | 404 | Sự cố cảnh báo không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách sự cố. |
+| `OBSERVABILITY_INVALID_TRANSITION` | 422 | Chỉ số/sự cố không đổi trạng thái như vậy được (bật/tắt đúng chiều; xoá cần đang tắt và không còn sự cố đang sống; sự cố open → acknowledged → resolved, resolved là cuối). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `OBSERVABILITY_SLUG_ALREADY_EXISTS` | 409 | Mã chỉ số đã được dùng bởi chỉ số còn sống khác trong trung tâm. | Chọn mã chỉ số khác. |
+| `OBSERVABILITY_METRIC_DISABLED` | 422 | Chỉ số đang tắt nên không ghi mẫu được. | Bật chỉ số trước khi ghi mẫu. |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
