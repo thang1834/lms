@@ -84,6 +84,7 @@ use crate::modules::search::handler as search_handler;
 use crate::modules::settings::handler as settings_handler;
 use crate::modules::staff_kpi::handler as staff_kpi_handler;
 use crate::modules::student_card::handler as student_card_handler;
+use crate::modules::student_care::handler as student_care_handler;
 use crate::modules::support::handler as support_handler;
 use crate::modules::teacher::availability as availability_handler;
 use crate::modules::teacher::handler as teacher_handler;
@@ -1260,6 +1261,58 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/print-batches/{id}/items/{itemId}/status",
             post(bulk_printing_handler::set_item_status),
+        )
+        .route(
+            "/api/v1/transport-routes",
+            get(student_care_handler::list_routes).post(student_care_handler::create_route),
+        )
+        .route(
+            "/api/v1/transport-routes/{id}",
+            get(student_care_handler::get_route).delete(student_care_handler::delete_route),
+        )
+        .route(
+            "/api/v1/transport-routes/{id}/activate",
+            post(student_care_handler::activate_route),
+        )
+        .route(
+            "/api/v1/transport-routes/{id}/suspend",
+            post(student_care_handler::suspend_route),
+        )
+        .route(
+            "/api/v1/transport-routes/{id}/archive",
+            post(student_care_handler::archive_route),
+        )
+        .route(
+            "/api/v1/transport-routes/{id}/passengers",
+            post(student_care_handler::add_passenger),
+        )
+        .route(
+            "/api/v1/transport-routes/{id}/passengers/{passengerId}/status",
+            post(student_care_handler::set_passenger_status),
+        )
+        .route(
+            "/api/v1/boarding-records",
+            get(student_care_handler::list_boarding).post(student_care_handler::create_boarding),
+        )
+        .route(
+            "/api/v1/boarding-records/{id}",
+            delete(student_care_handler::delete_boarding),
+        )
+        .route(
+            "/api/v1/boarding-records/{id}/status",
+            post(student_care_handler::set_boarding_status),
+        )
+        .route(
+            "/api/v1/medical-records",
+            get(student_care_handler::list_medical).post(student_care_handler::create_medical),
+        )
+        .route(
+            "/api/v1/medical-records/{id}/status",
+            post(student_care_handler::set_medical_status),
+        )
+        .route(
+            "/api/v1/student-care/summary",
+            get(student_care_handler::care_summary),
         )
         .route(
             "/api/v1/feature-flags",

@@ -494,6 +494,26 @@ const MESSAGES: Record<string, string> = {
     'Lô in không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại (lô đang chờ/đang in cần huỷ hoặc in xong trước khi xoá).',
   PRINT_ITEM_NOT_FOUND:
     'Không tìm thấy mục in này trong lô. Tải lại chi tiết lô in rồi thử lại.',
+  TRANSPORT_ROUTE_NOT_FOUND:
+    'Không tìm thấy tuyến xe này. Tải lại danh sách xe đưa đón rồi thử lại.',
+  TRANSPORT_ROUTE_INVALID_TRANSITION:
+    'Tuyến xe không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại (tuyến đang chạy cần tạm dừng trước khi lưu trữ/xoá, ghi kết quả học sinh chỉ khi tuyến đang chạy).',
+  TRANSPORT_PASSENGER_NOT_FOUND:
+    'Không tìm thấy học sinh này trong tuyến xe. Tải lại chi tiết tuyến rồi thử lại.',
+  TRANSPORT_PASSENGER_ALREADY_REGISTERED:
+    'Học sinh đã có chỗ trên tuyến xe này. Kiểm tra lại danh sách học sinh của tuyến.',
+  TRANSPORT_ROUTE_FULL:
+    'Tuyến xe đã đủ số chỗ của xe. Tăng sức chứa, chuyển học sinh sang tuyến khác hoặc huỷ chỗ không dùng trước khi thêm.',
+  BOARDING_RECORD_NOT_FOUND:
+    'Không tìm thấy bản ghi bán trú này. Tải lại danh sách bán trú rồi thử lại.',
+  BOARDING_RECORD_ALREADY_EXISTS:
+    'Học sinh đã có bản ghi bán trú trong ngày này. Kiểm tra lại danh sách bán trú của ngày.',
+  BOARDING_RECORD_INVALID_TRANSITION:
+    'Bản ghi bán trú không chuyển được sang trạng thái này. Học sinh cần điểm danh có mặt trước khi kết thúc, ngày đã có mặt/hoàn thành/vắng/huỷ không đổi nữa.',
+  MEDICAL_RECORD_NOT_FOUND:
+    'Không tìm thấy hồ sơ y tế này. Tải lại danh sách y tế rồi thử lại.',
+  MEDICAL_RECORD_INVALID_TRANSITION:
+    'Hồ sơ y tế đã xử lý xong nên không đổi trạng thái nữa. Mở hồ sơ mới nếu vấn đề tái diễn.',
   LANDING_PAGE_NOT_FOUND:
     'Không tìm thấy trang đích này. Tải lại danh sách trang đích rồi thử lại (trang chưa xuất bản cũng trả lỗi này ở đường dẫn công khai).',
   LANDING_PAGE_SLUG_ALREADY_EXISTS:

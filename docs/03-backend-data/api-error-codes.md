@@ -465,6 +465,16 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `PRINT_BATCH_NOT_FOUND` | 404 | Lô in hàng loạt không tồn tại trong trung tâm. | Tải lại danh sách lô in; lô của trung tâm khác/đã xoá cũng trả mã này. |
 | `PRINT_BATCH_INVALID_TRANSITION` | 422 | Lô in không ở trạng thái cho phép thao tác này. | Đọc `details.status`; lô đang chờ/đang in cần huỷ hoặc in xong trước khi xoá, ghi kết quả mục chỉ khi đang chờ/đang in. |
 | `PRINT_ITEM_NOT_FOUND` | 404 | Mục in không tồn tại trong lô đã nêu. | Tải lại chi tiết lô in; mục của lô/trung tâm khác cũng trả mã này. |
+| `TRANSPORT_ROUTE_NOT_FOUND` | 404 | Tuyến xe đưa đón không tồn tại trong trung tâm. | Tải lại danh sách tuyến xe; tuyến của trung tâm khác/đã xoá cũng trả mã này. |
+| `TRANSPORT_ROUTE_INVALID_TRANSITION` | 422 | Tuyến xe không ở trạng thái cho phép thao tác này. | Đọc `details.status`; tuyến đang chạy cần tạm dừng trước khi lưu trữ/xoá, ghi kết quả học sinh chỉ khi đang chạy, thêm học sinh chỉ khi nháp/đang chạy. |
+| `TRANSPORT_PASSENGER_NOT_FOUND` | 404 | Học sinh không tồn tại trong tuyến xe đã nêu. | Tải lại chi tiết tuyến; học sinh của tuyến/trung tâm khác cũng trả mã này. |
+| `TRANSPORT_PASSENGER_ALREADY_REGISTERED` | 409 | Học sinh đã có chỗ trên tuyến xe này. | Kiểm tra lại danh sách học sinh của tuyến; huỷ chỗ cũ trước khi đăng ký lại. |
+| `TRANSPORT_ROUTE_FULL` | 422 | Danh sách học sinh vượt sức chứa của xe. | Tăng sức chứa, chuyển học sinh sang tuyến khác hoặc huỷ chỗ không dùng. |
+| `BOARDING_RECORD_NOT_FOUND` | 404 | Bản ghi bán trú không tồn tại trong trung tâm. | Tải lại danh sách bán trú; bản ghi của trung tâm khác/đã xoá cũng trả mã này. |
+| `BOARDING_RECORD_ALREADY_EXISTS` | 409 | Học sinh đã có bản ghi bán trú còn sống trong ngày này. | Kiểm tra lại danh sách bán trú của ngày; huỷ bản ghi cũ trước khi tạo lại. |
+| `BOARDING_RECORD_INVALID_TRANSITION` | 422 | Bản ghi bán trú không chuyển được sang trạng thái này. | Đọc `details.status`; cần có mặt trước khi kết thúc, ngày đã có mặt/hoàn thành/vắng/huỷ giữ làm lịch sử. |
+| `MEDICAL_RECORD_NOT_FOUND` | 404 | Hồ sơ y tế không tồn tại trong trung tâm. | Tải lại danh sách y tế; hồ sơ của trung tâm khác cũng trả mã này. |
+| `MEDICAL_RECORD_INVALID_TRANSITION` | 422 | Hồ sơ y tế đã xử lý xong (hoặc đã ở đúng trạng thái đích). | Đọc `details.status`; mở hồ sơ mới nếu vấn đề tái diễn. |
 | `LANDING_PAGE_NOT_FOUND` | 404 | Trang đích không tồn tại trong trung tâm; ở endpoint công khai cũng trả mã này khi trung tâm/slug không tồn tại hoặc trang chưa xuất bản. | Tải lại danh sách trang; kiểm tra slug và trạng thái xuất bản. |
 | `LANDING_PAGE_SLUG_ALREADY_EXISTS` | 409 | Đã có trang còn sống của trung tâm dùng slug này. | Chọn slug khác, hoặc xoá trang nháp/đã lưu trữ đang giữ slug trước. |
 | `LANDING_PAGE_INVALID_TRANSITION` | 422 | Trang đích không ở trạng thái cho phép thao tác này. | Đọc `details.status`; trang đang xuất bản cần tạm dừng trước khi lưu trữ/xoá, trang đã lưu trữ khoá sửa. |

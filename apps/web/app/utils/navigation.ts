@@ -488,6 +488,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Xe đưa đón · Bán trú · Y tế',
+    icon: 'i-lucide-bus',
+    to: '/dashboard/student-care',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Cờ tính năng & trạng thái',
     icon: 'i-lucide-flag',
     to: '/dashboard/feature-flags',

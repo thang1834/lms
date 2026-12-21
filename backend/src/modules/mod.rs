@@ -49,6 +49,7 @@ pub mod search;
 pub mod settings;
 pub mod staff_kpi;
 pub mod student_card;
+pub mod student_care;
 pub mod support;
 pub mod teacher;
 pub mod teacher_group;
