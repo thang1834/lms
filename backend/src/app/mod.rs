@@ -17,6 +17,7 @@ use crate::db;
 use crate::http::metrics::{record_metrics, token_matches, HttpMetrics};
 use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
+use crate::modules::account_protection::handler as account_protection_handler;
 use crate::modules::admin::handler as admin_handler;
 use crate::modules::ai_tutor::handler as ai_tutor_handler;
 use crate::modules::analytics::class_profit as class_profit_handler;
@@ -1620,6 +1621,57 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/auto-scheduling/summary",
             get(auto_scheduling_handler::auto_scheduling_summary),
+        )
+        .route(
+            "/api/v1/account-protection/settings",
+            get(account_protection_handler::get_settings)
+                .put(account_protection_handler::update_settings),
+        )
+        .route(
+            "/api/v1/account-protection/watermark",
+            get(account_protection_handler::get_watermark),
+        )
+        .route(
+            "/api/v1/account-protection/evaluate",
+            post(account_protection_handler::evaluate),
+        )
+        .route(
+            "/api/v1/account-protection/events",
+            get(account_protection_handler::list_events)
+                .post(account_protection_handler::create_event),
+        )
+        .route(
+            "/api/v1/account-protection/events/{id}",
+            get(account_protection_handler::get_event),
+        )
+        .route(
+            "/api/v1/account-protection/events/{id}/review",
+            post(account_protection_handler::review_event),
+        )
+        .route(
+            "/api/v1/account-protection/events/{id}/confirm",
+            post(account_protection_handler::confirm_event),
+        )
+        .route(
+            "/api/v1/account-protection/events/{id}/dismiss",
+            post(account_protection_handler::dismiss_event),
+        )
+        .route(
+            "/api/v1/account-protection/actions",
+            get(account_protection_handler::list_actions)
+                .post(account_protection_handler::create_action),
+        )
+        .route(
+            "/api/v1/account-protection/actions/{id}/apply",
+            post(account_protection_handler::apply_action),
+        )
+        .route(
+            "/api/v1/account-protection/actions/{id}/cancel",
+            post(account_protection_handler::cancel_action),
+        )
+        .route(
+            "/api/v1/account-protection/summary",
+            get(account_protection_handler::account_protection_summary),
         )
         .route(
             "/api/v1/public-api/summary",
