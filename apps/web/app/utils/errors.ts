@@ -624,6 +624,20 @@ const MESSAGES: Record<string, string> = {
     'Mẫu nội dung dùng biến ngoài danh sách cho phép. Kiểm tra lại các biến dạng {{...}} rồi thử lại.',
   BRAND_NOT_RESOLVED:
     'Chưa có thương hiệu đang hoạt động nào khớp tên miền này.',
+  SCHEDULE_PLAN_NOT_FOUND:
+    'Không tìm thấy phương án xếp lịch này. Tải lại danh sách rồi thử lại.',
+  SCHEDULE_DEMAND_NOT_FOUND:
+    'Không tìm thấy nhu cầu xếp lịch này. Tải lại danh sách rồi thử lại.',
+  SCHEDULE_PLAN_INVALID_TRANSITION:
+    'Phương án xếp lịch này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  SCHEDULE_PLAN_LOCKED:
+    'Phương án đã duyệt/áp dụng nên không sửa thêm được. Lưu trữ phương án này và tạo phương án mới.',
+  SCHEDULE_PLAN_NO_DEMANDS:
+    'Phương án chưa có nhu cầu nào. Thêm ít nhất một nhu cầu lớp học rồi giải lại.',
+  SCHEDULE_PLAN_NO_ROOMS:
+    'Trung tâm chưa có phòng đang hoạt động để xếp lịch. Thêm/kích hoạt phòng trước.',
+  SCHEDULE_TEACHER_NOT_FOUND:
+    'Giáo viên liên kết không thuộc trung tâm hoặc chưa hoạt động. Kiểm tra lại mã giáo viên.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:

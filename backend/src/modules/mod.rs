@@ -9,6 +9,7 @@ pub mod approvals;
 pub mod assignments;
 pub mod attendance;
 pub mod auth;
+pub mod auto_scheduling;
 pub mod backup;
 pub mod billing;
 pub mod branding;

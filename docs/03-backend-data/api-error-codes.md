@@ -518,6 +518,13 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `BRAND_TEMPLATE_INVALID_TRANSITION` | 422 | Mẫu nội dung không ở trạng thái cho phép thao tác (kích hoạt/lưu trữ/khôi phục/đặt mặc định/xoá/sửa). | Tải lại trạng thái mẫu; `details.status` cho biết trạng thái hiện tại (tính năng 50). |
 | `BRAND_TEMPLATE_UNKNOWN_PLACEHOLDER` | 422 | Mẫu dùng biến `{{...}}` ngoài allowlist cố định. | Sửa biến theo danh sách ở mục 2.59; `details.placeholder` nêu biến sai (tính năng 50). |
 | `BRAND_NOT_RESOLVED` | 404 | Không có thương hiệu đang hoạt động nào sau tên miền đang hoạt động này. | Kiểm tra tên miền đã xác minh/kích hoạt và thương hiệu đang hoạt động (tính năng 50). |
+| `SCHEDULE_PLAN_NOT_FOUND` | 404 | Phương án xếp lịch không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phương án (tính năng 64). |
+| `SCHEDULE_DEMAND_NOT_FOUND` | 404 | Nhu cầu xếp lịch không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách nhu cầu của phương án. |
+| `SCHEDULE_PLAN_INVALID_TRANSITION` | 422 | Phương án không đổi trạng thái như vậy được (ví dụ áp dụng trước khi duyệt). | Giải rồi duyệt trước khi áp dụng; xem trạng thái hiện tại trong chi tiết lỗi. |
+| `SCHEDULE_PLAN_LOCKED` | 422 | Phương án đã duyệt/áp dụng/lưu trữ không sửa thêm được. | Lưu trữ phương án này và tạo phương án mới. |
+| `SCHEDULE_PLAN_NO_DEMANDS` | 422 | Phương án chưa có nhu cầu nào để giải. | Thêm ít nhất một nhu cầu lớp học rồi giải lại. |
+| `SCHEDULE_PLAN_NO_ROOMS` | 422 | Trung tâm không có phòng đang hoạt động để xếp lịch. | Thêm hoặc kích hoạt phòng trước khi giải. |
+| `SCHEDULE_TEACHER_NOT_FOUND` | 422 | Giáo viên liên kết không phải tài khoản giáo viên đang hoạt động của trung tâm. | Kiểm tra mã giáo viên hoặc bỏ liên kết, chỉ dùng tên giáo viên. |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |

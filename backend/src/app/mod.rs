@@ -30,6 +30,7 @@ use crate::modules::assignments::handler as assignments_handler;
 use crate::modules::assignments::voice_feedback as voice_feedback_handler;
 use crate::modules::attendance::handler as attendance_handler;
 use crate::modules::auth::handler as auth_handler;
+use crate::modules::auto_scheduling::handler as auto_scheduling_handler;
 use crate::modules::backup::handler as backup_handler;
 use crate::modules::billing::handler as billing_handler;
 use crate::modules::billing::invoices as invoices_handler;
@@ -1573,6 +1574,52 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/public/branding",
             get(branding_handler::resolve_brand),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans",
+            get(auto_scheduling_handler::list_plans).post(auto_scheduling_handler::create_plan),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans/{id}",
+            get(auto_scheduling_handler::get_plan)
+                .put(auto_scheduling_handler::update_plan)
+                .delete(auto_scheduling_handler::delete_plan),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans/{id}/solve",
+            post(auto_scheduling_handler::solve_plan),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans/{id}/approve",
+            post(auto_scheduling_handler::approve_plan),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans/{id}/apply",
+            post(auto_scheduling_handler::apply_plan),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans/{id}/archive",
+            post(auto_scheduling_handler::archive_plan),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans/{id}/demands",
+            get(auto_scheduling_handler::list_demands).post(auto_scheduling_handler::create_demand),
+        )
+        .route(
+            "/api/v1/auto-scheduling/demands/{id}",
+            delete(auto_scheduling_handler::delete_demand),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans/{id}/placements",
+            get(auto_scheduling_handler::list_placements),
+        )
+        .route(
+            "/api/v1/auto-scheduling/plans/{id}/conflicts",
+            get(auto_scheduling_handler::list_conflicts),
+        )
+        .route(
+            "/api/v1/auto-scheduling/summary",
+            get(auto_scheduling_handler::auto_scheduling_summary),
         )
         .route(
             "/api/v1/public-api/summary",
