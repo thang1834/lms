@@ -35,6 +35,7 @@ use crate::modules::billing::handler as billing_handler;
 use crate::modules::billing::invoices as invoices_handler;
 use crate::modules::billing::practice_packs as practice_packs_handler;
 use crate::modules::billing::refunds as refunds_handler;
+use crate::modules::branding::handler as branding_handler;
 use crate::modules::bulk_printing::handler as bulk_printing_handler;
 use crate::modules::business_rules::rules as business_rules_handler;
 use crate::modules::campus::handler as campus_handler;
@@ -1488,6 +1489,90 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/loyalty/summary",
             get(loyalty_handler::loyalty_summary),
+        )
+        .route(
+            "/api/v1/branding/brands",
+            get(branding_handler::list_brands).post(branding_handler::create_brand),
+        )
+        .route(
+            "/api/v1/branding/brands/{id}",
+            get(branding_handler::get_brand)
+                .put(branding_handler::update_brand)
+                .delete(branding_handler::delete_brand),
+        )
+        .route(
+            "/api/v1/branding/brands/{id}/activate",
+            post(branding_handler::activate_brand),
+        )
+        .route(
+            "/api/v1/branding/brands/{id}/archive",
+            post(branding_handler::archive_brand),
+        )
+        .route(
+            "/api/v1/branding/brands/{id}/restore",
+            post(branding_handler::restore_brand),
+        )
+        .route(
+            "/api/v1/branding/brands/{id}/set-default",
+            post(branding_handler::set_default_brand),
+        )
+        .route(
+            "/api/v1/branding/domains",
+            get(branding_handler::list_domains).post(branding_handler::create_domain),
+        )
+        .route(
+            "/api/v1/branding/domains/{id}",
+            get(branding_handler::get_domain).delete(branding_handler::delete_domain),
+        )
+        .route(
+            "/api/v1/branding/domains/{id}/verify",
+            post(branding_handler::verify_domain),
+        )
+        .route(
+            "/api/v1/branding/domains/{id}/activate",
+            post(branding_handler::activate_domain),
+        )
+        .route(
+            "/api/v1/branding/domains/{id}/disable",
+            post(branding_handler::disable_domain),
+        )
+        .route(
+            "/api/v1/branding/domains/{id}/set-primary",
+            post(branding_handler::set_primary_domain),
+        )
+        .route(
+            "/api/v1/branding/templates",
+            get(branding_handler::list_templates).post(branding_handler::create_template),
+        )
+        .route(
+            "/api/v1/branding/templates/{id}",
+            get(branding_handler::get_template)
+                .put(branding_handler::update_template)
+                .delete(branding_handler::delete_template),
+        )
+        .route(
+            "/api/v1/branding/templates/{id}/activate",
+            post(branding_handler::activate_template),
+        )
+        .route(
+            "/api/v1/branding/templates/{id}/archive",
+            post(branding_handler::archive_template),
+        )
+        .route(
+            "/api/v1/branding/templates/{id}/restore",
+            post(branding_handler::restore_template),
+        )
+        .route(
+            "/api/v1/branding/templates/{id}/set-default",
+            post(branding_handler::set_default_template),
+        )
+        .route(
+            "/api/v1/branding/summary",
+            get(branding_handler::branding_summary),
+        )
+        .route(
+            "/api/v1/public/branding",
+            get(branding_handler::resolve_brand),
         )
         .route(
             "/api/v1/public-api/summary",

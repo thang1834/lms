@@ -602,6 +602,28 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy yêu cầu đổi điểm này. Tải lại danh sách rồi thử lại.',
   POINT_REDEMPTION_INVALID_TRANSITION:
     'Yêu cầu đổi điểm này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  BRAND_NOT_FOUND:
+    'Không tìm thấy thương hiệu này. Tải lại danh sách rồi thử lại.',
+  BRAND_SLUG_ALREADY_EXISTS:
+    'Slug thương hiệu này đã được dùng trong trung tâm. Chọn slug khác rồi thử lại.',
+  BRAND_INVALID_TRANSITION:
+    'Thương hiệu này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  BRAND_IS_DEFAULT:
+    'Thương hiệu mặc định không thể lưu trữ hoặc xoá. Đặt thương hiệu khác làm mặc định trước.',
+  BRAND_DOMAIN_NOT_FOUND:
+    'Không tìm thấy tên miền thương hiệu này. Tải lại danh sách rồi thử lại.',
+  BRAND_HOSTNAME_ALREADY_EXISTS:
+    'Tên miền này đã được đăng ký trên hệ thống. Kiểm tra lại tên miền rồi thử lại.',
+  BRAND_DOMAIN_INVALID_TRANSITION:
+    'Tên miền này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  BRAND_TEMPLATE_NOT_FOUND:
+    'Không tìm thấy mẫu nội dung này. Tải lại danh sách rồi thử lại.',
+  BRAND_TEMPLATE_INVALID_TRANSITION:
+    'Mẫu nội dung này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  BRAND_TEMPLATE_UNKNOWN_PLACEHOLDER:
+    'Mẫu nội dung dùng biến ngoài danh sách cho phép. Kiểm tra lại các biến dạng {{...}} rồi thử lại.',
+  BRAND_NOT_RESOLVED:
+    'Chưa có thương hiệu đang hoạt động nào khớp tên miền này.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:

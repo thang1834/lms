@@ -507,6 +507,17 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `POINTS_INSUFFICIENT_BALANCE` | 422 | Số dư điểm khả dụng không đủ (đã trừ phần đang chờ đổi). | Kiểm tra số dư và các yêu cầu đổi đang chờ; `details` nêu số dư/yêu cầu (tính năng 68). |
 | `POINT_REDEMPTION_NOT_FOUND` | 404 | Không tìm thấy yêu cầu đổi điểm, hoặc yêu cầu ngoài phạm vi người gọi. | Yêu cầu của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 68). |
 | `POINT_REDEMPTION_INVALID_TRANSITION` | 422 | Yêu cầu đổi điểm không ở trạng thái cho phép thao tác (duyệt/áp dụng/từ chối/huỷ). | Tải lại trạng thái yêu cầu; `details.status` cho biết trạng thái hiện tại (tính năng 68). |
+| `BRAND_NOT_FOUND` | 404 | Không tìm thấy thương hiệu, hoặc thương hiệu ngoài phạm vi người gọi. | Thương hiệu của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 50). |
+| `BRAND_SLUG_ALREADY_EXISTS` | 409 | Slug thương hiệu đã được dùng trong trung tâm. | Chọn slug khác hoặc để hệ thống tự sinh từ tên (tính năng 50). |
+| `BRAND_INVALID_TRANSITION` | 422 | Thương hiệu không ở trạng thái cho phép thao tác (kích hoạt/lưu trữ/khôi phục/đặt mặc định/xoá/sửa). | Tải lại trạng thái thương hiệu; `details.status` cho biết trạng thái hiện tại (tính năng 50). |
+| `BRAND_IS_DEFAULT` | 422 | Thương hiệu đang là mặc định của trung tâm nên không lưu trữ/xoá được. | Đặt thương hiệu khác làm mặc định trước (tính năng 50). |
+| `BRAND_DOMAIN_NOT_FOUND` | 404 | Không tìm thấy tên miền thương hiệu, hoặc tên miền ngoài phạm vi người gọi. | Tên miền của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 50). |
+| `BRAND_HOSTNAME_ALREADY_EXISTS` | 409 | Tên miền đã được đăng ký ở một thương hiệu/trung tâm khác trên hệ thống. | Kiểm tra lại tên miền; một tên miền chỉ thuộc một thương hiệu (tính năng 50). |
+| `BRAND_DOMAIN_INVALID_TRANSITION` | 422 | Tên miền không ở trạng thái cho phép thao tác (xác minh/kích hoạt/tắt/đặt chính/xoá). | Tải lại trạng thái tên miền; `details.status` cho biết trạng thái hiện tại (tính năng 50). |
+| `BRAND_TEMPLATE_NOT_FOUND` | 404 | Không tìm thấy mẫu nội dung, hoặc mẫu ngoài phạm vi người gọi. | Mẫu của trung tâm khác cũng trả mã này; tải lại danh sách (tính năng 50). |
+| `BRAND_TEMPLATE_INVALID_TRANSITION` | 422 | Mẫu nội dung không ở trạng thái cho phép thao tác (kích hoạt/lưu trữ/khôi phục/đặt mặc định/xoá/sửa). | Tải lại trạng thái mẫu; `details.status` cho biết trạng thái hiện tại (tính năng 50). |
+| `BRAND_TEMPLATE_UNKNOWN_PLACEHOLDER` | 422 | Mẫu dùng biến `{{...}}` ngoài allowlist cố định. | Sửa biến theo danh sách ở mục 2.59; `details.placeholder` nêu biến sai (tính năng 50). |
+| `BRAND_NOT_RESOLVED` | 404 | Không có thương hiệu đang hoạt động nào sau tên miền đang hoạt động này. | Kiểm tra tên miền đã xác minh/kích hoạt và thương hiệu đang hoạt động (tính năng 50). |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |

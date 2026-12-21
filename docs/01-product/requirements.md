@@ -769,6 +769,17 @@ Nhóm bổ sung gồm:
   áp vào hoá đơn/thanh toán thật, chưa thông báo tự động, chưa quét
   hết hạn điểm; giả định chờ chủ dự án chốt ghi ở mục 2.58 của đặc tả
   API.
+- **50 Đa trung tâm/đa thương hiệu (P2, tổng thể):** đã triển khai lát
+  cắt tự chứa (migration `0109_multi_center_branding`): một trung tâm
+  vận hành nhiều thương hiệu (tên hiển thị, slug, màu, logo tham chiếu,
+  liên hệ; một mặc định mỗi trung tâm), đăng ký tên miền duy nhất toàn
+  hệ thống kèm mã TXT xác minh và vòng đời chờ xác minh/đã xác
+  minh/đang hoạt động/đã tắt, mẫu email/chứng chỉ/hoá đơn/biên lai theo
+  thương hiệu với allowlist biến cố định, endpoint công khai phân giải
+  tên miền đang hoạt động thành trường hiển thị thương hiệu. Bổ sung
+  trên `website_settings` sẵn có chứ không thay thế; chưa mua tên
+  miền, chưa kiểm tra DNS thật, chưa lưu tệp logo, chưa render/gửi mẫu;
+  giả định chờ chủ dự án chốt ghi ở mục 2.59 của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

@@ -7332,6 +7332,146 @@ export interface LoyaltySummary {
   latestReferralAt?: string | null;
 }
 
+/**
+ * Multi-center / multi-brand registry
+ * (feature 50): several brand profiles per
+ * center with display fields and one default,
+ * registered hostnames unique platform-wide
+ * with a verification lifecycle and one primary
+ * per brand, message templates with a
+ * placeholder allowlist and one default per
+ * brand and kind, plus a public hostname
+ * resolve endpoint. No domain is bought, no
+ * DNS record is checked and no template is
+ * rendered or sent by this slice.
+ */
+export type BrandStatus = 'draft' | 'active' | 'archived';
+
+export interface BrandProfile {
+  id: string;
+  name: string;
+  slug: string;
+  displayName: string;
+  tagline?: string | null;
+  primaryColor: string;
+  accentColor: string;
+  logoUrl?: string | null;
+  logoText?: string | null;
+  faviconUrl?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  status: BrandStatus;
+  isDefault: boolean;
+  domainsTotal: number;
+  domainsActive: number;
+  templatesTotal: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BrandProfileRequest {
+  name: string;
+  slug?: string;
+  displayName?: string;
+  tagline?: string;
+  primaryColor?: string;
+  accentColor?: string;
+  logoUrl?: string;
+  logoText?: string;
+  faviconUrl?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+}
+
+export type BrandDomainKind = 'subdomain' | 'custom_domain';
+export type BrandDomainStatus =
+  | 'pending_verification'
+  | 'verified'
+  | 'active'
+  | 'disabled';
+
+export interface BrandDomain {
+  id: string;
+  brandId: string;
+  brandSlug?: string | null;
+  hostname: string;
+  kind: BrandDomainKind;
+  status: BrandDomainStatus;
+  verificationCode: string;
+  isPrimary: boolean;
+  verifiedAt?: string | null;
+  activatedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBrandDomainRequest {
+  brandId: string;
+  hostname: string;
+  kind?: BrandDomainKind;
+}
+
+export type BrandTemplateKind = 'email' | 'certificate' | 'invoice' | 'receipt';
+export type BrandTemplateStatus = 'draft' | 'active' | 'archived';
+
+export interface BrandTemplate {
+  id: string;
+  brandId: string;
+  brandSlug?: string | null;
+  kind: BrandTemplateKind;
+  name: string;
+  subject?: string | null;
+  body: string;
+  status: BrandTemplateStatus;
+  isDefault: boolean;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BrandTemplateRequest {
+  brandId: string;
+  kind: BrandTemplateKind;
+  name: string;
+  subject?: string;
+  body: string;
+}
+
+export interface BrandingSummary {
+  brandsTotal: number;
+  brandsDraft: number;
+  brandsActive: number;
+  brandsArchived: number;
+  hasDefaultBrand: boolean;
+  domainsTotal: number;
+  domainsPending: number;
+  domainsVerified: number;
+  domainsActive: number;
+  domainsDisabled: number;
+  templatesTotal: number;
+  templatesDraft: number;
+  templatesActive: number;
+  templatesArchived: number;
+  latestBrandAt?: string | null;
+}
+
+export interface ResolvedBrand {
+  centerSlug: string;
+  brandSlug: string;
+  displayName: string;
+  tagline?: string | null;
+  primaryColor: string;
+  accentColor: string;
+  logoUrl?: string | null;
+  logoText?: string | null;
+  faviconUrl?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  hostname: string;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;
