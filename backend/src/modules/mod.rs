@@ -37,6 +37,7 @@ pub mod learning_path;
 pub mod lessons;
 pub mod meetings;
 pub mod notifications;
+pub mod offline_pwa;
 pub mod payroll;
 pub mod platform;
 pub mod portfolio;

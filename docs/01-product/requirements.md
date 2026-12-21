@@ -739,6 +739,15 @@ Nhóm bổ sung gồm:
   nhượng quyền/white-label, xe đưa đón/bán trú/y tế, ký số/hồ sơ pháp lý,
   offline-first/đa ngôn ngữ/trợ năng, chatbot tuyển sinh, trang đích/mẫu biểu
   tự dựng, hồ sơ năng lực số.
+- **80 Offline/PWA, đa ngôn ngữ, trợ năng (P2, nền tảng):** đã triển khai
+  lát cắt tự chứa (migration `0106_offline_pwa`): cài đặt PWA/đệm khung
+  ngoại tuyến/ngôn ngữ theo trung tâm, tuỳ chọn ngôn ngữ (vi/en cho khung
+  giao diện) và trợ năng (cỡ chữ, giảm chuyển động, tương phản cao) theo
+  người dùng, sổ lô đồng bộ ngoại tuyến idempotent chỉ lưu số lượng/kết
+  quả, manifest + service worker chỉ đệm khung tĩnh và trang ngoại tuyến
+  (không đệm API/dữ liệu tenant). Chưa dịch toàn bộ màn hình nghiệp vụ,
+  chưa hàng đợi gốc Tauri/push, chưa kiểm chứng trình duyệt/thiết bị thật;
+  giả định chờ chủ dự án chốt ghi ở mục 2.56 của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

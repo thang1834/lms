@@ -548,6 +548,16 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy liên kết họp của buổi này. Tải lại danh sách rồi thử lại.',
   MEETING_JOIN_URL_INVALID:
     'Liên kết tham gia phải là https của đúng nền tảng đã chọn (Zoom/Meet/Teams).',
+  OFFLINE_SYNC_BATCH_NOT_FOUND:
+    'Không tìm thấy lô đồng bộ ngoại tuyến này. Tải lại danh sách rồi thử lại.',
+  OFFLINE_SYNC_BATCH_CONFLICT:
+    'Mã lô đồng bộ này đã được đăng ký với nội dung khác. Tạo mã lô mới rồi đồng bộ lại.',
+  OFFLINE_SYNC_BATCH_INVALID_OUTCOME:
+    'Số lượng kết quả đồng bộ không khớp với lô này. Kiểm tra lại số mục đã áp dụng/thất bại rồi báo lại.',
+  OFFLINE_SYNC_DISABLED:
+    'Đồng bộ ngoại tuyến đang bị tắt cho trung tâm hoặc tài khoản của bạn. Liên hệ quản trị trung tâm nếu cần bật lại.',
+  CLIENT_LOCALE_NOT_SUPPORTED:
+    'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:
     'Mật khẩu chưa đạt chính sách: tối thiểu 8 ký tự, không dùng mật khẩu phổ biến hoặc trùng email/họ tên.',
 };

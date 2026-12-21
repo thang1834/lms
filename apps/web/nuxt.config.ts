@@ -1,6 +1,30 @@
 // Nuxt 4 web application: SSR for public pages, SPA for dashboards.
 export default defineNuxtConfig({
   modules: ['@nuxt/ui', '@pinia/nuxt'],
+  // Accessibility preference styles (feature 80):
+  // reduced motion, high contrast, focus ring.
+  css: ['~/assets/css/accessibility.css'],
+  app: {
+    head: {
+      // Vietnamese by default; useClientExperience
+      // switches the lang attribute with the user's
+      // stored locale preference (feature 80).
+      htmlAttrs: { lang: 'vi' },
+      meta: [
+        { name: 'theme-color', content: '#0f766e' },
+        {
+          name: 'description',
+          content:
+            'Nền tảng quản lý trung tâm đào tạo: lớp học, lịch học, điểm danh, học phí và học tập trực tuyến.',
+        },
+      ],
+      link: [
+        { rel: 'manifest', href: '/manifest.webmanifest' },
+        { rel: 'icon', type: 'image/svg+xml', href: '/icons/icon.svg' },
+        { rel: 'apple-touch-icon', href: '/icons/icon.svg' },
+      ],
+    },
+  },
   alias: {
     // Shared client used by web now and desktop/mobile later; resolved
     // to source inside the monorepo until packages are published.
