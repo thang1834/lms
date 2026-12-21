@@ -877,6 +877,13 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            110,
+            Cow::Borrowed("auto_scheduling"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0110_auto_scheduling.sql")),
+            false,
+        ),
     ])
 }
 

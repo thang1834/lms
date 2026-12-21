@@ -32,6 +32,7 @@ use crate::modules::assignments::handler as assignments;
 use crate::modules::assignments::voice_feedback;
 use crate::modules::attendance::handler as attendance;
 use crate::modules::auth::handler as auth;
+use crate::modules::auto_scheduling::handler as auto_scheduling;
 use crate::modules::backup::handler as backup;
 use crate::modules::billing::handler as billing;
 use crate::modules::billing::invoices;
@@ -610,6 +611,21 @@ impl Modify for SecurityAddon {
         loyalty::reject_point_redemption,
         loyalty::cancel_point_redemption,
         loyalty::loyalty_summary,
+        auto_scheduling::list_plans,
+        auto_scheduling::create_plan,
+        auto_scheduling::get_plan,
+        auto_scheduling::update_plan,
+        auto_scheduling::delete_plan,
+        auto_scheduling::solve_plan,
+        auto_scheduling::approve_plan,
+        auto_scheduling::apply_plan,
+        auto_scheduling::archive_plan,
+        auto_scheduling::list_demands,
+        auto_scheduling::create_demand,
+        auto_scheduling::delete_demand,
+        auto_scheduling::list_placements,
+        auto_scheduling::list_conflicts,
+        auto_scheduling::auto_scheduling_summary,
         branding::list_brands,
         branding::create_brand,
         branding::get_brand,
@@ -1196,6 +1212,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<loyalty::PointRedemption>>,
         Envelope<loyalty::PointRedemption>,
         Envelope<loyalty::LoyaltySummary>,
+        Envelope<Vec<auto_scheduling::SchedulePlan>>,
+        Envelope<auto_scheduling::SchedulePlan>,
+        Envelope<Vec<auto_scheduling::ScheduleDemand>>,
+        Envelope<auto_scheduling::ScheduleDemand>,
+        Envelope<Vec<auto_scheduling::SchedulePlacement>>,
+        Envelope<Vec<auto_scheduling::ScheduleConflict>>,
+        Envelope<auto_scheduling::AutoSchedulingSummary>,
         Envelope<Vec<branding::BrandProfile>>,
         Envelope<branding::BrandProfile>,
         Envelope<Vec<branding::BrandDomain>>,
@@ -1820,6 +1843,13 @@ impl Modify for SecurityAddon {
         loyalty::CreatePointRedemptionRequest,
         loyalty::PointRedemption,
         loyalty::LoyaltySummary,
+        auto_scheduling::SchedulePlanRequest,
+        auto_scheduling::SchedulePlan,
+        auto_scheduling::ScheduleDemandRequest,
+        auto_scheduling::ScheduleDemand,
+        auto_scheduling::SchedulePlacement,
+        auto_scheduling::ScheduleConflict,
+        auto_scheduling::AutoSchedulingSummary,
         branding::BrandProfileRequest,
         branding::BrandProfile,
         branding::CreateBrandDomainRequest,
@@ -2611,7 +2641,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 794, "health/ready + 792 API operations");
+        assert_eq!(operations, 809, "health/ready + 807 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

@@ -548,6 +548,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Xếp lịch tự động',
+    icon: 'i-lucide-calendar-cog',
+    to: '/dashboard/auto-scheduling',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Ngoại tuyến · Ngôn ngữ · Trợ năng',
     icon: 'i-lucide-accessibility',
     to: '/dashboard/client-experience',

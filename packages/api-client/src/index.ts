@@ -7472,6 +7472,138 @@ export interface ResolvedBrand {
   hostname: string;
 }
 
+/**
+ * Automatic schedule planning (feature 64): a
+ * deterministic in-center solver over week
+ * plans and demands. Applying an approved plan
+ * only stamps the registry; it never writes
+ * real class sessions in this slice.
+ */
+export type SchedulePlanStatus =
+  | 'draft'
+  | 'solved'
+  | 'approved'
+  | 'applied'
+  | 'archived';
+
+export interface SchedulePlan {
+  id: string;
+  name: string;
+  weekStart: string;
+  status: SchedulePlanStatus;
+  workingDays: string;
+  dayStartMinute: number;
+  dayEndMinute: number;
+  slotMinutes: number;
+  weightPreferredDay: number;
+  weightRoomFit: number;
+  weightTeacherBalance: number;
+  weightSpread: number;
+  qualityScoreBp?: number | null;
+  placedSessions: number;
+  unplacedSessions: number;
+  demandsTotal: number;
+  conflictsTotal: number;
+  solvedAt?: string | null;
+  approvedAt?: string | null;
+  appliedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SchedulePlanRequest {
+  name: string;
+  weekStart: string;
+  workingDays?: string;
+  dayStartMinute?: number;
+  dayEndMinute?: number;
+  slotMinutes?: number;
+  weightPreferredDay?: number;
+  weightRoomFit?: number;
+  weightTeacherBalance?: number;
+  weightSpread?: number;
+}
+
+export interface ScheduleDemand {
+  id: string;
+  planId: string;
+  classLabel: string;
+  subjectLabel?: string | null;
+  teacherLabel: string;
+  teacherId?: string | null;
+  sessionsPerWeek: number;
+  durationMinutes: number;
+  groupSize: number;
+  preferredDays?: string | null;
+  preferredStartMinute?: number | null;
+  roomType?: string | null;
+  priority: number;
+  placedSessions: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduleDemandRequest {
+  classLabel: string;
+  subjectLabel?: string;
+  teacherLabel: string;
+  teacherId?: string;
+  sessionsPerWeek?: number;
+  durationMinutes?: number;
+  groupSize?: number;
+  preferredDays?: string;
+  preferredStartMinute?: number;
+  roomType?: string;
+  priority?: number;
+}
+
+export interface SchedulePlacement {
+  id: string;
+  planId: string;
+  demandId: string;
+  classLabel: string;
+  teacherLabel: string;
+  weekday: number;
+  startMinute: number;
+  endMinute: number;
+  roomId?: string | null;
+  roomLabel: string;
+  roomCapacity: number;
+  cost: number;
+  createdAt: string;
+}
+
+export type ScheduleConflictKind =
+  | 'no_room_capacity'
+  | 'no_room_type'
+  | 'no_slot_available';
+
+export interface ScheduleConflict {
+  id: string;
+  planId: string;
+  demandId?: string | null;
+  classLabel?: string | null;
+  teacherLabel?: string | null;
+  kind: ScheduleConflictKind;
+  missingSessions: number;
+  createdAt: string;
+}
+
+export interface AutoSchedulingSummary {
+  plansTotal: number;
+  plansDraft: number;
+  plansSolved: number;
+  plansApproved: number;
+  plansApplied: number;
+  plansArchived: number;
+  demandsTotal: number;
+  placementsTotal: number;
+  conflictsTotal: number;
+  roomsActive: number;
+  latestPlanAt?: string | null;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;
