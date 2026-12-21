@@ -136,10 +136,6 @@ pub async fn fetch_settings(pool: &PgPool, center_id: &str) -> Result<SettingsRo
 }
 
 /// Editable center settings, already validated.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent client-experience switches stored as separate columns"
-)]
 pub struct SettingsFields<'a> {
     pub pwa_enabled: bool,
     pub offline_cache_enabled: bool,
