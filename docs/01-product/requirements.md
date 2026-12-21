@@ -1352,3 +1352,35 @@ báo ra ngoài. **Giả định chờ chủ dự án chốt:** ba loại chỉ s
 mẫu, ngữ nghĩa bằng-hoặc-vượt ngưỡng, mức độ chỉ leo thang, vòng đời sự
 cố và phân quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt
 thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).
+
+Trạng thái bổ sung 21/12/2026 — **82 Hiệu năng & kiểm thử tải:**
+đã triển khai phía máy chủ + trang web (migration `0114_performance`,
+module `performance::{handler,service,repository}`), sổ đăng ký theo
+trung tâm: kịch bản kiểm thử tải (mã slug duy nhất trong trung tâm, năm
+đối tượng API/web/di động/máy tính/toàn hệ thống, môi trường máy cục
+bộ/CI/staging, người dùng ảo/thời lượng/tăng tải dần, ngân sách p95 mặc
+định 500 ms, p99 tuỳ chọn lớn hơn p95, tỷ lệ lỗi tối đa mặc định 1%,
+thông lượng tối thiểu tuỳ chọn, dung sai hồi quy mặc định 10%, cờ
+bật/tắt, xoá mềm chỉ khi đang tắt); lượt chạy ghi qua API (nguồn ghi
+tay/CI/nhập chỉ nêu xuất xứ kết quả, kịch bản đang tắt bị chặn ghi, độ
+trễ p50 ≤ p95 ≤ p99 ≤ tối đa) được máy chủ chấm đạt/vượt ngân sách xác
+định và so sánh hồi quy với lượt mốc duy nhất của kịch bản (p95/tỷ lệ
+lỗi/thông lượng xấu đi quá dung sai thì gắn cờ hồi quy kèm độ lệch bp;
+chỉ lượt đạt mới đặt làm mốc được); kiểm toán chỉ loại/kết luận/số
+lượng. Quyền `performance:read` SUPER_ADMIN/ACADEMIC_MANAGER/
+CLASS_COORDINATOR, `performance:manage` SUPER_ADMIN/ACADEMIC_MANAGER;
+vai tuỳ biến có quyền một mình hoặc tài khoản nền tảng không qua được.
+Frontend trang `/dashboard/performance` (thẻ tổng hợp, form kịch bản
+kèm sửa/bật/tắt/xoá, ghi lượt chạy kèm kết luận/hồi quy, đặt lượt mốc,
+ba bảng kịch bản/lượt theo kịch bản/mọi lượt chạy 20 dòng/trang chọn
+20/50/100 đủ trạng thái tải/rỗng/lỗi/có dữ liệu) + menu SA/AM/CC; type
+vào `packages/api-client`, thông điệp lỗi tiếng Việt. Danh mục API
+864 → 877 hàng duy nhất (mục 2.64 mới 13 endpoint), OpenAPI 857 → 870
+operation. **Ranh giới:** sổ kịch bản/lượt chạy trong trung tâm, bổ
+sung sổ quan trắc (tính năng 83) và endpoint `/metrics`; không tự tạo
+tải, không dịch vụ ngoài, không chạy tải lên production — kết quả do
+nhân viên/CI ghi sau khi chạy công cụ tải ở nơi khác. **Giả định chờ
+chủ dự án chốt:** năm đối tượng, ba môi trường, ngân sách/dung sai mặc
+định, ngữ nghĩa hồi quy và phân quyền như trên; chưa deploy, chưa kiểm
+chứng trình duyệt thật, Project #12 chưa đồng bộ (PAT không có quyền
+Projects).

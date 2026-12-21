@@ -45,6 +45,7 @@ pub mod notifications;
 pub mod observability;
 pub mod offline_pwa;
 pub mod payroll;
+pub mod performance;
 pub mod platform;
 pub mod portfolio;
 pub mod privacy;

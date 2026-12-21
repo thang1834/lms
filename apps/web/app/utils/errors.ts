@@ -676,6 +676,16 @@ const MESSAGES: Record<string, string> = {
     'Mã chỉ số này đã được dùng trong trung tâm. Chọn mã khác.',
   OBSERVABILITY_METRIC_DISABLED:
     'Chỉ số đang tắt nên không ghi mẫu được. Bật chỉ số trước.',
+  PERFORMANCE_SCENARIO_NOT_FOUND:
+    'Không tìm thấy kịch bản kiểm thử tải này. Tải lại danh sách rồi thử lại.',
+  PERFORMANCE_RUN_NOT_FOUND:
+    'Không tìm thấy lượt chạy kiểm thử này. Tải lại danh sách rồi thử lại.',
+  PERFORMANCE_INVALID_TRANSITION:
+    'Kịch bản/lượt chạy này không đổi trạng thái như vậy được. Kịch bản phải tắt mới xoá được; chỉ lượt đạt mới làm mốc so sánh được.',
+  PERFORMANCE_SLUG_ALREADY_EXISTS:
+    'Mã kịch bản này đã được dùng trong trung tâm. Chọn mã khác.',
+  PERFORMANCE_SCENARIO_DISABLED:
+    'Kịch bản đang tắt nên không ghi lượt chạy được. Bật kịch bản trước.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:

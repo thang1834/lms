@@ -544,6 +544,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `OBSERVABILITY_INVALID_TRANSITION` | 422 | Chỉ số/sự cố không đổi trạng thái như vậy được (bật/tắt đúng chiều; xoá cần đang tắt và không còn sự cố đang sống; sự cố open → acknowledged → resolved, resolved là cuối). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
 | `OBSERVABILITY_SLUG_ALREADY_EXISTS` | 409 | Mã chỉ số đã được dùng bởi chỉ số còn sống khác trong trung tâm. | Chọn mã chỉ số khác. |
 | `OBSERVABILITY_METRIC_DISABLED` | 422 | Chỉ số đang tắt nên không ghi mẫu được. | Bật chỉ số trước khi ghi mẫu. |
+| `PERFORMANCE_SCENARIO_NOT_FOUND` | 404 | Kịch bản kiểm thử tải không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách kịch bản (tính năng 82). |
+| `PERFORMANCE_RUN_NOT_FOUND` | 404 | Lượt chạy kiểm thử không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách lượt chạy. |
+| `PERFORMANCE_INVALID_TRANSITION` | 422 | Kịch bản/lượt chạy không đổi trạng thái như vậy được (bật/tắt đúng chiều; xoá cần đang tắt; chỉ lượt đạt ngân sách và chưa phải mốc mới đặt làm mốc được). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `PERFORMANCE_SLUG_ALREADY_EXISTS` | 409 | Mã kịch bản đã được dùng bởi kịch bản còn sống khác trong trung tâm. | Chọn mã kịch bản khác. |
+| `PERFORMANCE_SCENARIO_DISABLED` | 422 | Kịch bản đang tắt nên không ghi lượt chạy được. | Bật kịch bản trước khi ghi lượt chạy. |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |

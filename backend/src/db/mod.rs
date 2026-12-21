@@ -905,6 +905,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0113_observability.sql")),
             false,
         ),
+        Migration::new(
+            114,
+            Cow::Borrowed("performance"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0114_performance.sql")),
+            false,
+        ),
     ])
 }
 

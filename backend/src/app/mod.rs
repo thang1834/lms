@@ -80,6 +80,7 @@ use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::observability::handler as observability_handler;
 use crate::modules::offline_pwa::handler as offline_pwa_handler;
 use crate::modules::payroll::handler as payroll_handler;
+use crate::modules::performance::handler as performance_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::portfolio::handler as portfolio_handler;
 use crate::modules::privacy::consents as privacy_consents_handler;
@@ -1772,6 +1773,44 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/observability/summary",
             get(observability_handler::observability_summary),
+        )
+        .route(
+            "/api/v1/performance/scenarios",
+            get(performance_handler::list_scenarios).post(performance_handler::create_scenario),
+        )
+        .route(
+            "/api/v1/performance/scenarios/{id}",
+            get(performance_handler::get_scenario)
+                .put(performance_handler::update_scenario)
+                .delete(performance_handler::delete_scenario),
+        )
+        .route(
+            "/api/v1/performance/scenarios/{id}/enable",
+            post(performance_handler::enable_scenario),
+        )
+        .route(
+            "/api/v1/performance/scenarios/{id}/disable",
+            post(performance_handler::disable_scenario),
+        )
+        .route(
+            "/api/v1/performance/scenarios/{id}/runs",
+            get(performance_handler::list_scenario_runs).post(performance_handler::record_run),
+        )
+        .route(
+            "/api/v1/performance/runs",
+            get(performance_handler::list_runs),
+        )
+        .route(
+            "/api/v1/performance/runs/{id}",
+            get(performance_handler::get_run),
+        )
+        .route(
+            "/api/v1/performance/runs/{id}/baseline",
+            post(performance_handler::mark_baseline),
+        )
+        .route(
+            "/api/v1/performance/summary",
+            get(performance_handler::performance_summary),
         )
         .route(
             "/api/v1/public-api/summary",
