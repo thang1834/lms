@@ -90,6 +90,7 @@ use crate::modules::release_management::handler as release_handler;
 use crate::modules::retail::handler as retail_handler;
 use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
+use crate::modules::security_testing::handler as security_testing_handler;
 use crate::modules::settings::handler as settings_handler;
 use crate::modules::staff_kpi::handler as staff_kpi_handler;
 use crate::modules::student_card::handler as student_card_handler;
@@ -1811,6 +1812,68 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/performance/summary",
             get(performance_handler::performance_summary),
+        )
+        .route(
+            "/api/v1/security-testing/campaigns",
+            get(security_testing_handler::list_campaigns)
+                .post(security_testing_handler::create_campaign),
+        )
+        .route(
+            "/api/v1/security-testing/campaigns/{id}",
+            get(security_testing_handler::get_campaign)
+                .put(security_testing_handler::update_campaign)
+                .delete(security_testing_handler::delete_campaign),
+        )
+        .route(
+            "/api/v1/security-testing/campaigns/{id}/start",
+            post(security_testing_handler::start_campaign),
+        )
+        .route(
+            "/api/v1/security-testing/campaigns/{id}/complete",
+            post(security_testing_handler::complete_campaign),
+        )
+        .route(
+            "/api/v1/security-testing/campaigns/{id}/cancel",
+            post(security_testing_handler::cancel_campaign),
+        )
+        .route(
+            "/api/v1/security-testing/campaigns/{id}/findings",
+            get(security_testing_handler::list_campaign_findings)
+                .post(security_testing_handler::create_finding),
+        )
+        .route(
+            "/api/v1/security-testing/findings",
+            get(security_testing_handler::list_findings),
+        )
+        .route(
+            "/api/v1/security-testing/findings/{id}",
+            get(security_testing_handler::get_finding),
+        )
+        .route(
+            "/api/v1/security-testing/findings/{id}/status",
+            post(security_testing_handler::set_finding_status),
+        )
+        .route(
+            "/api/v1/security-testing/drills",
+            get(security_testing_handler::list_drills).post(security_testing_handler::create_drill),
+        )
+        .route(
+            "/api/v1/security-testing/drills/{id}",
+            get(security_testing_handler::get_drill)
+                .put(security_testing_handler::update_drill)
+                .delete(security_testing_handler::delete_drill),
+        )
+        .route(
+            "/api/v1/security-testing/drills/{id}/complete",
+            post(security_testing_handler::complete_drill),
+        )
+        .route(
+            "/api/v1/security-testing/drills/{id}/cancel",
+            post(security_testing_handler::cancel_drill),
+        )
+        .route(
+            "/api/v1/security-testing/summary",
+            get(security_testing_handler::security_testing_summary),
         )
         .route(
             "/api/v1/public-api/summary",

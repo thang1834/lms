@@ -7924,6 +7924,102 @@ export interface PerformanceSummary {
   latestRunAt?: string | null;
 }
 
+// Security testing and recovery-drill
+// registry (feature 84): per-center security
+// test campaigns, findings with
+// severity-based remediation deadlines and
+// overdue tracking, and center-level recovery
+// exercises with RTO targets and cadence. No
+// penetration test is run and no backup is
+// restored.
+export interface SecurityTestCampaign {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string | null;
+  kind: string;
+  targetKind: string;
+  environment: string;
+  status: string;
+  criticalSlaDays: number;
+  highSlaDays: number;
+  mediumSlaDays: number;
+  lowSlaDays: number;
+  plannedAt?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  findingsTotal: number;
+  findingsOpen: number;
+  findingsOverdue: number;
+  findingsResolved: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SecurityFinding {
+  id: string;
+  campaignId: string;
+  campaignSlug?: string | null;
+  campaignName?: string | null;
+  title: string;
+  description?: string | null;
+  category: string;
+  severity: string;
+  status: string;
+  slaDays: number;
+  discoveredAt: string;
+  dueAt: string;
+  resolvedAt?: string | null;
+  overdue: boolean;
+  daysOverdue: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecoveryDrill {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string | null;
+  kind: string;
+  environment: string;
+  status: string;
+  rtoTargetMinutes: number;
+  cadenceDays: number;
+  plannedAt?: string | null;
+  completedAt?: string | null;
+  actualMinutes?: number | null;
+  outcome?: string | null;
+  withinRto?: boolean | null;
+  nextDueAt?: string | null;
+  overdue: boolean;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SecurityTestingSummary {
+  campaignsTotal: number;
+  campaignsPlanned: number;
+  campaignsInProgress: number;
+  campaignsCompleted: number;
+  findingsTotal: number;
+  findingsOpen: number;
+  findingsInRemediation: number;
+  findingsOverdue: number;
+  findingsOverdueCriticalHigh: number;
+  findingsResolved: number;
+  drillsTotal: number;
+  drillsPlanned: number;
+  drillsOverdue: number;
+  drillsPassed: number;
+  drillsFailed: number;
+  latestDrillAt?: string | null;
+  nextDrillDueAt?: string | null;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;

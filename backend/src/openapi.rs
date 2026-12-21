@@ -92,6 +92,7 @@ use crate::modules::release_management::handler as release;
 use crate::modules::retail::handler as retail;
 use crate::modules::scheduling::handler as scheduling;
 use crate::modules::search::handler as search;
+use crate::modules::security_testing::handler as security_testing;
 use crate::modules::settings::handler as settings;
 use crate::modules::staff_kpi::handler as staff_kpi;
 use crate::modules::student_card::handler as student_card;
@@ -691,6 +692,27 @@ impl Modify for SecurityAddon {
         performance::get_run,
         performance::mark_baseline,
         performance::performance_summary,
+        security_testing::list_campaigns,
+        security_testing::create_campaign,
+        security_testing::get_campaign,
+        security_testing::update_campaign,
+        security_testing::start_campaign,
+        security_testing::complete_campaign,
+        security_testing::cancel_campaign,
+        security_testing::delete_campaign,
+        security_testing::list_campaign_findings,
+        security_testing::create_finding,
+        security_testing::list_findings,
+        security_testing::get_finding,
+        security_testing::set_finding_status,
+        security_testing::list_drills,
+        security_testing::create_drill,
+        security_testing::get_drill,
+        security_testing::update_drill,
+        security_testing::complete_drill,
+        security_testing::cancel_drill,
+        security_testing::delete_drill,
+        security_testing::security_testing_summary,
         branding::list_brands,
         branding::create_brand,
         branding::get_brand,
@@ -1311,6 +1333,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<performance::LoadTestRun>>,
         Envelope<performance::LoadTestRun>,
         Envelope<performance::PerformanceSummary>,
+        Envelope<Vec<security_testing::SecurityTestCampaign>>,
+        Envelope<security_testing::SecurityTestCampaign>,
+        Envelope<Vec<security_testing::SecurityFinding>>,
+        Envelope<security_testing::SecurityFinding>,
+        Envelope<Vec<security_testing::RecoveryDrill>>,
+        Envelope<security_testing::RecoveryDrill>,
+        Envelope<security_testing::SecurityTestingSummary>,
         Envelope<Vec<branding::BrandProfile>>,
         Envelope<branding::BrandProfile>,
         Envelope<Vec<branding::BrandDomain>>,
@@ -1971,6 +2000,15 @@ impl Modify for SecurityAddon {
         performance::LoadTestRunRequest,
         performance::LoadTestRun,
         performance::PerformanceSummary,
+        security_testing::SecurityTestCampaignRequest,
+        security_testing::SecurityTestCampaign,
+        security_testing::SecurityFindingRequest,
+        security_testing::SecurityFindingStatusRequest,
+        security_testing::SecurityFinding,
+        security_testing::RecoveryDrillRequest,
+        security_testing::RecoveryDrillOutcomeRequest,
+        security_testing::RecoveryDrill,
+        security_testing::SecurityTestingSummary,
         branding::BrandProfileRequest,
         branding::BrandProfile,
         branding::CreateBrandDomainRequest,
@@ -2256,6 +2294,7 @@ impl Modify for SecurityAddon {
         (name = "campus-map", description = "Campus map and directions: per-center map points on campuses and rooms with optional coordinates, opening hours and external reference links, routes with step-by-step directions and a deterministic directions lookup over published routes; no paid map API, no real-time tracking"),
         (name = "observability", description = "Observability registry: per-center metric definitions with warn/critical thresholds, samples recorded through the API and alert incidents breaching samples open or dedupe into; complements the process /metrics endpoint, health probes and audit log, no external service and no outbound alerts"),
         (name = "performance", description = "Performance and load-testing registry: per-center load test scenarios with performance budgets, recorded run results with a deterministic budget verdict and regression comparison against the baseline run; no load is generated and no external service is called"),
+        (name = "security-testing", description = "Security testing and recovery-drill registry: per-center security test campaigns, findings with severity-based remediation deadlines and overdue tracking, and center-level recovery exercises with RTO targets and cadence; no penetration test is run, nothing is scanned and no backup is restored"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
         (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
@@ -2765,7 +2804,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 870, "health/ready + 868 API operations");
+        assert_eq!(operations, 891, "health/ready + 889 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

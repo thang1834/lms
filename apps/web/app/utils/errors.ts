@@ -686,6 +686,18 @@ const MESSAGES: Record<string, string> = {
     'Mã kịch bản này đã được dùng trong trung tâm. Chọn mã khác.',
   PERFORMANCE_SCENARIO_DISABLED:
     'Kịch bản đang tắt nên không ghi lượt chạy được. Bật kịch bản trước.',
+  SECURITY_CAMPAIGN_NOT_FOUND:
+    'Không tìm thấy đợt kiểm thử bảo mật này. Tải lại danh sách rồi thử lại.',
+  SECURITY_FINDING_NOT_FOUND:
+    'Không tìm thấy phát hiện bảo mật này. Tải lại danh sách rồi thử lại.',
+  SECURITY_DRILL_NOT_FOUND:
+    'Không tìm thấy diễn tập khôi phục này. Tải lại danh sách rồi thử lại.',
+  SECURITY_INVALID_TRANSITION:
+    'Đợt kiểm thử/phát hiện/diễn tập này không đổi trạng thái như vậy được. Xem trạng thái hiện tại rồi chuyển đúng vòng đời.',
+  SECURITY_SLUG_ALREADY_EXISTS:
+    'Mã này đã được dùng trong trung tâm. Chọn mã khác.',
+  SECURITY_CAMPAIGN_NOT_IN_PROGRESS:
+    'Đợt kiểm thử chưa bắt đầu hoặc đã kết thúc nên không ghi phát hiện được. Bắt đầu đợt kiểm thử trước.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:

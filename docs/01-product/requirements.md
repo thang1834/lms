@@ -1384,3 +1384,38 @@ chủ dự án chốt:** năm đối tượng, ba môi trường, ngân sách/du
 định, ngữ nghĩa hồi quy và phân quyền như trên; chưa deploy, chưa kiểm
 chứng trình duyệt thật, Project #12 chưa đồng bộ (PAT không có quyền
 Projects).
+
+Trạng thái bổ sung 21/12/2026 — **84 Kiểm thử bảo mật & diễn tập
+khôi phục:** đã triển khai phía máy chủ + trang web (migration
+`0115_security_testing`, module
+`security_testing::{handler,service,repository}`), sổ đăng ký theo
+trung tâm: đợt kiểm thử bảo mật (mã slug duy nhất trong trung tâm,
+sáu loại pentest/quét lỗ hổng/ASVS/phân quyền-IDOR/kiểm toán phụ
+thuộc/rà soát mã, năm đối tượng, môi trường máy cục bộ/CI/staging,
+hạn khắc phục theo mức độ mặc định nghiêm trọng 7/cao 30/trung bình
+90/thấp 180 ngày, vòng đời đã lên kế hoạch → đang thực hiện → đã
+hoàn thành/đã huỷ, xoá mềm chỉ planned/cancelled); phát hiện ghi vào
+đợt đang thực hiện (mười một nhóm, năm mức độ, máy chủ suy hạn chót
+từ cấu hình đợt, mức thông tin cố định 365 ngày, vòng đời đang mở →
+đang khắc phục/đã khắc phục/chấp nhận rủi ro/báo nhầm, đóng rồi mở
+lại được, quá hạn kèm số ngày quá hạn); diễn tập khôi phục cấp
+trung tâm (bốn loại khôi phục/trên bàn/chuyển đổi dự phòng/kiểm
+chứng sao lưu, mục tiêu RTO mặc định 120 phút, chu kỳ mặc định 92
+ngày, ghi kết quả đạt/không đạt kèm phút thực tế và hạn chu kỳ tới);
+kiểm toán chỉ loại/mức độ/trạng thái/số lượng. Quyền
+`security_testing:read`/`security_testing:manage`
+SUPER_ADMIN/ACADEMIC_MANAGER (chi tiết phát hiện nhạy cảm nên điều
+phối viên không đọc); vai tuỳ biến có quyền một mình hoặc tài khoản
+nền tảng không qua được. Frontend trang `/dashboard/security-testing`
+(thẻ tổng hợp, form đợt/phát hiện/diễn tập kèm vòng đời, bốn bảng
+20 dòng/trang chọn 20/50/100 đủ trạng thái tải/rỗng/lỗi/có dữ liệu)
++ menu SA/AM; type vào `packages/api-client`, thông điệp lỗi tiếng
+Việt. Danh mục API 877 → 898 hàng duy nhất (mục 2.65 mới 21
+endpoint), OpenAPI 870 → 891 operation. **Ranh giới:** sổ trong
+trung tâm bổ sung sổ sao lưu/khôi phục cấp nền tảng (migration
+`0066`) và kế hoạch kiểm thử bảo mật; không chạy pentest, không
+quét, không khôi phục sao lưu thật, không dịch vụ ngoài, không kiểm
+thử trên production. **Giả định chờ chủ dự án chốt:** loại đợt/nhóm
+phát hiện, hạn khắc phục mặc định, loại diễn tập, RTO/chu kỳ mặc
+định và phân quyền như trên; chưa deploy, chưa kiểm chứng trình
+duyệt thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).
