@@ -549,6 +549,12 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `PERFORMANCE_INVALID_TRANSITION` | 422 | Kịch bản/lượt chạy không đổi trạng thái như vậy được (bật/tắt đúng chiều; xoá cần đang tắt; chỉ lượt đạt ngân sách và chưa phải mốc mới đặt làm mốc được). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
 | `PERFORMANCE_SLUG_ALREADY_EXISTS` | 409 | Mã kịch bản đã được dùng bởi kịch bản còn sống khác trong trung tâm. | Chọn mã kịch bản khác. |
 | `PERFORMANCE_SCENARIO_DISABLED` | 422 | Kịch bản đang tắt nên không ghi lượt chạy được. | Bật kịch bản trước khi ghi lượt chạy. |
+| `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
+| `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
+| `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |
+| `SECURITY_INVALID_TRANSITION` | 422 | Đợt kiểm thử/phát hiện/diễn tập không đổi trạng thái như vậy được (đợt planned → in_progress → completed/cancelled, sửa chỉ planned/in_progress, xoá chỉ planned/cancelled; phát hiện open → in_remediation/resolved/accepted_risk/false_positive, đóng rồi chỉ mở lại; diễn tập chỉ ghi kết quả/huỷ khi planned, xoá chỉ planned/cancelled). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `SECURITY_SLUG_ALREADY_EXISTS` | 409 | Mã đợt kiểm thử/diễn tập đã được dùng bởi bản ghi còn sống khác trong trung tâm. | Chọn mã khác. |
+| `SECURITY_CAMPAIGN_NOT_IN_PROGRESS` | 422 | Đợt kiểm thử chưa bắt đầu hoặc đã kết thúc nên không ghi phát hiện được. | Bắt đầu đợt kiểm thử trước khi ghi phát hiện. |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |

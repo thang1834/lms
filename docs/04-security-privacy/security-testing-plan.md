@@ -301,3 +301,19 @@ Cần threat model riêng cho thanh toán, điểm danh QR, video, AI, tài kho�
 Mục tiêu **OWASP ASVS Level 3** cho hệ thống. Kiểm thử xâm nhập độc lập trước
 khi bán cho trung tâm khách hàng đầu tiên, lặp lại hằng năm hoặc sau thay đổi
 lớn về xác thực/thanh toán/dữ liệu trẻ em.
+
+## Sổ đăng ký đợt kiểm thử & diễn tập (tính năng 84, 21/12/2026)
+
+Đã triển khai sổ đăng ký theo trung tâm (migration
+`0115_security_testing`, trang `/dashboard/security-testing`): đợt
+kiểm thử bảo mật theo sáu loại (pentest, quét lỗ hổng, rà soát ASVS,
+phân quyền/IDOR, kiểm toán phụ thuộc, rà soát mã), phát hiện kèm hạn
+khắc phục theo mức độ (mặc định nghiêm trọng 7, cao 30, trung bình
+90, thấp 180, thông tin 365 ngày) và theo dõi quá hạn, vòng đời khắc
+phục, cùng diễn tập khôi phục cấp trung tâm (RTO mặc định 120 phút,
+chu kỳ 92 ngày). Đây là sổ ghi kết quả sau khi kiểm thử/diễn tập ở
+máy cục bộ/CI/staging — hệ thống không tự chạy pentest, không quét,
+không khôi phục sao lưu thật và không kiểm thử trên production;
+bằng chứng sao lưu/khôi phục toàn CSDL vẫn ở sổ cấp nền tảng
+(migration `0066`). Hạn khắc phục, loại đợt/diễn tập và phân quyền
+SA/AM là giả định chờ chủ dự án chốt.
