@@ -282,6 +282,11 @@ jobs:
       # database.
       - name: Account protection scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml account_protection -- --ignored
+      # Campus map scenario tests (feature 76)
+      # follow the same pattern: own seeded
+      # centers against the ephemeral database.
+      - name: Campus map scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml campus_map -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

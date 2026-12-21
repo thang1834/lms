@@ -41,6 +41,7 @@ use crate::modules::branding::handler as branding_handler;
 use crate::modules::bulk_printing::handler as bulk_printing_handler;
 use crate::modules::business_rules::rules as business_rules_handler;
 use crate::modules::campus::handler as campus_handler;
+use crate::modules::campus_map::handler as campus_map_handler;
 use crate::modules::capstone::handler as capstone_handler;
 use crate::modules::careers::handler as careers_handler;
 use crate::modules::catalog::handler as catalog_handler;
@@ -1672,6 +1673,62 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/account-protection/summary",
             get(account_protection_handler::account_protection_summary),
+        )
+        .route(
+            "/api/v1/campus-map/points",
+            get(campus_map_handler::list_points).post(campus_map_handler::create_point),
+        )
+        .route(
+            "/api/v1/campus-map/points/{id}",
+            get(campus_map_handler::get_point)
+                .put(campus_map_handler::update_point)
+                .delete(campus_map_handler::delete_point),
+        )
+        .route(
+            "/api/v1/campus-map/points/{id}/publish",
+            post(campus_map_handler::publish_point),
+        )
+        .route(
+            "/api/v1/campus-map/points/{id}/archive",
+            post(campus_map_handler::archive_point),
+        )
+        .route(
+            "/api/v1/campus-map/points/{id}/restore",
+            post(campus_map_handler::restore_point),
+        )
+        .route(
+            "/api/v1/campus-map/points/{id}/external-link",
+            get(campus_map_handler::external_link),
+        )
+        .route(
+            "/api/v1/campus-map/routes",
+            get(campus_map_handler::list_routes).post(campus_map_handler::create_route),
+        )
+        .route(
+            "/api/v1/campus-map/routes/{id}",
+            get(campus_map_handler::get_route)
+                .put(campus_map_handler::update_route)
+                .delete(campus_map_handler::delete_route),
+        )
+        .route(
+            "/api/v1/campus-map/routes/{id}/publish",
+            post(campus_map_handler::publish_route),
+        )
+        .route(
+            "/api/v1/campus-map/routes/{id}/archive",
+            post(campus_map_handler::archive_route),
+        )
+        .route(
+            "/api/v1/campus-map/routes/{id}/restore",
+            post(campus_map_handler::restore_route),
+        )
+        .route(
+            "/api/v1/campus-map/directions",
+            get(campus_map_handler::directions),
+        )
+        .route(
+            "/api/v1/campus-map/summary",
+            get(campus_map_handler::campus_map_summary),
         )
         .route(
             "/api/v1/public-api/summary",

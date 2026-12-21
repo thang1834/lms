@@ -650,6 +650,22 @@ const MESSAGES: Record<string, string> = {
     'Tài khoản liên kết không thuộc trung tâm này. Kiểm tra lại mã tài khoản.',
   ACCOUNT_PROTECTION_DISABLED:
     'Chống chia sẻ tài khoản đang tắt cho trung tâm. Bật lại trong cài đặt chính sách trước.',
+  CAMPUS_MAP_POINT_NOT_FOUND:
+    'Không tìm thấy điểm bản đồ này. Tải lại danh sách rồi thử lại.',
+  CAMPUS_ROUTE_NOT_FOUND:
+    'Chưa có tuyến chỉ đường đã xuất bản giữa hai điểm này, hoặc tuyến không tồn tại.',
+  CAMPUS_MAP_INVALID_TRANSITION:
+    'Điểm/tuyến này không đổi trạng thái như vậy được. Điểm/tuyến đã xuất bản phải lưu trữ trước khi xoá.',
+  CAMPUS_MAP_CAMPUS_NOT_FOUND:
+    'Cơ sở liên kết không thuộc trung tâm này. Chọn lại cơ sở.',
+  CAMPUS_MAP_ROOM_NOT_FOUND:
+    'Phòng liên kết không thuộc trung tâm này. Kiểm tra lại mã phòng.',
+  CAMPUS_MAP_ROOM_MISMATCH:
+    'Phòng liên kết thuộc cơ sở khác. Chọn phòng của đúng cơ sở.',
+  CAMPUS_MAP_CODE_ALREADY_EXISTS:
+    'Mã điểm này đã được dùng trong trung tâm. Chọn mã khác.',
+  CAMPUS_MAP_NO_LOCATION:
+    'Điểm này chưa có liên kết ngoài, toạ độ hay địa chỉ để mở bản đồ.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:

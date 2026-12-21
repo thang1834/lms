@@ -531,6 +531,14 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `ENFORCEMENT_ACTION_INVALID_TRANSITION` | 422 | Biện pháp đã áp dụng/huỷ không đổi trạng thái thêm được. | Ghi nhận biện pháp mới nếu cần xử lý tiếp. |
 | `SHARING_MEMBER_NOT_FOUND` | 422 | Tài khoản liên kết không thuộc trung tâm này. | Kiểm tra mã tài khoản hoặc bỏ liên kết, chỉ dùng tên/mã học viên. |
 | `ACCOUNT_PROTECTION_DISABLED` | 422 | Chống chia sẻ tài khoản đang tắt cho trung tâm. | Bật lại trong cài đặt chính sách trước khi đánh giá. |
+| `CAMPUS_MAP_POINT_NOT_FOUND` | 404 | Điểm bản đồ cơ sở không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách điểm (tính năng 76). |
+| `CAMPUS_ROUTE_NOT_FOUND` | 404 | Tuyến chỉ đường không tồn tại, thuộc trung tâm khác, hoặc chưa có tuyến đã xuất bản giữa hai điểm. | Xuất bản tuyến trước khi tra cứu chỉ đường. |
+| `CAMPUS_MAP_INVALID_TRANSITION` | 422 | Điểm/tuyến không đổi trạng thái như vậy được (nháp → đã xuất bản → đã lưu trữ → nháp; đã xuất bản phải lưu trữ trước khi xoá). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `CAMPUS_MAP_CAMPUS_NOT_FOUND` | 422 | Cơ sở liên kết không thuộc trung tâm này. | Chọn lại cơ sở của trung tâm. |
+| `CAMPUS_MAP_ROOM_NOT_FOUND` | 422 | Phòng liên kết không thuộc trung tâm này. | Kiểm tra mã phòng hoặc bỏ liên kết phòng. |
+| `CAMPUS_MAP_ROOM_MISMATCH` | 422 | Phòng liên kết thuộc cơ sở khác với điểm bản đồ. | Chọn phòng của đúng cơ sở. |
+| `CAMPUS_MAP_CODE_ALREADY_EXISTS` | 409 | Mã điểm đã được dùng bởi điểm còn sống khác trong trung tâm. | Chọn mã điểm khác. |
+| `CAMPUS_MAP_NO_LOCATION` | 422 | Điểm chưa có liên kết ngoài, toạ độ hay địa chỉ để tạo liên kết bản đồ. | Bổ sung một trong ba thông tin vị trí. |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |

@@ -1294,3 +1294,33 @@ trình hiển thị nội dung tiêu thụ. **Giả định chờ chủ dự án
 giới hạn/ngưỡng mặc định, trọng số điểm rủi ro, chế độ xử lý, mặc định
 watermark và phân quyền như trên; chưa deploy, chưa kiểm chứng trình
 duyệt thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).
+
+Trạng thái bổ sung 21/12/2026 — **76 Bản đồ cơ sở & chỉ đường:**
+đã triển khai phía máy chủ + trang web (migration `0112_campus_map`,
+module `campus_map::{handler,service,repository}`), lớp sổ điểm trên
+cơ sở/phòng sẵn có: điểm bản đồ theo cơ sở kèm phòng cùng cơ sở tuỳ
+chọn, mã slug duy nhất trong trung tâm, mười loại điểm, toạ độ tuỳ
+chọn theo cặp, địa chỉ/tầng-khu, giờ mở cửa HH:MM theo cặp, ngày mở
+cửa, chỉ dẫn text, liên kết bản đồ ngoài https, cờ công khai, vòng
+đời nháp → đã xuất bản → đã lưu trữ → nháp, xoá mềm chỉ nháp/lưu trữ
+kèm tuyến liên quan; tuyến giữa hai điểm (đi bộ/ô tô/xe đưa đón/xe
+đạp, khoảng cách/thời gian tuỳ chọn, các bước chỉ đường mỗi dòng một
+bước, cùng vòng đời xuất bản); tra cứu chỉ đường xác định chọn tuyến
+đã xuất bản tốt nhất hai chiều kèm cờ chiều ngược; liên kết ngoài
+dạng tham chiếu ưu tiên URL đã nêu → toạ độ → địa chỉ; kiểm toán chỉ
+loại/trạng thái/số lượng. Quyền `campus_map:read`
+SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER/TA,
+`campus_map:manage` SUPER_ADMIN/ACADEMIC_MANAGER; vai tuỳ biến có
+quyền một mình hoặc tài khoản nền tảng không qua được. Frontend trang
+`/dashboard/campus-map` (thẻ tổng hợp, tra cứu chỉ đường, form
+điểm/tuyến kèm sửa, liên kết ngoài, hai bảng điểm/tuyến 20 dòng/trang
+chọn 20/50/100 đủ trạng thái tải/rỗng/lỗi/có dữ liệu) + menu
+SA/AM/CC/GV/TA; type vào `packages/api-client`, thông điệp lỗi tiếng
+Việt. Danh mục API 831 → 850 hàng duy nhất (mục 2.62 mới 19
+endpoint), OpenAPI 824 → 843 operation. **Ranh giới:** sổ điểm/tuyến
+trong trung tâm; không API bản đồ trả phí, không vẽ bản đồ/tiles,
+không định vị thời gian thực, cờ công khai mới lưu cho trang công
+khai tương lai. **Giả định chờ chủ dự án chốt:** mười loại điểm, bốn
+phương tiện tuyến, vòng đời xuất bản, ý nghĩa cờ công khai và phân
+quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt thật,
+Project #12 chưa đồng bộ (PAT không có quyền Projects).

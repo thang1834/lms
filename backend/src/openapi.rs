@@ -43,6 +43,7 @@ use crate::modules::branding::handler as branding;
 use crate::modules::bulk_printing::handler as bulk_printing;
 use crate::modules::business_rules::rules as business_rules;
 use crate::modules::campus::handler as campus;
+use crate::modules::campus_map::handler as campus_map;
 use crate::modules::capstone::handler as capstone;
 use crate::modules::careers::handler as careers;
 use crate::modules::catalog::handler as catalog;
@@ -642,6 +643,25 @@ impl Modify for SecurityAddon {
         account_protection::apply_action,
         account_protection::cancel_action,
         account_protection::account_protection_summary,
+        campus_map::list_points,
+        campus_map::create_point,
+        campus_map::get_point,
+        campus_map::update_point,
+        campus_map::publish_point,
+        campus_map::archive_point,
+        campus_map::restore_point,
+        campus_map::delete_point,
+        campus_map::external_link,
+        campus_map::list_routes,
+        campus_map::create_route,
+        campus_map::get_route,
+        campus_map::update_route,
+        campus_map::publish_route,
+        campus_map::archive_route,
+        campus_map::restore_route,
+        campus_map::delete_route,
+        campus_map::directions,
+        campus_map::campus_map_summary,
         branding::list_brands,
         branding::create_brand,
         branding::get_brand,
@@ -1243,6 +1263,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<account_protection::EnforcementAction>>,
         Envelope<account_protection::EnforcementAction>,
         Envelope<account_protection::AccountProtectionSummary>,
+        Envelope<Vec<campus_map::CampusMapPoint>>,
+        Envelope<campus_map::CampusMapPoint>,
+        Envelope<campus_map::ExternalMapLink>,
+        Envelope<Vec<campus_map::CampusRoute>>,
+        Envelope<campus_map::CampusRoute>,
+        Envelope<campus_map::CampusDirections>,
+        Envelope<campus_map::CampusMapSummary>,
         Envelope<Vec<branding::BrandProfile>>,
         Envelope<branding::BrandProfile>,
         Envelope<Vec<branding::BrandDomain>>,
@@ -1884,6 +1911,13 @@ impl Modify for SecurityAddon {
         account_protection::EnforcementActionRequest,
         account_protection::EnforcementAction,
         account_protection::AccountProtectionSummary,
+        campus_map::CampusMapPointRequest,
+        campus_map::CampusMapPoint,
+        campus_map::ExternalMapLink,
+        campus_map::CampusRouteRequest,
+        campus_map::CampusRoute,
+        campus_map::CampusDirections,
+        campus_map::CampusMapSummary,
         branding::BrandProfileRequest,
         branding::BrandProfile,
         branding::CreateBrandDomainRequest,
@@ -2166,6 +2200,7 @@ impl Modify for SecurityAddon {
         (name = "settings", description = "Public website branding and its admin update"),
         (name = "platform", description = "Platform operator: service plans and tenant lifecycle, apart from tenant business data"),
         (name = "campus", description = "Campus and room master data, scoped to the caller's center"),
+        (name = "campus-map", description = "Campus map and directions: per-center map points on campuses and rooms with optional coordinates, opening hours and external reference links, routes with step-by-step directions and a deterministic directions lookup over published routes; no paid map API, no real-time tracking"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
         (name = "attendance", description = "Student attendance sheets, session feedback, teacher/TA timesheets, QR self check-in, parent linked-child attendance and computed absence/late alerts"),
@@ -2675,7 +2710,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 824, "health/ready + 822 API operations");
+        assert_eq!(operations, 843, "health/ready + 841 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

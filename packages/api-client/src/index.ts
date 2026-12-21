@@ -7692,6 +7692,83 @@ export interface AccountProtectionSummary {
   latestEventAt?: string | null;
 }
 
+// Campus map and directions (feature 76):
+// per-center map points on campuses and rooms,
+// routes between points and the directions
+// lookup. No paid map API is called; the
+// external link is a plain reference URL.
+export interface CampusMapPoint {
+  id: string;
+  campusId: string;
+  campusName?: string | null;
+  roomId?: string | null;
+  roomName?: string | null;
+  code: string;
+  name: string;
+  kind: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  address?: string | null;
+  floorLabel?: string | null;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  openingDays?: string | null;
+  directionsNote?: string | null;
+  externalMapUrl?: string | null;
+  isPublic: boolean;
+  sortOrder: number;
+  status: string;
+  routesTotal: number;
+  publishedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CampusRoute {
+  id: string;
+  fromPointId: string;
+  fromPointName?: string | null;
+  toPointId: string;
+  toPointName?: string | null;
+  title: string;
+  mode: string;
+  distanceMeters?: number | null;
+  durationMinutes?: number | null;
+  steps?: string | null;
+  status: string;
+  publishedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CampusDirections {
+  route: CampusRoute;
+  isReversed: boolean;
+  fromPoint: CampusMapPoint;
+  toPoint: CampusMapPoint;
+}
+
+export interface ExternalMapLink {
+  pointId: string;
+  url: string;
+  source: string;
+}
+
+export interface CampusMapSummary {
+  pointsTotal: number;
+  pointsPublished: number;
+  pointsDraft: number;
+  pointsArchived: number;
+  pointsPublic: number;
+  pointsWithCoordinates: number;
+  routesTotal: number;
+  routesPublished: number;
+  campusesWithPoints: number;
+  latestPointAt?: string | null;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;

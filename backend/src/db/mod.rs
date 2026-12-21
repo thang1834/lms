@@ -891,6 +891,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0111_account_protection.sql")),
             false,
         ),
+        Migration::new(
+            112,
+            Cow::Borrowed("campus_map"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0112_campus_map.sql")),
+            false,
+        ),
     ])
 }
 
