@@ -491,7 +491,7 @@ onMounted(reloadAll);
         Biến cho phép: brand_name, center_name, student_name, parent_name,
         course_name, class_name, teacher_name, amount_vnd, due_date,
         certificate_code, issue_date, support_email — viết dạng
-        <span class="font-mono">{{ '{{student_name}}' }}</span>.
+        <span class="font-mono">&#123;&#123;student_name&#125;&#125;</span>.
       </p>
       <UAlert v-if="templates.error.value" color="error" variant="soft" :title="templates.error.value" :actions="[{ label: 'Thử lại', onClick: loadTemplates }]" />
       <div class="flex flex-wrap items-end gap-3">
