@@ -6919,6 +6919,108 @@ export interface StatusIncident {
 }
 
 /**
+ * Offline/PWA, multilingual and accessibility
+ * foundation (feature 80): per-center PWA and
+ * offline-shell settings, per-user locale and
+ * accessibility preferences, and an idempotent
+ * offline sync batch registry (counts only, never
+ * queued payloads).
+ */
+export type ClientLocale = 'vi' | 'en';
+
+export interface ClientSettings {
+  isConfigured: boolean;
+  pwaEnabled: boolean;
+  offlineCacheEnabled: boolean;
+  defaultLocale: ClientLocale;
+  allowEnglish: boolean;
+  cacheTtlHours: number;
+  maxOfflineQueueItems: number;
+  accessibilityStatement?: string | null;
+  updatedByName?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface ClientSettingsRequest {
+  pwaEnabled?: boolean;
+  offlineCacheEnabled?: boolean;
+  defaultLocale?: ClientLocale;
+  allowEnglish?: boolean;
+  cacheTtlHours?: number;
+  maxOfflineQueueItems?: number;
+  accessibilityStatement?: string;
+}
+
+export interface ClientPreferences {
+  isConfigured: boolean;
+  locale: ClientLocale;
+  textScalePercent: number;
+  reducedMotion: boolean;
+  highContrast: boolean;
+  offlineEnabled: boolean;
+  updatedAt?: string | null;
+}
+
+export interface ClientPreferencesRequest {
+  locale?: ClientLocale;
+  textScalePercent?: number;
+  reducedMotion?: boolean;
+  highContrast?: boolean;
+  offlineEnabled?: boolean;
+}
+
+export type OfflineSyncPlatform = 'web' | 'desktop' | 'mobile';
+
+export type OfflineSyncBatchStatus =
+  | 'received'
+  | 'in_progress'
+  | 'completed'
+  | 'completed_with_errors'
+  | 'failed';
+
+export interface OfflineSyncBatch {
+  id: string;
+  clientBatchId: string;
+  platform: OfflineSyncPlatform;
+  deviceLabel?: string | null;
+  appVersion?: string | null;
+  queuedCount: number;
+  appliedCount: number;
+  failedCount: number;
+  status: OfflineSyncBatchStatus;
+  userName?: string | null;
+  completedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RegisterSyncBatchRequest {
+  clientBatchId: string;
+  platform?: OfflineSyncPlatform;
+  deviceLabel?: string;
+  appVersion?: string;
+  queuedCount: number;
+}
+
+export interface SyncBatchOutcomeRequest {
+  appliedCount: number;
+  failedCount: number;
+}
+
+export interface ClientExperienceSummary {
+  batchesTotal: number;
+  batchesOpen: number;
+  batchesCompleted: number;
+  batchesCompletedWithErrors: number;
+  batchesFailed: number;
+  queuedTotal: number;
+  appliedTotal: number;
+  failedTotal: number;
+  preferencesConfigured: number;
+  latestBatchAt?: string | null;
+}
+
+/**
  * Landing pages and self-built forms (phase 9,
  * feature 70): per-center pages with an immutable
  * slug and a self-defined form, a

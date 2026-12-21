@@ -1,0 +1,49 @@
+/*
+ * Accessibility preferences (feature 80): applied
+ * by useClientExperience as classes on <html>.
+ * Reduced motion also honours the operating
+ * system setting even before preferences load.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html.lms-reduced-motion *,
+html.lms-reduced-motion *::before,
+html.lms-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Stronger text and border contrast on request,
+ * in both colour modes. */
+html.lms-high-contrast body {
+  --ui-text-muted: #334155;
+  --ui-border: #64748b;
+}
+
+html.dark.lms-high-contrast body {
+  --ui-text-muted: #cbd5e1;
+  --ui-border: #94a3b8;
+}
+
+html.lms-high-contrast a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* A visible keyboard focus ring everywhere, not
+ * only on components that define their own. */
+:focus-visible {
+  outline: 3px solid #14b8a6;
+  outline-offset: 2px;
+}

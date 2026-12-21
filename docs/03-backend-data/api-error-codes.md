@@ -480,6 +480,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `LANDING_PAGE_INVALID_TRANSITION` | 422 | Trang đích không ở trạng thái cho phép thao tác này. | Đọc `details.status`; trang đang xuất bản cần tạm dừng trước khi lưu trữ/xoá, trang đã lưu trữ khoá sửa. |
 | `FORM_SUBMISSION_NOT_FOUND` | 404 | Lượt gửi biểu mẫu không tồn tại trong trung tâm. | Tải lại danh sách lượt gửi; lượt gửi của trung tâm khác cũng trả mã này. |
 | `FORM_SUBMISSION_INVALID_TRANSITION` | 422 | Lượt gửi không chuyển được sang trạng thái đích từ trạng thái hiện tại. | Đọc `details.status`; lượt mới cần liên hệ trước khi chuyển đổi, đã chuyển đổi/từ chối là cuối. |
+| `OFFLINE_SYNC_BATCH_NOT_FOUND` | 404 | Lô đồng bộ ngoại tuyến không tồn tại trong phạm vi người gọi. | Tải lại danh sách lô; lô của người khác/trung tâm khác cũng trả mã này trừ quản lý trung tâm. |
+| `OFFLINE_SYNC_BATCH_CONFLICT` | 409 | `clientBatchId` đã đăng ký với nền tảng/số mục khác. | Tạo mã lô mới cho lần đồng bộ này; không sửa mã đã dùng. |
+| `OFFLINE_SYNC_BATCH_INVALID_OUTCOME` | 422 | Số mục áp dụng/thất bại giảm, vượt số mục xếp hàng, hoặc lô đã kết thúc mà báo khác kết quả cũ. | Đọc `details.status`; báo số tích luỹ đúng, lô đã kết thúc chỉ báo lại y hệt. |
+| `OFFLINE_SYNC_DISABLED` | 422 | PWA/đệm ngoại tuyến của trung tâm hoặc tuỳ chọn ngoại tuyến của người dùng đang tắt. | Bật lại ở cài đặt trung tâm/tuỳ chọn cá nhân rồi đăng ký lô mới; lô đã đăng ký vẫn đọc/báo kết quả được. |
+| `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

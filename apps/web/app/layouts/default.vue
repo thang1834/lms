@@ -7,6 +7,7 @@ const route = useRoute();
 const colorMode = useColorMode();
 const toast = useToast();
 const platform = usePlatform();
+const clientExperience = useClientExperience();
 
 // Real-time notifications (feature 98): the socket + badge
 // live for the whole signed-in portal session, across pages.
@@ -54,6 +55,12 @@ async function signOut() {
 </script>
 
 <template>
+  <a
+    href="#main-content"
+    class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium dark:focus:bg-neutral-900"
+  >
+    {{ clientExperience.t('skipToContent') }}
+  </a>
   <div class="flex min-h-screen bg-neutral-50 dark:bg-neutral-950">
     <aside
       class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-neutral-200 bg-white md:flex dark:border-neutral-800 dark:bg-neutral-900"
@@ -62,7 +69,7 @@ async function signOut() {
         <p class="text-base font-semibold tracking-tight">LMS Center Platform</p>
         <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ centerLabel }}</p>
       </div>
-      <nav class="flex-1 space-y-1 px-3" aria-label="Điều hướng chính">
+      <nav class="flex-1 space-y-1 px-3" :aria-label="clientExperience.t('mainNavigation')">
         <UButton
           v-for="item in items"
           :key="item.label"
@@ -99,7 +106,7 @@ async function signOut() {
         <div class="min-w-0">
           <p class="truncate text-sm font-semibold md:hidden">{{ centerLabel }}</p>
           <p class="hidden text-sm text-neutral-500 md:block dark:text-neutral-400">
-            Xin chào, {{ auth.user?.fullName }}
+            {{ clientExperience.t('greeting') }}, {{ auth.user?.fullName }}
           </p>
         </div>
         <div class="flex items-center gap-1">
@@ -126,18 +133,18 @@ async function signOut() {
             :icon="colorMode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
             color="neutral"
             variant="ghost"
-            aria-label="Đổi giao diện sáng/tối"
+            :aria-label="clientExperience.t('toggleTheme')"
             @click="colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'"
           />
           <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" @click="signOut">
-            Đăng xuất
+            {{ clientExperience.t('signOut') }}
           </UButton>
         </div>
       </header>
 
       <nav
         class="flex gap-1 overflow-x-auto px-4 py-2 md:hidden"
-        aria-label="Điều hướng chính"
+        :aria-label="clientExperience.t('mainNavigation')"
       >
         <UButton
           v-for="item in items"
@@ -152,7 +159,14 @@ async function signOut() {
         </UButton>
       </nav>
 
-      <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+      <div
+        v-if="!clientExperience.isOnline.value"
+        role="status"
+        class="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+      >
+        {{ clientExperience.t('offline') }}
+      </div>
+      <main id="main-content" class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <slot />
       </main>
     </div>

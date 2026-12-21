@@ -845,6 +845,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0105_student_care.sql")),
             false,
         ),
+        Migration::new(
+            106,
+            Cow::Borrowed("offline_pwa"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0106_offline_pwa.sql")),
+            false,
+        ),
     ])
 }
 

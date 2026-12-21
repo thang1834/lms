@@ -72,6 +72,7 @@ use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::meetings::handler as meetings_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
+use crate::modules::offline_pwa::handler as offline_pwa_handler;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::platform::handler as platform_handler;
 use crate::modules::portfolio::handler as portfolio_handler;
@@ -1313,6 +1314,31 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/student-care/summary",
             get(student_care_handler::care_summary),
+        )
+        .route(
+            "/api/v1/client-experience/settings",
+            get(offline_pwa_handler::get_settings).put(offline_pwa_handler::update_settings),
+        )
+        .route(
+            "/api/v1/client-experience/preferences/me",
+            get(offline_pwa_handler::get_preferences).put(offline_pwa_handler::update_preferences),
+        )
+        .route(
+            "/api/v1/client-experience/sync-batches",
+            get(offline_pwa_handler::list_sync_batches)
+                .post(offline_pwa_handler::register_sync_batch),
+        )
+        .route(
+            "/api/v1/client-experience/sync-batches/{id}",
+            get(offline_pwa_handler::get_sync_batch),
+        )
+        .route(
+            "/api/v1/client-experience/sync-batches/{id}/outcome",
+            post(offline_pwa_handler::report_sync_batch_outcome),
+        )
+        .route(
+            "/api/v1/client-experience/summary",
+            get(offline_pwa_handler::client_experience_summary),
         )
         .route(
             "/api/v1/feature-flags",

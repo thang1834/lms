@@ -74,6 +74,7 @@ use crate::modules::lessons::handler as lessons;
 use crate::modules::meetings::handler as meetings;
 use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
+use crate::modules::offline_pwa::handler as offline_pwa;
 use crate::modules::payroll::handler as payroll;
 use crate::modules::platform::handler as platform;
 use crate::modules::portfolio::handler as portfolio;
@@ -551,6 +552,15 @@ impl Modify for SecurityAddon {
         student_care::create_medical,
         student_care::set_medical_status,
         student_care::care_summary,
+        offline_pwa::get_settings,
+        offline_pwa::update_settings,
+        offline_pwa::get_preferences,
+        offline_pwa::update_preferences,
+        offline_pwa::list_sync_batches,
+        offline_pwa::register_sync_batch,
+        offline_pwa::get_sync_batch,
+        offline_pwa::report_sync_batch_outcome,
+        offline_pwa::client_experience_summary,
         feature_flags::list_flags,
         feature_flags::create_flag,
         feature_flags::flag_summary,
@@ -1082,6 +1092,11 @@ impl Modify for SecurityAddon {
         Envelope<student_care::MedicalRecord>,
         Envelope<Vec<student_care::MedicalRecord>>,
         Envelope<student_care::StudentCareSummary>,
+        Envelope<offline_pwa::ClientSettings>,
+        Envelope<offline_pwa::ClientPreferences>,
+        Envelope<offline_pwa::OfflineSyncBatch>,
+        Envelope<Vec<offline_pwa::OfflineSyncBatch>>,
+        Envelope<offline_pwa::ClientExperienceSummary>,
         Envelope<feature_flags::FeatureFlag>,
         Envelope<Vec<feature_flags::FeatureFlag>>,
         Envelope<feature_flags::FlagEvaluation>,
@@ -1666,6 +1681,14 @@ impl Modify for SecurityAddon {
         student_care::MedicalStatusRequest,
         student_care::MedicalRecord,
         student_care::StudentCareSummary,
+        offline_pwa::ClientSettingsRequest,
+        offline_pwa::ClientSettings,
+        offline_pwa::ClientPreferencesRequest,
+        offline_pwa::ClientPreferences,
+        offline_pwa::RegisterSyncBatchRequest,
+        offline_pwa::SyncBatchOutcomeRequest,
+        offline_pwa::OfflineSyncBatch,
+        offline_pwa::ClientExperienceSummary,
         feature_flags::FlagRequest,
         feature_flags::FeatureFlag,
         feature_flags::EvaluateFlagRequest,
@@ -1977,6 +2000,7 @@ impl Modify for SecurityAddon {
         (name = "forecast", description = "Operations forecast: deterministic monthly linear-trend or moving-average forecasts over existing center data (new enrollments, active students, collected tuition revenue, attendance rate) with bounds, stored history and forecast points, actual-value refresh and mean absolute percentage error, scoped to the caller's center; no AI provider, no external service"),
         (name = "bulk-printing", description = "Bulk printing: per-center print batches per document type with one item per recipient, shared paper settings and copies, a draft/queued/printing/completed-failed/cancelled queue lifecycle and per-item outcomes, scoped to the caller's center; no document rendering, no file storage, no printer integration"),
         (name = "student-care", description = "Student care services: per-center school-bus routes with passenger rosters and boarding/alighting outcomes, boarding meal and nap records per student per day, and medical records followed until resolved or referred, scoped to the caller's center; no vehicle tracking, no fee charging, no guardian notification, no medical file storage"),
+        (name = "client-experience", description = "Offline/PWA, multilingual and accessibility foundation: per-center PWA and offline-shell settings, per-user locale and accessibility preferences, and an idempotent offline sync batch registry storing counts and outcomes only, scoped to the caller's center; the service worker caches only the static shell, queued payloads are never stored and no external provider is called"),
         (name = "feature-flags", description = "Feature flags, A/B assignment and status page: per-center flags with rollout and treatment percentages, deterministic bucket evaluation for a subject, and status incidents driving the overall operational/degraded/outage state, scoped to the caller's center; no external flag service, no public status page"),
         (name = "landing-pages", description = "Landing pages and self-built forms: per-center pages with an immutable slug and a self-defined form of at most 20 fields, a draft/published/paused/archived lifecycle, public read and submission endpoints for published pages without authentication (rate-limited, answers validated against the form definition), and a staff lead funnel over the submissions, scoped to the caller's center; no public web rendering, no notification, no lead or account creation"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
@@ -2400,6 +2424,12 @@ mod tests {
             "/api/v1/feature-flags/{id}/archive",
             "/api/v1/status-incidents",
             "/api/v1/status-incidents/{id}/status",
+            "/api/v1/client-experience/settings",
+            "/api/v1/client-experience/preferences/me",
+            "/api/v1/client-experience/sync-batches",
+            "/api/v1/client-experience/sync-batches/{id}",
+            "/api/v1/client-experience/sync-batches/{id}/outcome",
+            "/api/v1/client-experience/summary",
             "/api/v1/status-page",
             "/api/v1/landing-pages",
             "/api/v1/landing-pages/summary",
@@ -2422,7 +2452,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 711, "health/ready + 709 API operations");
+        assert_eq!(operations, 720, "health/ready + 718 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
