@@ -868,6 +868,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0108_referral_points.sql")),
             false,
         ),
+        Migration::new(
+            109,
+            Cow::Borrowed("multi_center_branding"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0109_multi_center_branding.sql"
+            )),
+            false,
+        ),
     ])
 }
 

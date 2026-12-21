@@ -265,6 +265,12 @@ jobs:
       # database.
       - name: Loyalty scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml loyalty -- --ignored
+      # Multi-center / multi-brand scenario tests
+      # (feature 50) follow the same pattern: own
+      # seeded centers against the ephemeral
+      # database.
+      - name: Branding scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml branding -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

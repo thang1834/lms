@@ -37,6 +37,7 @@ use crate::modules::billing::handler as billing;
 use crate::modules::billing::invoices;
 use crate::modules::billing::practice_packs;
 use crate::modules::billing::refunds;
+use crate::modules::branding::handler as branding;
 use crate::modules::bulk_printing::handler as bulk_printing;
 use crate::modules::business_rules::rules as business_rules;
 use crate::modules::campus::handler as campus;
@@ -609,6 +610,34 @@ impl Modify for SecurityAddon {
         loyalty::reject_point_redemption,
         loyalty::cancel_point_redemption,
         loyalty::loyalty_summary,
+        branding::list_brands,
+        branding::create_brand,
+        branding::get_brand,
+        branding::update_brand,
+        branding::activate_brand,
+        branding::archive_brand,
+        branding::restore_brand,
+        branding::set_default_brand,
+        branding::delete_brand,
+        branding::list_domains,
+        branding::create_domain,
+        branding::get_domain,
+        branding::verify_domain,
+        branding::activate_domain,
+        branding::disable_domain,
+        branding::set_primary_domain,
+        branding::delete_domain,
+        branding::list_templates,
+        branding::create_template,
+        branding::get_template,
+        branding::update_template,
+        branding::activate_template,
+        branding::archive_template,
+        branding::restore_template,
+        branding::set_default_template,
+        branding::delete_template,
+        branding::branding_summary,
+        branding::resolve_brand,
         feature_flags::list_flags,
         feature_flags::create_flag,
         feature_flags::flag_summary,
@@ -1167,6 +1196,14 @@ impl Modify for SecurityAddon {
         Envelope<Vec<loyalty::PointRedemption>>,
         Envelope<loyalty::PointRedemption>,
         Envelope<loyalty::LoyaltySummary>,
+        Envelope<Vec<branding::BrandProfile>>,
+        Envelope<branding::BrandProfile>,
+        Envelope<Vec<branding::BrandDomain>>,
+        Envelope<branding::BrandDomain>,
+        Envelope<Vec<branding::BrandTemplate>>,
+        Envelope<branding::BrandTemplate>,
+        Envelope<branding::BrandingSummary>,
+        Envelope<branding::ResolvedBrand>,
         Envelope<feature_flags::FeatureFlag>,
         Envelope<Vec<feature_flags::FeatureFlag>>,
         Envelope<feature_flags::FlagEvaluation>,
@@ -1783,6 +1820,14 @@ impl Modify for SecurityAddon {
         loyalty::CreatePointRedemptionRequest,
         loyalty::PointRedemption,
         loyalty::LoyaltySummary,
+        branding::BrandProfileRequest,
+        branding::BrandProfile,
+        branding::CreateBrandDomainRequest,
+        branding::BrandDomain,
+        branding::BrandTemplateRequest,
+        branding::BrandTemplate,
+        branding::BrandingSummary,
+        branding::ResolvedBrand,
         feature_flags::FlagRequest,
         feature_flags::FeatureFlag,
         feature_flags::EvaluateFlagRequest,
@@ -2097,6 +2142,7 @@ impl Modify for SecurityAddon {
         (name = "client-experience", description = "Offline/PWA, multilingual and accessibility foundation: per-center PWA and offline-shell settings, per-user locale and accessibility preferences, and an idempotent offline sync batch registry storing counts and outcomes only, scoped to the caller's center; the service worker caches only the static shell, queued payloads are never stored and no external provider is called"),
         (name = "public-api", description = "Public API keys and outbound webhooks: per-center keys stored as SHA-256 hashes with a fixed scope allowlist and shown-once secrets, HTTPS webhook endpoints subscribed to a fixed event catalog, and a signed delivery queue with recorded attempt outcomes, scoped to the caller's center; no outbound HTTP call is made and no domain event is emitted automatically yet"),
         (name = "loyalty", description = "Referral and loyalty points: per-center program settings with configurable point and VND values, referral codes, a pending/qualified/rewarded referral lifecycle with anti-fraud guards, a points ledger with member balances, and a redemption registry, scoped to the caller's center; points are never applied to a real invoice yet"),
+        (name = "branding", description = "Multi-center / multi-brand registry: several brand profiles per center with display fields and one default, registered hostnames unique platform-wide with a verification lifecycle and one primary per brand, message templates with a placeholder allowlist and one default per brand and kind, plus a public hostname resolve endpoint, scoped to the caller's center; no domain is bought, no DNS record is checked and no template is rendered or sent yet"),
         (name = "feature-flags", description = "Feature flags, A/B assignment and status page: per-center flags with rollout and treatment percentages, deterministic bucket evaluation for a subject, and status incidents driving the overall operational/degraded/outage state, scoped to the caller's center; no external flag service, no public status page"),
         (name = "landing-pages", description = "Landing pages and self-built forms: per-center pages with an immutable slug and a self-defined form of at most 20 fields, a draft/published/paused/archived lifecycle, public read and submission endpoints for published pages without authentication (rate-limited, answers validated against the form definition), and a staff lead funnel over the submissions, scoped to the caller's center; no public web rendering, no notification, no lead or account creation"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
@@ -2565,7 +2611,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 766, "health/ready + 764 API operations");
+        assert_eq!(operations, 794, "health/ready + 792 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
