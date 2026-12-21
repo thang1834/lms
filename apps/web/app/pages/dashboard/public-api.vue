@@ -148,7 +148,7 @@ async function loadEndpoints() {
     endpoints.value = result.items;
     endpointsTotal.value = result.meta?.total ?? result.items.length;
     if (!deliveryEndpointId.value && result.items.length) {
-      deliveryEndpointId.value = result.items[0].id;
+      deliveryEndpointId.value = result.items[0]?.id ?? '';
     }
   } catch (error) {
     endpointsError.value = errorMessage(error);
