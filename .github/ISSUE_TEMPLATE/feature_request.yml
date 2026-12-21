@@ -1,0 +1,22 @@
+name: Feature request
+description: Đề xuất tính năng hoặc cải tiến
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Vấn đề / nhu cầu
+      description: Ai gặp vấn đề gì, đo lường hoặc ví dụ cụ thể.
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Đề xuất và phạm vi
+      description: Cách làm dự kiến, phần cố ý không làm, dịch vụ ngoài/giá cần chốt nếu có.
+    validations: { required: true }
+  - type: textarea
+    id: done
+    attributes:
+      label: Tiêu chí hoàn thành
+      description: API/UI/test/docs/bookkeeping cần có để coi là xong.
+    validations: { required: true }

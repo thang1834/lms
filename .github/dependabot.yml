@@ -7,20 +7,36 @@ updates:
     directory: /backend
     schedule: { interval: weekly }
     cooldown: { default-days: 7, semver-major-days: 14 }
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
   # Tauri shells are separate Cargo projects with their own manifests;
   # the backend lockfile does not cover them.
   - package-ecosystem: cargo
     directory: /apps/desktop/src-tauri
     schedule: { interval: weekly }
     cooldown: { default-days: 7, semver-major-days: 14 }
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
   - package-ecosystem: cargo
     directory: /apps/mobile/src-tauri
     schedule: { interval: weekly }
     cooldown: { default-days: 7, semver-major-days: 14 }
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /apps/web
     schedule: { interval: weekly }
     cooldown: { default-days: 7, semver-major-days: 14 }
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
   # The Tauri shells carry @tauri-apps/cli outside the web lockfile.
   # packages/api-client and packages/shared declare no dependencies,
   # so they need no Dependabot entry.
@@ -28,17 +44,33 @@ updates:
     directory: /apps/desktop
     schedule: { interval: weekly }
     cooldown: { default-days: 7, semver-major-days: 14 }
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /apps/mobile
     schedule: { interval: weekly }
     cooldown: { default-days: 7, semver-major-days: 14 }
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
   # Base images in backend/Dockerfile are pinned by digest; this entry
   # lets Dependabot propose digest refreshes for them.
   - package-ecosystem: docker
     directory: /backend
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
