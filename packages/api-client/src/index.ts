@@ -7604,6 +7604,94 @@ export interface AutoSchedulingSummary {
   latestPlanAt?: string | null;
 }
 
+// Account sharing protection and watermark
+// (feature 67): per-center policy, anomaly
+// cases, enforcement actions and watermark
+// preview. Applying an action only stamps the
+// registry; no account is locked by this slice.
+export interface AccountProtectionSettings {
+  isConfigured: boolean;
+  enabled: boolean;
+  maxMobileDevices: number;
+  maxTabletDevices: number;
+  maxPcDevices: number;
+  maxConcurrentSessions: number;
+  anomalyWindowHours: number;
+  anomalyThreshold: number;
+  enforcementMode: string;
+  watermarkEnabled: boolean;
+  watermarkShowName: boolean;
+  watermarkShowCode: boolean;
+  watermarkOpacityPercent: number;
+  watermarkPattern: string;
+  updatedAt?: string | null;
+}
+
+export interface WatermarkPreview {
+  enabled: boolean;
+  opacityPercent: number;
+  pattern: string;
+  lines: string[];
+}
+
+export interface SharingEvent {
+  id: string;
+  memberLabel: string;
+  memberCode?: string | null;
+  userId?: string | null;
+  kind: string;
+  severity: string;
+  deviceType?: string | null;
+  observedCount: number;
+  thresholdCount: number;
+  riskScore: number;
+  status: string;
+  note?: string | null;
+  actionsTotal: number;
+  detectedAt: string;
+  reviewedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EvaluationResult {
+  riskScore: number;
+  severity: string;
+  isAnomalous: boolean;
+  suggestedAction: string;
+  reasons: string[];
+  event?: SharingEvent | null;
+}
+
+export interface EnforcementAction {
+  id: string;
+  eventId?: string | null;
+  memberLabel: string;
+  memberCode?: string | null;
+  userId?: string | null;
+  action: string;
+  status: string;
+  reason?: string | null;
+  appliedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AccountProtectionSummary {
+  eventsTotal: number;
+  eventsOpen: number;
+  eventsReviewing: number;
+  eventsConfirmed: number;
+  eventsDismissed: number;
+  eventsHighSeverityOpen: number;
+  actionsTotal: number;
+  actionsRecorded: number;
+  actionsApplied: number;
+  latestEventAt?: string | null;
+}
+
 export interface ClientExperienceSummary {
   batchesTotal: number;
   batchesOpen: number;

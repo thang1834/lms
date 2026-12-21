@@ -1265,3 +1265,32 @@ dự án chưa chốt. **Giả định chờ chủ dự án chốt:** trọng s�
 mặc định 40/20/20/20, công thức điểm chất lượng, thứ tự tham lam xác định,
 vòng đời và phân quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt
 thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).
+
+Trạng thái bổ sung 21/12/2026 — **67 Chống chia sẻ tài khoản/watermark:**
+đã triển khai phía máy chủ + trang web (migration
+`0111_account_protection`, module
+`account_protection::{handler,service,repository}`), lớp chính sách trên
+phiên thiết bị sẵn có (mỗi loại di động/máy tính bảng/máy tính một phiên
+sống): chính sách theo trung tâm cấu hình được (giới hạn thiết bị mỗi loại
+mặc định 1, phiên đồng thời mặc định 3, cửa sổ bất thường 24 giờ, ngưỡng
+5 tín hiệu, chế độ chỉ quan sát/cảnh báo/hạn chế mặc định chỉ quan sát,
+watermark tên/mã học viên độ mờ 18% kiểu chéo); vụ việc sáu loại với vòng
+đời mới ghi nhận → đang xem xét → đã xác nhận/đã bỏ qua; đánh giá tín hiệu
+xác định điểm rủi ro 0–100, bất thường thì ghi nhận vụ việc kèm đề xuất
+biện pháp; biện pháp cảnh báo/hạn chế nội dung/thu hồi phiên/theo dõi với
+vòng đời đã ghi nhận → đã áp dụng/đã huỷ; kiểm toán chỉ loại/trạng
+thái/số lượng/điểm. Quyền `account_protection:read`
+SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR,
+`account_protection:manage` SUPER_ADMIN/ACADEMIC_MANAGER; vai tuỳ biến có
+quyền một mình hoặc tài khoản nền tảng không qua được. Frontend trang
+`/dashboard/account-protection` (thẻ tổng hợp, form chính sách, xem trước
+watermark, đánh giá tín hiệu, hai bảng vụ việc/biện pháp 20 dòng/trang
+chọn 20/50/100 đủ trạng thái tải/rỗng/lỗi/có dữ liệu) + menu SA/AM/CC;
+type vào `packages/api-client`, thông điệp lỗi tiếng Việt. Danh mục API
+816 → 831 hàng duy nhất (mục 2.61 mới 15 endpoint), OpenAPI 809 → 824
+operation. **Ranh giới:** sổ chính sách/vụ việc trong trung tâm; chưa tự
+khoá tài khoản, chưa thu hồi phiên thật, chưa DRM, watermark chưa có
+trình hiển thị nội dung tiêu thụ. **Giả định chờ chủ dự án chốt:**
+giới hạn/ngưỡng mặc định, trọng số điểm rủi ro, chế độ xử lý, mặc định
+watermark và phân quyền như trên; chưa deploy, chưa kiểm chứng trình
+duyệt thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).

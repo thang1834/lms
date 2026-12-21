@@ -19,6 +19,7 @@ use utoipa::{Modify, OpenApi};
 
 use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
+use crate::modules::account_protection::handler as account_protection;
 use crate::modules::admin::handler as admin;
 use crate::modules::ai_tutor::handler as ai_tutor;
 use crate::modules::analytics::class_profit;
@@ -626,6 +627,21 @@ impl Modify for SecurityAddon {
         auto_scheduling::list_placements,
         auto_scheduling::list_conflicts,
         auto_scheduling::auto_scheduling_summary,
+        account_protection::get_settings,
+        account_protection::update_settings,
+        account_protection::get_watermark,
+        account_protection::evaluate,
+        account_protection::list_events,
+        account_protection::create_event,
+        account_protection::get_event,
+        account_protection::review_event,
+        account_protection::confirm_event,
+        account_protection::dismiss_event,
+        account_protection::list_actions,
+        account_protection::create_action,
+        account_protection::apply_action,
+        account_protection::cancel_action,
+        account_protection::account_protection_summary,
         branding::list_brands,
         branding::create_brand,
         branding::get_brand,
@@ -1219,6 +1235,14 @@ impl Modify for SecurityAddon {
         Envelope<Vec<auto_scheduling::SchedulePlacement>>,
         Envelope<Vec<auto_scheduling::ScheduleConflict>>,
         Envelope<auto_scheduling::AutoSchedulingSummary>,
+        Envelope<account_protection::AccountProtectionSettings>,
+        Envelope<account_protection::WatermarkPreview>,
+        Envelope<account_protection::EvaluationResult>,
+        Envelope<Vec<account_protection::SharingEvent>>,
+        Envelope<account_protection::SharingEvent>,
+        Envelope<Vec<account_protection::EnforcementAction>>,
+        Envelope<account_protection::EnforcementAction>,
+        Envelope<account_protection::AccountProtectionSummary>,
         Envelope<Vec<branding::BrandProfile>>,
         Envelope<branding::BrandProfile>,
         Envelope<Vec<branding::BrandDomain>>,
@@ -1850,6 +1874,16 @@ impl Modify for SecurityAddon {
         auto_scheduling::SchedulePlacement,
         auto_scheduling::ScheduleConflict,
         auto_scheduling::AutoSchedulingSummary,
+        account_protection::AccountProtectionSettingsRequest,
+        account_protection::AccountProtectionSettings,
+        account_protection::WatermarkPreview,
+        account_protection::EvaluateRequest,
+        account_protection::EvaluationResult,
+        account_protection::SharingEventRequest,
+        account_protection::SharingEvent,
+        account_protection::EnforcementActionRequest,
+        account_protection::EnforcementAction,
+        account_protection::AccountProtectionSummary,
         branding::BrandProfileRequest,
         branding::BrandProfile,
         branding::CreateBrandDomainRequest,
@@ -2641,7 +2675,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 809, "health/ready + 807 API operations");
+        assert_eq!(operations, 824, "health/ready + 822 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

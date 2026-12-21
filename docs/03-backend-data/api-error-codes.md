@@ -525,6 +525,12 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `SCHEDULE_PLAN_NO_DEMANDS` | 422 | Phương án chưa có nhu cầu nào để giải. | Thêm ít nhất một nhu cầu lớp học rồi giải lại. |
 | `SCHEDULE_PLAN_NO_ROOMS` | 422 | Trung tâm không có phòng đang hoạt động để xếp lịch. | Thêm hoặc kích hoạt phòng trước khi giải. |
 | `SCHEDULE_TEACHER_NOT_FOUND` | 422 | Giáo viên liên kết không phải tài khoản giáo viên đang hoạt động của trung tâm. | Kiểm tra mã giáo viên hoặc bỏ liên kết, chỉ dùng tên giáo viên. |
+| `SHARING_EVENT_NOT_FOUND` | 404 | Vụ việc chia sẻ tài khoản không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách vụ việc (tính năng 67). |
+| `SHARING_EVENT_INVALID_TRANSITION` | 422 | Vụ việc không đổi trạng thái như vậy được (đã xác nhận/bỏ qua là cuối). | Xem trạng thái hiện tại, chỉ vụ việc đang mở/đang xem xét mới chuyển tiếp được. |
+| `ENFORCEMENT_ACTION_NOT_FOUND` | 404 | Biện pháp xử lý không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách biện pháp. |
+| `ENFORCEMENT_ACTION_INVALID_TRANSITION` | 422 | Biện pháp đã áp dụng/huỷ không đổi trạng thái thêm được. | Ghi nhận biện pháp mới nếu cần xử lý tiếp. |
+| `SHARING_MEMBER_NOT_FOUND` | 422 | Tài khoản liên kết không thuộc trung tâm này. | Kiểm tra mã tài khoản hoặc bỏ liên kết, chỉ dùng tên/mã học viên. |
+| `ACCOUNT_PROTECTION_DISABLED` | 422 | Chống chia sẻ tài khoản đang tắt cho trung tâm. | Bật lại trong cài đặt chính sách trước khi đánh giá. |
 | `CLIENT_LOCALE_NOT_SUPPORTED` | 422 | Ngôn ngữ English chưa được bật cho trung tâm (mặc định hoặc tuỳ chọn cá nhân). | Chọn tiếng Việt hoặc bật English ở cài đặt trung tâm trước. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |

@@ -638,6 +638,18 @@ const MESSAGES: Record<string, string> = {
     'Trung tâm chưa có phòng đang hoạt động để xếp lịch. Thêm/kích hoạt phòng trước.',
   SCHEDULE_TEACHER_NOT_FOUND:
     'Giáo viên liên kết không thuộc trung tâm hoặc chưa hoạt động. Kiểm tra lại mã giáo viên.',
+  SHARING_EVENT_NOT_FOUND:
+    'Không tìm thấy vụ việc chia sẻ tài khoản này. Tải lại danh sách rồi thử lại.',
+  SHARING_EVENT_INVALID_TRANSITION:
+    'Vụ việc này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  ENFORCEMENT_ACTION_NOT_FOUND:
+    'Không tìm thấy biện pháp xử lý này. Tải lại danh sách rồi thử lại.',
+  ENFORCEMENT_ACTION_INVALID_TRANSITION:
+    'Biện pháp xử lý này không đổi trạng thái như vậy được. Tải lại danh sách rồi thử lại.',
+  SHARING_MEMBER_NOT_FOUND:
+    'Tài khoản liên kết không thuộc trung tâm này. Kiểm tra lại mã tài khoản.',
+  ACCOUNT_PROTECTION_DISABLED:
+    'Chống chia sẻ tài khoản đang tắt cho trung tâm. Bật lại trong cài đặt chính sách trước.',
   CLIENT_LOCALE_NOT_SUPPORTED:
     'Ngôn ngữ này chưa được bật cho trung tâm của bạn. Chọn ngôn ngữ khác hoặc liên hệ quản trị trung tâm.',
   PASSWORD_TOO_WEAK:

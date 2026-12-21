@@ -276,6 +276,12 @@ jobs:
       # against the ephemeral database.
       - name: Auto scheduling scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml auto_scheduling -- --ignored
+      # Account protection scenario tests
+      # (feature 67) follow the same pattern: own
+      # seeded centers against the ephemeral
+      # database.
+      - name: Account protection scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml account_protection -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest
