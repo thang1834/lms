@@ -65,6 +65,7 @@ use crate::modules::exams::proctoring as exam_proctoring_handler;
 use crate::modules::feature_flags::handler as feature_flags_handler;
 use crate::modules::forecast::handler as forecast_handler;
 use crate::modules::grade_appeals::handler as grade_appeals_handler;
+use crate::modules::landing_pages::handler as landing_pages_handler;
 use crate::modules::learning_path::handler as learning_path_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::meetings::handler as meetings_handler;
@@ -1268,6 +1269,55 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/status-page",
             get(feature_flags_handler::status_page),
+        )
+        .route(
+            "/api/v1/landing-pages",
+            get(landing_pages_handler::list_pages).post(landing_pages_handler::create_page),
+        )
+        .route(
+            "/api/v1/landing-pages/summary",
+            get(landing_pages_handler::page_summary),
+        )
+        .route(
+            "/api/v1/landing-pages/{id}",
+            get(landing_pages_handler::get_page)
+                .put(landing_pages_handler::update_page)
+                .delete(landing_pages_handler::delete_page),
+        )
+        .route(
+            "/api/v1/landing-pages/{id}/publish",
+            post(landing_pages_handler::publish_page),
+        )
+        .route(
+            "/api/v1/landing-pages/{id}/pause",
+            post(landing_pages_handler::pause_page),
+        )
+        .route(
+            "/api/v1/landing-pages/{id}/archive",
+            post(landing_pages_handler::archive_page),
+        )
+        .route(
+            "/api/v1/form-submissions",
+            get(landing_pages_handler::list_submissions),
+        )
+        .route(
+            "/api/v1/form-submissions/{id}",
+            get(landing_pages_handler::get_submission),
+        )
+        .route(
+            "/api/v1/form-submissions/{id}/status",
+            post(landing_pages_handler::set_submission_status),
+        )
+        // Public landing page (feature 70): no authentication by
+        // design, only a published page resolves, and the submit
+        // route shares the sensitive-endpoint rate limit.
+        .route(
+            "/api/v1/public/landing-pages/{centerSlug}/{pageSlug}",
+            get(landing_pages_handler::public_page),
+        )
+        .route(
+            "/api/v1/public/landing-pages/{centerSlug}/{pageSlug}/submissions",
+            post(landing_pages_handler::submit_public),
         )
         .route("/api/v1/meetings", get(meetings_handler::list_meetings))
         .route(

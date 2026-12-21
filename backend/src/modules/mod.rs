@@ -31,6 +31,7 @@ pub mod exams;
 pub mod feature_flags;
 pub mod forecast;
 pub mod grade_appeals;
+pub mod landing_pages;
 pub mod learning_path;
 pub mod lessons;
 pub mod meetings;

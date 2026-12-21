@@ -1095,3 +1095,62 @@ Trạng thái bổ sung 21/12/2026 — **81 Cờ tính năng, A/B
 test & trang trạng thái (GĐ9):** đã triển khai phía máy
 chủ + trang web (migration `0102_feature_flags_status`):
 cờ tính năng theo từng trung tâm với khoá slug chữ thường không đổi, duy nhất trong các cờ còn sống của trung tâm (trùng khoá `409 FEATURE_FLAG_KEY_ALREADY_EXISTS`), vòng đời `draft` → `active` ↔ `paused` → `archived` (cờ đang bật phải tạm dừng trước khi lưu trữ, đã lưu trữ khoá sửa, xoá mềm chỉ nháp/đã lưu trữ và giải phóng khoá, sai vòng đời `422 FEATURE_FLAG_INVALID_TRANSITION`, cờ trung tâm khác trả `404 FEATURE_FLAG_NOT_FOUND`); tỷ lệ triển khai và tỷ lệ nhóm thử nghiệm nguyên phần trăm, đánh giá cho một đối tượng bằng bucket xác định (hash FNV-1a trên trung tâm + khoá cờ + mã đối tượng, bucket triển khai và bucket A/B độc lập nên tăng tỷ lệ triển khai không làm đối tượng mất quyền hay đổi nhóm đối chứng/thử nghiệm, chỉ cờ `active` mới bật được, mã đối tượng chỉ dùng để băm, không lưu và không kiểm toán); sự cố trạng thái mức nhẹ/nặng/nghiêm trọng vòng đời đang điều tra/đã xác định nguyên nhân/đang theo dõi → đã xử lý xong (đã xong là cuối, giữ làm lịch sử, sai vòng đời `422 STATUS_INCIDENT_INVALID_TRANSITION`, sự cố trung tâm khác trả `404 STATUS_INCIDENT_NOT_FOUND`); trang trạng thái chung `outage` khi có sự cố nghiêm trọng đang mở, `degraded` khi có sự cố đang mở khác, `operational` khi không còn sự cố mở, kèm tổng hợp cờ theo trạng thái và sự cố theo mức độ; kiểm toán cùng transaction chỉ khoá/trạng thái/mức độ/tỷ lệ, không mô tả cờ/nội dung sự cố/mã đối tượng. Quyền `feature_flags:read` SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR (đọc cờ, đánh giá phân nhóm, đọc trang trạng thái/sự cố), `feature_flags:manage` SUPER_ADMIN/ACADEMIC_MANAGER (tạo/sửa/bật/tạm dừng/lưu trữ/xoá cờ, mở và chuyển trạng thái sự cố); vai tuỳ biến có quyền một mình hoặc tài khoản nền tảng không qua được. **Ranh giới:** chỉ lưu định nghĩa cờ, bản ghi sự cố và đánh giá xác định trong trung tâm; không nối dịch vụ cờ bên ngoài, không tự gửi thông báo, không công khai trang trạng thái ra ngoài (vẫn sau quyền nhân viên), cờ chỉ có tác dụng ở nơi mã nguồn chọn đánh giá nó. **Giả định chờ chủ dự án chốt:** khoá cờ không đổi/duy nhất trong trung tâm, vòng đời cờ và sự cố như trên, tỷ lệ nguyên phần trăm, đánh giá là màn kiểm tra của nhân viên dưới quyền đọc và không kiểm toán, trạng thái chung theo mức độ sự cố đang mở, phân quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).
+
+Trạng thái bổ sung 21/12/2026 — **70 Trang đích & mẫu biểu tự dựng
+(GĐ9):** đã triển khai phía máy chủ + trang web (migration
+`0103_landing_pages_forms`): trang đích theo từng trung tâm với slug
+chữ thường không đổi, duy nhất trong các trang còn sống của trung
+tâm (trùng slug `409 LANDING_PAGE_SLUG_ALREADY_EXISTS`), tiêu
+đề/dòng giới thiệu/nội dung/nhãn nút kêu gọi và biểu mẫu tự dựng
+JSON tối đa 20 trường (khoá slug duy nhất trong biểu mẫu, nhãn, loại
+văn bản ngắn/email/số điện thoại/số/văn bản dài/chọn một trong danh
+sách, cờ bắt buộc, lựa chọn 2–20 chỉ cho trường chọn; khoá lạ trong
+định nghĩa bị từ chối), vòng đời `draft` → `published` ↔ `paused` →
+`archived` (trang đang xuất bản phải tạm dừng trước khi lưu trữ, đã
+lưu trữ khoá sửa, xoá mềm chỉ nháp/đã lưu trữ và giải phóng slug,
+lượt gửi giữ làm lịch sử, sai vòng đời `422
+LANDING_PAGE_INVALID_TRANSITION`, trang trung tâm khác trả `404
+LANDING_PAGE_NOT_FOUND`); endpoint công khai không xác thực `GET
+/api/v1/public/landing-pages/{centerSlug}/{pageSlug}` chỉ trả trang
+đang xuất bản (nội dung + định nghĩa biểu mẫu, không trạng thái nội
+bộ) và `POST .../submissions` nhận lượt gửi khi trang đang xuất bản,
+câu trả lời kiểm tra theo định nghĩa biểu mẫu (trường bắt buộc, dạng
+email/số điện thoại/số, thuộc danh sách lựa chọn, trần độ dài theo
+loại, khoá lạ bị từ chối, câu trả lời tuỳ chọn để trống không lưu),
+lưu JSON trạng thái `new`, dùng chung giới hạn tần suất của endpoint
+nhạy cảm theo IP (một bucket chung, slug không tạo bucket mới), chưa
+nối CAPTCHA (tính năng 102 riêng); trung tâm không tồn tại/slug
+không tồn tại/trang chưa xuất bản đều trả cùng `404
+LANDING_PAGE_NOT_FOUND`; nhân viên xử lý lượt gửi theo phễu `new` →
+`contacted` → `converted` hoặc `new`/`contacted` → `rejected` (đã
+chuyển đổi/từ chối là cuối, sai phễu `422
+FORM_SUBMISSION_INVALID_TRANSITION`, lượt gửi trung tâm khác trả
+`404 FORM_SUBMISSION_NOT_FOUND`), danh sách lượt gửi lọc trạng
+thái/trang đích, tổng hợp trang theo trạng thái và lượt gửi theo
+phễu; kiểm toán cùng transaction chỉ slug/trạng thái/số lượng (lượt
+gửi công khai actor trống), không nội dung trang/câu trả lời/dữ liệu
+cá nhân. Quyền `landing_pages:read`
+SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR (đọc trang/tổng
+hợp/lượt gửi), `landing_pages:manage` SUPER_ADMIN/ACADEMIC_MANAGER
+(tạo/sửa/xuất bản/tạm dừng/lưu trữ/xoá trang, chuyển trạng thái lượt
+gửi); vai tuỳ biến có quyền một mình hoặc tài khoản nền tảng không
+qua được, endpoint công khai không cần quyền. Frontend trang
+`/dashboard/landing-pages` (thẻ tổng hợp, form tạo/sửa trang kèm
+trình dựng trường biểu mẫu thêm/xoá trường, bảng trang và bảng lượt
+gửi 20 dòng/trang chọn 20/50/100 đủ trạng thái tải/rỗng/lỗi/có dữ
+liệu, xuất bản/tạm dừng/lưu trữ/xoá trang, liên hệ/chuyển đổi/từ
+chối lượt gửi) + menu 3 vai; type vào `packages/api-client`, thông
+điệp lỗi tiếng Việt cho mã mới. Danh mục API 677 → 691 hàng (673 →
+687 duy nhất; mục 2.53 mới 14 endpoint), OpenAPI 670 → 684
+operation. **Ranh giới:** chỉ lưu định nghĩa trang và lượt gửi biểu
+mẫu trong trung tâm; máy chủ không tự dựng trang web công khai
+(client đọc API công khai rồi hiển thị), không tự gửi thông
+báo/email, không tạo khách tiềm năng CRM/học viên/tài khoản từ lượt
+gửi, không nối dịch vụ biểu mẫu/CAPTCHA/phân tích bên ngoài. **Giả
+định chờ chủ dự án chốt:** slug không đổi/duy nhất trong trung tâm,
+vòng đời trang và phễu lượt gửi như trên, tối đa 20 trường với 6
+loại trường, endpoint công khai không xác thực chỉ cho trang đang
+xuất bản và dùng chung giới hạn tần suất endpoint nhạy cảm (chưa
+CAPTCHA), sửa trang đang xuất bản có tác dụng ngay trên bản công
+khai, phân quyền như trên; chưa deploy, chưa kiểm chứng trình duyệt
+thật, Project #12 chưa đồng bộ (PAT không có quyền Projects).
