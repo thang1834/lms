@@ -482,6 +482,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'In ấn hàng loạt',
+    icon: 'i-lucide-printer',
+    to: '/dashboard/print-batches',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Cờ tính năng & trạng thái',
     icon: 'i-lucide-flag',
     to: '/dashboard/feature-flags',

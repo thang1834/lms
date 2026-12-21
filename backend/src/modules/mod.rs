@@ -11,6 +11,7 @@ pub mod attendance;
 pub mod auth;
 pub mod backup;
 pub mod billing;
+pub mod bulk_printing;
 pub mod business_rules;
 pub mod campus;
 pub mod capstone;

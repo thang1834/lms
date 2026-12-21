@@ -6532,6 +6532,111 @@ export interface ForecastSummary {
 }
 
 /**
+ * Bulk printing (phase 9, feature 72): per-center
+ * print batches per document type with one item
+ * per recipient, shared paper settings, a queue
+ * lifecycle and per-item outcomes. No document
+ * rendering, no file storage, no printer link.
+ */
+export type PrintDocumentType =
+  | 'certificate'
+  | 'student_card'
+  | 'receipt'
+  | 'report_card'
+  | 'contract'
+  | 'attendance_sheet'
+  | 'exam_paper'
+  | 'custom';
+
+export type PrintBatchStatus =
+  | 'draft'
+  | 'queued'
+  | 'printing'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export type PrintItemStatus =
+  | 'pending'
+  | 'printed'
+  | 'failed'
+  | 'skipped';
+
+export interface PrintBatch {
+  id: string;
+  title: string;
+  documentType: PrintDocumentType;
+  paperSize: string;
+  orientation: string;
+  colorMode: string;
+  duplex: boolean;
+  copiesPerItem: number;
+  priority: string;
+  status: PrintBatchStatus;
+  note?: string | null;
+  itemCount: number;
+  printedCount: number;
+  failedCount: number;
+  skippedCount: number;
+  totalPages: number;
+  createdByName?: string | null;
+  queuedAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PrintBatchItem {
+  id: string;
+  sequence: number;
+  recipientName: string;
+  referenceCode?: string | null;
+  pageCount: number;
+  status: PrintItemStatus;
+  note?: string | null;
+  printedAt?: string | null;
+}
+
+export interface PrintBatchDetail extends PrintBatch {
+  items: PrintBatchItem[];
+}
+
+export interface PrintItemRequest {
+  recipientName: string;
+  referenceCode?: string;
+  pageCount?: number;
+  note?: string;
+}
+
+export interface CreatePrintBatchRequest {
+  title: string;
+  documentType: PrintDocumentType;
+  paperSize?: string;
+  orientation?: string;
+  colorMode?: string;
+  duplex?: boolean;
+  copiesPerItem?: number;
+  priority?: string;
+  note?: string;
+  items: PrintItemRequest[];
+}
+
+export interface PrintSummary {
+  batchesTotal: number;
+  batchesDraft: number;
+  batchesQueued: number;
+  batchesPrinting: number;
+  batchesCompleted: number;
+  batchesFailed: number;
+  batchesCancelled: number;
+  itemsTotal: number;
+  itemsPrinted: number;
+  pagesTotal: number;
+  latestBatchAt?: string | null;
+}
+
+/**
  * Feature flags, A/B assignment and status page
  * (phase 9, feature 81): per-center flags with
  * rollout and treatment percentages, deterministic
