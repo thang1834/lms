@@ -488,6 +488,16 @@ const MESSAGES: Record<string, string> = {
     'Không tìm thấy sự cố trạng thái này. Tải lại danh sách sự cố rồi thử lại.',
   STATUS_INCIDENT_INVALID_TRANSITION:
     'Sự cố đã được xử lý xong nên không đổi trạng thái nữa. Mở sự cố mới nếu vấn đề tái diễn.',
+  LANDING_PAGE_NOT_FOUND:
+    'Không tìm thấy trang đích này. Tải lại danh sách trang đích rồi thử lại (trang chưa xuất bản cũng trả lỗi này ở đường dẫn công khai).',
+  LANDING_PAGE_SLUG_ALREADY_EXISTS:
+    'Đã có trang đích đang dùng đường dẫn (slug) này trong trung tâm. Chọn slug khác hoặc xoá trang nháp/đã lưu trữ đang giữ slug trước.',
+  LANDING_PAGE_INVALID_TRANSITION:
+    'Trang đích không ở trạng thái cho phép thao tác này. Tải lại danh sách để xem trạng thái hiện tại (trang đang xuất bản cần tạm dừng trước khi lưu trữ/xoá).',
+  FORM_SUBMISSION_NOT_FOUND:
+    'Không tìm thấy lượt gửi biểu mẫu này. Tải lại danh sách lượt gửi rồi thử lại.',
+  FORM_SUBMISSION_INVALID_TRANSITION:
+    'Lượt gửi không chuyển được sang trạng thái này. Lượt đã chuyển đổi/từ chối là trạng thái cuối; lượt mới cần liên hệ trước khi chuyển đổi.',
   ALUMNI_NOT_FOUND:
     'Không tìm thấy hồ sơ cựu học viên này. Tải lại danh sách cựu học viên rồi thử lại.',
   ALUMNI_ALREADY_EXISTS:

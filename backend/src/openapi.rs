@@ -67,6 +67,7 @@ use crate::modules::exams::proctoring;
 use crate::modules::feature_flags::handler as feature_flags;
 use crate::modules::forecast::handler as forecast;
 use crate::modules::grade_appeals::handler as grade_appeals;
+use crate::modules::landing_pages::handler as landing_pages;
 use crate::modules::learning_path::handler as learning_path;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::meetings::handler as meetings;
@@ -535,6 +536,20 @@ impl Modify for SecurityAddon {
         feature_flags::create_incident,
         feature_flags::set_incident_status,
         feature_flags::status_page,
+        landing_pages::list_pages,
+        landing_pages::create_page,
+        landing_pages::page_summary,
+        landing_pages::get_page,
+        landing_pages::update_page,
+        landing_pages::delete_page,
+        landing_pages::publish_page,
+        landing_pages::pause_page,
+        landing_pages::archive_page,
+        landing_pages::list_submissions,
+        landing_pages::get_submission,
+        landing_pages::set_submission_status,
+        landing_pages::public_page,
+        landing_pages::submit_public,
         meetings::list_meetings,
         meetings::get_session_meeting,
         meetings::upsert_session_meeting,
@@ -1033,6 +1048,13 @@ impl Modify for SecurityAddon {
         Envelope<feature_flags::StatusIncident>,
         Envelope<Vec<feature_flags::StatusIncident>>,
         Envelope<feature_flags::StatusPage>,
+        Envelope<landing_pages::LandingPage>,
+        Envelope<Vec<landing_pages::LandingPage>>,
+        Envelope<landing_pages::LandingPageSummary>,
+        Envelope<landing_pages::FormSubmission>,
+        Envelope<Vec<landing_pages::FormSubmission>>,
+        Envelope<landing_pages::PublicLandingPage>,
+        Envelope<landing_pages::FormSubmissionReceipt>,
         Envelope<meetings::SessionMeeting>,
         Envelope<Vec<meetings::SessionMeeting>>,
         Envelope<Vec<data_exchange::DatasetInfo>>,
@@ -1592,6 +1614,14 @@ impl Modify for SecurityAddon {
         feature_flags::CreateIncidentRequest,
         feature_flags::IncidentStatusRequest,
         feature_flags::StatusIncident,
+        landing_pages::LandingPageRequest,
+        landing_pages::LandingPage,
+        landing_pages::LandingPageSummary,
+        landing_pages::PublicLandingPage,
+        landing_pages::SubmitFormRequest,
+        landing_pages::FormSubmissionReceipt,
+        landing_pages::FormSubmission,
+        landing_pages::FormSubmissionStatusRequest,
         meetings::UpsertMeetingRequest,
         meetings::SessionMeeting,
         data_exchange::DatasetInfo,
@@ -1885,6 +1915,7 @@ impl Modify for SecurityAddon {
         (name = "portfolio", description = "Digital competency portfolio: learners keep skill, project, achievement and language entries, publish the ones the center may see, and teachers endorse published entries, scoped to the caller's center; no file storage, no public link"),
         (name = "forecast", description = "Operations forecast: deterministic monthly linear-trend or moving-average forecasts over existing center data (new enrollments, active students, collected tuition revenue, attendance rate) with bounds, stored history and forecast points, actual-value refresh and mean absolute percentage error, scoped to the caller's center; no AI provider, no external service"),
         (name = "feature-flags", description = "Feature flags, A/B assignment and status page: per-center flags with rollout and treatment percentages, deterministic bucket evaluation for a subject, and status incidents driving the overall operational/degraded/outage state, scoped to the caller's center; no external flag service, no public status page"),
+        (name = "landing-pages", description = "Landing pages and self-built forms: per-center pages with an immutable slug and a self-defined form of at most 20 fields, a draft/published/paused/archived lifecycle, public read and submission endpoints for published pages without authentication (rate-limited, answers validated against the form definition), and a staff lead funnel over the submissions, scoped to the caller's center; no public web rendering, no notification, no lead or account creation"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
     ),
     modifiers(&SecurityAddon)
@@ -2286,6 +2317,17 @@ mod tests {
             "/api/v1/status-incidents",
             "/api/v1/status-incidents/{id}/status",
             "/api/v1/status-page",
+            "/api/v1/landing-pages",
+            "/api/v1/landing-pages/summary",
+            "/api/v1/landing-pages/{id}",
+            "/api/v1/landing-pages/{id}/publish",
+            "/api/v1/landing-pages/{id}/pause",
+            "/api/v1/landing-pages/{id}/archive",
+            "/api/v1/form-submissions",
+            "/api/v1/form-submissions/{id}",
+            "/api/v1/form-submissions/{id}/status",
+            "/api/v1/public/landing-pages/{centerSlug}/{pageSlug}",
+            "/api/v1/public/landing-pages/{centerSlug}/{pageSlug}/submissions",
             "/api/v1/meetings",
             "/api/v1/meetings/calendar.ics",
             "/api/v1/sessions/{id}/meeting",
@@ -2296,7 +2338,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 670, "health/ready + 668 API operations");
+        assert_eq!(operations, 684, "health/ready + 682 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

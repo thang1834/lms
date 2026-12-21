@@ -6621,6 +6621,115 @@ export interface StatusIncident {
   updatedAt: string;
 }
 
+/**
+ * Landing pages and self-built forms (phase 9,
+ * feature 70): per-center pages with an immutable
+ * slug and a self-defined form, a
+ * draft/published/paused/archived lifecycle, public
+ * read/submission for published pages without
+ * authentication, and a staff lead funnel over the
+ * submissions. No public web rendering, no
+ * notification, no lead or account creation.
+ */
+export type LandingPageStatus =
+  | 'draft'
+  | 'published'
+  | 'paused'
+  | 'archived';
+
+export type LandingFormFieldType =
+  | 'text'
+  | 'email'
+  | 'phone'
+  | 'number'
+  | 'textarea'
+  | 'select';
+
+export interface LandingFormField {
+  key: string;
+  label: string;
+  type: LandingFormFieldType;
+  required: boolean;
+  /** Only for select fields. */
+  options?: string[];
+}
+
+export interface LandingPage {
+  id: string;
+  slug: string;
+  title: string;
+  headline?: string | null;
+  body?: string | null;
+  callToActionLabel?: string | null;
+  status: LandingPageStatus;
+  formFields: LandingFormField[];
+  submissionsCount: number;
+  createdByName?: string | null;
+  publishedAt?: string | null;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LandingPageRequest {
+  slug?: string;
+  title: string;
+  headline?: string;
+  body?: string;
+  callToActionLabel?: string;
+  formFields?: LandingFormField[];
+}
+
+export interface LandingPageSummary {
+  pagesTotal: number;
+  pagesDraft: number;
+  pagesPublished: number;
+  pagesPaused: number;
+  pagesArchived: number;
+  submissionsTotal: number;
+  submissionsNew: number;
+  submissionsContacted: number;
+  submissionsConverted: number;
+  submissionsRejected: number;
+  latestSubmissionAt?: string | null;
+}
+
+export interface PublicLandingPage {
+  centerName: string;
+  centerSlug: string;
+  slug: string;
+  title: string;
+  headline?: string | null;
+  body?: string | null;
+  callToActionLabel?: string | null;
+  formFields: LandingFormField[];
+  publishedAt?: string | null;
+}
+
+export type FormSubmissionStatus =
+  | 'new'
+  | 'contacted'
+  | 'converted'
+  | 'rejected';
+
+export interface FormSubmission {
+  id: string;
+  landingPageId: string;
+  pageSlug: string;
+  pageTitle: string;
+  answers: Record<string, string>;
+  status: FormSubmissionStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FormSubmissionReceipt {
+  id: string;
+  pageSlug: string;
+  status: FormSubmissionStatus;
+  createdAt: string;
+}
+
 /** Online meeting links and calendar feed (phase 6, feature 42). */
 export type MeetingProvider =
   | 'zoom' | 'google_meet' | 'microsoft_teams' | 'other';

@@ -42,6 +42,12 @@ use axum::response::{IntoResponse, Response};
 
 use super::ApiError;
 
+/// Bucket name for the public landing-page form submission
+/// (feature 70): the concrete path carries center and page slugs,
+/// so every public submission shares one bucket per peer under
+/// this fixed name instead of minting a bucket per slug.
+const PUBLIC_FORM_SUBMISSION_BUCKET: &str = "/api/v1/public/landing-pages/submissions";
+
 /// Sensitive auth endpoints covered by the shared limit (platform rules,
 /// section 6.2). Authenticated endpoints such as
 /// `logout`/`change-password` are not part of the unauthenticated
@@ -159,9 +165,17 @@ pub async fn auth_rate_limit(
     if request.method() != Method::POST {
         return next.run(request).await;
     }
+    let request_path = request.uri().path();
+    // The public landing-page submission (feature 70) is an
+    // unauthenticated write, so it shares this limit under one
+    // fixed bucket name; its slugs never mint fresh buckets.
+    let public_submission = request_path.starts_with("/api/v1/public/landing-pages/")
+        && request_path.ends_with("/submissions");
     let Some(path) = SENSITIVE_AUTH_PATHS
         .iter()
-        .find(|path| **path == request.uri().path())
+        .find(|path| **path == request_path)
+        .copied()
+        .or_else(|| public_submission.then_some(PUBLIC_FORM_SUBMISSION_BUCKET))
     else {
         return next.run(request).await;
     };

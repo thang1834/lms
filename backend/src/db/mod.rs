@@ -822,6 +822,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            103,
+            Cow::Borrowed("landing_pages_forms"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0103_landing_pages_forms.sql"
+            )),
+            false,
+        ),
     ])
 }
 

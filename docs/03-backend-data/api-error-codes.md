@@ -462,6 +462,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `FEATURE_FLAG_INVALID_TRANSITION` | 422 | Cờ tính năng không ở trạng thái cho phép thao tác này. | Đọc `details.status`; cờ đang bật cần tạm dừng trước khi lưu trữ/xoá, cờ đã lưu trữ khoá sửa. |
 | `STATUS_INCIDENT_NOT_FOUND` | 404 | Sự cố trạng thái không tồn tại trong trung tâm. | Tải lại danh sách sự cố; sự cố của trung tâm khác cũng trả mã này. |
 | `STATUS_INCIDENT_INVALID_TRANSITION` | 422 | Sự cố đã xử lý xong (hoặc đã ở đúng trạng thái đích). | Đọc `details.status`; mở sự cố mới nếu vấn đề tái diễn. |
+| `LANDING_PAGE_NOT_FOUND` | 404 | Trang đích không tồn tại trong trung tâm; ở endpoint công khai cũng trả mã này khi trung tâm/slug không tồn tại hoặc trang chưa xuất bản. | Tải lại danh sách trang; kiểm tra slug và trạng thái xuất bản. |
+| `LANDING_PAGE_SLUG_ALREADY_EXISTS` | 409 | Đã có trang còn sống của trung tâm dùng slug này. | Chọn slug khác, hoặc xoá trang nháp/đã lưu trữ đang giữ slug trước. |
+| `LANDING_PAGE_INVALID_TRANSITION` | 422 | Trang đích không ở trạng thái cho phép thao tác này. | Đọc `details.status`; trang đang xuất bản cần tạm dừng trước khi lưu trữ/xoá, trang đã lưu trữ khoá sửa. |
+| `FORM_SUBMISSION_NOT_FOUND` | 404 | Lượt gửi biểu mẫu không tồn tại trong trung tâm. | Tải lại danh sách lượt gửi; lượt gửi của trung tâm khác cũng trả mã này. |
+| `FORM_SUBMISSION_INVALID_TRANSITION` | 422 | Lượt gửi không chuyển được sang trạng thái đích từ trạng thái hiện tại. | Đọc `details.status`; lượt mới cần liên hệ trước khi chuyển đổi, đã chuyển đổi/từ chối là cuối. |
 | `MEETING_NOT_FOUND` | 404 | Buổi học không có liên kết họp hoặc ngoài phạm vi người gọi. | Tải lại danh sách họp; buổi trung tâm khác/đã huỷ cũng trả mã này. |
 | `MEETING_JOIN_URL_INVALID` | 422 | Liên kết tham gia không phải https của đúng nền tảng. | Dán liên kết Zoom/Meet/Teams gốc từ ứng dụng họp. |
 | `TEACHER_GROUP_NOT_FOUND` | 404 | Không tìm thấy nhóm giáo viên trong trung tâm. | Nhóm trung tâm khác/đã xoá cũng trả mã này; tải lại danh sách nhóm. |

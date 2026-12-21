@@ -272,6 +272,8 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `forecast:manage` | ● | ● | — | — | — | — | — | — | SA/AM chạy dự báo, đối chiếu thực tế, lưu trữ và xoá lần dự báo đã lưu trữ (tính năng 66); giả định chờ chủ dự án chốt |
 | `feature_flags:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc cờ tính năng, đánh giá phân nhóm A/B, đọc trang trạng thái và sự cố của trung tâm (tính năng 81); giả định chờ chủ dự án chốt |
 | `feature_flags:manage` | ● | ● | — | — | — | — | — | — | SA/AM tạo/sửa/bật/tạm dừng/lưu trữ/xoá cờ tính năng, mở và chuyển trạng thái sự cố (tính năng 81); giả định chờ chủ dự án chốt |
+| `landing_pages:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc trang đích, tổng hợp và lượt gửi biểu mẫu của trung tâm (tính năng 70); đọc/gửi biểu mẫu trang đang xuất bản là PUBLIC không cần đăng nhập qua `/api/v1/public/landing-pages/*` (giới hạn tần suất endpoint nhạy cảm, chưa CAPTCHA); giả định chờ chủ dự án chốt |
+| `landing_pages:manage` | ● | ● | — | — | — | — | — | — | SA/AM tạo/sửa/xuất bản/tạm dừng/lưu trữ/xoá trang đích, chuyển trạng thái lượt gửi (tính năng 70); giả định chờ chủ dự án chốt |
 | `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
 | `meetings:manage` | ● | ● | ● | ● | — | — | — | — | Nhân viên toàn trung tâm, giáo viên chỉ buổi mình dạy (tính năng 42); giả định chờ chủ dự án chốt |
 | `ai-tutor:read` | ● | ● | ● | ● | ◐ | — | ◐ | — | ALL trong trung tâm cho SUPER_ADMIN/ACADEMIC_MANAGER/CLASS_COORDINATOR/TEACHER (giám sát, gồm tổng hợp); TA/STUDENT chỉ phiên của mình (tính năng 62); giả định chờ chủ dự án chốt |
