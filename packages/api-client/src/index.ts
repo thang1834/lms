@@ -6637,6 +6637,198 @@ export interface PrintSummary {
 }
 
 /**
+ * Student care services (phase 9, feature 77):
+ * per-center school-bus routes with passenger
+ * rosters and boarding/alighting outcomes,
+ * boarding meal and nap records per student per
+ * day, and medical records followed until
+ * resolved or referred. No vehicle tracking, no
+ * fee charging, no guardian notification, no
+ * medical file storage.
+ */
+export type TransportDirection =
+  | 'pickup'
+  | 'dropoff'
+  | 'round_trip';
+
+export type TransportRouteStatus =
+  | 'draft'
+  | 'active'
+  | 'suspended'
+  | 'archived';
+
+export type TransportPassengerStatus =
+  | 'registered'
+  | 'boarded'
+  | 'dropped'
+  | 'absent'
+  | 'cancelled';
+
+export interface TransportRoute {
+  id: string;
+  name: string;
+  direction: TransportDirection;
+  vehiclePlate?: string | null;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  capacity: number;
+  departureTime?: string | null;
+  status: TransportRouteStatus;
+  note?: string | null;
+  passengerCount: number;
+  boardedCount: number;
+  droppedCount: number;
+  absentCount: number;
+  createdByName?: string | null;
+  activatedAt?: string | null;
+  archivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransportPassenger {
+  id: string;
+  sequence: number;
+  studentName: string;
+  studentCode?: string | null;
+  pickupPoint: string;
+  guardianPhone?: string | null;
+  status: TransportPassengerStatus;
+  note?: string | null;
+  boardedAt?: string | null;
+  droppedAt?: string | null;
+}
+
+export interface TransportRouteDetail extends TransportRoute {
+  passengers: TransportPassenger[];
+}
+
+export interface PassengerRequest {
+  studentName: string;
+  studentCode?: string;
+  pickupPoint: string;
+  guardianPhone?: string;
+  note?: string;
+}
+
+export interface CreateRouteRequest {
+  name: string;
+  direction?: TransportDirection;
+  vehiclePlate?: string;
+  driverName?: string;
+  driverPhone?: string;
+  capacity?: number;
+  departureTime?: string;
+  note?: string;
+  passengers?: PassengerRequest[];
+}
+
+export type BoardingMealType =
+  | 'lunch'
+  | 'snack'
+  | 'lunch_and_snack'
+  | 'none';
+
+export type BoardingRecordStatus =
+  | 'registered'
+  | 'present'
+  | 'absent'
+  | 'completed'
+  | 'cancelled';
+
+export interface BoardingRecord {
+  id: string;
+  studentName: string;
+  studentCode?: string | null;
+  serviceDate: string;
+  mealType: BoardingMealType;
+  nap: boolean;
+  dietaryNote?: string | null;
+  status: BoardingRecordStatus;
+  note?: string | null;
+  checkedInAt?: string | null;
+  checkedOutAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBoardingRequest {
+  studentName: string;
+  studentCode?: string;
+  serviceDate: string;
+  mealType?: BoardingMealType;
+  nap?: boolean;
+  dietaryNote?: string;
+  note?: string;
+}
+
+export type MedicalRecordType =
+  | 'health_check'
+  | 'vaccination'
+  | 'medication'
+  | 'illness'
+  | 'injury'
+  | 'other';
+
+export type MedicalSeverity =
+  | 'low'
+  | 'medium'
+  | 'high'
+  | 'critical';
+
+export type MedicalRecordStatus =
+  | 'open'
+  | 'monitoring'
+  | 'referred'
+  | 'resolved';
+
+export interface MedicalRecord {
+  id: string;
+  studentName: string;
+  studentCode?: string | null;
+  recordType: MedicalRecordType;
+  severity: MedicalSeverity;
+  occurredOn: string;
+  summary: string;
+  actionTaken?: string | null;
+  guardianNotified: boolean;
+  followUpDate?: string | null;
+  status: MedicalRecordStatus;
+  resolvedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateMedicalRequest {
+  studentName: string;
+  studentCode?: string;
+  recordType: MedicalRecordType;
+  severity?: MedicalSeverity;
+  occurredOn: string;
+  summary: string;
+  actionTaken?: string;
+  guardianNotified?: boolean;
+  followUpDate?: string;
+}
+
+export interface StudentCareSummary {
+  routesTotal: number;
+  routesActive: number;
+  routesSuspended: number;
+  passengersTotal: number;
+  passengersBoarded: number;
+  boardingToday: number;
+  boardingPresent: number;
+  medicalOpen: number;
+  medicalMonitoring: number;
+  medicalReferred: number;
+  medicalSevereOpen: number;
+  latestRecordAt?: string | null;
+}
+
+/**
  * Feature flags, A/B assignment and status page
  * (phase 9, feature 81): per-center flags with
  * rollout and treatment percentages, deterministic

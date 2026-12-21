@@ -254,6 +254,11 @@ jobs:
       # against the ephemeral database.
       - name: Bulk printing scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml bulk_printing -- --ignored
+      # Student care scenario tests (feature 77)
+      # follow the same pattern: own seeded centers
+      # against the ephemeral database.
+      - name: Student care scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml student_care -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

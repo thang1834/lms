@@ -86,6 +86,7 @@ use crate::modules::search::handler as search;
 use crate::modules::settings::handler as settings;
 use crate::modules::staff_kpi::handler as staff_kpi;
 use crate::modules::student_card::handler as student_card;
+use crate::modules::student_care::handler as student_care;
 use crate::modules::support::handler as support;
 use crate::modules::teacher::availability;
 use crate::modules::teacher::handler as teacher;
@@ -533,6 +534,23 @@ impl Modify for SecurityAddon {
         bulk_printing::complete_batch,
         bulk_printing::cancel_batch,
         bulk_printing::set_item_status,
+        student_care::list_routes,
+        student_care::create_route,
+        student_care::get_route,
+        student_care::delete_route,
+        student_care::activate_route,
+        student_care::suspend_route,
+        student_care::archive_route,
+        student_care::add_passenger,
+        student_care::set_passenger_status,
+        student_care::list_boarding,
+        student_care::create_boarding,
+        student_care::set_boarding_status,
+        student_care::delete_boarding,
+        student_care::list_medical,
+        student_care::create_medical,
+        student_care::set_medical_status,
+        student_care::care_summary,
         feature_flags::list_flags,
         feature_flags::create_flag,
         feature_flags::flag_summary,
@@ -1056,6 +1074,14 @@ impl Modify for SecurityAddon {
         Envelope<Vec<bulk_printing::PrintBatch>>,
         Envelope<bulk_printing::PrintBatchDetail>,
         Envelope<bulk_printing::PrintSummary>,
+        Envelope<student_care::TransportRoute>,
+        Envelope<Vec<student_care::TransportRoute>>,
+        Envelope<student_care::TransportRouteDetail>,
+        Envelope<student_care::BoardingRecord>,
+        Envelope<Vec<student_care::BoardingRecord>>,
+        Envelope<student_care::MedicalRecord>,
+        Envelope<Vec<student_care::MedicalRecord>>,
+        Envelope<student_care::StudentCareSummary>,
         Envelope<feature_flags::FeatureFlag>,
         Envelope<Vec<feature_flags::FeatureFlag>>,
         Envelope<feature_flags::FlagEvaluation>,
@@ -1627,6 +1653,19 @@ impl Modify for SecurityAddon {
         bulk_printing::PrintBatchItem,
         bulk_printing::PrintBatchDetail,
         bulk_printing::PrintSummary,
+        student_care::PassengerRequest,
+        student_care::CreateRouteRequest,
+        student_care::PassengerStatusRequest,
+        student_care::TransportRoute,
+        student_care::TransportPassenger,
+        student_care::TransportRouteDetail,
+        student_care::CreateBoardingRequest,
+        student_care::BoardingStatusRequest,
+        student_care::BoardingRecord,
+        student_care::CreateMedicalRequest,
+        student_care::MedicalStatusRequest,
+        student_care::MedicalRecord,
+        student_care::StudentCareSummary,
         feature_flags::FlagRequest,
         feature_flags::FeatureFlag,
         feature_flags::EvaluateFlagRequest,
@@ -1937,6 +1976,7 @@ impl Modify for SecurityAddon {
         (name = "portfolio", description = "Digital competency portfolio: learners keep skill, project, achievement and language entries, publish the ones the center may see, and teachers endorse published entries, scoped to the caller's center; no file storage, no public link"),
         (name = "forecast", description = "Operations forecast: deterministic monthly linear-trend or moving-average forecasts over existing center data (new enrollments, active students, collected tuition revenue, attendance rate) with bounds, stored history and forecast points, actual-value refresh and mean absolute percentage error, scoped to the caller's center; no AI provider, no external service"),
         (name = "bulk-printing", description = "Bulk printing: per-center print batches per document type with one item per recipient, shared paper settings and copies, a draft/queued/printing/completed-failed/cancelled queue lifecycle and per-item outcomes, scoped to the caller's center; no document rendering, no file storage, no printer integration"),
+        (name = "student-care", description = "Student care services: per-center school-bus routes with passenger rosters and boarding/alighting outcomes, boarding meal and nap records per student per day, and medical records followed until resolved or referred, scoped to the caller's center; no vehicle tracking, no fee charging, no guardian notification, no medical file storage"),
         (name = "feature-flags", description = "Feature flags, A/B assignment and status page: per-center flags with rollout and treatment percentages, deterministic bucket evaluation for a subject, and status incidents driving the overall operational/degraded/outage state, scoped to the caller's center; no external flag service, no public status page"),
         (name = "landing-pages", description = "Landing pages and self-built forms: per-center pages with an immutable slug and a self-defined form of at most 20 fields, a draft/published/paused/archived lifecycle, public read and submission endpoints for published pages without authentication (rate-limited, answers validated against the form definition), and a staff lead funnel over the submissions, scoped to the caller's center; no public web rendering, no notification, no lead or account creation"),
         (name = "teacher-matching", description = "Teacher-class matching: competency profiles per teacher and subject, a deterministic explainable candidate ranking for planned/ongoing classes (competency, availability, load, campus preference, prior experience) with hard exclusions for conflicts and approved leave, and manager-confirmed assignment with history, scoped to the caller's center"),
@@ -2338,6 +2378,19 @@ mod tests {
             "/api/v1/print-batches/{id}/complete",
             "/api/v1/print-batches/{id}/cancel",
             "/api/v1/print-batches/{id}/items/{itemId}/status",
+            "/api/v1/transport-routes",
+            "/api/v1/transport-routes/{id}",
+            "/api/v1/transport-routes/{id}/activate",
+            "/api/v1/transport-routes/{id}/suspend",
+            "/api/v1/transport-routes/{id}/archive",
+            "/api/v1/transport-routes/{id}/passengers",
+            "/api/v1/transport-routes/{id}/passengers/{passengerId}/status",
+            "/api/v1/boarding-records",
+            "/api/v1/boarding-records/{id}",
+            "/api/v1/boarding-records/{id}/status",
+            "/api/v1/medical-records",
+            "/api/v1/medical-records/{id}/status",
+            "/api/v1/student-care/summary",
             "/api/v1/feature-flags",
             "/api/v1/feature-flags/summary",
             "/api/v1/feature-flags/evaluate",
@@ -2369,7 +2422,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 694, "health/ready + 692 API operations");
+        assert_eq!(operations, 711, "health/ready + 709 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

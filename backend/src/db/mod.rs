@@ -838,6 +838,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0104_bulk_printing.sql")),
             false,
         ),
+        Migration::new(
+            105,
+            Cow::Borrowed("student_care"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0105_student_care.sql")),
+            false,
+        ),
     ])
 }
 

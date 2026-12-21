@@ -274,6 +274,12 @@ Quy tắc trả lỗi: chưa đăng nhập/token không hợp lệ → 401; đã
 | `feature_flags:manage` | ● | ● | — | — | — | — | — | — | SA/AM tạo/sửa/bật/tạm dừng/lưu trữ/xoá cờ tính năng, mở và chuyển trạng thái sự cố (tính năng 81); giả định chờ chủ dự án chốt |
 | `print:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc lô in hàng loạt, mục người nhận và tổng hợp của trung tâm (tính năng 72); giả định chờ chủ dự án chốt |
 | `print:manage` | ● | ● | ● | — | — | — | — | — | SA/AM/CC tạo lô in, đưa vào hàng đợi, bắt đầu/kết thúc/huỷ/xoá lô và ghi kết quả từng mục (tính năng 72); giả định chờ chủ dự án chốt |
+| `transport:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc tuyến xe đưa đón, danh sách học sinh và tổng hợp chăm sóc của trung tâm (tính năng 77); giả định chờ chủ dự án chốt |
+| `transport:manage` | ● | ● | ● | — | — | — | — | — | SA/AM/CC tạo/kích hoạt/tạm dừng/lưu trữ/xoá tuyến xe, thêm học sinh và ghi nhận lên/xuống xe (tính năng 77); giả định chờ chủ dự án chốt |
+| `boarding:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc bản ghi bán trú ăn/ngủ trưa của trung tâm (tính năng 77); giả định chờ chủ dự án chốt |
+| `boarding:manage` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đăng ký bán trú, ghi nhận có mặt/kết thúc/vắng/huỷ và xoá bản ghi chưa dùng (tính năng 77); giả định chờ chủ dự án chốt |
+| `medical:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc hồ sơ y tế học sinh của trung tâm, dữ liệu nhạy cảm (tính năng 77); giáo viên/phụ huynh chưa có quyền, giả định chờ chủ dự án chốt |
+| `medical:manage` | ● | ● | ● | — | — | — | — | — | SA/AM/CC mở hồ sơ y tế và theo dõi tới xử lý xong/chuyển tuyến (tính năng 77); giả định chờ chủ dự án chốt |
 | `landing_pages:read` | ● | ● | ● | — | — | — | — | — | SA/AM/CC đọc trang đích, tổng hợp và lượt gửi biểu mẫu của trung tâm (tính năng 70); đọc/gửi biểu mẫu trang đang xuất bản là PUBLIC không cần đăng nhập qua `/api/v1/public/landing-pages/*` (giới hạn tần suất endpoint nhạy cảm, chưa CAPTCHA); giả định chờ chủ dự án chốt |
 | `landing_pages:manage` | ● | ● | — | — | — | — | — | — | SA/AM tạo/sửa/xuất bản/tạm dừng/lưu trữ/xoá trang đích, chuyển trạng thái lượt gửi (tính năng 70); giả định chờ chủ dự án chốt |
 | `meetings:read` | ● | ● | ● | ● | ● | — | ● | ● | Theo quan hệ buổi: nhân viên toàn trung tâm, GV/TA buổi phụ trách, học viên lớp ghi danh, phụ huynh con đã liên kết (tính năng 42); giả định chờ chủ dự án chốt |
