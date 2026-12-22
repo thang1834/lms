@@ -1471,7 +1471,7 @@ mod integration_tests {
             pool,
             "INSERT INTO classes (center_id, course_id, campus_id, \
                                   code, name, capacity, start_date, status) \
-             VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $4, $5, \
+             VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $4, $5::integer, \
                      '2026-01-01', 'ongoing') \
              RETURNING id::text",
             &[
