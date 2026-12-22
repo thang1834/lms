@@ -549,6 +549,13 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `PERFORMANCE_INVALID_TRANSITION` | 422 | Kịch bản/lượt chạy không đổi trạng thái như vậy được (bật/tắt đúng chiều; xoá cần đang tắt; chỉ lượt đạt ngân sách và chưa phải mốc mới đặt làm mốc được). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
 | `PERFORMANCE_SLUG_ALREADY_EXISTS` | 409 | Mã kịch bản đã được dùng bởi kịch bản còn sống khác trong trung tâm. | Chọn mã kịch bản khác. |
 | `PERFORMANCE_SCENARIO_DISABLED` | 422 | Kịch bản đang tắt nên không ghi lượt chạy được. | Bật kịch bản trước khi ghi lượt chạy. |
+| `LEGAL_DOCUMENT_NOT_FOUND` | 404 | Hồ sơ pháp lý không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách hồ sơ (tính năng 78). |
+| `LEGAL_SIGNER_NOT_FOUND` | 404 | Bên ký không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách bên ký. |
+| `LEGAL_SIGNING_INVALID_TRANSITION` | 422 | Hồ sơ/bên ký không đổi trạng thái như vậy được (hồ sơ draft → pending_signature → signed/rejected/expired/cancelled; sửa hồ sơ/bên ký chỉ khi draft; xoá hồ sơ chỉ draft/cancelled; hết hạn chỉ khi pending_signature đã qua hạn ký). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `LEGAL_DOCUMENT_CODE_ALREADY_EXISTS` | 409 | Mã hồ sơ đã được dùng bởi hồ sơ còn sống khác trong trung tâm. | Chọn mã hồ sơ khác. |
+| `LEGAL_SIGNING_ORDER_ALREADY_EXISTS` | 409 | Bước ký đã có bên ký còn sống khác trong cùng hồ sơ. | Chọn thứ tự ký khác. |
+| `LEGAL_DOCUMENT_NOT_READY` | 422 | Hồ sơ chưa đủ điều kiện gửi ký (thiếu tham chiếu tệp + mã băm SHA-256, chưa có bên ký, hoặc hạn ký đã qua). | Bổ sung phần còn thiếu rồi gửi lại. |
+| `LEGAL_SIGNER_OUT_OF_ORDER` | 422 | Bước ký trước còn đang chờ nên chưa ghi kết quả cho bước này được (ký tuần tự theo thứ tự). | Ghi kết quả cho bước ký trước trước. |
 | `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
 | `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
 | `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |

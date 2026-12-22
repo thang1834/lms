@@ -686,6 +686,20 @@ const MESSAGES: Record<string, string> = {
     'Mã kịch bản này đã được dùng trong trung tâm. Chọn mã khác.',
   PERFORMANCE_SCENARIO_DISABLED:
     'Kịch bản đang tắt nên không ghi lượt chạy được. Bật kịch bản trước.',
+  LEGAL_DOCUMENT_NOT_FOUND:
+    'Không tìm thấy hồ sơ pháp lý này. Tải lại danh sách rồi thử lại.',
+  LEGAL_SIGNER_NOT_FOUND:
+    'Không tìm thấy bên ký này. Tải lại danh sách rồi thử lại.',
+  LEGAL_SIGNING_INVALID_TRANSITION:
+    'Hồ sơ/bên ký này không đổi trạng thái như vậy được. Hồ sơ đã gửi thì không sửa được; chỉ hồ sơ nháp hoặc đã huỷ mới xoá được.',
+  LEGAL_DOCUMENT_CODE_ALREADY_EXISTS:
+    'Mã hồ sơ này đã được dùng trong trung tâm. Chọn mã khác.',
+  LEGAL_SIGNING_ORDER_ALREADY_EXISTS:
+    'Bước ký này đã có bên ký khác trong hồ sơ. Chọn thứ tự khác.',
+  LEGAL_DOCUMENT_NOT_READY:
+    'Hồ sơ chưa đủ điều kiện gửi ký: cần tham chiếu tệp kèm mã băm SHA-256, ít nhất một bên ký và hạn ký chưa qua.',
+  LEGAL_SIGNER_OUT_OF_ORDER:
+    'Bước ký trước còn đang chờ. Ký theo đúng thứ tự đã khai.',
   SECURITY_CAMPAIGN_NOT_FOUND:
     'Không tìm thấy đợt kiểm thử bảo mật này. Tải lại danh sách rồi thử lại.',
   SECURITY_FINDING_NOT_FOUND:

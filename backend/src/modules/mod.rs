@@ -38,6 +38,7 @@ pub mod forecast;
 pub mod grade_appeals;
 pub mod landing_pages;
 pub mod learning_path;
+pub mod legal_signing;
 pub mod lessons;
 pub mod loyalty;
 pub mod meetings;

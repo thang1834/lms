@@ -302,6 +302,11 @@ jobs:
       # seeded centers against the ephemeral database.
       - name: Security testing scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml security_testing -- --ignored
+      # Legal signing scenario tests (feature 78)
+      # follow the same pattern: own seeded
+      # centers against the ephemeral database.
+      - name: Legal signing scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml legal_signing -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

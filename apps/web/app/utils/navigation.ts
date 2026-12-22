@@ -566,6 +566,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Ký số & hồ sơ pháp lý',
+    icon: 'i-lucide-file-signature',
+    to: '/dashboard/legal-signing',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Kiểm thử bảo mật & diễn tập khôi phục',
     icon: 'i-lucide-shield-check',
     to: '/dashboard/security-testing',
