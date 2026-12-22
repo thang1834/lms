@@ -1441,10 +1441,14 @@ mod integration_tests {
         let (messages, total) = list_messages(&pool, &coordinator, &conversation.id, 20, 0)
             .await
             .expect("list messages");
-        assert_eq!(total, 6);
-        assert_eq!(messages.len(), 6);
+        // Three visitor messages, one bot reply
+        // and one staff reply; the message sent
+        // to the closed conversation was rejected
+        // and recorded nothing.
+        assert_eq!(total, 5);
+        assert_eq!(messages.len(), 5);
         assert_eq!(messages[0].sequence_no, 1);
-        assert_eq!(messages[5].sequence_no, 6);
+        assert_eq!(messages[4].sequence_no, 5);
 
         let summary = summary(&pool, &coordinator).await.expect("summary");
         assert_eq!(summary.faqs_total, 1);
@@ -1452,6 +1456,7 @@ mod integration_tests {
         assert_eq!(summary.faq_matches_total, 1);
         assert_eq!(summary.conversations_total, 1);
         assert_eq!(summary.conversations_open, 1);
+        assert_eq!(summary.messages_total, 5);
         assert_eq!(summary.visitor_messages, 3);
         assert_eq!(summary.bot_messages, 1);
         assert_eq!(summary.staff_messages, 1);

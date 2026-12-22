@@ -138,8 +138,12 @@ CREATE TABLE admissions_chatbot_messages (
     sender_kind TEXT NOT NULL
         CHECK (sender_kind IN (
             'visitor', 'bot', 'staff')),
+    -- Visitor and staff input is capped at
+    -- 2000 characters in the service; a bot
+    -- reply copies the FAQ answer, which may
+    -- hold up to 4000.
     body TEXT NOT NULL
-        CHECK (char_length(body) BETWEEN 1 AND 2000),
+        CHECK (char_length(body) BETWEEN 1 AND 4000),
     matched_faq_id UUID,
     match_score INTEGER
         CHECK (match_score IS NULL
