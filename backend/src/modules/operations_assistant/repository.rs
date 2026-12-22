@@ -542,12 +542,15 @@ pub struct ClassFillFinding {
 pub async fn class_fill_findings_tx(
     tx: &mut Tx<'_>,
     center_id: &str,
-    underfilled: bool,
+    rule_kind: &str,
     threshold_percent: i32,
     cap: i64,
 ) -> Result<Vec<ClassFillFinding>, ApiError> {
-    let comparison = if underfilled { "<" } else { ">=" };
-    let order = if underfilled { "ASC" } else { "DESC" };
+    let (comparison, order) = if rule_kind == "class_underfilled" {
+        ("<", "ASC")
+    } else {
+        (">=", "DESC")
+    };
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS class_id, c.code AS class_code, \
                 c.name AS class_name, c.capacity, \

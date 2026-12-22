@@ -362,8 +362,10 @@ pub fn clean_rule_params(
         }
         "sessions_without_teacher" | "stale_crm_leads" | "overdue_tuition_invoices" => {
             reject_extra(threshold_percent.is_some(), "thresholdPercent")?;
+            // Default windows: stale leads 3 days;
+            // sessions without teacher and overdue
+            // invoices 7 days.
             let default_window = match rule_kind {
-                "sessions_without_teacher" => 7,
                 "stale_crm_leads" => 3,
                 _ => 7,
             };
@@ -481,7 +483,7 @@ pub fn format_vnd(amount: i64) -> String {
     let digits = amount.unsigned_abs().to_string();
     let mut grouped = String::new();
     for (index, ch) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
             grouped.push('.');
         }
         grouped.push(ch);
@@ -501,13 +503,9 @@ pub fn fingerprint(rule_id: &str, subject_id: Option<&str>) -> String {
     format!("{rule_id}:{subject}")
 }
 
-fn class_finding_fields(
-    rule: &LockedRule,
-    finding: &ClassFillFinding,
-    underfilled: bool,
-) -> SuggestionFields {
+fn class_finding_fields(rule: &LockedRule, finding: &ClassFillFinding) -> SuggestionFields {
     let threshold = i64::from(rule.threshold_percent.unwrap_or_default());
-    let (title, detail) = if underfilled {
+    let (title, detail) = if rule.rule_kind == "class_underfilled" {
         (
             format!("Lớp {} chưa đủ sĩ số", finding.class_code),
             format!(
@@ -725,18 +723,17 @@ async fn evaluate_rule(
     let window_days = rule.window_days.unwrap_or(7);
     match rule.rule_kind.as_str() {
         "class_underfilled" | "class_nearly_full" => {
-            let underfilled = rule.rule_kind == "class_underfilled";
             let findings = repository::class_fill_findings_tx(
                 tx,
                 center_id,
-                underfilled,
+                &rule.rule_kind,
                 rule.threshold_percent.unwrap_or_default(),
                 FINDINGS_CAP,
             )
             .await?;
             Ok(findings
                 .iter()
-                .map(|finding| class_finding_fields(rule, finding, underfilled))
+                .map(|finding| class_finding_fields(rule, finding))
                 .collect())
         }
         "sessions_without_teacher" => {
