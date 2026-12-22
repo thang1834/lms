@@ -1,0 +1,34 @@
+name: Bookkeeping 2026-12-23
+# One-off catch-up for the 2026-12-22 "all di" batch (Walter approved):
+# full PR bodies + assignee/milestone/labels for merged PR #279-#285 and
+# specific evidence comments on the feature issues (kept open for the
+# provider/legal/pricing decisions). Idempotent; re-running changes
+# nothing twice. Project #12 board sync is not done here (PAT has no
+# Projects permission; owed via browser).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/bookkeeping_2026_12_23.py'
+      - 'scripts/bookkeeping_bodies_2026_12_23/**'
+      - '.github/workflows/bookkeeping-2026-12-23.yml'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: bookkeeping-2026-12-23
+  cancel-in-progress: false
+jobs:
+  bookkeeping:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Full PR bodies and feature issue evidence comments
+        env:
+          GH_TOKEN: ${{ secrets.TU_DONG_HOA_PAT }}
+        run: python3 scripts/bookkeeping_2026_12_23.py
