@@ -951,6 +951,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0119_speaking_review.sql")),
             false,
         ),
+        Migration::new(
+            120,
+            Cow::Borrowed("admissions_chatbot"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0120_admissions_chatbot.sql")),
+            false,
+        ),
     ])
 }
 

@@ -2,6 +2,7 @@
 //! service and repository following the pragmatic Clean Architecture rules.
 pub mod account_protection;
 pub mod admin;
+pub mod admissions_chatbot;
 pub mod ai_tutor;
 pub mod analytics;
 pub mod anti_abuse;

@@ -581,6 +581,11 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `SPEAKING_RUBRIC_NOT_ACTIVE` | 422 | Thang chưa kích hoạt hoặc đã tắt nên không tạo phiên chấm được. | Kích hoạt thang trước khi tạo phiên. |
 | `SPEAKING_SESSION_NOT_READY` | 422 | Phiên chưa chấm đủ mọi tiêu chí của thang nên chưa gửi duyệt được. | Chấm đủ các tiêu chí rồi gửi duyệt. |
 | `SPEAKING_SCORE_OUT_OF_RANGE` | 422 | Điểm nằm ngoài khoảng 0..điểm tối đa của tiêu chí. | Nhập điểm trong khoảng cho phép. |
+| `ADMISSIONS_CHATBOT_FAQ_NOT_FOUND` | 404 | Câu hỏi thường gặp của chatbot tuyển sinh không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách câu hỏi (tính năng 69). |
+| `ADMISSIONS_CHATBOT_CONVERSATION_NOT_FOUND` | 404 | Hội thoại chatbot tuyển sinh không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách hội thoại. |
+| `ADMISSIONS_CHATBOT_FAQ_QUESTION_ALREADY_EXISTS` | 409 | Trung tâm đã có câu hỏi thường gặp còn sống khác với cùng nội dung câu hỏi (không phân biệt hoa thường). | Sửa câu hỏi hiện có thay vì tạo mới. |
+| `ADMISSIONS_CHATBOT_FAQ_NOT_READY` | 422 | Câu hỏi chưa đủ điều kiện xuất bản/giữ trạng thái đã xuất bản (chưa có từ khoá nào để bot khớp). | Thêm ít nhất một từ khoá rồi thử lại. |
+| `ADMISSIONS_CHATBOT_INVALID_TRANSITION` | 422 | Câu hỏi/hội thoại không đổi trạng thái như vậy được (câu hỏi đã lưu trữ đóng băng, đã xuất bản phải gỡ/lưu trữ trước khi xoá; hội thoại đã đóng phải mở lại trước khi ghi tin). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
 | `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
 | `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
 | `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |

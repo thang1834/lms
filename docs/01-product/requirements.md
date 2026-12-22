@@ -834,6 +834,21 @@ Nhóm bổ sung gồm:
   chưa nhận dạng giọng nói, chưa gọi AI ngoài và không tự khẳng định
   điểm tự động; giả định chờ chủ dự án chốt ghi ở mục 2.68 của đặc tả
   API.
+- **69 Chatbot tư vấn tuyển sinh (GĐ5, P2):** lát cắt tự chứa
+  (migration `0120_admissions_chatbot`) thêm kho câu hỏi thường gặp theo
+  trung tâm (tám chủ đề học phí/lịch học/khoá học/đăng ký/học thử/địa
+  điểm/chính sách/khác, từ khoá, ưu tiên hoà, vòng đời nháp → đã xuất
+  bản → đã lưu trữ) và sổ hội thoại nội bộ (mở → chờ nhân viên → đóng,
+  nhãn kênh, người phụ trách tuỳ chọn, tin khách/bot/nhân viên theo thứ
+  tự): tin của khách khớp cục bộ xác định theo từ khoá (gấp dấu tiếng
+  Việt, câu đã xuất bản khớp nhất trả lời kèm trích dẫn câu hỏi + điểm,
+  không khớp chuyển nhân viên thay vì đoán), nhân viên trả lời thì gỡ
+  trạng thái chờ. Không gọi AI bên ngoài, không widget công khai, không
+  gửi tin ra ngoài, không thu thập tên/số điện thoại/email của khách;
+  CRM tuyển sinh (tính năng 32) giữ thông tin liên hệ + phễu lead và
+  trang đích (tính năng 70) giữ trang/biểu mẫu công khai, hội thoại
+  chuyển nhân viên không tự tạo lead. Giả định chờ chốt ghi ở mục 2.68
+  của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

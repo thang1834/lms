@@ -8127,6 +8127,33 @@ export interface OperationsAssistantSuggestion {
   updatedAt: string;
 }
 
+// Admissions chatbot (feature 69): per-center
+// FAQ knowledge base with a
+// draft/published/archived lifecycle plus an
+// internal conversation ledger
+// (open/escalated/closed). Visitor messages
+// are matched locally and deterministically
+// against the published FAQs; no external AI
+// is called, no public widget is exposed,
+// nothing is sent outside the system and no
+// visitor contact details are collected.
+export interface AdmissionsChatbotFaq {
+  id: string;
+  topic: string;
+  question: string;
+  answer: string;
+  keywords: string[];
+  status: string;
+  priority: number;
+  matchCount: number;
+  lastMatchedAt?: string | null;
+  publishedAt?: string | null;
+  archivedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // Speaking grading / AI review registry
 // (feature 63): per-center speaking rubrics
 // with criteria and maximum scores, and
@@ -8148,6 +8175,24 @@ export interface SpeakingRubric {
   criteriaTotal: number;
   maxTotalScore: number;
   sessionsTotal: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdmissionsChatbotConversation {
+  id: string;
+  channel: string;
+  status: string;
+  assignedTo?: string | null;
+  assignedToName?: string | null;
+  messagesTotal: number;
+  visitorMessages: number;
+  botMessages: number;
+  staffMessages: number;
+  escalatedAt?: string | null;
+  closedAt?: string | null;
+  lastMessageAt?: string | null;
   createdByName?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -8249,6 +8294,43 @@ export interface SpeakingReviewSummary {
   sessionsReturned: number;
   sessionsCancelled: number;
   scoresTotal: number;
+}
+
+export interface AdmissionsChatbotMessage {
+  id: string;
+  conversationId: string;
+  sequenceNo: number;
+  senderKind: string;
+  body: string;
+  matchedFaqId?: string | null;
+  matchedQuestion?: string | null;
+  matchScore?: number | null;
+  staffUserName?: string | null;
+  createdAt: string;
+}
+
+export interface AdmissionsChatbotMessageExchange {
+  conversation: AdmissionsChatbotConversation;
+  message: AdmissionsChatbotMessage;
+  botMessage?: AdmissionsChatbotMessage | null;
+  escalated: boolean;
+}
+
+export interface AdmissionsChatbotSummary {
+  faqsTotal: number;
+  faqsDraft: number;
+  faqsPublished: number;
+  faqsArchived: number;
+  faqMatchesTotal: number;
+  conversationsTotal: number;
+  conversationsOpen: number;
+  conversationsEscalated: number;
+  conversationsClosed: number;
+  messagesTotal: number;
+  visitorMessages: number;
+  botMessages: number;
+  staffMessages: number;
+  botAnswerRatePercent: number;
 }
 
 // Security testing and recovery-drill

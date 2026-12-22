@@ -572,6 +572,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Chatbot tư vấn tuyển sinh',
+    icon: 'i-lucide-messages-square',
+    to: '/dashboard/admissions-chatbot',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Kênh Zalo OA/SMS/Email',
     icon: 'i-lucide-send',
     to: '/dashboard/notification-channels',
