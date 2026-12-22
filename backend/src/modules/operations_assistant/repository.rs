@@ -678,7 +678,7 @@ pub async fn overdue_tuition_invoices_tx(
     let row = sqlx::query(
         "SELECT count(*) AS invoice_count, \
                 COALESCE(sum(total_amount_vnd \
-                             - paid_amount_vnd), 0) \
+                             - paid_amount_vnd), 0)::bigint \
                     AS outstanding_vnd \
          FROM tuition_invoices \
          WHERE center_id = $1::uuid \
