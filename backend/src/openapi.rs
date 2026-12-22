@@ -74,6 +74,7 @@ use crate::modules::exams::organization as bank_organization;
 use crate::modules::exams::proctoring;
 use crate::modules::feature_flags::handler as feature_flags;
 use crate::modules::forecast::handler as forecast;
+use crate::modules::franchise::handler as franchise;
 use crate::modules::grade_appeals::handler as grade_appeals;
 use crate::modules::landing_pages::handler as landing_pages;
 use crate::modules::learning_path::handler as learning_path;
@@ -823,6 +824,26 @@ impl Modify for SecurityAddon {
         admissions_chatbot::escalate_conversation,
         admissions_chatbot::close_conversation,
         admissions_chatbot::reopen_conversation,
+        franchise::list_partners,
+        franchise::create_partner,
+        franchise::get_partner,
+        franchise::update_partner,
+        franchise::transition_partner,
+        franchise::delete_partner,
+        franchise::franchise_summary,
+        franchise::list_packages,
+        franchise::create_package,
+        franchise::get_package,
+        franchise::update_package,
+        franchise::activate_package,
+        franchise::deactivate_package,
+        franchise::delete_package,
+        franchise::list_checklist_items,
+        franchise::create_checklist_item,
+        franchise::get_checklist_item,
+        franchise::update_checklist_item,
+        franchise::transition_checklist_item,
+        franchise::delete_checklist_item,
         security_testing::list_campaigns,
         security_testing::create_campaign,
         security_testing::get_campaign,
@@ -1511,6 +1532,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<admissions_chatbot::AdmissionsChatbotMessage>>,
         Envelope<admissions_chatbot::AdmissionsChatbotMessageExchange>,
         Envelope<admissions_chatbot::AdmissionsChatbotSummary>,
+        Envelope<Vec<franchise::FranchisePartner>>,
+        Envelope<franchise::FranchisePartner>,
+        Envelope<Vec<franchise::FranchiseWhiteLabelPackage>>,
+        Envelope<franchise::FranchiseWhiteLabelPackage>,
+        Envelope<Vec<franchise::FranchiseChecklistItem>>,
+        Envelope<franchise::FranchiseChecklistItem>,
+        Envelope<franchise::FranchiseSummary>,
         Envelope<Vec<security_testing::SecurityTestCampaign>>,
         Envelope<security_testing::SecurityTestCampaign>,
         Envelope<Vec<security_testing::SecurityFinding>>,
@@ -2238,6 +2266,14 @@ impl Modify for SecurityAddon {
         admissions_chatbot::AdmissionsChatbotMessageExchange,
         admissions_chatbot::AdmissionsChatbotEscalateRequest,
         admissions_chatbot::AdmissionsChatbotSummary,
+        franchise::FranchisePartnerRequest,
+        franchise::FranchisePartner,
+        franchise::FranchisePackageRequest,
+        franchise::FranchiseWhiteLabelPackage,
+        franchise::FranchiseChecklistRequest,
+        franchise::FranchiseChecklistItem,
+        franchise::FranchiseTransitionRequest,
+        franchise::FranchiseSummary,
         security_testing::SecurityTestCampaignRequest,
         security_testing::SecurityTestCampaign,
         security_testing::SecurityFindingRequest,
@@ -2537,6 +2573,7 @@ impl Modify for SecurityAddon {
         (name = "document-ocr", description = "Document OCR registry: per-center scanned identity and credential documents with OCR runs (queued/processing/completed/failed/reviewed), extracted fields awaiting staff review (approved/corrected/rejected), file references with SHA-256 hashes and sensitive values masked in list reads; no OCR engine runs, no file is stored and no data leaves the center"),
         (name = "notification-channels", description = "Notification channel registry: per-center Zalo OA/SMS/email channel configurations with a draft/ready/disabled lifecycle, configuration reference names (never secret values), quiet hours and message limits, routing rules by notification category and internal dry-run tests against the existing outbox; no provider is called and nothing is sent externally"),
         (name = "operations-assistant", description = "Operations assistant suggestion ledger: per-center deterministic rules over the center own data (class fill rate, sessions without a teacher, overdue internal tasks, stale CRM leads, overdue tuition invoices), suggestions raised by rule runs or proposed by hand, and a pending/approved/rejected/applied lifecycle where applied only records a change made by hand in the owning module; no external AI provider is called and nothing is applied automatically"),
+        (name = "franchise", description = "Franchise and white-label registry: per-center franchise partners with a prospect/negotiating/active/suspended/terminated lifecycle, white-label brand packages with colors, logo references and unverified domain reference strings, and an operational readiness checklist; no fee or contract term is stored, no domain is resolved, no tenant is created and the live multi-brand registry stays in branding"),
         (name = "security-testing", description = "Security testing and recovery-drill registry: per-center security test campaigns, findings with severity-based remediation deadlines and overdue tracking, and center-level recovery exercises with RTO targets and cadence; no penetration test is run, nothing is scanned and no backup is restored"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
@@ -3047,7 +3084,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 1015, "health/ready + 1013 API operations");
+        assert_eq!(operations, 1035, "health/ready + 1033 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

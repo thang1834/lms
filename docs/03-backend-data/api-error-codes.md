@@ -603,6 +603,16 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `OCR_RUN_ALREADY_ACTIVE` | 409 | Giấy tờ đã có lượt OCR đang chờ hoặc đang xử lý. | Hoàn thành hoặc ghi thất bại lượt đang hoạt động trước. |
 | `OCR_RUN_NOT_READY` | 422 | Lượt OCR chưa đóng duyệt được (chưa có trường trích xuất nào, hoặc còn trường chờ duyệt). | Ghi trường và duyệt/sửa/từ chối mọi trường rồi đóng duyệt lại. |
 | `OCR_FIELD_ALREADY_EXISTS` | 409 | Tên trường đã có trường còn sống khác trong cùng lượt OCR. | Sửa trường hiện có thay vì thêm mới. |
+| `FRANCHISE_PARTNER_NOT_FOUND` | 404 | Đối tác nhượng quyền không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đối tác (tính năng 79). |
+| `FRANCHISE_PACKAGE_NOT_FOUND` | 404 | Gói white-label không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách gói. |
+| `FRANCHISE_CHECKLIST_ITEM_NOT_FOUND` | 404 | Mốc checklist vận hành không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách mốc. |
+| `FRANCHISE_INVALID_TRANSITION` | 422 | Không đổi trạng thái như vậy được (vòng đời đối tác/gói/mốc; đối tác đã chấm dứt đóng băng; xoá đối tác chỉ tiềm năng/đã chấm dứt, xoá gói chỉ nháp). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `FRANCHISE_PARTNER_CODE_ALREADY_EXISTS` | 409 | Mã đối tác đã được dùng bởi đối tác còn sống khác trong trung tâm. | Chọn mã đối tác khác. |
+| `FRANCHISE_PACKAGE_CODE_ALREADY_EXISTS` | 409 | Mã gói đã được dùng bởi gói còn sống khác trong trung tâm. | Chọn mã gói khác. |
+| `FRANCHISE_PACKAGE_DOMAIN_ALREADY_EXISTS` | 409 | Tên miền tham chiếu đã được khai cho gói còn sống khác trong trung tâm (chỉ duy nhất trong trung tâm, chưa kiểm chứng DNS). | Chọn tên miền tham chiếu khác. |
+| `FRANCHISE_PACKAGE_ACTIVE_ALREADY_EXISTS` | 409 | Đối tác đã có một gói white-label đang hoạt động. | Đưa gói đang hoạt động về nháp trước. |
+| `FRANCHISE_PARTNER_NOT_READY` | 422 | Đối tác chưa đủ điều kiện hoạt động/khôi phục (chưa có gói đang hoạt động hoặc còn mốc bắt buộc chưa xong/chưa miễn). | Kích hoạt một gói và hoàn thành/miễn mọi mốc bắt buộc. |
+| `FRANCHISE_PACKAGE_NOT_READY` | 422 | Gói chưa đủ điều kiện kích hoạt/giữ hoạt động (thiếu tên miền tham chiếu hoặc đối tác chưa đàm phán/hoạt động). | Khai tên miền tham chiếu và chuyển đối tác sang đàm phán/hoạt động. |
 | `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
 | `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
 | `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |

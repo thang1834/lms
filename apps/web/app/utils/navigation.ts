@@ -614,6 +614,12 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    label: 'Nhượng quyền & white-label',
+    icon: 'i-lucide-store',
+    to: '/dashboard/franchise',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER'],
+  },
+  {
     label: 'Kiểm thử bảo mật & diễn tập khôi phục',
     icon: 'i-lucide-shield-check',
     to: '/dashboard/security-testing',
