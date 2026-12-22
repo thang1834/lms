@@ -331,6 +331,16 @@ jobs:
       # database.
       - name: Admissions chatbot scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml admissions_chatbot -- --ignored
+      # Call center scenario tests (feature 73)
+      # follow the same pattern: own seeded
+      # centers against the ephemeral database.
+      - name: Call center scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml call_center -- --ignored
+      # Document OCR scenario tests (feature 75)
+      # follow the same pattern: own seeded
+      # centers against the ephemeral database.
+      - name: Document OCR scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml document_ocr -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

@@ -728,6 +728,22 @@ const MESSAGES: Record<string, string> = {
     'Tham chiếu ghi âm này đã được đăng ký trong trung tâm. Kiểm tra lại tham chiếu.',
   CALL_RECORDING_RETENTION_NOT_DUE:
     'Bản ghi âm chưa qua hạn lưu nên chưa xoá tham chiếu được. Đợi qua hạn lưu rồi xoá.',
+  OCR_DOCUMENT_NOT_FOUND:
+    'Không tìm thấy giấy tờ này. Tải lại danh sách rồi thử lại.',
+  OCR_RUN_NOT_FOUND:
+    'Không tìm thấy lượt OCR này. Tải lại danh sách rồi thử lại.',
+  OCR_FIELD_NOT_FOUND:
+    'Không tìm thấy trường trích xuất này. Tải lại danh sách rồi thử lại.',
+  OCR_INVALID_TRANSITION:
+    'Giấy tờ/lượt OCR/trường này không đổi trạng thái như vậy được. Giấy tờ đã có lượt OCR thì không sửa được; trường chỉ ghi khi lượt đã hoàn thành và chưa đóng duyệt.',
+  OCR_DOCUMENT_CODE_ALREADY_EXISTS:
+    'Mã giấy tờ này đã được dùng trong trung tâm. Chọn mã khác.',
+  OCR_RUN_ALREADY_ACTIVE:
+    'Giấy tờ này đang có lượt OCR chờ/đang xử lý. Hoàn thành hoặc ghi thất bại lượt đó trước.',
+  OCR_RUN_NOT_READY:
+    'Lượt OCR chưa đóng duyệt được: cần ít nhất một trường trích xuất và mọi trường đã có quyết định duyệt/sửa/từ chối.',
+  OCR_FIELD_ALREADY_EXISTS:
+    'Lượt OCR này đã có trường cùng tên. Sửa trường hiện có thay vì thêm mới.',
   NOTIFICATION_CHANNEL_NOT_FOUND:
     'Không tìm thấy kênh thông báo này. Tải lại danh sách rồi thử lại.',
   NOTIFICATION_CHANNEL_ROUTE_NOT_FOUND:

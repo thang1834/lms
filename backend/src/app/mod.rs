@@ -60,6 +60,7 @@ use crate::modules::data_migration::handler as data_migration_handler;
 use crate::modules::devices::handler as devices_handler;
 use crate::modules::discounts::handler as discounts_handler;
 use crate::modules::discussions::handler as discussions_handler;
+use crate::modules::document_ocr::handler as document_ocr_handler;
 use crate::modules::documents::library as documents_handler;
 use crate::modules::equipment::handler as equipment_handler;
 use crate::modules::exams::exam_client as exam_client_handler;
@@ -1908,6 +1909,62 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/call-center/summary",
             get(call_center_handler::call_center_summary),
+        )
+        .route(
+            "/api/v1/document-ocr/documents",
+            get(document_ocr_handler::list_documents).post(document_ocr_handler::create_document),
+        )
+        .route(
+            "/api/v1/document-ocr/documents/{id}",
+            get(document_ocr_handler::get_document)
+                .put(document_ocr_handler::update_document)
+                .delete(document_ocr_handler::delete_document),
+        )
+        .route(
+            "/api/v1/document-ocr/documents/{id}/archive",
+            post(document_ocr_handler::archive_document),
+        )
+        .route(
+            "/api/v1/document-ocr/documents/{id}/restore",
+            post(document_ocr_handler::restore_document),
+        )
+        .route(
+            "/api/v1/document-ocr/documents/{id}/runs",
+            get(document_ocr_handler::list_document_runs).post(document_ocr_handler::create_run),
+        )
+        .route(
+            "/api/v1/document-ocr/runs",
+            get(document_ocr_handler::list_runs),
+        )
+        .route(
+            "/api/v1/document-ocr/runs/{id}",
+            get(document_ocr_handler::get_run),
+        )
+        .route(
+            "/api/v1/document-ocr/runs/{id}/transition",
+            post(document_ocr_handler::transition_run),
+        )
+        .route(
+            "/api/v1/document-ocr/runs/{id}/fields",
+            get(document_ocr_handler::list_run_fields).post(document_ocr_handler::create_field),
+        )
+        .route(
+            "/api/v1/document-ocr/fields",
+            get(document_ocr_handler::list_fields),
+        )
+        .route(
+            "/api/v1/document-ocr/fields/{id}",
+            get(document_ocr_handler::get_field)
+                .put(document_ocr_handler::update_field)
+                .delete(document_ocr_handler::delete_field),
+        )
+        .route(
+            "/api/v1/document-ocr/fields/{id}/review",
+            post(document_ocr_handler::review_field),
+        )
+        .route(
+            "/api/v1/document-ocr/summary",
+            get(document_ocr_handler::document_ocr_summary),
         )
         .route(
             "/api/v1/notification-channels",

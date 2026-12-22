@@ -584,6 +584,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Quét OCR giấy tờ',
+    icon: 'i-lucide-scan-text',
+    to: '/dashboard/document-ocr',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Kênh Zalo OA/SMS/Email',
     icon: 'i-lucide-send',
     to: '/dashboard/notification-channels',
