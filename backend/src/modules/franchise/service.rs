@@ -33,8 +33,8 @@
 //! requiring a domain reference and a partner
 //! in negotiating/active, the checklist kinds
 //! and statuses, read+manage limited to
-//! SUPER_ADMIN/ACADEMIC_MANAGER (no
-//! CLASS_COORDINATOR, no PLATFORM_ADMIN).
+//! `SUPER_ADMIN`/`ACADEMIC_MANAGER` (no
+//! `CLASS_COORDINATOR`, no `PLATFORM_ADMIN`).
 
 use axum::http::StatusCode;
 use sqlx::PgPool;
@@ -65,8 +65,8 @@ pub const CHECKLIST_STATUSES: [&str; 5] = ["pending", "in_progress", "done", "bl
 
 /// Roles that may read and manage the
 /// registry. Partner records are commercially
-/// sensitive, so CLASS_COORDINATOR is not a
-/// reader here, and PLATFORM_ADMIN receives
+/// sensitive, so `CLASS_COORDINATOR` is not a
+/// reader here, and `PLATFORM_ADMIN` receives
 /// nothing until the owner decides a
 /// platform-level franchise view.
 const MANAGER_ROLES: [&str; 2] = ["SUPER_ADMIN", "ACADEMIC_MANAGER"];
@@ -413,15 +413,10 @@ pub fn clean_due_date(value: &str) -> Result<String, ApiError> {
 pub fn partner_can_transition(from: &str, to: &str) -> bool {
     matches!(
         (from, to),
-        ("prospect", "negotiating")
-            | ("prospect", "terminated")
-            | ("negotiating", "prospect")
-            | ("negotiating", "active")
-            | ("negotiating", "terminated")
-            | ("active", "suspended")
-            | ("active", "terminated")
-            | ("suspended", "active")
-            | ("suspended", "terminated")
+        ("prospect", "negotiating" | "terminated")
+            | ("negotiating", "prospect" | "active" | "terminated")
+            | ("active", "suspended" | "terminated")
+            | ("suspended", "active" | "terminated")
     )
 }
 
@@ -431,19 +426,10 @@ pub fn partner_can_transition(from: &str, to: &str) -> bool {
 pub fn checklist_can_transition(from: &str, to: &str) -> bool {
     matches!(
         (from, to),
-        ("pending", "in_progress")
-            | ("pending", "done")
-            | ("pending", "blocked")
-            | ("pending", "waived")
-            | ("in_progress", "pending")
-            | ("in_progress", "done")
-            | ("in_progress", "blocked")
-            | ("in_progress", "waived")
-            | ("blocked", "pending")
-            | ("blocked", "in_progress")
-            | ("blocked", "waived")
-            | ("done", "pending")
-            | ("waived", "pending")
+        ("pending" | "blocked", "in_progress")
+            | ("pending" | "in_progress", "done" | "blocked")
+            | ("pending" | "in_progress" | "blocked", "waived")
+            | ("in_progress" | "blocked" | "done" | "waived", "pending")
     )
 }
 
