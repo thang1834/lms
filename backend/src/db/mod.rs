@@ -972,6 +972,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0122_document_ocr.sql")),
             false,
         ),
+        Migration::new(
+            123,
+            Cow::Borrowed("franchise_whitelabel"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0123_franchise_whitelabel.sql"
+            )),
+            false,
+        ),
     ])
 }
 

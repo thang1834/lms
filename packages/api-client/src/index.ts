@@ -8262,6 +8262,59 @@ export interface OperationsAssistantRule {
   updatedAt: string;
 }
 
+// Franchise partner and white-label
+// registry (feature 79): per-center
+// franchise partners with a prospect /
+// negotiating / active / suspended /
+// terminated lifecycle, white-label brand
+// packages (display name, colors, logo
+// reference, unverified domain reference,
+// draft / active) and an operational
+// readiness checklist. No fee or contract
+// term is stored, no domain is resolved and
+// no tenant is created.
+export interface FranchisePartner {
+  id: string;
+  code: string;
+  organizationName: string;
+  regionLabel?: string | null;
+  description?: string | null;
+  status: string;
+  statusChangedAt?: string | null;
+  packagesTotal: number;
+  packagesActive: number;
+  checklistTotal: number;
+  checklistRequiredTotal: number;
+  checklistRequiredDone: number;
+  checklistBlocked: number;
+  checklistOverdueOpen: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FranchiseWhiteLabelPackage {
+  id: string;
+  partnerId: string;
+  partnerCode?: string | null;
+  partnerOrganizationName?: string | null;
+  partnerStatus?: string | null;
+  code: string;
+  displayName: string;
+  tagline?: string | null;
+  primaryColor: string;
+  accentColor: string;
+  logoReference?: string | null;
+  domainReference?: string | null;
+  status: string;
+  activatedAt?: string | null;
+  checklistTotal: number;
+  checklistDone: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface OperationsAssistantSuggestion {
   id: string;
   ruleId?: string | null;
@@ -8431,6 +8484,28 @@ export interface SpeakingSession {
   updatedAt: string;
 }
 
+export interface FranchiseChecklistItem {
+  id: string;
+  partnerId: string;
+  partnerCode?: string | null;
+  partnerOrganizationName?: string | null;
+  packageId?: string | null;
+  packageCode?: string | null;
+  packageDisplayName?: string | null;
+  kind: string;
+  title: string;
+  description?: string | null;
+  isRequired: boolean;
+  dueDate?: string | null;
+  isOverdue: boolean;
+  sortOrder: number;
+  status: string;
+  completedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SpeakingScore {
   id: string;
   sessionId: string;
@@ -8495,6 +8570,26 @@ export interface AdmissionsChatbotSummary {
   botMessages: number;
   staffMessages: number;
   botAnswerRatePercent: number;
+}
+
+export interface FranchiseSummary {
+  partnersTotal: number;
+  partnersProspect: number;
+  partnersNegotiating: number;
+  partnersActive: number;
+  partnersSuspended: number;
+  partnersTerminated: number;
+  packagesTotal: number;
+  packagesDraft: number;
+  packagesActive: number;
+  checklistTotal: number;
+  checklistPending: number;
+  checklistInProgress: number;
+  checklistDone: number;
+  checklistBlocked: number;
+  checklistWaived: number;
+  checklistRequiredOpen: number;
+  checklistOverdueOpen: number;
 }
 
 // Security testing and recovery-drill

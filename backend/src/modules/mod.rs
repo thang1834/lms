@@ -38,6 +38,7 @@ pub mod equipment;
 pub mod exams;
 pub mod feature_flags;
 pub mod forecast;
+pub mod franchise;
 pub mod grade_appeals;
 pub mod landing_pages;
 pub mod learning_path;

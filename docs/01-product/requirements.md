@@ -874,6 +874,21 @@ Nhóm bổ sung gồm:
   Engine OCR thật, kho tệp và xử lý ngoài chờ chủ dự án chốt nhà cung
   cấp + quyết định dữ liệu; giả định chờ chốt ghi ở mục 2.72 của đặc
   tả API.
+- **79 Nhượng quyền/white-label (P0):** thương hiệu đa trung tâm đang chạy
+  thật (hồ sơ thương hiệu, tên miền phân giải, mẫu tin) đã có ở tính năng
+  50/migration `0109` và hồ sơ pháp lý/ký số ở tính năng 78; lát cắt tự
+  chứa tiếp theo (migration `0123_franchise_whitelabel`) thêm sổ đối tác
+  nhượng quyền theo trung tâm (tên tổ chức, vòng đời tiềm năng → đang đàm
+  phán → đang hoạt động → tạm ngưng/chấm dứt), gói thương hiệu white-label
+  của đối tác (tên hiển thị, màu/logo tham chiếu, tên miền dạng chuỗi tham
+  chiếu chưa kiểm chứng DNS, nháp/đang hoạt động, một gói hoạt động cho mỗi
+  đối tác) và checklist mốc vận hành (sáu loại, bắt buộc/tuỳ chọn, hạn,
+  trạng thái chưa làm/đang làm/đã xong/bị chặn/được miễn); đối tác chỉ hoạt
+  động khi có gói đang hoạt động và mọi mốc bắt buộc đã xong/được miễn.
+  Không phí/giá nhượng quyền, không hợp đồng/pháp lý thật, không
+  DNS/chứng chỉ thật, không tạo tenant/trung tâm thật; giả định chờ chốt
+  (kể cả PLATFORM_ADMIN có xem xuyên trung tâm hay không — chưa cấp) ghi ở
+  mục 2.73 của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

@@ -794,6 +794,26 @@ const MESSAGES: Record<string, string> = {
     'Phiên chấm chưa đủ điểm mọi tiêu chí. Chấm đủ các tiêu chí của thang rồi gửi duyệt.',
   SPEAKING_SCORE_OUT_OF_RANGE:
     'Điểm vượt quá điểm tối đa của tiêu chí. Nhập điểm trong khoảng cho phép.',
+  FRANCHISE_PARTNER_NOT_FOUND:
+    'Không tìm thấy đối tác nhượng quyền này. Tải lại danh sách rồi thử lại.',
+  FRANCHISE_PACKAGE_NOT_FOUND:
+    'Không tìm thấy gói thương hiệu white-label này. Tải lại danh sách rồi thử lại.',
+  FRANCHISE_CHECKLIST_ITEM_NOT_FOUND:
+    'Không tìm thấy mốc checklist này. Tải lại danh sách rồi thử lại.',
+  FRANCHISE_INVALID_TRANSITION:
+    'Không đổi trạng thái như vậy được. Kiểm tra vòng đời hiện tại: đối tác tiềm năng → đang đàm phán → đang hoạt động → tạm ngưng/chấm dứt; gói đang hoạt động phải về nháp trước khi xoá.',
+  FRANCHISE_PARTNER_CODE_ALREADY_EXISTS:
+    'Mã đối tác này đã được dùng trong trung tâm. Chọn mã khác.',
+  FRANCHISE_PACKAGE_CODE_ALREADY_EXISTS:
+    'Mã gói thương hiệu này đã được dùng trong trung tâm. Chọn mã khác.',
+  FRANCHISE_PACKAGE_DOMAIN_ALREADY_EXISTS:
+    'Tên miền tham chiếu này đã được khai cho gói khác trong trung tâm. Chọn tên miền tham chiếu khác (hệ thống không kiểm chứng DNS).',
+  FRANCHISE_PACKAGE_ACTIVE_ALREADY_EXISTS:
+    'Đối tác đã có một gói thương hiệu đang hoạt động. Đưa gói đó về nháp trước khi kích hoạt gói này.',
+  FRANCHISE_PARTNER_NOT_READY:
+    'Đối tác chưa đủ điều kiện hoạt động: cần một gói thương hiệu đang hoạt động và mọi mốc checklist bắt buộc đã xong hoặc được miễn.',
+  FRANCHISE_PACKAGE_NOT_READY:
+    'Gói chưa đủ điều kiện kích hoạt: cần khai tên miền tham chiếu và đối tác đang đàm phán hoặc đang hoạt động. Tên miền chỉ là chuỗi tham chiếu, hệ thống không kiểm chứng DNS/chứng chỉ.',
   SECURITY_CAMPAIGN_NOT_FOUND:
     'Không tìm thấy đợt kiểm thử bảo mật này. Tải lại danh sách rồi thử lại.',
   SECURITY_FINDING_NOT_FOUND:

@@ -341,6 +341,12 @@ jobs:
       # centers against the ephemeral database.
       - name: Document OCR scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml document_ocr -- --ignored
+      # Franchise / white-label scenario tests
+      # (feature 79) follow the same pattern:
+      # own seeded centers against the ephemeral
+      # database.
+      - name: Franchise scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml franchise -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

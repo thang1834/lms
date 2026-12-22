@@ -72,6 +72,7 @@ use crate::modules::exams::organization as bank_organization_handler;
 use crate::modules::exams::proctoring as exam_proctoring_handler;
 use crate::modules::feature_flags::handler as feature_flags_handler;
 use crate::modules::forecast::handler as forecast_handler;
+use crate::modules::franchise::handler as franchise_handler;
 use crate::modules::grade_appeals::handler as grade_appeals_handler;
 use crate::modules::landing_pages::handler as landing_pages_handler;
 use crate::modules::learning_path::handler as learning_path_handler;
@@ -2180,6 +2181,57 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/admissions-chatbot/conversations/{id}/reopen",
             post(admissions_chatbot_handler::reopen_conversation),
+        )
+        .route(
+            "/api/v1/franchise/partners",
+            get(franchise_handler::list_partners).post(franchise_handler::create_partner),
+        )
+        .route(
+            "/api/v1/franchise/summary",
+            get(franchise_handler::franchise_summary),
+        )
+        .route(
+            "/api/v1/franchise/partners/{id}",
+            get(franchise_handler::get_partner)
+                .put(franchise_handler::update_partner)
+                .delete(franchise_handler::delete_partner),
+        )
+        .route(
+            "/api/v1/franchise/partners/{id}/transition",
+            post(franchise_handler::transition_partner),
+        )
+        .route(
+            "/api/v1/franchise/white-label-packages",
+            get(franchise_handler::list_packages).post(franchise_handler::create_package),
+        )
+        .route(
+            "/api/v1/franchise/white-label-packages/{id}",
+            get(franchise_handler::get_package)
+                .put(franchise_handler::update_package)
+                .delete(franchise_handler::delete_package),
+        )
+        .route(
+            "/api/v1/franchise/white-label-packages/{id}/activate",
+            post(franchise_handler::activate_package),
+        )
+        .route(
+            "/api/v1/franchise/white-label-packages/{id}/deactivate",
+            post(franchise_handler::deactivate_package),
+        )
+        .route(
+            "/api/v1/franchise/checklist-items",
+            get(franchise_handler::list_checklist_items)
+                .post(franchise_handler::create_checklist_item),
+        )
+        .route(
+            "/api/v1/franchise/checklist-items/{id}",
+            get(franchise_handler::get_checklist_item)
+                .put(franchise_handler::update_checklist_item)
+                .delete(franchise_handler::delete_checklist_item),
+        )
+        .route(
+            "/api/v1/franchise/checklist-items/{id}/transition",
+            post(franchise_handler::transition_checklist_item),
         )
         .route(
             "/api/v1/security-testing/campaigns",
