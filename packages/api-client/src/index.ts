@@ -8122,6 +8122,11 @@ export interface OperationsAssistantSuggestion {
   appliedAt?: string | null;
   appliedNote?: string | null;
   createdById?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // Speaking grading / AI review registry
 // (feature 63): per-center speaking rubrics
 // with criteria and maximum scores, and
@@ -8173,6 +8178,8 @@ export interface OperationsAssistantSummary {
   suggestionsPendingHighPriority: number;
   runsTotal: number;
   lastRunAt?: string | null;
+}
+
 export interface SpeakingCriterion {
   id: string;
   rubricId: string;
