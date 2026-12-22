@@ -1080,7 +1080,7 @@ mod tests {
             id: id.to_string(),
             question: question.to_string(),
             answer: format!("Answer {id}"),
-            keywords: keywords.iter().map(|keyword| keyword.to_string()).collect(),
+            keywords: keywords.iter().map(std::string::ToString::to_string).collect(),
         }
     }
 
@@ -1151,7 +1151,7 @@ mod tests {
         let cleaned = clean_keywords(Some(vec![
             " Học Phí ".to_string(),
             "học phí".to_string(),
-            "".to_string(),
+            String::new(),
             "đăng ký".to_string(),
         ]))
         .expect("keywords clean");
