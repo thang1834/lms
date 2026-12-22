@@ -42,6 +42,7 @@ pub mod legal_signing;
 pub mod lessons;
 pub mod loyalty;
 pub mod meetings;
+pub mod notification_channels;
 pub mod notifications;
 pub mod observability;
 pub mod offline_pwa;

@@ -926,6 +926,15 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0116_legal_signing.sql")),
             false,
         ),
+        Migration::new(
+            117,
+            Cow::Borrowed("notification_channels"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0117_notification_channels.sql"
+            )),
+            false,
+        ),
     ])
 }
 
