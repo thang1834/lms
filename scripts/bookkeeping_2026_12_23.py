@@ -10,22 +10,23 @@ Idempotent and guarded, safe to re-run from the workflow:
    labels ``backend``/``frontend``/``docs``/``ci`` (existing labels and
    assignees are preserved). A PR is only touched when it is merged and
    its head branch names the expected feature.
-2. Posts one specific evidence comment on each matching feature issue
-   (found by the ``[Tinh nang N]`` title pattern plus a keyword guard, so
-   a wrong issue number can never receive the comment) and adds the
-   ``enhancement`` label. Issues stay OPEN: the external-provider, legal
-   and pricing parts still wait for Walter's decisions. A hidden marker
-   makes the comment idempotent.
+2. Posts one specific evidence comment on each feature issue from the
+   explicit verified mapping below (slice numbers differ from catalog
+   numbers in some issue titles, e.g. slice 63 is catalog 68), guarded by
+   an accent-folded keyword check on the issue title so a wrong issue can
+   never receive the comment, and adds the ``enhancement`` label. Issue
+   state is left untouched: closed issues stay closed, the open one stays
+   open for the external-provider, legal and pricing decisions. A hidden
+   marker makes the comment idempotent.
 3. Prints a verification summary. Project #12 board sync is NOT done
    here: the automation PAT has no Projects permission, so moving the
    features/PRs to Done on the board remains owed via the browser.
 
-Nothing is deleted and no issue is closed.
+Nothing is deleted and no issue state is changed.
 """
 
 import json
 import os
-import re
 import sys
 import time
 import unicodedata
@@ -39,10 +40,14 @@ TOKEN = os.environ.get("GH_TOKEN") or os.environ.get("TU_DONG_HOA_PAT", "")
 BODIES_DIR = Path(__file__).parent / "bookkeeping_bodies_2026_12_23"
 MARKER = "bookkeeping-all-di-2026-12-23"
 
-# feature -> (merged PR, title keywords (accent-folded), issue comment)
+# slice feature -> (merged PR, verified issue number, title keywords
+# (accent-folded) guarding that issue, issue comment). Issue numbers
+# verified against the live repo on 2026-12-23; titles look like
+# "68 · Cham noi/..." so slice and catalog numbers can differ.
 FEATURES = {
     35: (
         279,
+        20,
         ["zalo", "sms", "kenh thong bao", "notification channel"],
         "Đã triển khai phạm vi tự chứa và gộp vào `main` trong PR #279 "
         "(migration `0117`): sổ cấu hình kênh Zalo OA/SMS/Email theo trung "
@@ -55,6 +60,7 @@ FEATURES = {
     ),
     51: (
         280,
+        30,
         ["tro ly ai", "tro ly van hanh", "operations assistant", "ai van hanh"],
         "Đã triển khai phạm vi tự chứa và gộp vào `main` trong PR #280 "
         "(migration `0118_operations_assistant`, 18 endpoint, OpenAPI "
@@ -67,6 +73,7 @@ FEATURES = {
     ),
     63: (
         281,
+        67,
         ["cham noi", "speaking", "ai review"],
         "Đã triển khai phạm vi tự chứa và gộp vào `main` trong PR #281: sổ "
         "phiên chấm nói/AI review theo rubric tiêu chí/điểm/nhận xét và "
@@ -77,6 +84,7 @@ FEATURES = {
     ),
     69: (
         282,
+        44,
         ["chatbot", "tuyen sinh"],
         "Đã triển khai phạm vi tự chứa và gộp vào `main` trong PR #282 "
         "(migration `0120_admissions_chatbot`): FAQ theo trung tâm và sổ "
@@ -87,6 +95,7 @@ FEATURES = {
     ),
     73: (
         283,
+        73,
         ["tong dai", "ghi am", "call center", "call-center"],
         "Đã triển khai phạm vi tự chứa và gộp vào `main` trong PR #283: sổ "
         "cuộc gọi tư vấn (hướng gọi, nhân viên, thời lượng, kết quả, tham "
@@ -97,6 +106,7 @@ FEATURES = {
     ),
     75: (
         284,
+        47,
         ["ocr", "quet giay to", "document ocr"],
         "Đã triển khai phạm vi tự chứa và gộp vào `main` trong PR #284: sổ "
         "hồ sơ giấy tờ và lượt OCR (loại giấy tờ, tham chiếu file + hash, "
@@ -107,6 +117,7 @@ FEATURES = {
     ),
     79: (
         285,
+        42,
         ["nhuong quyen", "white-label", "white label", "franchise"],
         "Đã triển khai phạm vi tự chứa và gộp vào `main` trong PR #285 "
         "(migration `0123_franchise_whitelabel`): sổ hồ sơ nhượng "
@@ -200,16 +211,17 @@ def patch_issue_metadata(number, add_labels, milestone_number=None):
     return updated
 
 
-def find_feature_issue(issues, feature, keywords):
-    pattern = re.compile(rf"tinh nang {feature}\b")
-    matches = []
-    for issue in issues:
-        folded_title = fold(issue["title"])
-        if pattern.search(folded_title) and any(
-            keyword in folded_title for keyword in keywords
-        ):
-            matches.append(issue)
-    return matches
+def fetch_feature_issue(issue_number, keywords):
+    """Return the mapped issue only if its title passes the keyword guard."""
+    status, issue = github_request(
+        "GET", f"/repos/{REPO}/issues/{issue_number}"
+    )
+    if status != 200 or "pull_request" in issue:
+        return None, f"HTTP {status} or not an issue"
+    folded_title = fold(issue["title"])
+    if not any(keyword in folded_title for keyword in keywords):
+        return None, f"title {issue['title']!r} lacks expected keywords"
+    return issue, None
 
 
 def main():
@@ -236,15 +248,10 @@ def main():
             raise RuntimeError(f"Creating milestone failed: HTTP {status}")
     print(f"Milestone v1.0.0 = #{milestone['number']}")
 
-    issues = [
-        i
-        for i in list_all(f"/repos/{REPO}/issues?state=all")
-        if "pull_request" not in i
-    ]
-    print(f"Issues total (any state): {len(issues)}")
-
     problems = []
-    for feature, (pr_number, keywords, comment_body) in sorted(FEATURES.items()):
+    for feature, (pr_number, issue_number, keywords, comment_body) in sorted(
+        FEATURES.items()
+    ):
         # 1. Full PR body + assignee/milestone/labels, merged PRs only.
         status, pr = github_request("GET", f"/repos/{REPO}/pulls/{pr_number}")
         if status != 200:
@@ -285,16 +292,16 @@ def main():
         )
         time.sleep(1)
 
-        # 2. Specific evidence comment on the feature issue; stays open.
-        matches = find_feature_issue(issues, feature, keywords)
-        if len(matches) != 1:
+        # 2. Specific evidence comment on the mapped feature issue. The
+        # issue state is never changed (closed stays closed, open stays
+        # open); only the comment, label and milestone are applied.
+        issue, guard_error = fetch_feature_issue(issue_number, keywords)
+        if issue is None:
             problems.append(
-                f"feature {feature}: expected 1 issue match, found "
-                f"{[(m['number'], m['title']) for m in matches]}; "
-                "comment skipped for manual review"
+                f"feature {feature}: issue #{issue_number} guard failed "
+                f"({guard_error}); comment skipped for manual review"
             )
             continue
-        issue = matches[0]
         comments = list_all(f"/repos/{REPO}/issues/{issue['number']}/comments")
         marker = f"<!-- {MARKER} feature-{feature} -->"
         if any(marker in (c.get("body") or "") for c in comments):
