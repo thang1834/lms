@@ -7987,6 +7987,88 @@ export interface LegalSigningSummary {
   signersRejected: number;
 }
 
+// Notification channel configuration,
+// routing and internal test registry
+// (feature 35): per-center Zalo OA/SMS/email
+// channel configurations with a
+// draft/ready/disabled lifecycle, a
+// configuration reference name (never a
+// secret value), quiet hours and message
+// limits; routing rules by notification
+// category; internal dry-run test records
+// against the existing outbox. No provider
+// is called and nothing is sent externally.
+export interface NotificationChannelConfig {
+  id: string;
+  code: string;
+  displayName: string;
+  channelKind: string;
+  status: string;
+  senderLabel?: string | null;
+  configReference?: string | null;
+  quietHoursStart?: string | null;
+  quietHoursEnd?: string | null;
+  dailyMessageLimit?: number | null;
+  perMinuteLimit?: number | null;
+  description?: string | null;
+  routesTotal: number;
+  routesEnabled: number;
+  testRunsTotal: number;
+  lastTestedAt?: string | null;
+  lastTestOutcome?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NotificationChannelRoute {
+  id: string;
+  channelConfigId: string;
+  channelCode?: string | null;
+  channelDisplayName?: string | null;
+  channelKind: string;
+  channelStatus?: string | null;
+  category: string;
+  priority: number;
+  isEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NotificationChannelTestRun {
+  id: string;
+  channelConfigId: string;
+  channelCode?: string | null;
+  channelDisplayName?: string | null;
+  channelKind: string;
+  outboxId?: string | null;
+  category: string;
+  outcome: string;
+  reasonCodes: string[];
+  quietHoursActive: boolean;
+  dailyOutboxCount: number;
+  perMinuteOutboxCount: number;
+  evaluatedAt: string;
+  createdByName?: string | null;
+  createdAt: string;
+}
+
+export interface NotificationChannelsSummary {
+  channelsTotal: number;
+  channelsDraft: number;
+  channelsReady: number;
+  channelsDisabled: number;
+  channelsZaloOaReady: number;
+  channelsSmsReady: number;
+  channelsEmailReady: number;
+  routesTotal: number;
+  routesEnabled: number;
+  testRunsTotal: number;
+  testRunsPassed: number;
+  testRunsBlocked: number;
+  outboxQueued: number;
+}
+
 // Security testing and recovery-drill
 // registry (feature 84): per-center security
 // test campaigns, findings with

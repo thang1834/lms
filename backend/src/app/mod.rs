@@ -76,6 +76,7 @@ use crate::modules::legal_signing::handler as legal_signing_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::loyalty::handler as loyalty_handler;
 use crate::modules::meetings::handler as meetings_handler;
+use crate::modules::notification_channels::handler as notification_channels_handler;
 use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::observability::handler as observability_handler;
@@ -1860,6 +1861,55 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/legal-signing/summary",
             get(legal_signing_handler::legal_signing_summary),
+        )
+        .route(
+            "/api/v1/notification-channels",
+            get(notification_channels_handler::list_channels)
+                .post(notification_channels_handler::create_channel),
+        )
+        .route(
+            "/api/v1/notification-channels/summary",
+            get(notification_channels_handler::notification_channels_summary),
+        )
+        .route(
+            "/api/v1/notification-channels/{id}",
+            get(notification_channels_handler::get_channel)
+                .put(notification_channels_handler::update_channel)
+                .delete(notification_channels_handler::delete_channel),
+        )
+        .route(
+            "/api/v1/notification-channels/{id}/activate",
+            post(notification_channels_handler::activate_channel),
+        )
+        .route(
+            "/api/v1/notification-channels/{id}/disable",
+            post(notification_channels_handler::disable_channel),
+        )
+        .route(
+            "/api/v1/notification-channels/{id}/test",
+            post(notification_channels_handler::run_channel_test),
+        )
+        .route(
+            "/api/v1/notification-channels/{id}/test-runs",
+            get(notification_channels_handler::list_channel_test_runs),
+        )
+        .route(
+            "/api/v1/notification-channel-routes",
+            get(notification_channels_handler::list_routes)
+                .post(notification_channels_handler::create_route),
+        )
+        .route(
+            "/api/v1/notification-channel-routes/{id}",
+            put(notification_channels_handler::update_route)
+                .delete(notification_channels_handler::delete_route),
+        )
+        .route(
+            "/api/v1/notification-channel-test-runs",
+            get(notification_channels_handler::list_test_runs),
+        )
+        .route(
+            "/api/v1/notification-channel-test-runs/{id}",
+            get(notification_channels_handler::get_test_run),
         )
         .route(
             "/api/v1/security-testing/campaigns",

@@ -794,6 +794,18 @@ Nhóm bổ sung gồm:
   cung cấp ký số/CA ngoài, chưa gửi thông báo, chưa lưu tệp thật và
   không tự khẳng định giá trị pháp lý; giả định chờ chủ dự án chốt ghi
   ở mục 2.66 của đặc tả API.
+- **35 Kênh Zalo OA/SMS/Email (GĐ9, P0):** nền trung tâm thông báo
+  (mẫu tin, hộp thư, sở thích kênh, outbox, trigger, lịch nhắc, đẩy thời
+  gian thực) đã có ở migration `0052`/`0064`; lát cắt tự chứa tiếp theo
+  (migration `0117_notification_channels`) thêm sổ cấu hình kênh theo
+  trung tâm (ba loại Zalo OA/SMS/email, vòng đời nháp → sẵn sàng → đã
+  tắt, nhãn người gửi, tham chiếu cấu hình chỉ là tên biến môi
+  trường/khoá vault — không lưu token/mật khẩu/secret — giờ yên lặng và
+  hạn mức ngày/phút), định tuyến theo nhóm thông báo + ưu tiên và thử
+  gửi nội bộ đánh giá trên outbox đang chờ (không gửi thật, không gọi
+  nhà cung cấp, không đổi outbox, không tiêu hạn mức). Worker nhà cung
+  cấp thật chờ chủ dự án chốt nhà cung cấp + credential; giả định chờ
+  chốt ghi ở mục 2.67 của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

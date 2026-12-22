@@ -12,6 +12,10 @@
 //! Provider workers for
 //! Zalo/email/SMS/push are a later slice; this module only
 //! queues external deliveries, it never calls a provider.
+//! Per-center Zalo OA/SMS/email channel configuration,
+//! category routing and internal dry-run tests against
+//! this outbox live in `notification_channels`
+//! (feature 35), which also calls no provider.
 pub mod handler;
 pub mod realtime;
 pub mod scheduler;

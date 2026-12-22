@@ -78,6 +78,7 @@ use crate::modules::legal_signing::handler as legal_signing;
 use crate::modules::lessons::handler as lessons;
 use crate::modules::loyalty::handler as loyalty;
 use crate::modules::meetings::handler as meetings;
+use crate::modules::notification_channels::handler as notification_channels;
 use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::observability::handler as observability;
@@ -709,6 +710,22 @@ impl Modify for SecurityAddon {
         legal_signing::sign_signer,
         legal_signing::reject_signer,
         legal_signing::legal_signing_summary,
+        notification_channels::list_channels,
+        notification_channels::create_channel,
+        notification_channels::get_channel,
+        notification_channels::update_channel,
+        notification_channels::activate_channel,
+        notification_channels::disable_channel,
+        notification_channels::delete_channel,
+        notification_channels::run_channel_test,
+        notification_channels::list_channel_test_runs,
+        notification_channels::notification_channels_summary,
+        notification_channels::list_routes,
+        notification_channels::create_route,
+        notification_channels::update_route,
+        notification_channels::delete_route,
+        notification_channels::list_test_runs,
+        notification_channels::get_test_run,
         security_testing::list_campaigns,
         security_testing::create_campaign,
         security_testing::get_campaign,
@@ -1355,6 +1372,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<legal_signing::LegalSigner>>,
         Envelope<legal_signing::LegalSigner>,
         Envelope<legal_signing::LegalSigningSummary>,
+        Envelope<Vec<notification_channels::NotificationChannelConfig>>,
+        Envelope<notification_channels::NotificationChannelConfig>,
+        Envelope<Vec<notification_channels::NotificationChannelRoute>>,
+        Envelope<notification_channels::NotificationChannelRoute>,
+        Envelope<Vec<notification_channels::NotificationChannelTestRun>>,
+        Envelope<notification_channels::NotificationChannelTestRun>,
+        Envelope<notification_channels::NotificationChannelsSummary>,
         Envelope<Vec<security_testing::SecurityTestCampaign>>,
         Envelope<security_testing::SecurityTestCampaign>,
         Envelope<Vec<security_testing::SecurityFinding>>,
@@ -2029,6 +2053,13 @@ impl Modify for SecurityAddon {
         legal_signing::LegalRejectRequest,
         legal_signing::LegalSigner,
         legal_signing::LegalSigningSummary,
+        notification_channels::NotificationChannelRequest,
+        notification_channels::NotificationChannelConfig,
+        notification_channels::NotificationChannelRouteRequest,
+        notification_channels::NotificationChannelRoute,
+        notification_channels::NotificationChannelTestRequest,
+        notification_channels::NotificationChannelTestRun,
+        notification_channels::NotificationChannelsSummary,
         security_testing::SecurityTestCampaignRequest,
         security_testing::SecurityTestCampaign,
         security_testing::SecurityFindingRequest,
@@ -2324,6 +2355,7 @@ impl Modify for SecurityAddon {
         (name = "observability", description = "Observability registry: per-center metric definitions with warn/critical thresholds, samples recorded through the API and alert incidents breaching samples open or dedupe into; complements the process /metrics endpoint, health probes and audit log, no external service and no outbound alerts"),
         (name = "performance", description = "Performance and load-testing registry: per-center load test scenarios with performance budgets, recorded run results with a deterministic budget verdict and regression comparison against the baseline run; no load is generated and no external service is called"),
         (name = "legal-signing", description = "Legal document signing registry: per-center legal documents with signing parties in sequential order, a draft/pending/signed/rejected/expired/cancelled lifecycle, signing deadlines and file references with SHA-256 hashes; no external signature provider, no outbound notification and no legal validity asserted"),
+        (name = "notification-channels", description = "Notification channel registry: per-center Zalo OA/SMS/email channel configurations with a draft/ready/disabled lifecycle, configuration reference names (never secret values), quiet hours and message limits, routing rules by notification category and internal dry-run tests against the existing outbox; no provider is called and nothing is sent externally"),
         (name = "security-testing", description = "Security testing and recovery-drill registry: per-center security test campaigns, findings with severity-based remediation deadlines and overdue tracking, and center-level recovery exercises with RTO targets and cadence; no penetration test is run, nothing is scanned and no backup is restored"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
@@ -2834,7 +2866,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 907, "health/ready + 905 API operations");
+        assert_eq!(operations, 923, "health/ready + 921 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

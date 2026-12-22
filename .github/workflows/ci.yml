@@ -307,6 +307,12 @@ jobs:
       # centers against the ephemeral database.
       - name: Legal signing scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml legal_signing -- --ignored
+      # Notification channels scenario tests
+      # (feature 35) follow the same pattern:
+      # own seeded centers against the ephemeral
+      # database.
+      - name: Notification channels scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml notification_channels -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

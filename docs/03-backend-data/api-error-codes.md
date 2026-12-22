@@ -556,6 +556,14 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `LEGAL_SIGNING_ORDER_ALREADY_EXISTS` | 409 | Bước ký đã có bên ký còn sống khác trong cùng hồ sơ. | Chọn thứ tự ký khác. |
 | `LEGAL_DOCUMENT_NOT_READY` | 422 | Hồ sơ chưa đủ điều kiện gửi ký (thiếu tham chiếu tệp + mã băm SHA-256, chưa có bên ký, hoặc hạn ký đã qua). | Bổ sung phần còn thiếu rồi gửi lại. |
 | `LEGAL_SIGNER_OUT_OF_ORDER` | 422 | Bước ký trước còn đang chờ nên chưa ghi kết quả cho bước này được (ký tuần tự theo thứ tự). | Ghi kết quả cho bước ký trước trước. |
+| `NOTIFICATION_CHANNEL_NOT_FOUND` | 404 | Kênh thông báo không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách kênh (tính năng 35). |
+| `NOTIFICATION_CHANNEL_ROUTE_NOT_FOUND` | 404 | Quy tắc định tuyến kênh không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách định tuyến. |
+| `NOTIFICATION_CHANNEL_TEST_RUN_NOT_FOUND` | 404 | Lượt thử kênh nội bộ không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách lượt thử. |
+| `NOTIFICATION_CHANNEL_INVALID_TRANSITION` | 422 | Kênh không đổi trạng thái như vậy được (draft → ready → disabled → ready; xoá chỉ draft/disabled). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `NOTIFICATION_CHANNEL_CODE_ALREADY_EXISTS` | 409 | Mã kênh đã được dùng bởi kênh còn sống khác trong trung tâm. | Chọn mã kênh khác. |
+| `NOTIFICATION_CHANNEL_ROUTE_ALREADY_EXISTS` | 409 | Nhóm thông báo đã có quy tắc định tuyến tới kênh đó. | Sửa quy tắc hiện có thay vì tạo mới. |
+| `NOTIFICATION_CHANNEL_ROUTE_PRIORITY_ALREADY_EXISTS` | 409 | Ưu tiên đã có quy tắc khác cho cùng nhóm thông báo và loại kênh. | Chọn ưu tiên khác. |
+| `NOTIFICATION_CHANNEL_NOT_READY` | 422 | Kênh chưa đủ điều kiện kích hoạt/giữ trạng thái sẵn sàng (thiếu nhãn người gửi hoặc tên tham chiếu cấu hình). | Bổ sung nhãn + tên tham chiếu (chỉ tên, không khai secret) rồi thử lại. |
 | `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
 | `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
 | `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |

@@ -572,6 +572,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Kênh Zalo OA/SMS/Email',
+    icon: 'i-lucide-send',
+    to: '/dashboard/notification-channels',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Kiểm thử bảo mật & diễn tập khôi phục',
     icon: 'i-lucide-shield-check',
     to: '/dashboard/security-testing',

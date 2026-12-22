@@ -700,6 +700,22 @@ const MESSAGES: Record<string, string> = {
     'Hồ sơ chưa đủ điều kiện gửi ký: cần tham chiếu tệp kèm mã băm SHA-256, ít nhất một bên ký và hạn ký chưa qua.',
   LEGAL_SIGNER_OUT_OF_ORDER:
     'Bước ký trước còn đang chờ. Ký theo đúng thứ tự đã khai.',
+  NOTIFICATION_CHANNEL_NOT_FOUND:
+    'Không tìm thấy kênh thông báo này. Tải lại danh sách rồi thử lại.',
+  NOTIFICATION_CHANNEL_ROUTE_NOT_FOUND:
+    'Không tìm thấy quy tắc định tuyến này. Tải lại danh sách rồi thử lại.',
+  NOTIFICATION_CHANNEL_TEST_RUN_NOT_FOUND:
+    'Không tìm thấy lượt thử kênh này. Tải lại danh sách rồi thử lại.',
+  NOTIFICATION_CHANNEL_INVALID_TRANSITION:
+    'Kênh thông báo không đổi trạng thái như vậy được. Kênh sẵn sàng phải tắt trước khi xoá; kênh nháp/đã tắt mới kích hoạt được.',
+  NOTIFICATION_CHANNEL_CODE_ALREADY_EXISTS:
+    'Mã kênh này đã được dùng trong trung tâm. Chọn mã khác.',
+  NOTIFICATION_CHANNEL_ROUTE_ALREADY_EXISTS:
+    'Nhóm thông báo này đã có quy tắc định tuyến tới kênh đó. Sửa quy tắc hiện có thay vì tạo mới.',
+  NOTIFICATION_CHANNEL_ROUTE_PRIORITY_ALREADY_EXISTS:
+    'Ưu tiên này đã có quy tắc khác cho cùng nhóm thông báo và loại kênh. Chọn ưu tiên khác.',
+  NOTIFICATION_CHANNEL_NOT_READY:
+    'Kênh chưa đủ điều kiện kích hoạt: cần nhãn người gửi và tên tham chiếu cấu hình (chỉ khai tên biến môi trường/khoá vault, không khai giá trị bí mật).',
   SECURITY_CAMPAIGN_NOT_FOUND:
     'Không tìm thấy đợt kiểm thử bảo mật này. Tải lại danh sách rồi thử lại.',
   SECURITY_FINDING_NOT_FOUND:
