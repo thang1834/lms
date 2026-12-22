@@ -62,6 +62,7 @@ use crate::modules::data_migration::handler as data_migration;
 use crate::modules::devices::handler as devices;
 use crate::modules::discounts::handler as discounts;
 use crate::modules::discussions::handler as discussions;
+use crate::modules::document_ocr::handler as document_ocr;
 use crate::modules::documents::library as documents;
 use crate::modules::equipment::handler as equipment;
 use crate::modules::exams::exam_client;
@@ -729,6 +730,26 @@ impl Modify for SecurityAddon {
         call_center::update_recording,
         call_center::purge_recording,
         call_center::call_center_summary,
+        document_ocr::list_documents,
+        document_ocr::create_document,
+        document_ocr::get_document,
+        document_ocr::update_document,
+        document_ocr::archive_document,
+        document_ocr::restore_document,
+        document_ocr::delete_document,
+        document_ocr::list_document_runs,
+        document_ocr::create_run,
+        document_ocr::list_runs,
+        document_ocr::get_run,
+        document_ocr::transition_run,
+        document_ocr::list_run_fields,
+        document_ocr::create_field,
+        document_ocr::list_fields,
+        document_ocr::get_field,
+        document_ocr::update_field,
+        document_ocr::delete_field,
+        document_ocr::review_field,
+        document_ocr::document_ocr_summary,
         notification_channels::list_channels,
         notification_channels::create_channel,
         notification_channels::get_channel,
@@ -1453,6 +1474,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<call_center::CallRecording>>,
         Envelope<call_center::CallRecording>,
         Envelope<call_center::CallCenterSummary>,
+        Envelope<Vec<document_ocr::OcrDocument>>,
+        Envelope<document_ocr::OcrDocument>,
+        Envelope<Vec<document_ocr::OcrRun>>,
+        Envelope<document_ocr::OcrRun>,
+        Envelope<Vec<document_ocr::OcrField>>,
+        Envelope<document_ocr::OcrField>,
+        Envelope<document_ocr::DocumentOcrSummary>,
         Envelope<Vec<notification_channels::NotificationChannelConfig>>,
         Envelope<notification_channels::NotificationChannelConfig>,
         Envelope<Vec<notification_channels::NotificationChannelRoute>>,
@@ -2165,6 +2193,15 @@ impl Modify for SecurityAddon {
         call_center::CallRecordingRequest,
         call_center::CallRecording,
         call_center::CallCenterSummary,
+        document_ocr::OcrDocumentRequest,
+        document_ocr::OcrDocument,
+        document_ocr::OcrRunRequest,
+        document_ocr::OcrRunTransitionRequest,
+        document_ocr::OcrRun,
+        document_ocr::OcrFieldRequest,
+        document_ocr::OcrFieldReviewRequest,
+        document_ocr::OcrField,
+        document_ocr::DocumentOcrSummary,
         notification_channels::NotificationChannelRequest,
         notification_channels::NotificationChannelConfig,
         notification_channels::NotificationChannelRouteRequest,
@@ -2497,6 +2534,7 @@ impl Modify for SecurityAddon {
         (name = "performance", description = "Performance and load-testing registry: per-center load test scenarios with performance budgets, recorded run results with a deterministic budget verdict and regression comparison against the baseline run; no load is generated and no external service is called"),
         (name = "call-center", description = "Call center and consultation recording registry: per-center inbound/outbound consultation call logs with a logged/follow_up/closed lifecycle, callback times, phone numbers kept only as last four digits plus a hash, and recording references with SHA-256 hashes and retention purge; no telephone exchange, no outbound call or message and no recording file stored"),
         (name = "legal-signing", description = "Legal document signing registry: per-center legal documents with signing parties in sequential order, a draft/pending/signed/rejected/expired/cancelled lifecycle, signing deadlines and file references with SHA-256 hashes; no external signature provider, no outbound notification and no legal validity asserted"),
+        (name = "document-ocr", description = "Document OCR registry: per-center scanned identity and credential documents with OCR runs (queued/processing/completed/failed/reviewed), extracted fields awaiting staff review (approved/corrected/rejected), file references with SHA-256 hashes and sensitive values masked in list reads; no OCR engine runs, no file is stored and no data leaves the center"),
         (name = "notification-channels", description = "Notification channel registry: per-center Zalo OA/SMS/email channel configurations with a draft/ready/disabled lifecycle, configuration reference names (never secret values), quiet hours and message limits, routing rules by notification category and internal dry-run tests against the existing outbox; no provider is called and nothing is sent externally"),
         (name = "operations-assistant", description = "Operations assistant suggestion ledger: per-center deterministic rules over the center own data (class fill rate, sessions without a teacher, overdue internal tasks, stale CRM leads, overdue tuition invoices), suggestions raised by rule runs or proposed by hand, and a pending/approved/rejected/applied lifecycle where applied only records a change made by hand in the owning module; no external AI provider is called and nothing is applied automatically"),
         (name = "security-testing", description = "Security testing and recovery-drill registry: per-center security test campaigns, findings with severity-based remediation deadlines and overdue tracking, and center-level recovery exercises with RTO targets and cadence; no penetration test is run, nothing is scanned and no backup is restored"),
@@ -3009,7 +3047,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 995, "health/ready + 993 API operations");
+        assert_eq!(operations, 1015, "health/ready + 1013 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

@@ -965,6 +965,13 @@ fn migrator() -> Migrator {
             sqlx::SqlStr::from_static(include_str!("../../migrations/0121_call_center.sql")),
             false,
         ),
+        Migration::new(
+            122,
+            Cow::Borrowed("document_ocr"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!("../../migrations/0122_document_ocr.sql")),
+            false,
+        ),
     ])
 }
 

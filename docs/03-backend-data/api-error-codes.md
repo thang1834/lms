@@ -595,6 +595,14 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `CALL_CENTER_LINK_MISMATCH` | 422 | Lịch hẹn liên kết thuộc về lead khác với lead đã khai. | Chọn lead/lịch hẹn cho khớp. |
 | `CALL_RECORDING_REFERENCE_ALREADY_EXISTS` | 409 | Tham chiếu ghi âm đã được đăng ký bởi bản ghi còn sống khác trong trung tâm. | Kiểm tra lại tham chiếu ghi âm. |
 | `CALL_RECORDING_RETENTION_NOT_DUE` | 422 | Ghi âm chưa qua hạn lưu nên chưa xoá tham chiếu được. | Đợi qua hạn lưu rồi xoá tham chiếu. |
+| `OCR_DOCUMENT_NOT_FOUND` | 404 | Giấy tờ quét không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách giấy tờ (tính năng 75). |
+| `OCR_RUN_NOT_FOUND` | 404 | Lượt OCR không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách lượt OCR. |
+| `OCR_FIELD_NOT_FOUND` | 404 | Trường trích xuất không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách trường. |
+| `OCR_INVALID_TRANSITION` | 422 | Giấy tờ/lượt OCR/trường không đổi trạng thái như vậy được (giấy tờ registered → archived → registered, sửa chỉ khi chưa có lượt, lưu trữ chặn khi còn lượt đang chờ/xử lý hoặc trường chờ duyệt, xoá chỉ đã lưu trữ hoặc chưa có lượt; lượt queued → processing → completed/failed, failed → queued, completed → reviewed; trường chỉ ghi/sửa/xoá/duyệt khi lượt completed và trường pending). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `OCR_DOCUMENT_CODE_ALREADY_EXISTS` | 409 | Mã giấy tờ đã được dùng bởi giấy tờ còn sống khác trong trung tâm. | Chọn mã giấy tờ khác. |
+| `OCR_RUN_ALREADY_ACTIVE` | 409 | Giấy tờ đã có lượt OCR đang chờ hoặc đang xử lý. | Hoàn thành hoặc ghi thất bại lượt đang hoạt động trước. |
+| `OCR_RUN_NOT_READY` | 422 | Lượt OCR chưa đóng duyệt được (chưa có trường trích xuất nào, hoặc còn trường chờ duyệt). | Ghi trường và duyệt/sửa/từ chối mọi trường rồi đóng duyệt lại. |
+| `OCR_FIELD_ALREADY_EXISTS` | 409 | Tên trường đã có trường còn sống khác trong cùng lượt OCR. | Sửa trường hiện có thay vì thêm mới. |
 | `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
 | `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
 | `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |

@@ -32,6 +32,7 @@ pub mod data_migration;
 pub mod devices;
 pub mod discounts;
 pub mod discussions;
+pub mod document_ocr;
 pub mod documents;
 pub mod equipment;
 pub mod exams;

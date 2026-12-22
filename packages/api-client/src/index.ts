@@ -8024,6 +8024,35 @@ export interface CallLog {
   updatedAt: string;
 }
 
+// Document OCR registry (feature 75):
+// per-center scanned identity and credential
+// documents with OCR runs (queued/processing/
+// completed/failed/reviewed) and extracted
+// fields awaiting staff review (approved/
+// corrected/rejected). Only the file reference
+// and its SHA-256 hash are registered; no OCR
+// engine runs, no file is stored and no data
+// leaves the center. Sensitive values are
+// masked in list reads (valueMasked).
+export interface OcrDocument {
+  id: string;
+  code: string;
+  title: string;
+  description?: string | null;
+  documentKind: string;
+  status: string;
+  fileReference: string;
+  fileHashSha256: string;
+  runsTotal: number;
+  runsActive: number;
+  runsReviewed: number;
+  fieldsPending: number;
+  archivedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CallRecording {
   id: string;
   callLogId: string;
@@ -8042,6 +8071,30 @@ export interface CallRecording {
   updatedAt: string;
 }
 
+export interface OcrRun {
+  id: string;
+  documentId: string;
+  documentCode?: string | null;
+  documentTitle?: string | null;
+  documentKind?: string | null;
+  documentStatus?: string | null;
+  engineLabel: string;
+  status: string;
+  failureReason?: string | null;
+  fieldsTotal: number;
+  fieldsPending: number;
+  fieldsApproved: number;
+  fieldsCorrected: number;
+  fieldsRejected: number;
+  averageConfidencePercent?: number | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  reviewedAt?: string | null;
+  reviewedByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CallCenterSummary {
   callsTotal: number;
   callsInbound: number;
@@ -8055,6 +8108,47 @@ export interface CallCenterSummary {
   recordingsActive: number;
   recordingsPurged: number;
   recordingsRetentionDue: number;
+}
+
+export interface OcrField {
+  id: string;
+  runId: string;
+  documentId?: string | null;
+  documentCode?: string | null;
+  documentTitle?: string | null;
+  runStatus?: string | null;
+  engineLabel?: string | null;
+  fieldName: string;
+  extractedValue: string;
+  correctedValue?: string | null;
+  valueMasked: boolean;
+  confidencePercent?: number | null;
+  isSensitive: boolean;
+  status: string;
+  reviewNote?: string | null;
+  reviewedAt?: string | null;
+  reviewedByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentOcrSummary {
+  documentsTotal: number;
+  documentsRegistered: number;
+  documentsArchived: number;
+  runsTotal: number;
+  runsQueued: number;
+  runsProcessing: number;
+  runsCompleted: number;
+  runsFailed: number;
+  runsReviewed: number;
+  fieldsTotal: number;
+  fieldsPending: number;
+  fieldsApproved: number;
+  fieldsCorrected: number;
+  fieldsRejected: number;
+  fieldsSensitivePending: number;
+  averageConfidencePercent?: number | null;
 }
 
 // Notification channel configuration,

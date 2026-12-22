@@ -863,6 +863,17 @@ Nhóm bổ sung gồm:
   chuyển lead/đặt lịch; chưa nối tổng đài/nhà cung cấp nào, chưa tự gọi
   ra, chưa gửi SMS/tin nhắn, chưa ghi âm và chưa lưu tệp ghi âm; giả
   định chờ chủ dự án chốt ghi ở mục 2.71 của đặc tả API.
+- **75 Quét OCR giấy tờ (GĐ2, P2):** lát cắt tự chứa
+  (migration `0122_document_ocr`) thêm sổ giấy tờ quét theo trung tâm
+  (bảy loại căn cước/hộ chiếu/khai sinh/bằng cấp/chứng chỉ/bảng
+  điểm/khác, tham chiếu tệp + mã băm SHA-256, không lưu tệp), lượt OCR
+  (nhãn engine ghi tay `manual`/`not_run`, vòng đời chờ/đang xử
+  lý/hoàn thành/thất bại/đã duyệt xong) và trường trích xuất chờ duyệt
+  từng trường (độ tin cậy nguyên phần trăm, duyệt/sửa/từ chối, người
+  duyệt; giá trị nhạy cảm che ở danh sách, không vào kiểm toán).
+  Engine OCR thật, kho tệp và xử lý ngoài chờ chủ dự án chốt nhà cung
+  cấp + quyết định dữ liệu; giả định chờ chốt ghi ở mục 2.72 của đặc
+  tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,
