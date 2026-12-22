@@ -43,6 +43,7 @@ use crate::modules::billing::refunds;
 use crate::modules::branding::handler as branding;
 use crate::modules::bulk_printing::handler as bulk_printing;
 use crate::modules::business_rules::rules as business_rules;
+use crate::modules::call_center::handler as call_center;
 use crate::modules::campus::handler as campus;
 use crate::modules::campus_map::handler as campus_map;
 use crate::modules::capstone::handler as capstone;
@@ -713,6 +714,21 @@ impl Modify for SecurityAddon {
         legal_signing::sign_signer,
         legal_signing::reject_signer,
         legal_signing::legal_signing_summary,
+        call_center::list_calls,
+        call_center::create_call,
+        call_center::get_call,
+        call_center::update_call,
+        call_center::follow_up_call,
+        call_center::close_call,
+        call_center::reopen_call,
+        call_center::delete_call,
+        call_center::list_call_recordings,
+        call_center::create_recording,
+        call_center::list_recordings,
+        call_center::get_recording,
+        call_center::update_recording,
+        call_center::purge_recording,
+        call_center::call_center_summary,
         notification_channels::list_channels,
         notification_channels::create_channel,
         notification_channels::get_channel,
@@ -1432,6 +1448,11 @@ impl Modify for SecurityAddon {
         Envelope<Vec<legal_signing::LegalSigner>>,
         Envelope<legal_signing::LegalSigner>,
         Envelope<legal_signing::LegalSigningSummary>,
+        Envelope<Vec<call_center::CallLog>>,
+        Envelope<call_center::CallLog>,
+        Envelope<Vec<call_center::CallRecording>>,
+        Envelope<call_center::CallRecording>,
+        Envelope<call_center::CallCenterSummary>,
         Envelope<Vec<notification_channels::NotificationChannelConfig>>,
         Envelope<notification_channels::NotificationChannelConfig>,
         Envelope<Vec<notification_channels::NotificationChannelRoute>>,
@@ -2136,6 +2157,14 @@ impl Modify for SecurityAddon {
         legal_signing::LegalRejectRequest,
         legal_signing::LegalSigner,
         legal_signing::LegalSigningSummary,
+        call_center::CallLogRequest,
+        call_center::CallFollowUpRequest,
+        call_center::CallCloseRequest,
+        call_center::CallReopenRequest,
+        call_center::CallLog,
+        call_center::CallRecordingRequest,
+        call_center::CallRecording,
+        call_center::CallCenterSummary,
         notification_channels::NotificationChannelRequest,
         notification_channels::NotificationChannelConfig,
         notification_channels::NotificationChannelRouteRequest,
@@ -2466,6 +2495,7 @@ impl Modify for SecurityAddon {
         (name = "campus-map", description = "Campus map and directions: per-center map points on campuses and rooms with optional coordinates, opening hours and external reference links, routes with step-by-step directions and a deterministic directions lookup over published routes; no paid map API, no real-time tracking"),
         (name = "observability", description = "Observability registry: per-center metric definitions with warn/critical thresholds, samples recorded through the API and alert incidents breaching samples open or dedupe into; complements the process /metrics endpoint, health probes and audit log, no external service and no outbound alerts"),
         (name = "performance", description = "Performance and load-testing registry: per-center load test scenarios with performance budgets, recorded run results with a deterministic budget verdict and regression comparison against the baseline run; no load is generated and no external service is called"),
+        (name = "call-center", description = "Call center and consultation recording registry: per-center inbound/outbound consultation call logs with a logged/follow_up/closed lifecycle, callback times, phone numbers kept only as last four digits plus a hash, and recording references with SHA-256 hashes and retention purge; no telephone exchange, no outbound call or message and no recording file stored"),
         (name = "legal-signing", description = "Legal document signing registry: per-center legal documents with signing parties in sequential order, a draft/pending/signed/rejected/expired/cancelled lifecycle, signing deadlines and file references with SHA-256 hashes; no external signature provider, no outbound notification and no legal validity asserted"),
         (name = "notification-channels", description = "Notification channel registry: per-center Zalo OA/SMS/email channel configurations with a draft/ready/disabled lifecycle, configuration reference names (never secret values), quiet hours and message limits, routing rules by notification category and internal dry-run tests against the existing outbox; no provider is called and nothing is sent externally"),
         (name = "operations-assistant", description = "Operations assistant suggestion ledger: per-center deterministic rules over the center own data (class fill rate, sessions without a teacher, overdue internal tasks, stale CRM leads, overdue tuition invoices), suggestions raised by rule runs or proposed by hand, and a pending/approved/rejected/applied lifecycle where applied only records a change made by hand in the owning module; no external AI provider is called and nothing is applied automatically"),
@@ -2979,7 +3009,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 980, "health/ready + 978 API operations");
+        assert_eq!(operations, 995, "health/ready + 993 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

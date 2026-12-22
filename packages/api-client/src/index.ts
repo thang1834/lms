@@ -7987,6 +7987,76 @@ export interface LegalSigningSummary {
   signersRejected: number;
 }
 
+// Call center and consultation recording
+// registry (feature 73): per-center inbound
+// and outbound consultation call logs with a
+// logged/follow_up/closed lifecycle, callback
+// times, phone numbers kept only as last four
+// digits plus a hash, and recording references
+// with SHA-256 hashes and retention purge. No
+// telephone exchange is connected, no call is
+// placed, no message is sent and no recording
+// file is stored.
+export interface CallLog {
+  id: string;
+  leadId?: string | null;
+  leadContactName?: string | null;
+  appointmentId?: string | null;
+  direction: string;
+  purpose: string;
+  contactName?: string | null;
+  phoneLast4: string;
+  phoneMasked: string;
+  staffUserId: string;
+  staffName?: string | null;
+  startedAt: string;
+  durationSeconds: number;
+  outcome: string;
+  status: string;
+  callbackAt?: string | null;
+  callbackOverdue: boolean;
+  note?: string | null;
+  recordingsTotal: number;
+  recordingsActive: number;
+  closedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CallRecording {
+  id: string;
+  callLogId: string;
+  callDirection?: string | null;
+  callStatus?: string | null;
+  callStartedAt?: string | null;
+  recordingReference?: string | null;
+  recordingHashSha256: string;
+  durationSeconds?: number | null;
+  retentionUntil: string;
+  retentionDue: boolean;
+  status: string;
+  purgedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CallCenterSummary {
+  callsTotal: number;
+  callsInbound: number;
+  callsOutbound: number;
+  callsLogged: number;
+  callsFollowUp: number;
+  callsClosed: number;
+  callbacksOverdue: number;
+  durationSecondsTotal: number;
+  recordingsTotal: number;
+  recordingsActive: number;
+  recordingsPurged: number;
+  recordingsRetentionDue: number;
+}
+
 // Notification channel configuration,
 // routing and internal test registry
 // (feature 35): per-center Zalo OA/SMS/email

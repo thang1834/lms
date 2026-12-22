@@ -586,6 +586,15 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `ADMISSIONS_CHATBOT_FAQ_QUESTION_ALREADY_EXISTS` | 409 | Trung tâm đã có câu hỏi thường gặp còn sống khác với cùng nội dung câu hỏi (không phân biệt hoa thường). | Sửa câu hỏi hiện có thay vì tạo mới. |
 | `ADMISSIONS_CHATBOT_FAQ_NOT_READY` | 422 | Câu hỏi chưa đủ điều kiện xuất bản/giữ trạng thái đã xuất bản (chưa có từ khoá nào để bot khớp). | Thêm ít nhất một từ khoá rồi thử lại. |
 | `ADMISSIONS_CHATBOT_INVALID_TRANSITION` | 422 | Câu hỏi/hội thoại không đổi trạng thái như vậy được (câu hỏi đã lưu trữ đóng băng, đã xuất bản phải gỡ/lưu trữ trước khi xoá; hội thoại đã đóng phải mở lại trước khi ghi tin). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `CALL_LOG_NOT_FOUND` | 404 | Nhật ký cuộc gọi không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách cuộc gọi (tính năng 73). |
+| `CALL_RECORDING_NOT_FOUND` | 404 | Tham chiếu ghi âm không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách ghi âm. |
+| `CALL_CENTER_INVALID_TRANSITION` | 422 | Cuộc gọi/ghi âm không đổi trạng thái như vậy được (cuộc gọi logged → follow_up → closed, mở lại từ closed; sửa chỉ khi chưa đóng; xoá chỉ logged chưa có ghi âm; ghi âm đã xoá tham chiếu không sửa được). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `CALL_CENTER_STAFF_NOT_FOUND` | 422 | Nhân viên phụ trách không phải tài khoản nhân viên đang hoạt động của trung tâm. | Chọn lại nhân viên phụ trách. |
+| `CALL_CENTER_LEAD_NOT_FOUND` | 422 | Lead CRM liên kết không tồn tại trong trung tâm. | Chọn lại lead hoặc bỏ liên kết. |
+| `CALL_CENTER_APPOINTMENT_NOT_FOUND` | 422 | Lịch hẹn tư vấn liên kết không tồn tại trong trung tâm. | Chọn lại lịch hẹn hoặc bỏ liên kết. |
+| `CALL_CENTER_LINK_MISMATCH` | 422 | Lịch hẹn liên kết thuộc về lead khác với lead đã khai. | Chọn lead/lịch hẹn cho khớp. |
+| `CALL_RECORDING_REFERENCE_ALREADY_EXISTS` | 409 | Tham chiếu ghi âm đã được đăng ký bởi bản ghi còn sống khác trong trung tâm. | Kiểm tra lại tham chiếu ghi âm. |
+| `CALL_RECORDING_RETENTION_NOT_DUE` | 422 | Ghi âm chưa qua hạn lưu nên chưa xoá tham chiếu được. | Đợi qua hạn lưu rồi xoá tham chiếu. |
 | `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
 | `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
 | `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |

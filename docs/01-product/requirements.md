@@ -832,7 +832,7 @@ Nhóm bổ sung gồm:
   huỷ (gửi duyệt cần chấm đủ mọi tiêu chí). Rubric bài tập, chấm thi của
   giám khảo và AI tutor vẫn ở module riêng, sổ này không thay chúng;
   chưa nhận dạng giọng nói, chưa gọi AI ngoài và không tự khẳng định
-  điểm tự động; giả định chờ chủ dự án chốt ghi ở mục 2.68 của đặc tả
+  điểm tự động; giả định chờ chủ dự án chốt ghi ở mục 2.69 của đặc tả
   API.
 - **69 Chatbot tư vấn tuyển sinh (GĐ5, P2):** lát cắt tự chứa
   (migration `0120_admissions_chatbot`) thêm kho câu hỏi thường gặp theo
@@ -847,8 +847,22 @@ Nhóm bổ sung gồm:
   gửi tin ra ngoài, không thu thập tên/số điện thoại/email của khách;
   CRM tuyển sinh (tính năng 32) giữ thông tin liên hệ + phễu lead và
   trang đích (tính năng 70) giữ trang/biểu mẫu công khai, hội thoại
-  chuyển nhân viên không tự tạo lead. Giả định chờ chốt ghi ở mục 2.68
+  chuyển nhân viên không tự tạo lead. Giả định chờ chốt ghi ở mục 2.70
   của đặc tả API.
+- **73 Tổng đài/ghi âm tư vấn (GĐ5, P2):** đã triển khai lát cắt tự chứa
+  (migration `0121_call_center`): sổ cuộc gọi tư vấn theo trung tâm
+  (gọi vào/gọi ra, sáu mục đích, sáu kết quả, thời lượng, nhân viên phụ
+  trách, hẹn gọi lại kèm cờ quá hẹn, liên kết tuỳ chọn tới lead CRM và
+  lịch hẹn tư vấn, vòng đời đã ghi → chờ gọi lại → đã đóng kèm mở lại),
+  số điện thoại chỉ lưu 4 số cuối + mã băm SHA-256 theo trung tâm chứ
+  không lưu số đầy đủ (tra cuộc gọi cũ theo 4 số cuối, số đầy đủ
+  không đi qua query string), tham chiếu ghi âm + mã băm SHA-256 + hạn lưu dạng ngày
+  (quá hạn mới xoá tham chiếu được, xoá xong giữ mã băm làm dấu vết).
+  Lead CRM vẫn giữ phễu tuyển sinh và lịch hẹn vẫn giữ lịch tư vấn/học
+  thử, sổ này chỉ liên kết chứ không thay hai module đó và không tự
+  chuyển lead/đặt lịch; chưa nối tổng đài/nhà cung cấp nào, chưa tự gọi
+  ra, chưa gửi SMS/tin nhắn, chưa ghi âm và chưa lưu tệp ghi âm; giả
+  định chờ chủ dự án chốt ghi ở mục 2.71 của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,
