@@ -710,6 +710,24 @@ const MESSAGES: Record<string, string> = {
     'Câu hỏi cần ít nhất một từ khoá trước khi xuất bản để bot khớp được.',
   ADMISSIONS_CHATBOT_INVALID_TRANSITION:
     'Không đổi trạng thái như vậy được. Câu hỏi đã lưu trữ phải khôi phục nháp trước khi sửa; hội thoại đã đóng phải mở lại trước khi ghi tin nhắn.',
+  CALL_LOG_NOT_FOUND:
+    'Không tìm thấy nhật ký cuộc gọi này. Tải lại danh sách rồi thử lại.',
+  CALL_RECORDING_NOT_FOUND:
+    'Không tìm thấy bản ghi âm này. Tải lại danh sách rồi thử lại.',
+  CALL_CENTER_INVALID_TRANSITION:
+    'Cuộc gọi/bản ghi âm này không đổi trạng thái như vậy được. Cuộc gọi đã đóng phải mở lại trước khi sửa; chỉ cuộc gọi mới ghi và chưa có ghi âm mới xoá được.',
+  CALL_CENTER_STAFF_NOT_FOUND:
+    'Nhân viên phụ trách không phải tài khoản nhân viên đang hoạt động của trung tâm này. Chọn lại nhân viên.',
+  CALL_CENTER_LEAD_NOT_FOUND:
+    'Lead CRM liên kết không thuộc trung tâm này. Chọn lại lead.',
+  CALL_CENTER_APPOINTMENT_NOT_FOUND:
+    'Lịch hẹn tư vấn liên kết không thuộc trung tâm này. Chọn lại lịch hẹn.',
+  CALL_CENTER_LINK_MISMATCH:
+    'Lịch hẹn liên kết thuộc về lead khác với lead đã chọn. Chọn lại lead hoặc lịch hẹn cho khớp.',
+  CALL_RECORDING_REFERENCE_ALREADY_EXISTS:
+    'Tham chiếu ghi âm này đã được đăng ký trong trung tâm. Kiểm tra lại tham chiếu.',
+  CALL_RECORDING_RETENTION_NOT_DUE:
+    'Bản ghi âm chưa qua hạn lưu nên chưa xoá tham chiếu được. Đợi qua hạn lưu rồi xoá.',
   NOTIFICATION_CHANNEL_NOT_FOUND:
     'Không tìm thấy kênh thông báo này. Tải lại danh sách rồi thử lại.',
   NOTIFICATION_CHANNEL_ROUTE_NOT_FOUND:

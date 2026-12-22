@@ -41,6 +41,7 @@ use crate::modules::billing::refunds as refunds_handler;
 use crate::modules::branding::handler as branding_handler;
 use crate::modules::bulk_printing::handler as bulk_printing_handler;
 use crate::modules::business_rules::rules as business_rules_handler;
+use crate::modules::call_center::handler as call_center_handler;
 use crate::modules::campus::handler as campus_handler;
 use crate::modules::campus_map::handler as campus_map_handler;
 use crate::modules::capstone::handler as capstone_handler;
@@ -1864,6 +1865,49 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/legal-signing/summary",
             get(legal_signing_handler::legal_signing_summary),
+        )
+        .route(
+            "/api/v1/call-center/calls",
+            get(call_center_handler::list_calls).post(call_center_handler::create_call),
+        )
+        .route(
+            "/api/v1/call-center/calls/{id}",
+            get(call_center_handler::get_call)
+                .put(call_center_handler::update_call)
+                .delete(call_center_handler::delete_call),
+        )
+        .route(
+            "/api/v1/call-center/calls/{id}/follow-up",
+            post(call_center_handler::follow_up_call),
+        )
+        .route(
+            "/api/v1/call-center/calls/{id}/close",
+            post(call_center_handler::close_call),
+        )
+        .route(
+            "/api/v1/call-center/calls/{id}/reopen",
+            post(call_center_handler::reopen_call),
+        )
+        .route(
+            "/api/v1/call-center/calls/{id}/recordings",
+            get(call_center_handler::list_call_recordings)
+                .post(call_center_handler::create_recording),
+        )
+        .route(
+            "/api/v1/call-center/recordings",
+            get(call_center_handler::list_recordings),
+        )
+        .route(
+            "/api/v1/call-center/recordings/{id}",
+            get(call_center_handler::get_recording).put(call_center_handler::update_recording),
+        )
+        .route(
+            "/api/v1/call-center/recordings/{id}/purge",
+            post(call_center_handler::purge_recording),
+        )
+        .route(
+            "/api/v1/call-center/summary",
+            get(call_center_handler::call_center_summary),
         )
         .route(
             "/api/v1/notification-channels",
