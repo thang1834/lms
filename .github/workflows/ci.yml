@@ -325,6 +325,12 @@ jobs:
       # database.
       - name: Speaking review scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml speaking_review -- --ignored
+      # Admissions chatbot scenario tests
+      # (feature 69) follow the same pattern:
+      # own seeded centers against the ephemeral
+      # database.
+      - name: Admissions chatbot scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml admissions_chatbot -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

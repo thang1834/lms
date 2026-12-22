@@ -700,6 +700,16 @@ const MESSAGES: Record<string, string> = {
     'Hồ sơ chưa đủ điều kiện gửi ký: cần tham chiếu tệp kèm mã băm SHA-256, ít nhất một bên ký và hạn ký chưa qua.',
   LEGAL_SIGNER_OUT_OF_ORDER:
     'Bước ký trước còn đang chờ. Ký theo đúng thứ tự đã khai.',
+  ADMISSIONS_CHATBOT_FAQ_NOT_FOUND:
+    'Không tìm thấy câu hỏi thường gặp này. Tải lại danh sách rồi thử lại.',
+  ADMISSIONS_CHATBOT_CONVERSATION_NOT_FOUND:
+    'Không tìm thấy hội thoại này. Tải lại danh sách rồi thử lại.',
+  ADMISSIONS_CHATBOT_FAQ_QUESTION_ALREADY_EXISTS:
+    'Trung tâm đã có câu hỏi này rồi. Sửa câu hỏi hiện có thay vì tạo mới.',
+  ADMISSIONS_CHATBOT_FAQ_NOT_READY:
+    'Câu hỏi cần ít nhất một từ khoá trước khi xuất bản để bot khớp được.',
+  ADMISSIONS_CHATBOT_INVALID_TRANSITION:
+    'Không đổi trạng thái như vậy được. Câu hỏi đã lưu trữ phải khôi phục nháp trước khi sửa; hội thoại đã đóng phải mở lại trước khi ghi tin nhắn.',
   NOTIFICATION_CHANNEL_NOT_FOUND:
     'Không tìm thấy kênh thông báo này. Tải lại danh sách rồi thử lại.',
   NOTIFICATION_CHANNEL_ROUTE_NOT_FOUND:

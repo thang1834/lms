@@ -19,6 +19,7 @@ use crate::http::rate_limit::{auth_rate_limit, AuthRateLimiter};
 use crate::http::{cors, request_context, request_timeout, ApiError};
 use crate::modules::account_protection::handler as account_protection_handler;
 use crate::modules::admin::handler as admin_handler;
+use crate::modules::admissions_chatbot::handler as admissions_chatbot_handler;
 use crate::modules::ai_tutor::handler as ai_tutor_handler;
 use crate::modules::analytics::class_profit as class_profit_handler;
 use crate::modules::analytics::handler as analytics_handler;
@@ -2034,6 +2035,50 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/speaking-review/summary",
             get(speaking_review_handler::speaking_review_summary),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/faqs",
+            get(admissions_chatbot_handler::list_faqs).post(admissions_chatbot_handler::create_faq),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/faqs/{id}",
+            get(admissions_chatbot_handler::get_faq)
+                .put(admissions_chatbot_handler::update_faq)
+                .delete(admissions_chatbot_handler::delete_faq),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/faqs/{id}/status",
+            post(admissions_chatbot_handler::set_faq_status),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/conversations",
+            get(admissions_chatbot_handler::list_conversations)
+                .post(admissions_chatbot_handler::create_conversation),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/conversations/summary",
+            get(admissions_chatbot_handler::admissions_chatbot_summary),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/conversations/{id}",
+            get(admissions_chatbot_handler::get_conversation),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/conversations/{id}/messages",
+            get(admissions_chatbot_handler::list_messages)
+                .post(admissions_chatbot_handler::record_message),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/conversations/{id}/escalate",
+            post(admissions_chatbot_handler::escalate_conversation),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/conversations/{id}/close",
+            post(admissions_chatbot_handler::close_conversation),
+        )
+        .route(
+            "/api/v1/admissions-chatbot/conversations/{id}/reopen",
+            post(admissions_chatbot_handler::reopen_conversation),
         )
         .route(
             "/api/v1/security-testing/campaigns",

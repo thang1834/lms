@@ -21,6 +21,7 @@ use crate::app;
 use crate::http::{Envelope, ErrorBody, ErrorEnvelope, PageMeta};
 use crate::modules::account_protection::handler as account_protection;
 use crate::modules::admin::handler as admin;
+use crate::modules::admissions_chatbot::handler as admissions_chatbot;
 use crate::modules::ai_tutor::handler as ai_tutor;
 use crate::modules::analytics::class_profit;
 use crate::modules::analytics::handler as analytics;
@@ -770,6 +771,21 @@ impl Modify for SecurityAddon {
         speaking_review::upsert_score,
         speaking_review::delete_score,
         speaking_review::speaking_review_summary,
+        admissions_chatbot::list_faqs,
+        admissions_chatbot::create_faq,
+        admissions_chatbot::get_faq,
+        admissions_chatbot::update_faq,
+        admissions_chatbot::set_faq_status,
+        admissions_chatbot::delete_faq,
+        admissions_chatbot::list_conversations,
+        admissions_chatbot::create_conversation,
+        admissions_chatbot::admissions_chatbot_summary,
+        admissions_chatbot::get_conversation,
+        admissions_chatbot::list_messages,
+        admissions_chatbot::record_message,
+        admissions_chatbot::escalate_conversation,
+        admissions_chatbot::close_conversation,
+        admissions_chatbot::reopen_conversation,
         security_testing::list_campaigns,
         security_testing::create_campaign,
         security_testing::get_campaign,
@@ -1439,6 +1455,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<speaking_review::SpeakingScore>>,
         Envelope<speaking_review::SpeakingScore>,
         Envelope<speaking_review::SpeakingReviewSummary>,
+        Envelope<Vec<admissions_chatbot::AdmissionsChatbotFaq>>,
+        Envelope<admissions_chatbot::AdmissionsChatbotFaq>,
+        Envelope<Vec<admissions_chatbot::AdmissionsChatbotConversation>>,
+        Envelope<admissions_chatbot::AdmissionsChatbotConversation>,
+        Envelope<Vec<admissions_chatbot::AdmissionsChatbotMessage>>,
+        Envelope<admissions_chatbot::AdmissionsChatbotMessageExchange>,
+        Envelope<admissions_chatbot::AdmissionsChatbotSummary>,
         Envelope<Vec<security_testing::SecurityTestCampaign>>,
         Envelope<security_testing::SecurityTestCampaign>,
         Envelope<Vec<security_testing::SecurityFinding>>,
@@ -2139,6 +2162,16 @@ impl Modify for SecurityAddon {
         speaking_review::SpeakingReviewRequest,
         speaking_review::SpeakingReturnRequest,
         speaking_review::SpeakingReviewSummary,
+        admissions_chatbot::AdmissionsChatbotFaqRequest,
+        admissions_chatbot::AdmissionsChatbotFaq,
+        admissions_chatbot::AdmissionsChatbotFaqStatusRequest,
+        admissions_chatbot::AdmissionsChatbotConversationRequest,
+        admissions_chatbot::AdmissionsChatbotConversation,
+        admissions_chatbot::AdmissionsChatbotMessageRequest,
+        admissions_chatbot::AdmissionsChatbotMessage,
+        admissions_chatbot::AdmissionsChatbotMessageExchange,
+        admissions_chatbot::AdmissionsChatbotEscalateRequest,
+        admissions_chatbot::AdmissionsChatbotSummary,
         security_testing::SecurityTestCampaignRequest,
         security_testing::SecurityTestCampaign,
         security_testing::SecurityFindingRequest,
@@ -2946,7 +2979,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 965, "health/ready + 963 API operations");
+        assert_eq!(operations, 980, "health/ready + 978 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
