@@ -780,6 +780,20 @@ Nhóm bổ sung gồm:
   trên `website_settings` sẵn có chứ không thay thế; chưa mua tên
   miền, chưa kiểm tra DNS thật, chưa lưu tệp logo, chưa render/gửi mẫu;
   giả định chờ chủ dự án chốt ghi ở mục 2.59 của đặc tả API.
+- **78 Ký số/hồ sơ pháp lý (P2, mở rộng hệ sinh thái):** đã triển khai
+  lát cắt tự chứa (migration `0116_legal_signing`): sổ hồ sơ pháp lý
+  theo trung tâm (bảy loại phụ lục/phiếu đồng ý/cam kết/biên bản/quyết
+  định/uỷ quyền/khác, mã duy nhất trong trung tâm, tham chiếu tệp + mã
+  băm SHA-256 chỉ lưu tham chiếu/mã băm chứ không lưu tệp, hạn ký dạng
+  ngày kèm cờ quá hạn), các bên ký theo thứ tự tuần tự (bảy vai trò,
+  email tuỳ chọn), vòng đời nháp → chờ ký → đã ký đủ/bị từ chối/hết
+  hạn/đã huỷ (gửi ký cần tệp đã đăng ký + ít nhất một bên ký + hạn chưa
+  qua; hồ sơ đã gửi đóng băng; từ chối đóng hồ sơ và huỷ các bên chờ
+  còn lại). Hợp đồng đào tạo vẫn ở module hợp đồng điện tử và chứng chỉ
+  số vẫn ở module chứng chỉ, sổ này không thay hai module đó; chưa nhà
+  cung cấp ký số/CA ngoài, chưa gửi thông báo, chưa lưu tệp thật và
+  không tự khẳng định giá trị pháp lý; giả định chờ chủ dự án chốt ghi
+  ở mục 2.66 của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

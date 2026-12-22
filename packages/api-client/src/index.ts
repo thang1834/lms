@@ -7924,6 +7924,69 @@ export interface PerformanceSummary {
   latestRunAt?: string | null;
 }
 
+// Legal document signing registry (feature
+// 78): per-center legal documents with signing
+// parties in sequential order, a
+// draft/pending/signed/rejected/expired/
+// cancelled lifecycle, signing deadlines and
+// file references with SHA-256 hashes. No
+// external signature provider is called, no
+// notification is sent and no legal validity
+// is asserted.
+export interface LegalDocument {
+  id: string;
+  code: string;
+  title: string;
+  description?: string | null;
+  documentKind: string;
+  status: string;
+  fileReference?: string | null;
+  fileHashSha256?: string | null;
+  signingDeadline?: string | null;
+  overdue: boolean;
+  signersTotal: number;
+  signersSigned: number;
+  signersPending: number;
+  sentAt?: string | null;
+  completedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LegalSigner {
+  id: string;
+  documentId: string;
+  documentCode?: string | null;
+  documentTitle?: string | null;
+  documentStatus?: string | null;
+  signerName: string;
+  signerRole: string;
+  signerEmail?: string | null;
+  signingOrder: number;
+  status: string;
+  signedAt?: string | null;
+  signatureReference?: string | null;
+  rejectionReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LegalSigningSummary {
+  documentsTotal: number;
+  documentsDraft: number;
+  documentsPending: number;
+  documentsSigned: number;
+  documentsRejected: number;
+  documentsExpired: number;
+  documentsCancelled: number;
+  documentsOverdue: number;
+  signersTotal: number;
+  signersPending: number;
+  signersSigned: number;
+  signersRejected: number;
+}
+
 // Security testing and recovery-drill
 // registry (feature 84): per-center security
 // test campaigns, findings with

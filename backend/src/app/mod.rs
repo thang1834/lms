@@ -72,6 +72,7 @@ use crate::modules::forecast::handler as forecast_handler;
 use crate::modules::grade_appeals::handler as grade_appeals_handler;
 use crate::modules::landing_pages::handler as landing_pages_handler;
 use crate::modules::learning_path::handler as learning_path_handler;
+use crate::modules::legal_signing::handler as legal_signing_handler;
 use crate::modules::lessons::handler as lessons_handler;
 use crate::modules::loyalty::handler as loyalty_handler;
 use crate::modules::meetings::handler as meetings_handler;
@@ -1812,6 +1813,53 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/performance/summary",
             get(performance_handler::performance_summary),
+        )
+        .route(
+            "/api/v1/legal-signing/documents",
+            get(legal_signing_handler::list_documents).post(legal_signing_handler::create_document),
+        )
+        .route(
+            "/api/v1/legal-signing/documents/{id}",
+            get(legal_signing_handler::get_document)
+                .put(legal_signing_handler::update_document)
+                .delete(legal_signing_handler::delete_document),
+        )
+        .route(
+            "/api/v1/legal-signing/documents/{id}/send",
+            post(legal_signing_handler::send_document),
+        )
+        .route(
+            "/api/v1/legal-signing/documents/{id}/cancel",
+            post(legal_signing_handler::cancel_document),
+        )
+        .route(
+            "/api/v1/legal-signing/documents/{id}/expire",
+            post(legal_signing_handler::expire_document),
+        )
+        .route(
+            "/api/v1/legal-signing/documents/{id}/signers",
+            get(legal_signing_handler::list_document_signers)
+                .post(legal_signing_handler::create_signer),
+        )
+        .route(
+            "/api/v1/legal-signing/signers",
+            get(legal_signing_handler::list_signers),
+        )
+        .route(
+            "/api/v1/legal-signing/signers/{id}",
+            put(legal_signing_handler::update_signer).delete(legal_signing_handler::delete_signer),
+        )
+        .route(
+            "/api/v1/legal-signing/signers/{id}/sign",
+            post(legal_signing_handler::sign_signer),
+        )
+        .route(
+            "/api/v1/legal-signing/signers/{id}/reject",
+            post(legal_signing_handler::reject_signer),
+        )
+        .route(
+            "/api/v1/legal-signing/summary",
+            get(legal_signing_handler::legal_signing_summary),
         )
         .route(
             "/api/v1/security-testing/campaigns",
