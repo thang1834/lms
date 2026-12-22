@@ -570,6 +570,17 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `OPERATIONS_ASSISTANT_RULE_CODE_ALREADY_EXISTS` | 409 | Mã quy tắc đã được dùng bởi quy tắc còn sống khác trong trung tâm. | Chọn mã quy tắc khác. |
 | `OPERATIONS_ASSISTANT_INVALID_TRANSITION` | 422 | Đề xuất không đổi trạng thái như vậy được (pending → approved → applied; pending/approved → rejected; sửa/xoá chỉ pending thủ công/chưa quyết). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
 | `OPERATIONS_ASSISTANT_RULE_DISABLED` | 422 | Quy tắc đang tắt nên không chạy riêng được. | Bật quy tắc rồi chạy lại. |
+| `SPEAKING_RUBRIC_NOT_FOUND` | 404 | Thang chấm nói không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách thang chấm (tính năng 63). |
+| `SPEAKING_CRITERION_NOT_FOUND` | 404 | Tiêu chí chấm không tồn tại, thuộc trung tâm khác hoặc không thuộc thang của phiên. | Tải lại danh sách tiêu chí. |
+| `SPEAKING_SESSION_NOT_FOUND` | 404 | Phiên chấm nói không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phiên chấm. |
+| `SPEAKING_SCORE_NOT_FOUND` | 404 | Điểm tiêu chí không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách điểm. |
+| `SPEAKING_REVIEW_INVALID_TRANSITION` | 422 | Thang/tiêu chí/phiên không đổi trạng thái như vậy được (thang draft → active → disabled, sửa thang/tiêu chí chỉ khi draft; phiên draft → submitted → reviewed/returned/cancelled, sửa/ghi điểm chỉ draft/returned). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `SPEAKING_RUBRIC_CODE_ALREADY_EXISTS` | 409 | Mã thang chấm đã được dùng bởi thang còn sống khác trong trung tâm. | Chọn mã thang khác. |
+| `SPEAKING_CRITERION_ORDER_ALREADY_EXISTS` | 409 | Thứ tự đã có tiêu chí còn sống khác trong cùng thang. | Chọn thứ tự khác. |
+| `SPEAKING_RUBRIC_NOT_READY` | 422 | Thang chưa có tiêu chí nào nên chưa kích hoạt được. | Thêm ít nhất một tiêu chí rồi kích hoạt. |
+| `SPEAKING_RUBRIC_NOT_ACTIVE` | 422 | Thang chưa kích hoạt hoặc đã tắt nên không tạo phiên chấm được. | Kích hoạt thang trước khi tạo phiên. |
+| `SPEAKING_SESSION_NOT_READY` | 422 | Phiên chưa chấm đủ mọi tiêu chí của thang nên chưa gửi duyệt được. | Chấm đủ các tiêu chí rồi gửi duyệt. |
+| `SPEAKING_SCORE_OUT_OF_RANGE` | 422 | Điểm nằm ngoài khoảng 0..điểm tối đa của tiêu chí. | Nhập điểm trong khoảng cho phép. |
 | `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
 | `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
 | `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |

@@ -728,6 +728,28 @@ const MESSAGES: Record<string, string> = {
     'Đề xuất không đổi trạng thái như vậy được. Chỉ đề xuất chờ duyệt mới duyệt được, đã duyệt mới ghi nhận đã áp dụng được, chờ duyệt/đã duyệt mới từ chối được; đề xuất đã quyết không sửa/xoá được.',
   OPERATIONS_ASSISTANT_RULE_DISABLED:
     'Quy tắc đang tắt. Bật quy tắc rồi chạy lại.',
+  SPEAKING_RUBRIC_NOT_FOUND:
+    'Không tìm thấy thang chấm nói này. Tải lại danh sách rồi thử lại.',
+  SPEAKING_CRITERION_NOT_FOUND:
+    'Không tìm thấy tiêu chí chấm này. Tải lại danh sách tiêu chí rồi thử lại.',
+  SPEAKING_SESSION_NOT_FOUND:
+    'Không tìm thấy phiên chấm nói này. Tải lại danh sách rồi thử lại.',
+  SPEAKING_SCORE_NOT_FOUND:
+    'Không tìm thấy điểm tiêu chí này. Tải lại danh sách điểm rồi thử lại.',
+  SPEAKING_REVIEW_INVALID_TRANSITION:
+    'Thang chấm/tiêu chí/phiên chấm không đổi trạng thái như vậy được. Thang đã kích hoạt thì đóng băng tiêu chí; phiên đã gửi duyệt thì không sửa điểm được, trả lại mới sửa tiếp được.',
+  SPEAKING_RUBRIC_CODE_ALREADY_EXISTS:
+    'Mã thang chấm này đã được dùng trong trung tâm. Chọn mã khác.',
+  SPEAKING_CRITERION_ORDER_ALREADY_EXISTS:
+    'Thứ tự này đã có tiêu chí khác trong thang chấm. Chọn thứ tự khác.',
+  SPEAKING_RUBRIC_NOT_READY:
+    'Thang chấm chưa có tiêu chí nào. Thêm ít nhất một tiêu chí rồi kích hoạt.',
+  SPEAKING_RUBRIC_NOT_ACTIVE:
+    'Thang chấm chưa được kích hoạt hoặc đã bị tắt. Kích hoạt thang chấm trước khi tạo phiên chấm.',
+  SPEAKING_SESSION_NOT_READY:
+    'Phiên chấm chưa đủ điểm mọi tiêu chí. Chấm đủ các tiêu chí của thang rồi gửi duyệt.',
+  SPEAKING_SCORE_OUT_OF_RANGE:
+    'Điểm vượt quá điểm tối đa của tiêu chí. Nhập điểm trong khoảng cho phép.',
   SECURITY_CAMPAIGN_NOT_FOUND:
     'Không tìm thấy đợt kiểm thử bảo mật này. Tải lại danh sách rồi thử lại.',
   SECURITY_FINDING_NOT_FOUND:

@@ -821,6 +821,19 @@ Nhóm bổ sung gồm:
   khi làm tay ở module gốc. Nhà cung cấp AI thật chờ chủ dự án
   chốt nhà cung cấp + chi phí + dữ liệu; giả định chờ chốt ghi ở
   mục 2.68 của đặc tả API.
+- **63 Chấm nói/AI review (GĐ4, P2):** đã triển khai lát cắt tự chứa
+  (migration `0119_speaking_review`): sổ chấm nói theo trung tâm (thang
+  chấm sáu mã ngôn ngữ, vòng đời nháp → đang dùng → đã tắt, tiêu chí kèm
+  điểm tối đa nguyên và thứ tự duy nhất, thang/tiêu chí đóng băng sau
+  kích hoạt), phiên chấm gắn học viên/lớp tuỳ chọn theo tham chiếu id,
+  tham chiếu ghi âm + mã băm SHA-256 chỉ lưu tham chiếu/mã băm chứ không
+  lưu tệp, điểm + nhận xét từng tiêu chí do nhân viên ghi với tổng điểm
+  tính từ tiêu chí, vòng đời nháp → chờ duyệt → đã duyệt/đã trả lại/đã
+  huỷ (gửi duyệt cần chấm đủ mọi tiêu chí). Rubric bài tập, chấm thi của
+  giám khảo và AI tutor vẫn ở module riêng, sổ này không thay chúng;
+  chưa nhận dạng giọng nói, chưa gọi AI ngoài và không tự khẳng định
+  điểm tự động; giả định chờ chủ dự án chốt ghi ở mục 2.68 của đặc tả
+  API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

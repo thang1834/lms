@@ -319,6 +319,12 @@ jobs:
       # database.
       - name: Operations assistant scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml operations_assistant -- --ignored
+      # Speaking review scenario tests
+      # (feature 63) follow the same pattern:
+      # own seeded centers against the ephemeral
+      # database.
+      - name: Speaking review scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml speaking_review -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest

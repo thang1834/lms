@@ -97,6 +97,7 @@ use crate::modules::scheduling::handler as scheduling;
 use crate::modules::search::handler as search;
 use crate::modules::security_testing::handler as security_testing;
 use crate::modules::settings::handler as settings;
+use crate::modules::speaking_review::handler as speaking_review;
 use crate::modules::staff_kpi::handler as staff_kpi;
 use crate::modules::student_card::handler as student_card;
 use crate::modules::student_care::handler as student_care;
@@ -745,6 +746,30 @@ impl Modify for SecurityAddon {
         operations_assistant::create_run,
         operations_assistant::get_run,
         operations_assistant::operations_assistant_summary,
+        speaking_review::list_rubrics,
+        speaking_review::create_rubric,
+        speaking_review::get_rubric,
+        speaking_review::update_rubric,
+        speaking_review::activate_rubric,
+        speaking_review::disable_rubric,
+        speaking_review::delete_rubric,
+        speaking_review::list_criteria,
+        speaking_review::create_criterion,
+        speaking_review::update_criterion,
+        speaking_review::delete_criterion,
+        speaking_review::list_sessions,
+        speaking_review::create_session,
+        speaking_review::get_session,
+        speaking_review::update_session,
+        speaking_review::submit_session,
+        speaking_review::review_session,
+        speaking_review::return_session,
+        speaking_review::cancel_session,
+        speaking_review::delete_session,
+        speaking_review::list_scores,
+        speaking_review::upsert_score,
+        speaking_review::delete_score,
+        speaking_review::speaking_review_summary,
         security_testing::list_campaigns,
         security_testing::create_campaign,
         security_testing::get_campaign,
@@ -1405,6 +1430,15 @@ impl Modify for SecurityAddon {
         Envelope<Vec<operations_assistant::OperationsAssistantRun>>,
         Envelope<operations_assistant::OperationsAssistantRun>,
         Envelope<operations_assistant::OperationsAssistantSummary>,
+        Envelope<Vec<speaking_review::SpeakingRubric>>,
+        Envelope<speaking_review::SpeakingRubric>,
+        Envelope<Vec<speaking_review::SpeakingCriterion>>,
+        Envelope<speaking_review::SpeakingCriterion>,
+        Envelope<Vec<speaking_review::SpeakingSession>>,
+        Envelope<speaking_review::SpeakingSession>,
+        Envelope<Vec<speaking_review::SpeakingScore>>,
+        Envelope<speaking_review::SpeakingScore>,
+        Envelope<speaking_review::SpeakingReviewSummary>,
         Envelope<Vec<security_testing::SecurityTestCampaign>>,
         Envelope<security_testing::SecurityTestCampaign>,
         Envelope<Vec<security_testing::SecurityFinding>>,
@@ -2094,6 +2128,17 @@ impl Modify for SecurityAddon {
         operations_assistant::OperationsAssistantApplyRequest,
         operations_assistant::OperationsAssistantRun,
         operations_assistant::OperationsAssistantSummary,
+        speaking_review::SpeakingRubricRequest,
+        speaking_review::SpeakingRubric,
+        speaking_review::SpeakingCriterionRequest,
+        speaking_review::SpeakingCriterion,
+        speaking_review::SpeakingSessionRequest,
+        speaking_review::SpeakingSession,
+        speaking_review::SpeakingScoreRequest,
+        speaking_review::SpeakingScore,
+        speaking_review::SpeakingReviewRequest,
+        speaking_review::SpeakingReturnRequest,
+        speaking_review::SpeakingReviewSummary,
         security_testing::SecurityTestCampaignRequest,
         security_testing::SecurityTestCampaign,
         security_testing::SecurityFindingRequest,
@@ -2901,7 +2946,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 941, "health/ready + 939 API operations");
+        assert_eq!(operations, 965, "health/ready + 963 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());
