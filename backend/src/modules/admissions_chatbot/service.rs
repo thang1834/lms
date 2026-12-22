@@ -1080,7 +1080,10 @@ mod tests {
             id: id.to_string(),
             question: question.to_string(),
             answer: format!("Answer {id}"),
-            keywords: keywords.iter().map(std::string::ToString::to_string).collect(),
+            keywords: keywords
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect(),
         }
     }
 
