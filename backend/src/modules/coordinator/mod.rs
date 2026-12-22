@@ -26,6 +26,9 @@
 //! Internal tasks & SLA (feature 54) adds staff work items
 //! with an assignee, priority-derived SLA deadlines, a
 //! lifecycle the assignee drives, and overdue/late counts.
+//! The operations assistant (feature 51) only counts
+//! overdue tasks among its deterministic findings; the
+//! tasks themselves stay here.
 //! CRM admissions leads & funnel (feature 32) adds
 //! prospective-learner leads with a source, assignee,
 //! interest, follow-up tracking and conversion counts.

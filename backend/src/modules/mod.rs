@@ -46,6 +46,7 @@ pub mod notification_channels;
 pub mod notifications;
 pub mod observability;
 pub mod offline_pwa;
+pub mod operations_assistant;
 pub mod payroll;
 pub mod performance;
 pub mod platform;

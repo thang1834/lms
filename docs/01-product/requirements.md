@@ -806,6 +806,21 @@ Nhóm bổ sung gồm:
   nhà cung cấp, không đổi outbox, không tiêu hạn mức). Worker nhà cung
   cấp thật chờ chủ dự án chốt nhà cung cấp + credential; giả định chờ
   chốt ghi ở mục 2.67 của đặc tả API.
+- **51 Trợ lý AI vận hành & chăm sóc (GĐ9, P2):** lát cắt tự chứa
+  (migration `0118_operations_assistant`) thêm sổ đề xuất-duyệt theo
+  trung tâm: quy tắc tất định trên dữ liệu nội bộ đã có (sĩ số lớp
+  chưa đủ/sắp đầy, buổi học chưa có giáo viên, công việc nội bộ quá
+  hạn SLA, khách tiềm năng quá hạn chăm sóc, hoá đơn học phí quá
+  hạn) sinh đề xuất chờ duyệt, nhân viên đề xuất thủ công được,
+  vòng đời chờ duyệt → đã duyệt → đã áp dụng hoặc từ chối kèm lý
+  do, chạy lại không nhân đôi đề xuất đang mở. Sổ này là lớp đề
+  xuất-duyệt, không thay dự báo vận hành (66), xếp lịch tự động
+  (64), ghép giáo viên (65), quan trắc (83), công việc/SLA (54)
+  hay AI tutor (62); không gọi AI bên ngoài, không gửi tin, không
+  tự áp dụng thay đổi nghiệp vụ — “đã áp dụng” chỉ là ghi nhận sau
+  khi làm tay ở module gốc. Nhà cung cấp AI thật chờ chủ dự án
+  chốt nhà cung cấp + chi phí + dữ liệu; giả định chờ chốt ghi ở
+  mục 2.68 của đặc tả API.
 - **Phi chức năng & vận hành sản phẩm:** hiệu năng/kiểm thử tải, quan trắc hệ
   thống, kiểm thử bảo mật/diễn tập khôi phục, di trú dữ liệu, đào tạo/hỗ trợ
   người dùng, quản lý phát hành, đo lường sản phẩm, quản trị chi phí vận hành,

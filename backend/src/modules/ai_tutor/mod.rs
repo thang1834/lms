@@ -7,5 +7,9 @@
 //! external AI provider is called; that decision
 //! (provider, cost, learner data) is still the
 //! owner's. Backend only, no web UI in this slice.
-//! See `handler` for the scope and boundary.
+//! See `handler` for the scope and boundary. The
+//! similarly named operations assistant
+//! (feature 51) is a different surface: a
+//! deterministic suggestion ledger for staff,
+//! with no learner-facing answers.
 pub mod handler;

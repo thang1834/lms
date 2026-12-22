@@ -81,6 +81,7 @@ use crate::modules::notifications::handler as notifications_handler;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::observability::handler as observability_handler;
 use crate::modules::offline_pwa::handler as offline_pwa_handler;
+use crate::modules::operations_assistant::handler as operations_assistant_handler;
 use crate::modules::payroll::handler as payroll_handler;
 use crate::modules::performance::handler as performance_handler;
 use crate::modules::platform::handler as platform_handler;
@@ -1910,6 +1911,57 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/notification-channel-test-runs/{id}",
             get(notification_channels_handler::get_test_run),
+        )
+        .route(
+            "/api/v1/operations-assistant/rules",
+            get(operations_assistant_handler::list_rules)
+                .post(operations_assistant_handler::create_rule),
+        )
+        .route(
+            "/api/v1/operations-assistant/rules/{id}",
+            get(operations_assistant_handler::get_rule)
+                .put(operations_assistant_handler::update_rule)
+                .delete(operations_assistant_handler::delete_rule),
+        )
+        .route(
+            "/api/v1/operations-assistant/rules/{id}/run",
+            post(operations_assistant_handler::run_rule),
+        )
+        .route(
+            "/api/v1/operations-assistant/suggestions",
+            get(operations_assistant_handler::list_suggestions)
+                .post(operations_assistant_handler::create_suggestion),
+        )
+        .route(
+            "/api/v1/operations-assistant/suggestions/{id}",
+            get(operations_assistant_handler::get_suggestion)
+                .put(operations_assistant_handler::update_suggestion)
+                .delete(operations_assistant_handler::delete_suggestion),
+        )
+        .route(
+            "/api/v1/operations-assistant/suggestions/{id}/approve",
+            post(operations_assistant_handler::approve_suggestion),
+        )
+        .route(
+            "/api/v1/operations-assistant/suggestions/{id}/reject",
+            post(operations_assistant_handler::reject_suggestion),
+        )
+        .route(
+            "/api/v1/operations-assistant/suggestions/{id}/apply",
+            post(operations_assistant_handler::apply_suggestion),
+        )
+        .route(
+            "/api/v1/operations-assistant/runs",
+            get(operations_assistant_handler::list_runs)
+                .post(operations_assistant_handler::create_run),
+        )
+        .route(
+            "/api/v1/operations-assistant/runs/{id}",
+            get(operations_assistant_handler::get_run),
+        )
+        .route(
+            "/api/v1/operations-assistant/summary",
+            get(operations_assistant_handler::operations_assistant_summary),
         )
         .route(
             "/api/v1/security-testing/campaigns",

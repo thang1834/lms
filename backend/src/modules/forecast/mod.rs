@@ -7,7 +7,10 @@
 //! months with the actual values. This slice calls
 //! no AI provider and no external service, sends
 //! no notification and writes nothing back into
-//! the source tables.
+//! the source tables. Turning current-state
+//! findings into proposals a manager approves
+//! is the operations assistant ledger
+//! (feature 51); this module only projects.
 
 pub mod handler;
 pub mod repository;

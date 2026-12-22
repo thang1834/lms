@@ -313,6 +313,12 @@ jobs:
       # database.
       - name: Notification channels scenario tests (real PostgreSQL)
         run: cargo test --manifest-path backend/Cargo.toml notification_channels -- --ignored
+      # Operations assistant scenario tests
+      # (feature 51) follow the same pattern:
+      # own seeded centers against the ephemeral
+      # database.
+      - name: Operations assistant scenario tests (real PostgreSQL)
+        run: cargo test --manifest-path backend/Cargo.toml operations_assistant -- --ignored
   docker-build:
     name: Docker build (backend)
     runs-on: ubuntu-latest
