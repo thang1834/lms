@@ -767,6 +767,10 @@ pub async fn insert_suggestion_tx(
     Ok(id)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one bind per list filter plus pagination, mirroring the query parameters"
+)]
 pub async fn list_suggestions(
     pool: &PgPool,
     center_id: &str,
@@ -891,6 +895,10 @@ pub async fn lock_suggestion_tx(
 
 /// Replaces the stated fields of one manual
 /// suggestion that is still pending.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one bind per stated field plus the transaction scope"
+)]
 pub async fn update_manual_suggestion_tx(
     tx: &mut Tx<'_>,
     center_id: &str,

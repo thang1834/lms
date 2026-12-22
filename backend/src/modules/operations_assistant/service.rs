@@ -497,7 +497,8 @@ pub fn format_vnd(amount: i64) -> String {
 /// rule plus its subject (a class, or the
 /// center for count findings).
 pub fn fingerprint(rule_id: &str, subject_id: Option<&str>) -> String {
-    format!("{}:{}", rule_id, subject_id.unwrap_or("center"))
+    let subject = subject_id.unwrap_or("center");
+    format!("{rule_id}:{subject}")
 }
 
 fn class_finding_fields(
@@ -942,6 +943,10 @@ pub async fn get_run(pool: &PgPool, caller: &Caller, run_id: &str) -> Result<Run
 // Suggestions
 // ---------------------------------------------------------------------
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one argument per list filter plus pagination, mirroring the query parameters"
+)]
 pub async fn list_suggestions(
     pool: &PgPool,
     caller: &Caller,
@@ -1578,7 +1583,7 @@ mod integration_tests {
             .await
             .expect("seed stale lead");
         }
-        for index in 0..2 {
+        for _ in 0..2 {
             let suffix = uuid::Uuid::new_v4().simple().to_string();
             let invoice_code = format!("INV{}", suffix[..10].to_uppercase());
             sqlx::query(
@@ -1596,7 +1601,6 @@ mod integration_tests {
             .execute(&pool)
             .await
             .expect("seed overdue invoice");
-            let _ = index;
         }
 
         // Coordinators propose by hand but never
