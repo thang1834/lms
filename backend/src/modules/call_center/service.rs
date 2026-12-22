@@ -1008,7 +1008,7 @@ pub async fn list_recordings(
     pool: &PgPool,
     caller: &Caller,
     status: Option<&str>,
-    retention_due_only: bool,
+    retention_filter: repository::RetentionFilter,
     limit: i64,
     offset: i64,
 ) -> Result<(Vec<RecordingRow>, i64), ApiError> {
@@ -1024,7 +1024,7 @@ pub async fn list_recordings(
         pool,
         &caller.center_id,
         status,
-        retention_due_only,
+        retention_filter,
         limit,
         offset,
     )

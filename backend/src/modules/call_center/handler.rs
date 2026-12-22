@@ -30,7 +30,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::app::AppState;
 use crate::http::{normalize_pagination, page_meta, ApiError, Envelope, ErrorEnvelope};
 use crate::modules::auth::rbac::{self, Authorized};
-use crate::modules::call_center::repository::{CallRow, RecordingRow, SummaryRow};
+use crate::modules::call_center::repository::{CallRow, RecordingRow, RetentionFilter, SummaryRow};
 use crate::modules::call_center::service::{
     self, CallInput, CallListFilter, Caller, CloseInput, FollowUpInput, RecordingInput, ReopenInput,
 };
@@ -675,7 +675,11 @@ pub async fn list_recordings(
         &state.pool,
         &caller,
         query.status.as_deref(),
-        query.retention_due.unwrap_or(false),
+        if query.retention_due.unwrap_or(false) {
+            RetentionFilter::DueOnly
+        } else {
+            RetentionFilter::All
+        },
         per_page,
         (page - 1) * per_page,
     )

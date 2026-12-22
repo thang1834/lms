@@ -13,6 +13,20 @@ use crate::http::ApiError;
 
 type Tx<'a> = sqlx::Transaction<'a, sqlx::Postgres>;
 
+/// Whether a recording list is restricted to
+/// references past their retention date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RetentionFilter {
+    All,
+    DueOnly,
+}
+
+impl RetentionFilter {
+    pub fn due_only(self) -> bool {
+        matches!(self, Self::DueOnly)
+    }
+}
+
 /// One consultation call log of a center, with
 /// its recording rollups. `phone_masked` is the
 /// display form built from the last four digits
@@ -699,7 +713,7 @@ pub async fn list_recordings(
     pool: &PgPool,
     center_id: &str,
     status: Option<&str>,
-    retention_due_only: bool,
+    retention_filter: RetentionFilter,
     limit: i64,
     offset: i64,
 ) -> Result<(Vec<RecordingRow>, i64), ApiError> {
@@ -715,7 +729,7 @@ pub async fn list_recordings(
     )
     .bind(center_id)
     .bind(status)
-    .bind(retention_due_only)
+    .bind(retention_filter.due_only())
     .fetch_one(pool)
     .await?;
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -732,7 +746,7 @@ pub async fn list_recordings(
     )))
     .bind(center_id)
     .bind(status)
-    .bind(retention_due_only)
+    .bind(retention_filter.due_only())
     .bind(limit)
     .bind(offset)
     .fetch_all(pool)
