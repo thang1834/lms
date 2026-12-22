@@ -79,7 +79,8 @@ CREATE TABLE legal_documents (
     UNIQUE (id, center_id),
     CHECK ((file_reference IS NULL)
         = (file_hash_sha256 IS NULL)),
-    CHECK (status = 'draft' OR sent_at IS NOT NULL),
+    CHECK (status IN ('draft', 'cancelled')
+        OR sent_at IS NOT NULL),
     CHECK (status NOT IN ('signed', 'rejected')
         OR completed_at IS NOT NULL)
 );
