@@ -95,6 +95,7 @@ use crate::modules::scheduling::handler as scheduling_handler;
 use crate::modules::search::handler as search_handler;
 use crate::modules::security_testing::handler as security_testing_handler;
 use crate::modules::settings::handler as settings_handler;
+use crate::modules::speaking_review::handler as speaking_review_handler;
 use crate::modules::staff_kpi::handler as staff_kpi_handler;
 use crate::modules::student_card::handler as student_card_handler;
 use crate::modules::student_care::handler as student_care_handler;
@@ -1962,6 +1963,77 @@ pub fn router_with_state(state: AppState) -> Router {
         .route(
             "/api/v1/operations-assistant/summary",
             get(operations_assistant_handler::operations_assistant_summary),
+        )
+        .route(
+            "/api/v1/speaking-review/rubrics",
+            get(speaking_review_handler::list_rubrics).post(speaking_review_handler::create_rubric),
+        )
+        .route(
+            "/api/v1/speaking-review/rubrics/{id}",
+            get(speaking_review_handler::get_rubric)
+                .put(speaking_review_handler::update_rubric)
+                .delete(speaking_review_handler::delete_rubric),
+        )
+        .route(
+            "/api/v1/speaking-review/rubrics/{id}/activate",
+            post(speaking_review_handler::activate_rubric),
+        )
+        .route(
+            "/api/v1/speaking-review/rubrics/{id}/disable",
+            post(speaking_review_handler::disable_rubric),
+        )
+        .route(
+            "/api/v1/speaking-review/rubrics/{id}/criteria",
+            get(speaking_review_handler::list_criteria)
+                .post(speaking_review_handler::create_criterion),
+        )
+        .route(
+            "/api/v1/speaking-review/criteria/{id}",
+            put(speaking_review_handler::update_criterion)
+                .delete(speaking_review_handler::delete_criterion),
+        )
+        .route(
+            "/api/v1/speaking-review/sessions",
+            get(speaking_review_handler::list_sessions)
+                .post(speaking_review_handler::create_session),
+        )
+        .route(
+            "/api/v1/speaking-review/sessions/{id}",
+            get(speaking_review_handler::get_session)
+                .put(speaking_review_handler::update_session)
+                .delete(speaking_review_handler::delete_session),
+        )
+        .route(
+            "/api/v1/speaking-review/sessions/{id}/submit",
+            post(speaking_review_handler::submit_session),
+        )
+        .route(
+            "/api/v1/speaking-review/sessions/{id}/review",
+            post(speaking_review_handler::review_session),
+        )
+        .route(
+            "/api/v1/speaking-review/sessions/{id}/return",
+            post(speaking_review_handler::return_session),
+        )
+        .route(
+            "/api/v1/speaking-review/sessions/{id}/cancel",
+            post(speaking_review_handler::cancel_session),
+        )
+        .route(
+            "/api/v1/speaking-review/sessions/{id}/scores",
+            get(speaking_review_handler::list_scores),
+        )
+        .route(
+            "/api/v1/speaking-review/sessions/{id}/scores/{criterionId}",
+            put(speaking_review_handler::upsert_score),
+        )
+        .route(
+            "/api/v1/speaking-review/scores/{id}",
+            delete(speaking_review_handler::delete_score),
+        )
+        .route(
+            "/api/v1/speaking-review/summary",
+            get(speaking_review_handler::speaking_review_summary),
         )
         .route(
             "/api/v1/security-testing/campaigns",

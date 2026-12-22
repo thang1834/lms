@@ -8127,6 +8127,32 @@ export interface OperationsAssistantSuggestion {
   updatedAt: string;
 }
 
+// Speaking grading / AI review registry
+// (feature 63): per-center speaking rubrics
+// with criteria and maximum scores, and
+// grading sessions with an optional student
+// and class reference, a recording reference
+// plus SHA-256 hash (never the recording
+// itself), one staff-recorded score and
+// comment per criterion, and a draft /
+// submitted / reviewed / returned / cancelled
+// lifecycle. No speech recognition or
+// external AI provider is called.
+export interface SpeakingRubric {
+  id: string;
+  code: string;
+  title: string;
+  description?: string | null;
+  languageCode: string;
+  status: string;
+  criteriaTotal: number;
+  maxTotalScore: number;
+  sessionsTotal: number;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface OperationsAssistantRun {
   id: string;
   ruleId?: string | null;
@@ -8152,6 +8178,77 @@ export interface OperationsAssistantSummary {
   suggestionsPendingHighPriority: number;
   runsTotal: number;
   lastRunAt?: string | null;
+}
+
+export interface SpeakingCriterion {
+  id: string;
+  rubricId: string;
+  rubricCode?: string | null;
+  rubricTitle?: string | null;
+  rubricStatus?: string | null;
+  name: string;
+  description?: string | null;
+  maxScore: number;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpeakingSession {
+  id: string;
+  rubricId: string;
+  rubricCode?: string | null;
+  rubricTitle?: string | null;
+  title: string;
+  promptText?: string | null;
+  studentId?: string | null;
+  studentName?: string | null;
+  classId?: string | null;
+  className?: string | null;
+  recordingReference?: string | null;
+  recordingHashSha256?: string | null;
+  durationSeconds?: number | null;
+  status: string;
+  overallComment?: string | null;
+  returnReason?: string | null;
+  criteriaTotal: number;
+  scoresTotal: number;
+  totalScore: number;
+  maxTotalScore: number;
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpeakingScore {
+  id: string;
+  sessionId: string;
+  criterionId: string;
+  criterionName?: string | null;
+  criterionMaxScore?: number | null;
+  criterionSortOrder?: number | null;
+  sessionStatus?: string | null;
+  score: number;
+  comment?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpeakingReviewSummary {
+  rubricsTotal: number;
+  rubricsDraft: number;
+  rubricsActive: number;
+  rubricsDisabled: number;
+  criteriaTotal: number;
+  sessionsTotal: number;
+  sessionsDraft: number;
+  sessionsSubmitted: number;
+  sessionsReviewed: number;
+  sessionsReturned: number;
+  sessionsCancelled: number;
+  scoresTotal: number;
 }
 
 // Security testing and recovery-drill

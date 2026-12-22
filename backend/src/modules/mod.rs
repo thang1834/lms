@@ -60,6 +60,7 @@ pub mod scheduling;
 pub mod search;
 pub mod security_testing;
 pub mod settings;
+pub mod speaking_review;
 pub mod staff_kpi;
 pub mod student_card;
 pub mod student_care;
