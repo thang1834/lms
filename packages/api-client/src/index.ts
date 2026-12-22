@@ -8122,6 +8122,11 @@ export interface OperationsAssistantSuggestion {
   appliedAt?: string | null;
   appliedNote?: string | null;
   createdById?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // Admissions chatbot (feature 69): per-center
 // FAQ knowledge base with a
 // draft/published/archived lifecycle plus an
