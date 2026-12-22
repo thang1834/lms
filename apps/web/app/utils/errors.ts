@@ -716,6 +716,18 @@ const MESSAGES: Record<string, string> = {
     'Ưu tiên này đã có quy tắc khác cho cùng nhóm thông báo và loại kênh. Chọn ưu tiên khác.',
   NOTIFICATION_CHANNEL_NOT_READY:
     'Kênh chưa đủ điều kiện kích hoạt: cần nhãn người gửi và tên tham chiếu cấu hình (chỉ khai tên biến môi trường/khoá vault, không khai giá trị bí mật).',
+  OPERATIONS_ASSISTANT_RULE_NOT_FOUND:
+    'Không tìm thấy quy tắc trợ lý vận hành này. Tải lại danh sách rồi thử lại.',
+  OPERATIONS_ASSISTANT_SUGGESTION_NOT_FOUND:
+    'Không tìm thấy đề xuất này. Tải lại danh sách rồi thử lại.',
+  OPERATIONS_ASSISTANT_RUN_NOT_FOUND:
+    'Không tìm thấy lượt chạy trợ lý này. Tải lại danh sách rồi thử lại.',
+  OPERATIONS_ASSISTANT_RULE_CODE_ALREADY_EXISTS:
+    'Mã quy tắc này đã được dùng trong trung tâm. Chọn mã khác.',
+  OPERATIONS_ASSISTANT_INVALID_TRANSITION:
+    'Đề xuất không đổi trạng thái như vậy được. Chỉ đề xuất chờ duyệt mới duyệt được, đã duyệt mới ghi nhận đã áp dụng được, chờ duyệt/đã duyệt mới từ chối được; đề xuất đã quyết không sửa/xoá được.',
+  OPERATIONS_ASSISTANT_RULE_DISABLED:
+    'Quy tắc đang tắt. Bật quy tắc rồi chạy lại.',
   SECURITY_CAMPAIGN_NOT_FOUND:
     'Không tìm thấy đợt kiểm thử bảo mật này. Tải lại danh sách rồi thử lại.',
   SECURITY_FINDING_NOT_FOUND:

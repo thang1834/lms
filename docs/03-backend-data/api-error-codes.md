@@ -564,6 +564,12 @@ Máy chủ tự tính học phí, giảm giá và số thực thu từ dữ li�
 | `NOTIFICATION_CHANNEL_ROUTE_ALREADY_EXISTS` | 409 | Nhóm thông báo đã có quy tắc định tuyến tới kênh đó. | Sửa quy tắc hiện có thay vì tạo mới. |
 | `NOTIFICATION_CHANNEL_ROUTE_PRIORITY_ALREADY_EXISTS` | 409 | Ưu tiên đã có quy tắc khác cho cùng nhóm thông báo và loại kênh. | Chọn ưu tiên khác. |
 | `NOTIFICATION_CHANNEL_NOT_READY` | 422 | Kênh chưa đủ điều kiện kích hoạt/giữ trạng thái sẵn sàng (thiếu nhãn người gửi hoặc tên tham chiếu cấu hình). | Bổ sung nhãn + tên tham chiếu (chỉ tên, không khai secret) rồi thử lại. |
+| `OPERATIONS_ASSISTANT_RULE_NOT_FOUND` | 404 | Quy tắc trợ lý vận hành không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách quy tắc (tính năng 51). |
+| `OPERATIONS_ASSISTANT_SUGGESTION_NOT_FOUND` | 404 | Đề xuất trợ lý vận hành không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đề xuất. |
+| `OPERATIONS_ASSISTANT_RUN_NOT_FOUND` | 404 | Lượt chạy trợ lý vận hành không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách lượt chạy. |
+| `OPERATIONS_ASSISTANT_RULE_CODE_ALREADY_EXISTS` | 409 | Mã quy tắc đã được dùng bởi quy tắc còn sống khác trong trung tâm. | Chọn mã quy tắc khác. |
+| `OPERATIONS_ASSISTANT_INVALID_TRANSITION` | 422 | Đề xuất không đổi trạng thái như vậy được (pending → approved → applied; pending/approved → rejected; sửa/xoá chỉ pending thủ công/chưa quyết). | Xem trạng thái hiện tại rồi chuyển đúng vòng đời. |
+| `OPERATIONS_ASSISTANT_RULE_DISABLED` | 422 | Quy tắc đang tắt nên không chạy riêng được. | Bật quy tắc rồi chạy lại. |
 | `SECURITY_CAMPAIGN_NOT_FOUND` | 404 | Đợt kiểm thử bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách đợt kiểm thử (tính năng 84). |
 | `SECURITY_FINDING_NOT_FOUND` | 404 | Phát hiện bảo mật không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách phát hiện. |
 | `SECURITY_DRILL_NOT_FOUND` | 404 | Diễn tập khôi phục không tồn tại hoặc thuộc trung tâm khác. | Tải lại danh sách diễn tập. |

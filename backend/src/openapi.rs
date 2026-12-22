@@ -83,6 +83,7 @@ use crate::modules::notifications::handler as notifications;
 use crate::modules::notifications::realtime as notifications_realtime;
 use crate::modules::observability::handler as observability;
 use crate::modules::offline_pwa::handler as offline_pwa;
+use crate::modules::operations_assistant::handler as operations_assistant;
 use crate::modules::payroll::handler as payroll;
 use crate::modules::performance::handler as performance;
 use crate::modules::platform::handler as platform;
@@ -726,6 +727,24 @@ impl Modify for SecurityAddon {
         notification_channels::delete_route,
         notification_channels::list_test_runs,
         notification_channels::get_test_run,
+        operations_assistant::list_rules,
+        operations_assistant::create_rule,
+        operations_assistant::get_rule,
+        operations_assistant::update_rule,
+        operations_assistant::delete_rule,
+        operations_assistant::run_rule,
+        operations_assistant::list_suggestions,
+        operations_assistant::create_suggestion,
+        operations_assistant::get_suggestion,
+        operations_assistant::update_suggestion,
+        operations_assistant::delete_suggestion,
+        operations_assistant::approve_suggestion,
+        operations_assistant::reject_suggestion,
+        operations_assistant::apply_suggestion,
+        operations_assistant::list_runs,
+        operations_assistant::create_run,
+        operations_assistant::get_run,
+        operations_assistant::operations_assistant_summary,
         security_testing::list_campaigns,
         security_testing::create_campaign,
         security_testing::get_campaign,
@@ -1379,6 +1398,13 @@ impl Modify for SecurityAddon {
         Envelope<Vec<notification_channels::NotificationChannelTestRun>>,
         Envelope<notification_channels::NotificationChannelTestRun>,
         Envelope<notification_channels::NotificationChannelsSummary>,
+        Envelope<Vec<operations_assistant::OperationsAssistantRule>>,
+        Envelope<operations_assistant::OperationsAssistantRule>,
+        Envelope<Vec<operations_assistant::OperationsAssistantSuggestion>>,
+        Envelope<operations_assistant::OperationsAssistantSuggestion>,
+        Envelope<Vec<operations_assistant::OperationsAssistantRun>>,
+        Envelope<operations_assistant::OperationsAssistantRun>,
+        Envelope<operations_assistant::OperationsAssistantSummary>,
         Envelope<Vec<security_testing::SecurityTestCampaign>>,
         Envelope<security_testing::SecurityTestCampaign>,
         Envelope<Vec<security_testing::SecurityFinding>>,
@@ -2060,6 +2086,14 @@ impl Modify for SecurityAddon {
         notification_channels::NotificationChannelTestRequest,
         notification_channels::NotificationChannelTestRun,
         notification_channels::NotificationChannelsSummary,
+        operations_assistant::OperationsAssistantRuleRequest,
+        operations_assistant::OperationsAssistantRule,
+        operations_assistant::OperationsAssistantSuggestionRequest,
+        operations_assistant::OperationsAssistantSuggestion,
+        operations_assistant::OperationsAssistantRejectRequest,
+        operations_assistant::OperationsAssistantApplyRequest,
+        operations_assistant::OperationsAssistantRun,
+        operations_assistant::OperationsAssistantSummary,
         security_testing::SecurityTestCampaignRequest,
         security_testing::SecurityTestCampaign,
         security_testing::SecurityFindingRequest,
@@ -2356,6 +2390,7 @@ impl Modify for SecurityAddon {
         (name = "performance", description = "Performance and load-testing registry: per-center load test scenarios with performance budgets, recorded run results with a deterministic budget verdict and regression comparison against the baseline run; no load is generated and no external service is called"),
         (name = "legal-signing", description = "Legal document signing registry: per-center legal documents with signing parties in sequential order, a draft/pending/signed/rejected/expired/cancelled lifecycle, signing deadlines and file references with SHA-256 hashes; no external signature provider, no outbound notification and no legal validity asserted"),
         (name = "notification-channels", description = "Notification channel registry: per-center Zalo OA/SMS/email channel configurations with a draft/ready/disabled lifecycle, configuration reference names (never secret values), quiet hours and message limits, routing rules by notification category and internal dry-run tests against the existing outbox; no provider is called and nothing is sent externally"),
+        (name = "operations-assistant", description = "Operations assistant suggestion ledger: per-center deterministic rules over the center own data (class fill rate, sessions without a teacher, overdue internal tasks, stale CRM leads, overdue tuition invoices), suggestions raised by rule runs or proposed by hand, and a pending/approved/rejected/applied lifecycle where applied only records a change made by hand in the owning module; no external AI provider is called and nothing is applied automatically"),
         (name = "security-testing", description = "Security testing and recovery-drill registry: per-center security test campaigns, findings with severity-based remediation deadlines and overdue tracking, and center-level recovery exercises with RTO targets and cadence; no penetration test is run, nothing is scanned and no backup is restored"),
         (name = "catalog", description = "Subject and course master data, scoped to the caller's center"),
         (name = "scheduling", description = "Classes, weekly sessions, the room/teacher conflict guard and class enrollment"),
@@ -2866,7 +2901,7 @@ mod tests {
             .values()
             .map(|item| item.as_object().map_or(0, serde_json::Map::len))
             .sum();
-        assert_eq!(operations, 923, "health/ready + 921 API operations");
+        assert_eq!(operations, 941, "health/ready + 939 API operations");
         // The envelope and bearer scheme are part of the contract.
         let schemas = &json["components"]["schemas"];
         assert!(schemas.get("ErrorEnvelope").is_some());

@@ -8069,6 +8069,91 @@ export interface NotificationChannelsSummary {
   outboxQueued: number;
 }
 
+// Operations assistant suggestion ledger
+// (feature 51): per-center deterministic
+// rules over the center own data, suggestions
+// raised by rule runs or proposed by hand,
+// and a pending/approved/rejected/applied
+// lifecycle where applied only records a
+// change made by hand in the owning module.
+// No external AI provider is called and
+// nothing is applied automatically.
+export interface OperationsAssistantRule {
+  id: string;
+  code: string;
+  displayName: string;
+  ruleKind: string;
+  isEnabled: boolean;
+  thresholdPercent?: number | null;
+  thresholdCount?: number | null;
+  windowDays?: number | null;
+  priority: string;
+  description?: string | null;
+  suggestionsTotal: number;
+  suggestionsPending: number;
+  lastRunAt?: string | null;
+  lastSuggestionsCreated?: number | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OperationsAssistantSuggestion {
+  id: string;
+  ruleId?: string | null;
+  ruleCode?: string | null;
+  ruleDisplayName?: string | null;
+  source: string;
+  kind: string;
+  title: string;
+  detail?: string | null;
+  priority: string;
+  status: string;
+  subjectKind: string;
+  subjectId?: string | null;
+  subjectLabel?: string | null;
+  observedValue?: number | null;
+  thresholdValue?: number | null;
+  metricUnit?: string | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  rejectionReason?: string | null;
+  appliedByName?: string | null;
+  appliedAt?: string | null;
+  appliedNote?: string | null;
+  createdById?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OperationsAssistantRun {
+  id: string;
+  ruleId?: string | null;
+  ruleCode?: string | null;
+  ruleDisplayName?: string | null;
+  rulesEvaluated: number;
+  findingsTotal: number;
+  suggestionsCreated: number;
+  suggestionsSkipped: number;
+  evaluatedAt: string;
+  createdByName?: string | null;
+  createdAt: string;
+}
+
+export interface OperationsAssistantSummary {
+  rulesTotal: number;
+  rulesEnabled: number;
+  suggestionsTotal: number;
+  suggestionsPending: number;
+  suggestionsApproved: number;
+  suggestionsRejected: number;
+  suggestionsApplied: number;
+  suggestionsPendingHighPriority: number;
+  runsTotal: number;
+  lastRunAt?: string | null;
+}
+
 // Security testing and recovery-drill
 // registry (feature 84): per-center security
 // test campaigns, findings with

@@ -935,6 +935,15 @@ fn migrator() -> Migrator {
             )),
             false,
         ),
+        Migration::new(
+            118,
+            Cow::Borrowed("operations_assistant"),
+            MigrationType::Simple,
+            sqlx::SqlStr::from_static(include_str!(
+                "../../migrations/0118_operations_assistant.sql"
+            )),
+            false,
+        ),
     ])
 }
 

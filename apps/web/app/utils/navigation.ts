@@ -578,6 +578,12 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
   },
   {
+    label: 'Trợ lý vận hành',
+    icon: 'i-lucide-sparkles',
+    to: '/dashboard/operations-assistant',
+    roles: ['SUPER_ADMIN', 'ACADEMIC_MANAGER', 'CLASS_COORDINATOR'],
+  },
+  {
     label: 'Kiểm thử bảo mật & diễn tập khôi phục',
     icon: 'i-lucide-shield-check',
     to: '/dashboard/security-testing',
