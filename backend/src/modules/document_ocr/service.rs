@@ -384,7 +384,7 @@ pub fn clean_engine_label(value: Option<String>) -> Result<String, ApiError> {
     }
 }
 
-/// Field names are lowercase snake_case so the
+/// Field names are lowercase `snake_case` so the
 /// same extracted field is named identically
 /// across runs (`full_name`, `document_number`).
 pub fn clean_field_name(value: &str) -> Result<String, ApiError> {
@@ -442,10 +442,8 @@ fn mask_field(row: &mut FieldRow) {
 pub fn run_transition_allowed(from_status: &str, to_status: &str) -> bool {
     matches!(
         (from_status, to_status),
-        ("queued", "processing")
-            | ("queued", "failed")
-            | ("processing", "completed")
-            | ("processing", "failed")
+        ("queued", "processing" | "failed")
+            | ("processing", "completed" | "failed")
             | ("failed", "queued")
             | ("completed", "reviewed")
     )

@@ -256,17 +256,26 @@ pub struct OcrField {
     pub updated_at: String,
 }
 
+/// Whether a field value arrives masked from
+/// the service list read or in full.
+#[derive(Clone, Copy)]
+enum ValueVisibility {
+    MaskedIfSensitive,
+    Full,
+}
+
 impl OcrField {
     fn masked(row: FieldRow) -> Self {
-        let value_masked = row.is_sensitive;
-        Self::from_row(row, value_masked)
+        Self::from_row(row, ValueVisibility::MaskedIfSensitive)
     }
 
     fn full(row: FieldRow) -> Self {
-        Self::from_row(row, false)
+        Self::from_row(row, ValueVisibility::Full)
     }
 
-    fn from_row(row: FieldRow, value_masked: bool) -> Self {
+    fn from_row(row: FieldRow, visibility: ValueVisibility) -> Self {
+        let value_masked =
+            matches!(visibility, ValueVisibility::MaskedIfSensitive) && row.is_sensitive;
         Self {
             id: row.id,
             run_id: row.run_id,
