@@ -332,7 +332,12 @@ pub struct AdmissionsChatbotSummary {
 impl From<SummaryRow> for AdmissionsChatbotSummary {
     fn from(row: SummaryRow) -> Self {
         let bot_answer_rate_percent = if row.visitor_messages > 0 {
-            ((row.bot_messages as f64 * 1000.0) / row.visitor_messages as f64).round() / 10.0
+            f64::from(
+                i32::try_from(
+                    (row.bot_messages * 1000 + row.visitor_messages / 2) / row.visitor_messages,
+                )
+                .unwrap_or(i32::MAX),
+            ) / 10.0
         } else {
             0.0
         };

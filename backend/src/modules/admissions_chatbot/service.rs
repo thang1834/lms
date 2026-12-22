@@ -198,6 +198,7 @@ pub struct EscalateInput {
 /// message, the bot reply when a FAQ matched,
 /// and whether the conversation now waits for
 /// staff.
+#[derive(Debug)]
 pub struct MessageExchange {
     pub conversation: ConversationRow,
     pub message: MessageRow,
@@ -399,7 +400,7 @@ pub fn score_faq(message: &str, question: &str, keywords: &[String]) -> i32 {
             continue;
         }
         if padded.contains(&format!(" {phrase} ")) {
-            let words = phrase.split_whitespace().count() as i32;
+            let words = i32::try_from(phrase.split_whitespace().count()).unwrap_or(i32::MAX);
             score += 10 + 2 * (words - 1).max(0);
         }
     }
@@ -585,10 +586,8 @@ pub async fn set_faq_status(
         .ok_or_else(faq_not_found)?;
     let allowed = matches!(
         (locked.status.as_str(), target.as_str()),
-        ("draft", "published")
-            | ("draft", "archived")
-            | ("published", "draft")
-            | ("published", "archived")
+        ("draft", "published" | "archived")
+            | ("published", "draft" | "archived")
             | ("archived", "draft")
     );
     if !allowed {
@@ -850,44 +849,41 @@ pub async fn record_message(
     let mut escalated = locked.status == "escalated";
     if sender_kind == "visitor" {
         let candidates = repository::published_candidates_tx(&mut tx, &caller.center_id).await?;
-        match pick_best_match(&body, &candidates) {
-            Some((candidate, score)) => {
-                bot_message_id = Some(
-                    repository::insert_message_tx(
-                        &mut tx,
-                        &caller.center_id,
-                        &caller.user_id,
-                        &conversation_id,
-                        &MessageFields {
-                            sequence_no,
-                            sender_kind: "bot".to_string(),
-                            body: candidate.answer.clone(),
-                            matched_faq_id: Some(candidate.id.clone()),
-                            match_score: Some(score),
-                            staff_user_id: None,
-                        },
-                    )
-                    .await?,
-                );
-                repository::record_faq_match_tx(&mut tx, &caller.center_id, &candidate.id).await?;
-                matched_faq_id = Some(candidate.id.clone());
-                match_score = Some(score);
-            }
-            None => {
-                // No published FAQ answers this:
-                // hand the conversation to staff
-                // rather than guessing.
-                repository::set_conversation_state_tx(
+        if let Some((candidate, score)) = pick_best_match(&body, &candidates) {
+            bot_message_id = Some(
+                repository::insert_message_tx(
                     &mut tx,
                     &caller.center_id,
                     &caller.user_id,
                     &conversation_id,
-                    "escalated",
-                    None,
+                    &MessageFields {
+                        sequence_no,
+                        sender_kind: "bot".to_string(),
+                        body: candidate.answer.clone(),
+                        matched_faq_id: Some(candidate.id.clone()),
+                        match_score: Some(score),
+                        staff_user_id: None,
+                    },
                 )
-                .await?;
-                escalated = true;
-            }
+                .await?,
+            );
+            repository::record_faq_match_tx(&mut tx, &caller.center_id, &candidate.id).await?;
+            matched_faq_id = Some(candidate.id.clone());
+            match_score = Some(score);
+        } else {
+            // No published FAQ answers this:
+            // hand the conversation to staff
+            // rather than guessing.
+            repository::set_conversation_state_tx(
+                &mut tx,
+                &caller.center_id,
+                &caller.user_id,
+                &conversation_id,
+                "escalated",
+                None,
+            )
+            .await?;
+            escalated = true;
         }
     } else if escalated {
         // A staff reply works the escalation:
