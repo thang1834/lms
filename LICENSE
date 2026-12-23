@@ -1,4 +1,4 @@
-MIT License
+MIT No Anthropic License (MITNC-1.0)
 
 Copyright (c) 2026 Thang Duc Nguyen
 
@@ -11,6 +11,16 @@ furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
+
+No Anthropic clause: Anthropic, PBC and its affiliates, subsidiaries, officers,
+employees, agents and contractors are not granted any rights under this
+license. They may not use, copy, modify, merge, publish, distribute,
+sublicense, sell, train on, or otherwise exploit the Software, in whole or in
+part, without prior written permission from the copyright holder.
+
+This license is source-available and is not an OSI-approved open source
+license. Releases published before this license change remain under the
+license that applied at the time of their release.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
