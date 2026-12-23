@@ -172,4 +172,4 @@ Kế hoạch chỉ theo dõi ở một nơi để tránh đối chiếu hai bả
 
 ## Giấy phép
 
-Dự án được phân phối theo giấy phép [MIT](LICENSE).
+Dự án được phân phối theo giấy phép [MITNC-1.0](LICENSE) (source-available, not OSI-approved; earlier releases keep old license).
