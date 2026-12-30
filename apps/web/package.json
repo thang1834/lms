@@ -24,7 +24,7 @@
     "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",
     "typescript": "^6.0.3",
-    "vue-tsc": "^3.4.2"
+    "vue-tsc": "^3.4.4"
   },
   "overrides": {
     "tar": "8.0.2",
